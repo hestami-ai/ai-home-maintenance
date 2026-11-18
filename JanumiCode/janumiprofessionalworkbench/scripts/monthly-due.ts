@@ -22,8 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, join } from 'node:path';
 import { BASELINE_FILE, dueDate, OPERATIONS_PAGE, parseBaseline, RECORDS_DIR, type Baseline } from './sonar/baseline.js';
-import { JPWB_ROOT } from './sonar/census.js';
-import { gitOut } from './sonar/git.js';
+import { gitOut, JPWB_ROOT } from './sonar/census.js';
 
 /** A claim on one due date's sweep, kept in the clone's shared git folder so that every worktree sees it. */
 export interface Claim {

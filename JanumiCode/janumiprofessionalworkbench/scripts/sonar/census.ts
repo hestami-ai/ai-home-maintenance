@@ -9,15 +9,27 @@
  * exit:  0 written (or, with --check, already fresh); 1 with --check, the census is stale (each difference printed).
  */
 
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitOut } from './git.js';
 import { CENSUS_FILE, censusDrift, censusOf, PROPERTIES_FILE, renderCensus, type Census } from './scope.js';
 
 export const JPWB_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-/** The tracked files under `root`, relative to it, `/`-separated (git's own form), through the tooling's one git site (`git.ts`). */
+/**
+ * git's output in `root` for `args`; throws, naming the command, when git fails. The one place JAN-SONARCM's TypeScript
+ * tooling runs git: S1 kept it here for the census, and S4's sweep and monthly run import it from here rather than add
+ * their own (roadmap S4, J6).
+ */
+export function gitOut(root: string, args: readonly string[]): string {
+	// S4036: kept - repository tooling asks the operator's own git, found on PATH, about the tree; a fixed path would tie the tooling to one machine (V-2).
+	const r = spawnSync('git', ['-C', root, '--no-optional-locks', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+	if (r.error !== undefined || r.status !== 0) throw new Error(`git ${args.join(' ')} failed in ${root}: ${r.error?.message ?? r.stderr}`);
+	return r.stdout;
+}
+
+/** The tracked files under `root`, relative to it, `/`-separated (git's own form). */
 export function trackedFiles(root: string): string[] {
 	return gitOut(root, ['ls-files', '-z']).split('\0').filter((p) => p !== '');
 }

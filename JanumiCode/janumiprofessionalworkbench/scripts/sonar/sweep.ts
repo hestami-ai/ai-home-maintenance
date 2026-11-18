@@ -44,9 +44,8 @@ import {
 	type Provenance,
 	type Rise
 } from './baseline.js';
-import { freshCensus, JPWB_ROOT, trackedFiles } from './census.js';
+import { freshCensus, gitOut, JPWB_ROOT, trackedFiles } from './census.js';
 import { parseRegister, readInputs, type Register } from './exceptions.js';
-import { gitOut } from './git.js';
 import { CENSUS_FILE, censusDrift, type Census } from './scope.js';
 
 /** The line in §9 of the operations page under which each recorded sweep's line is appended. */
