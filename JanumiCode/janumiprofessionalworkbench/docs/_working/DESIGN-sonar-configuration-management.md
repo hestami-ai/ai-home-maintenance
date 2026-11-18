@@ -471,7 +471,7 @@ takes about 23 minutes, and a diff is empty once work is committed (F-11). (e) A
   already merged into the base branch is invisible to later runs, unless the baseline's register entry lists each
   approved rise by ruling id and a test resolves it, as `verif/mutant-ledger.test.ts` resolves `abolishedBy` (F-11).
 - **Its record.** Each baseline is one entry in the exceptions register (D-5): why (findings older than the gate), the
-  risk, the compensating control (the count may only fall), the approving authority (the sponsor's answer to QS2), an
+  risk, the compensating control (the count may only fall), the approving authority (the sponsor's answer to QS2; for the engine baseline, the sponsor's ruling of 2026-11-18, roadmap S4, since QS2 is in no register entry), an
   owner and a review date. The entry links the record that lists each held finding by file, line and message at
   baseline time (the first lint run's output, and D-4's sweep record), because ESLint's file keeps only file, rule and
   count (F-7) while §7.4 asks for "the tool, rule, finding, and affected location" (`:498`). Then J1 holds for held
@@ -893,7 +893,7 @@ to the committed tree: editing in place "edits the very thing it measures, and a
   the marker rules, the approving authority, route (a) or (b) for pinned-bytes files. D-7: the no-reformat rule and
   the size test. D-10: the fourth group. J3's second sentence; J6; §6.1's order.
 - **Register entries, filed when this lands:** a REG-D entry adopting this design; the interim-carrier records
-  DOC-004 §7.6 and REG-D-012 require for the lint step and `sonar:changed`, each with its authority-transfer plan;
+  DOC-004 §7.6 and REG-D-012 require for the lint step, `sonar:changed` and the gate's monthly sweep (S4, by the sponsor's ruling of 2026-11-18), each with its authority-transfer plan;
   the register entries of the lint and engine baselines; the ruling that approves the first exceptions (kinds 1
   and 3); and, under D-5's route (a), the entry required before the scope is narrowed.
 - **First-package proofs:** V-9 (the directive form and its two measurements), V-4 (passing a rule list to the
