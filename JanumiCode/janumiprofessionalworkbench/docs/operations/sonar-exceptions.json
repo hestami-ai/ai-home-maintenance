@@ -2,6 +2,7 @@
 	"schema": "jpwb-sonar-exceptions/1",
 	"$comment": "JAN-SONARCM D-5's exceptions register (roadmap S5). A Sonar finding left in place on purpose is an entry here, with JAN-ENGC-001 §7.4's fields, approved by a register ruling that names it; its site carries the marker \"// eslint-disable-next-line <rule> -- EXC-nnn <reason>\". docs/operations/sonarqube.md §8 is the procedure. `bun run sonar:exceptions` writes docs/operations/sonar-exceptions.md from this file; verif/sonar-exceptions.test.ts checks the register, its join with the markers in the Sonar scope, the NOSONAR census and the page.",
 	"exceptions": [],
+	"baselines": [],
 	"pinnedFolders": [
 		{
 			"folder": "verif/fixtures/phase7/reference/",

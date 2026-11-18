@@ -10,6 +10,12 @@ At a site, a finding left in place carries the marker `// eslint-disable-next-li
 
 No exception is recorded.
 
+## Baselines
+
+Findings older than the gate, held as counts per file and rule that may only fall (JAN-SONARCM D-2 and D-4). Each baseline is one item, with its file; the procedure is `docs/operations/sonarqube.md` §9.
+
+No baseline is recorded.
+
 ## Folders whose bytes a test pins
 
 A finding in these folders cannot take a marker without re-pinning the test, so its entry is `pinned`: located by path, rule and count, and held by the engine baseline (route (b)).

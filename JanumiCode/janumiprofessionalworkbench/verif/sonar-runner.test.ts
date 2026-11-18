@@ -391,11 +391,20 @@ describe('the output folder (V-20, J4)', () => {
 
 	it('refuses to resume under another engine, rule set or census', () => {
 		const now = { engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } };
-		expect(core.resumeProblems({ engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } }, now)).toEqual([]);
-		expect(core.resumeProblems({ engine: { sonarjs: '14.5.0' }, ruleSet: { sha256: 'x' }, census: { sha256: 'y' } }, now)).toEqual([
+		const schema = core.RUN_SCHEMA;
+		expect(core.resumeProblems({ schema, engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } }, now)).toEqual([]);
+		expect(core.resumeProblems({ schema, engine: { sonarjs: '14.5.0' }, ruleSet: { sha256: 'x' }, census: { sha256: 'y' } }, now)).toEqual([
 			'engine sonarjs: earlier 14.5.0, now 14.4.0.46458',
 			'the rule set changed',
 			'the scope census changed'
+		]);
+	});
+
+	it('PREDICTED RED (S4) — refuses to resume a run recorded before S4, whose "ok" did not prove a file analysed', () => {
+		const now = { engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } };
+		expect(core.RUN_SCHEMA).toBe('jpwb-sonar-run/2');
+		expect(core.resumeProblems({ schema: 'jpwb-sonar-run/1', engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } }, now)).toEqual([
+			'the earlier run\'s record is "jpwb-sonar-run/1", not jpwb-sonar-run/2: its "ok" did not prove a file analysed (S4)'
 		]);
 	});
 
@@ -413,5 +422,117 @@ describe("the runner's arguments", () => {
 		const a = cli.parseArgs(['--out', 'x', '--all']);
 		expect(a.rules.replaceAll('\\', '/')).toMatch(/scripts\/sonar\/rules\.json$/);
 		expect([a.all, a.resume, a.maxWaitMs]).toEqual([true, false, 120_000]);
+	});
+});
+
+describe('what the server analysed (JAN-SONARCM S4): the analyzer names each file it analyses, and nothing else is proof', () => {
+	// Each line is in the server's own form, as the probes of 2026-11-18 logged it (roadmap S4, "What the probes
+	// measured"); only the checkout's path is made up. S1's runner took "Analysis detected 0 issues" for proof, and the
+	// server logs it for a file it dropped too.
+	const ROOT_FWD = 'X:/repo';
+	const at = '[Info - 10:00:00.000]';
+	const start = (...uris: string[]): string =>
+		`${at} [sonarlint : sonarlint-analysis-scheduler] Starting analysis with configuration: [\n  baseDir: X:\\repo\n  activeRules: [440 typescript]\n  inputFiles: [\n${uris.map((u) => `    ${u} (UTF-8) [ts]\n`).join('')}  ]\n]\n`;
+	const indexed = (n: number): string => `${at} [sonarlint : Report about progress of file indexation] ${n} ${n === 1 ? 'file' : 'files'} indexed`;
+	const bridge = (n: number): string =>
+		`${at} [org.sonar.plugins.javascript.bridge.BridgeServerImpl : nodejs-stream-consumer] ${n} ${n === 1 ? 'source file' : 'source files'} to be analyzed`;
+	const secrets = `${at} [org.sonar.plugins.common.MultiFileProgressReport : Progress of the text and secrets analysis] 1 source file to be analyzed for the text and secrets analysis`;
+	const hit = (p: string): string => `${at} [org.sonar.plugins.javascript.bridge.BridgeServerImpl : nodejs-stream-consumer] Cache HIT: Reusing program for ${p} (521 files, no changes)`;
+	const miss = (p: string, tail = ' (+ 118 additional root files)'): string =>
+		`${at} [org.sonar.plugins.javascript.bridge.BridgeServerImpl : nodejs-stream-consumer] Cache MISS: Creating new program for ${p}${tail}`;
+	const parseFailed = (uri: string): string =>
+		`[Warn - 10:00:00.000] [org.sonar.plugins.javascript.analysis.AnalysisProcessor : sonarlint-analysis-scheduler] Failed to parse file [[uri=${uri}]] at line 2: Expression expected.`;
+	const noFile = `${at} [sonarlint : sonarlint-analysis-scheduler] No file to analyze`;
+	const detected = (n: number): string => `${at} [sonarlint : sonarlint-analysis-scheduler] Analysis detected ${n} issues and 0 Security Hotspots in 300ms`;
+
+	/** One file's analysis: its lines observed, in the order given, while it is the file open. */
+	function judge(file: string, lines: readonly string[]): { analysed: boolean; reason?: string } {
+		const ev = core.analysisEvidence();
+		for (const l of lines) ev.observe(l, file);
+		return ev.verdict(file);
+	}
+
+	it('CONTROL — a file the analyzer names, by a program line of either kind, is analysed', () => {
+		const a = `${ROOT_FWD}/scripts/a.ts`;
+		const uri = `file:///${a}`;
+		expect(judge(a, [start(uri), indexed(1), bridge(1), miss(a), secrets, detected(1)])).toEqual({ analysed: true });
+		expect(judge(a, [start(uri), indexed(1), bridge(1), hit(a), detected(0)])).toEqual({ analysed: true });
+		expect(judge(a, [start(uri), indexed(1), bridge(1), miss(a, ''), detected(0)])).toEqual({ analysed: true });
+	});
+
+	it('PREDICTED RED — the server took no file: no input file, and "No file to analyze" (a file over its 5 MiB limit)', () => {
+		const tookNone = { analysed: false, reason: 'the server took no file to analyse ("No file to analyze")' };
+		const ledger = `${ROOT_FWD}/scripts/mutants/ledger.ts`;
+		expect(judge(ledger, [start(), noFile, detected(0)])).toEqual(tookNone);
+		// Each signal alone says it: the analysis listing no input file, and the server's own words.
+		expect(judge(ledger, [start(), detected(0)]), 'no input file alone').toEqual(tookNone);
+		expect(judge(ledger, [noFile, detected(0)]), '"No file to analyze" alone').toEqual(tookNone);
+	});
+
+	it('PREDICTED RED — the server indexed no file (SonarJS leaves out **/*.d.ts)', () => {
+		const a = `${ROOT_FWD}/apps/x/src/app.d.ts`;
+		expect(judge(a, [start(`file:///${a}`), indexed(0), secrets, detected(0)])).toEqual({ analysed: false, reason: 'the server indexed no file ("0 files indexed")' });
+	});
+
+	it("PREDICTED RED — indexed, but the analyzer took no source file (SonarJS's 1,000,000-byte limit); the text-and-secrets count is not the analyzer's", () => {
+		const a = `${ROOT_FWD}/scripts/big.ts`;
+		expect(judge(a, [start(`file:///${a}`), indexed(1), bridge(0), secrets, detected(0)])).toEqual({
+			analysed: false,
+			reason: 'the JS/TS analyzer took no source file ("0 source files to be analyzed")'
+		});
+	});
+
+	it('PREDICTED RED — a parse failure after the program line: the analyzer named the file but did not analyse it', () => {
+		const a = `${ROOT_FWD}/scripts/syntax.ts`;
+		expect(judge(a, [start(`file:///${a}`), indexed(1), bridge(1), hit(a), parseFailed(`file:///${a}`), detected(0)])).toEqual({
+			analysed: false,
+			reason: 'the analyzer could not parse it: "at line 2: Expression expected."'
+		});
+	});
+
+	it('PREDICTED RED — no line of the analyzer at all', () => {
+		const a = `${ROOT_FWD}/scripts/quiet.ts`;
+		expect(judge(a, [start(`file:///${a}`), indexed(1), secrets, detected(0)])).toEqual({ analysed: false, reason: 'no line of the JS/TS analyzer named it' });
+	});
+
+	it("PREDICTED RED — a program line's words from another logger do not count: only the JS/TS analyzer's", () => {
+		const a = `${ROOT_FWD}/scripts/a.ts`;
+		const other = `${at} [org.sonar.plugins.common.MultiFileProgressReport : Progress of the text and secrets analysis] Cache HIT: Reusing program for ${a}`;
+		expect(judge(a, [start(`file:///${a}`), indexed(1), other])).toEqual({ analysed: false, reason: 'no line of the JS/TS analyzer named it' });
+	});
+
+	it('PREDICTED RED — a program line naming another file does not count for the file open', () => {
+		const a = `${ROOT_FWD}/scripts/a.ts`;
+		expect(judge(a, [start(`file:///${a}`), indexed(1), bridge(1), hit(`${ROOT_FWD}/scripts/b.ts`), detected(0)])).toEqual({
+			analysed: false,
+			reason: 'no line of the JS/TS analyzer named it'
+		});
+	});
+
+	it('a program line that comes after "Analysis detected", even with the next file open, still counts for the file it names', () => {
+		const a = `${ROOT_FWD}/scripts/a.ts`;
+		const b = `${ROOT_FWD}/scripts/b.ts`;
+		const ev = core.analysisEvidence();
+		for (const l of [start(`file:///${a}`), indexed(1), bridge(1), detected(0)]) ev.observe(l, a);
+		for (const l of [miss(a), start(`file:///${b}`), indexed(1), bridge(1), hit(b), detected(0)]) ev.observe(l, b);
+		expect([ev.verdict(a), ev.verdict(b)]).toEqual([{ analysed: true }, { analysed: true }]);
+	});
+
+	it('matches a path with [id], either drive-letter case and either slash, and decodes a URI', () => {
+		const open = 'X:\\repo\\apps\\x\\src\\routes\\[id]\\+page.server.ts';
+		const named = 'x:/repo/apps/x/src/routes/[id]/+page.server.ts';
+		const uri = 'file:///X:/repo/apps/x/src/routes/%5Bid%5D/+page.server.ts';
+		expect(judge(open, [start(uri), indexed(1), bridge(1), hit(named)])).toEqual({ analysed: true });
+		expect(judge(open, [hit(named), parseFailed(uri)]).analysed).toBe(false);
+		expect(core.uriPath('file:///E:/a/%5Bid%5D/b.ts')).toBe('E:/a/[id]/b.ts');
+	});
+
+	it("writes the checkout's path in a message as <root>, in each form, and leaves any other text alone", () => {
+		const root = 'X:\\repo\\pkg';
+		expect(core.rootRelativeMessage("'X:\\repo\\pkg\\node_modules\\@a\\dist\\index.js' imported multiple times.", root)).toBe(
+			"'<root>\\node_modules\\@a\\dist\\index.js' imported multiple times."
+		);
+		expect(core.rootRelativeMessage('see x:/repo/pkg/a.ts and file:///X:/repo/pkg/b.ts', root)).toBe('see <root>/a.ts and <root>/b.ts');
+		expect(core.rootRelativeMessage('Y:\\other\\pkg\\a.ts, and a plain message', root)).toBe('Y:\\other\\pkg\\a.ts, and a plain message');
 	});
 });

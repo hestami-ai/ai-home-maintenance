@@ -29,8 +29,8 @@ register entry.
 Scans analyze TypeScript/JavaScript (sonarjs + eslint-bridge). `.svelte` single-file components
 exist under `apps/` and have not been covered by any campaign to date. `docs/` is not scanned.
 
-**No gate or CI step runs a scan today.** Scans are run on demand and in campaigns; `gate`,
-`gate:fast`, and `.github/workflows/ci.yml` do not invoke one. A finding therefore persists
+**No gate or CI step scans every change.** Scans are run on demand, in campaigns, and by the gate's tail
+when the monthly sweep is due (§9); `.github/workflows/ci.yml` invokes none. A finding therefore persists
 silently until the next scan — which is why campaign completion notes record their end state.
 
 ## 2. How a scan is run
@@ -225,9 +225,59 @@ test. The engine baseline holds the count (JAN-SONARCM D-4).
   nothing from a register whose form fails.
 - `bun run sonar:exceptions --check` runs every check: the register, the rulings, the declared pins, the
   scan of the Sonar scope and its join with the register, NOSONAR, and the page. It also lists each review
-  date and expiry that has passed; the monthly sweep (JAN-SONARCM S4) judges expiry, and the gate judges
-  no date.
+  date and expiry that has passed; the monthly sweep (JAN-SONARCM S4, §9) judges expiry. The gate fails on no
+  date: its tail starts the monthly sweep on one (§9), and the sweep's outcome fails nothing.
 
 `verif/sonar-exceptions.test.ts` runs the same checks in `gate:fast`. The 23 refusal comments cycle 6 left
 (`docs/_working/DESIGN-sonar-configuration-management.md`, Appendix C) are records awaiting JAN-SONARCM
 X1, which converts them into markers with entries; they are not a form to copy.
+
+## 9. The sweep and the engine baseline (JAN-SONARCM S4)
+
+A **sweep** is one run of the engine over the whole scope. The **engine baseline**,
+`verif/floors/sonar-engine.baseline.json`, holds what the first sweep found, as a count per file and rule key that may
+only fall (JAN-SONARCM D-4; roadmap S4). Its register entry is `BASE-001`, in `sonar-exceptions.json`'s `baselines`,
+approved by the sponsor's ruling of 2026-11-18.
+
+**Commands**, from the JPWB root:
+- `bun run sonar:sweep -- --first` sweeps the tree and writes the first baseline, only where none exists.
+- `bun run sonar:sweep -- --write` sweeps the tree, writes the falls, and reports each rise as a new finding, to be
+  fixed or excepted; it never writes a rise. It refuses to write under another engine, rule set or scope settings:
+  that is a re-baseline, which needs its own ruling.
+- `bun run sonar:sweep -- --prune`, without the engine, drops a deleted file's entries and moves a renamed file's.
+  Deleting or renaming a file that holds findings needs it in the same commit: until then
+  `verif/sonar-records.test.ts` names the file and the command.
+
+**What a sweep does.** It runs on a clean, committed tree, after `bun run build` (a workspace package's types come
+from its built `dist`), with the runner (§7) over the whole census, into a new folder under
+`.sonar-remediation/sweeps/`, which git ignores: the server's log holds machine paths. Its record,
+`sonar-cycles/sweep-<date>/`, keeps the runner's `run.json` and `results.json`, each message with the checkout's path
+written as `<root>`, and a README. One line under the marker below lists each record.
+
+**What is analysed.** A file counts as analysed only when the JS/TS analyzer's own line names it and no parse failure
+does: the server logs "Analysis detected 0 issues" for a file it dropped too (S4's probes, 2026-11-18). A sweep
+expects, by rule, not to analyse three kinds of file, and records each as not analysed, never as clean (J4): a file
+over the server's 5 MiB (today `scripts/mutants/ledger.ts`, until JAN-SONARCM S7 splits it), a declaration file
+(`*.d.ts`, which SonarJS leaves out by default), and a file over SonarJS's 1,000,000 bytes. Any other file not
+analysed, a parse failure among them, fails the sweep; a new kind of reason needs a register entry.
+
+**Expiry.** The sweep reports an exception whose `term.expiry` is before its date: each marked site is a new finding,
+and a pinned entry's findings are no longer held.
+
+**The monthly run** (the sponsor's ruling of 2026-11-18). The gate runs the sweep when it is due: `gate:tail` runs
+`bun run monthly:due` after its own steps, so only when the whole gate passed. When a month has passed since the
+baseline's last sweep (the same day of the next month, or that month's last day), on a clean, committed tree, outside
+the floor lane, with the engine installed, it runs `bun run sonar:sweep -- --write`, about 25 minutes. The sweep writes
+its record, the falls and its line below into the tree, and the session that ran the gate commits them, in their own
+commit: `bun run mutants` refuses a changed tree until then. New findings are listed, and nothing fails on them.
+Otherwise the step prints that the sweep is due and why it did not run. A claim in the clone's shared git folder stops
+a second worktree sweeping for the same due date. The step is a marked interim carrier (REG-D-012 (3)): its
+authority-transfer plan is a scheduled CI job.
+- **Owner:** an agent, named by the sponsor, manages what the sweep finds: new findings fixed or excepted, and the
+  compatibility matrices. The currency review stays out of the gate; `bun run toolchain:review` is that agent's
+  command (`docs/operations/toolchain.md`).
+- **Next due:** a month after the date of the last line below.
+
+**Recorded sweeps.**
+
+<!-- recorded sweeps: `bun run sonar:sweep` appends one line below for each -->

@@ -18,6 +18,11 @@
  * - THE OUTPUT (V-20, J4). A run writes into a new, empty folder. Resuming is explicit and reuses a file's result only
  *   when the file's bytes, the engine, the rule set and the census are all unchanged. A listed file with no fresh
  *   result is reported as not analysed, never skipped in silence.
+ * - WHAT WAS ANALYSED (S4). A file counts as analysed only when the JS/TS analyzer's own line names it ("Cache HIT:
+ *   Reusing program for" or "Cache MISS: Creating new program for" the file) and no "Failed to parse file" line names
+ *   it. The server logs "Analysis detected 0 issues" for a file it dropped too, and the analyzer logs from its own
+ *   thread, so a line is matched to a file by the path it names, never by when it arrives. A file not analysed is
+ *   recorded with the server's own evidence. A message is written with the checkout's path as `<root>`.
  *
  * No machine path is written here or in any file of this folder (V-2): locations come from
  * `scripts/toolchain/machine-paths.json`, relative to the profile or an environment variable.
@@ -30,7 +35,21 @@ const path = require('node:path');
 
 const RULE_SET_SCHEMA = 'jpwb-sonar-rule-set/1';
 const CENSUS_SCHEMA = 'jpwb-sonar-scope-census/1';
-const RUN_SCHEMA = 'jpwb-sonar-run/1';
+const RUN_SCHEMA = 'jpwb-sonar-run/2';
+
+/** A backslash, built rather than escaped. */
+const BACKSLASH = String.fromCodePoint(92);
+
+/**
+ * A path without its trailing slashes, by a loop, not a pattern that backtracks.
+ * @param {string} p
+ * @returns {string}
+ */
+function withoutTrailingSlashes(p) {
+	let end = p.length;
+	while (end > 0 && p.charAt(end - 1) === '/') end--;
+	return p.slice(0, end);
+}
 
 /** The runner's exit codes. */
 const EXIT = Object.freeze({ OK: 0, REFUSED: 2, NOTHING: 3, INCOMPLETE: 4 });
@@ -626,6 +645,9 @@ function outputFolderProblem(dir, resume) {
  */
 function resumeProblems(earlier, now) {
 	const problems = [];
+	if (earlier?.schema !== RUN_SCHEMA) {
+		problems.push(`the earlier run's record is ${JSON.stringify(earlier?.schema)}, not ${RUN_SCHEMA}: its "ok" did not prove a file analysed (S4)`);
+	}
 	for (const [k, v] of Object.entries(now.engine)) {
 		if (earlier?.engine?.[k] !== v) problems.push(`engine ${k}: earlier ${earlier?.engine?.[k]}, now ${v}`);
 	}
@@ -644,6 +666,168 @@ function resumeProblems(earlier, now) {
 function reusableResult(earlierResults, file, sha256) {
 	const r = earlierResults?.[file];
 	return r?.status === 'ok' && r.sha256 === sha256 ? r : undefined;
+}
+
+// ── what the server analysed (JAN-SONARCM S4) ───────────────────────────────────────────────────────────────────
+
+/**
+ * @typedef {{ inputFiles?: number, noFile?: boolean, indexed?: number, bridgeTook?: number }} AnalysisSignals
+ */
+
+/**
+ * A filesystem path as the server's lines write it, made comparable: forward slashes, the drive letter lower-cased,
+ * no trailing slash.
+ * @param {string} p
+ * @returns {string}
+ */
+function comparablePath(p) {
+	const slashed = withoutTrailingSlashes(p.replaceAll(BACKSLASH, '/'));
+	return /^[A-Za-z]:/.test(slashed) ? `${slashed.charAt(0).toLowerCase()}${slashed.slice(1)}` : slashed;
+}
+
+/**
+ * The filesystem path of a `file:` URI, decoded: `file:///<drive>:/a/%5Bid%5D/b.ts` is `<drive>:/a/[id]/b.ts`.
+ * @param {string} uri
+ * @returns {string}
+ */
+function uriPath(uri) {
+	const decoded = decodeURIComponent(uri.replace(/^file:\/\//, ''));
+	return /^\/[A-Za-z]:/.test(decoded) ? decoded.slice(1) : decoded;
+}
+
+/** The analyzer's words as it reuses or builds a program for a file, which it does for every file it analyses. */
+const PROGRAM_MARKERS = ['Cache HIT: Reusing program for ', 'Cache MISS: Creating new program for '];
+
+/**
+ * The file a line of the JS/TS analyzer names as it reuses or builds a program for it: "Cache HIT: Reusing program
+ * for <path> (521 files, no changes)", "Cache MISS: Creating new program for <path>". Comparable, or undefined.
+ * @param {string} message
+ * @returns {string | undefined}
+ */
+function parseProgramLine(message) {
+	if (!message.includes('BridgeServerImpl')) return undefined;
+	for (const marker of PROGRAM_MARKERS) {
+		const at = message.indexOf(marker);
+		if (at < 0) continue;
+		let named = message.slice(at + marker.length).trimEnd();
+		const paren = named.lastIndexOf(' (');
+		if (paren > 0 && named.endsWith(')') && !named.slice(paren + 2, -1).includes('(')) named = named.slice(0, paren);
+		return comparablePath(named);
+	}
+	return undefined;
+}
+
+/**
+ * A parse failure the analyzer reports for a file: "Failed to parse file [[uri=file:///<drive>:/x.ts]] at line 2:
+ * Expression expected." The file, comparable, and the server's words after its URI.
+ * @param {string} message
+ * @returns {{ path: string, reason: string } | undefined}
+ */
+function parseParseFailure(message) {
+	const marker = 'Failed to parse file [[uri=';
+	const at = message.indexOf(marker);
+	if (at < 0) return undefined;
+	const rest = message.slice(at + marker.length);
+	const end = rest.indexOf(']]');
+	if (end < 0) return undefined;
+	return { path: comparablePath(uriPath(rest.slice(0, end))), reason: rest.slice(end + 2).trim() };
+}
+
+/**
+ * What one line of an analysis says it took: how many input files it listed, "No file to analyze", how many files it
+ * indexed, and how many source files the JS/TS analyzer took. The text-and-secrets sensor prints a count of its own,
+ * so only the analyzer's line counts.
+ * @param {string} message
+ * @returns {AnalysisSignals}
+ */
+function parseAnalysisSignal(message) {
+	/** @type {AnalysisSignals} */
+	const out = {};
+	const inputs = message.indexOf('inputFiles: [');
+	if (inputs >= 0 && message.includes('Starting analysis with configuration')) {
+		let files = 0;
+		for (const line of message.slice(inputs + 'inputFiles: ['.length).split('\n').slice(1)) {
+			if (line.trim() === ']') break;
+			if (line.includes('file://')) files++;
+		}
+		out.inputFiles = files;
+	}
+	if (message.includes('No file to analyze')) out.noFile = true;
+	const indexed = /\] (\d+) files? indexed/.exec(message);
+	if (indexed !== null) out.indexed = Number(indexed[1]);
+	if (message.includes('BridgeServerImpl')) {
+		const took = /\] (\d+) source files? to be analyzed/.exec(message);
+		if (took !== null) out.bridgeTook = Number(took[1]);
+	}
+	return out;
+}
+
+/**
+ * Whether the server analysed a file: only when the analyzer's program line named it and no parse failure did.
+ * Otherwise the reason, in the server's own words where it gave them.
+ * @param {{ named: boolean, parseFailure?: string, signals: AnalysisSignals }} evidence
+ * @returns {{ analysed: true } | { analysed: false, reason: string }}
+ */
+function analysisVerdict(evidence) {
+	if (evidence.parseFailure !== undefined) return { analysed: false, reason: `the analyzer could not parse it: "${evidence.parseFailure}"` };
+	if (evidence.named) return { analysed: true };
+	const s = evidence.signals;
+	if (s.inputFiles === 0 || s.noFile === true) return { analysed: false, reason: 'the server took no file to analyse ("No file to analyze")' };
+	if (s.indexed === 0) return { analysed: false, reason: 'the server indexed no file ("0 files indexed")' };
+	if (s.bridgeTook === 0) return { analysed: false, reason: 'the JS/TS analyzer took no source file ("0 source files to be analyzed")' };
+	return { analysed: false, reason: 'no line of the JS/TS analyzer named it' };
+}
+
+/**
+ * The server's log over a run, gathered line by line: the files the analyzer named and the parse failures, by the
+ * path each names, and the signals of each file's analysis, while that file is open.
+ */
+function analysisEvidence() {
+	/** @type {Set<string>} */
+	const named = new Set();
+	/** @type {Map<string, string>} */
+	const failures = new Map();
+	/** @type {Map<string, AnalysisSignals>} */
+	const signals = new Map();
+	return {
+		/**
+		 * @param {string} message one line the server logged
+		 * @param {string | undefined} openFile the absolute path of the file open now, if any
+		 */
+		observe(message, openFile) {
+			const program = parseProgramLine(message);
+			if (program !== undefined) named.add(program);
+			const failure = parseParseFailure(message);
+			if (failure !== undefined) failures.set(failure.path, failure.reason);
+			if (openFile !== undefined) {
+				const key = comparablePath(openFile);
+				signals.set(key, { ...signals.get(key), ...parseAnalysisSignal(message) });
+			}
+		},
+		/** @param {string} file the absolute path of a file the run opened */
+		verdict(file) {
+			const key = comparablePath(file);
+			return analysisVerdict({ named: named.has(key), parseFailure: failures.get(key), signals: signals.get(key) ?? {} });
+		}
+	};
+}
+
+/**
+ * A message with each occurrence of the checkout's absolute path written as `<root>`: as a `file:///` URI, and in
+ * either slash form, with the drive letter in either case. Everything else is the engine's own text.
+ * @param {string} message
+ * @param {string} root the checkout's JPWB root, absolute
+ * @returns {string}
+ */
+function rootRelativeMessage(message, root) {
+	const forward = withoutTrailingSlashes(root.replaceAll(BACKSLASH, '/'));
+	const drives = /^[A-Za-z]:/.test(forward)
+		? [`${forward.charAt(0).toLowerCase()}${forward.slice(1)}`, `${forward.charAt(0).toUpperCase()}${forward.slice(1)}`]
+		: [forward];
+	let out = message;
+	for (const d of drives) out = out.replaceAll(`file:///${d}`, '<root>');
+	for (const d of drives) out = out.replaceAll(d, '<root>').replaceAll(d.replaceAll('/', BACKSLASH), '<root>');
+	return out;
 }
 
 // ── shared ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -712,5 +896,13 @@ module.exports = {
 	reusableResult,
 	sha256,
 	byCodePoint,
-	exitCodeFor
+	exitCodeFor,
+	comparablePath,
+	uriPath,
+	parseProgramLine,
+	parseParseFailure,
+	parseAnalysisSignal,
+	analysisVerdict,
+	analysisEvidence,
+	rootRelativeMessage
 };

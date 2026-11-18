@@ -41,22 +41,22 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 491,
+		"files": 495,
 		"byRoot": {
 			"apps": 201,
 			"packages": 141,
-			"scripts": 119,
+			"scripts": 123,
 			"verif": 30
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 470
+			".ts": 474
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
-			"excluded by **/*.test.ts": 567,
+			"excluded by **/*.test.ts": 568,
 			"excluded by **/__tests__/**": 4
 		}
 	},
@@ -432,6 +432,7 @@
 		"scripts/gate-tail.ts",
 		"scripts/gen-freshness-core.ts",
 		"scripts/gen-freshness.ts",
+		"scripts/monthly-due.ts",
 		"scripts/mutants/apply.ts",
 		"scripts/mutants/ledger.ts",
 		"scripts/mutants/measured.ts",
@@ -513,12 +514,15 @@
 		"scripts/reviewer-qual/scoring-corpus.ts",
 		"scripts/reviewer-qual/transports.ts",
 		"scripts/slice-ledger.ts",
+		"scripts/sonar/baseline.ts",
 		"scripts/sonar/batch-runner.cjs",
 		"scripts/sonar/census.ts",
 		"scripts/sonar/compare.ts",
 		"scripts/sonar/exceptions.ts",
+		"scripts/sonar/git.ts",
 		"scripts/sonar/runner-core.cjs",
 		"scripts/sonar/scope.ts",
+		"scripts/sonar/sweep.ts",
 		"scripts/spec-obligations.ts",
 		"scripts/toolchain/boundary.ts",
 		"scripts/toolchain/check.ts",

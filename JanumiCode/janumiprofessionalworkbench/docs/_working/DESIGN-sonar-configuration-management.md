@@ -127,7 +127,7 @@ These inform the design and bind nothing:
 ## 3. Findings
 
 **F-1. No build step runs Sonar, and campaigns are far apart.**
-- `docs/operations/sonarqube.md:32` — "**No gate or CI step runs a scan today.**" `package.json:10-45` (~~`:10-43`~~ until package T0, `8cc18d7e`, added two scripts to it) names no Sonar
+- `docs/operations/sonarqube.md:32` — "**No gate or CI step runs a scan today.**" (as it read until package S4 had the gate run the monthly sweep when due) `package.json:10-45` (as it read until package S1, `1b6cc06b`, added its Sonar scripts; ~~`:10-43`~~ until package T0, `8cc18d7e`, added two scripts to it) names no Sonar
   script.
 - JPWB's `.github/workflows/ci.yml` sits "where Actions does not look" (REG-F-419, register `:36728-36731`).
 - 29 commits whose subjects name Sonar remediation fall into six date groups (history reviewer; re-derived with
@@ -487,7 +487,7 @@ takes about 23 minutes, and a diff is empty once work is committed (F-11). (e) A
   (J4). ESLint fails on its own only on an empty population (F-7); losing part of it passes.
 - **Pins.** eslint, @eslint/js, typescript-eslint and the three plugins are pinned exactly, because the lint baseline
   pins their output, as `JAN-TOOLCUR`'s D8 pins vitest and @vitest/coverage-v8 for the coverage floor; they join the
-  matrix's lint group (G3). Today the first three are caret ranges (`package.json:51`, `:56`, `:61`; ~~`:47`, `:52`, `:57`~~ until packages S1, `1b6cc06b`, and S5 added four scripts above them; ~~`:45`, `:50`, `:55`~~ until package T0, `8cc18d7e`, added lines above them). unicorn 65.0.1,
+  matrix's lint group (G3). Today the first three are caret ranges (`package.json:53`, `:58`, `:63`; ~~`:51`, `:56`, `:61`~~ until package S4 added two scripts above them; ~~`:47`, `:52`, `:57`~~ until packages S1, `1b6cc06b`, and S5 added four scripts above them; ~~`:45`, `:50`, `:55`~~ until package T0, `8cc18d7e`, added lines above them). unicorn 65.0.1,
   which SonarJS 14.4 bundles, declares ESLint ">=9.38.0", so it admits ESLint 10 too (whether it runs there is
   unmeasured); 79.0.0 needs ">=10.4" (web-sonar option B). Parity with the engine argues for 65.0.1 on either major.
 

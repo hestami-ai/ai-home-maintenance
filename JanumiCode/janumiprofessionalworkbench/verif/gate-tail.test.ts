@@ -41,7 +41,10 @@ describe('JAN-CRITREAD J2-3 — gate:tail runs the check and the browser tests, 
 		]);
 		for (const s of GATE_STEPS)
 			expect(scripts(`${s.cwd === '.' ? '' : `${s.cwd}/`}package.json`)[s.script], `${s.cwd}:${s.script}`).toBeTypeOf('string');
-		expect(scripts('package.json')['gate:tail']).toBe('bun run scripts/gate-tail.ts');
+		// JAN-SONARCM S4 (the sponsor's ruling of 2026-11-18, "gate runs it when due"): after the runner's two steps, and
+		// only when both passed, the tail runs the monthly Sonar sweep when it is due. It never fails the tail, and its
+		// step list, which the sequencing pin follows, is unchanged.
+		expect(scripts('package.json')['gate:tail']).toBe('bun run scripts/gate-tail.ts && bun run monthly:due');
 		expect(scripts('package.json')['reviewer:qual:check']).toBe('bun --conditions=source scripts/reviewer-qual/check.ts');
 	});
 

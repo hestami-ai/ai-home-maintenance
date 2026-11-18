@@ -4,18 +4,22 @@
  * roadmap S1). Ported from cycle 6's `compare_sweeps.py`, which compared two of the old runner's worklists.
  *
  * WHAT IT REFUSES (exit 2), because the comparison would not mean anything (J2, J3; the design's V-15):
- * - a run that does not record its engine version, its rule set's hash or its census's hash;
+ * - a run that does not record each of its engine's four versions, its rule set's hash or its census's hash;
  * - two runs under different engines ("Counts are compared only under the same engine version");
  * - two runs under different rule sets (a finding "cleared" by a rule no longer run is not cleared);
- * - a run the runner refused, whose results are not a run's.
- * Two runs whose censuses differ are compared: a scope that grew between them is ordinary, and it is reported.
+ * - a run the runner refused, or one that never finished (a crash leaves its record "running"): neither holds a
+ *   run's results;
+ * - a run recorded before S4 (`jpwb-sonar-run/1`), whose "ok" did not prove a file analysed;
+ * - a record that cannot be read.
+ * Two runs whose censuses differ are compared: a scope that grew between them is ordinary, and it is reported. So is a
+ * different Node: it runs the analyzer, but it is not the engine J3 binds.
  *
  * HOW FINDINGS ARE MATCHED. Per file, as a multiset of (rule, message), because an edit moves line numbers. S3776's
  * message carries the complexity, so a lower complexity shows as one cleared and one introduced, both printed. Only
- * files the AFTER run analysed are compared; a file either run did not analyse is listed as not compared, never as
- * clean (J4).
+ * files the AFTER run analysed are compared; a file either run did not analyse, or the AFTER run listed and never
+ * reached, is listed as not compared, never as clean (J4). A comparison of no file at all is not a result (J4).
  *
- * exit: 0 compared; 1 with --fail-on-introduced, a finding was introduced; 2 refused.
+ * exit: 0 compared; 1 with --fail-on-introduced, a finding was introduced; 2 refused; 3 nothing compared.
  */
 
 import { readFileSync } from 'node:fs';
@@ -29,16 +33,26 @@ export interface Finding {
 
 export interface FileResult {
 	readonly status: string;
+	readonly reason?: string;
 	readonly findings: readonly Finding[];
 }
 
 export interface RunRecord {
+	readonly schema?: string;
 	readonly status?: string;
 	readonly refusal?: string;
+	readonly node?: { readonly version?: string };
 	readonly engine?: Readonly<Record<string, string | undefined>>;
 	readonly ruleSet?: { readonly sha256?: string };
 	readonly census?: { readonly sha256?: string };
+	readonly files?: { readonly notAnalysed?: readonly { readonly file: string; readonly status: string; readonly reason?: string }[] };
 }
+
+/** The run record this tool reads: the runner's since S4, whose "ok" means the analyzer named the file. */
+export const RUN_SCHEMA = 'jpwb-sonar-run/2';
+
+/** A finished run's statuses: every listed file analysed, or some named as not analysed (J4). */
+const FINISHED = new Set(['complete', 'incomplete']);
 
 export interface Run {
 	readonly dir: string;
@@ -59,8 +73,14 @@ export function loadRun(dir: string): Run {
 export function recordProblems(run: Run): string[] {
 	const r = run.record;
 	const problems: string[] = [];
+	if (r.schema !== RUN_SCHEMA) problems.push(`${run.dir}: its record is ${JSON.stringify(r.schema)}, not ${RUN_SCHEMA}: a run before S4 took a dropped file for analysed`);
 	if (r.status === 'refused') problems.push(`${run.dir}: the runner refused this run (${r.refusal ?? 'no reason recorded'})`);
-	if (typeof r.engine?.sonarjs !== 'string' || r.engine.sonarjs === '') problems.push(`${run.dir}: no engine version recorded`);
+	else if (!FINISHED.has(r.status ?? '')) problems.push(`${run.dir}: the run never finished (its record says ${JSON.stringify(r.status)}): its results are partial`);
+	for (const field of ENGINE_FIELDS) {
+		const v = r.engine?.[field];
+		if (typeof v === 'string' && v !== '') continue;
+		problems.push(field === 'sonarjs' ? `${run.dir}: no engine version recorded` : `${run.dir}: no ${field} version recorded`);
+	}
 	if (typeof r.ruleSet?.sha256 !== 'string' || r.ruleSet.sha256 === '') problems.push(`${run.dir}: no rule-set hash recorded`);
 	if (typeof r.census?.sha256 !== 'string' || r.census.sha256 === '') problems.push(`${run.dir}: no census hash recorded`);
 	return problems;
@@ -122,14 +142,26 @@ export interface Comparison {
 	readonly notCompared: readonly { file: string; why: string }[];
 	readonly cleared: number;
 	readonly introduced: number;
+	/** How many files both runs analysed and were compared; none is no result (J4). */
+	readonly compared: number;
 	readonly censusChanged: boolean;
+	/** The two runs' Node versions, when they differ: reported, never refused. */
+	readonly nodeChanged?: { readonly before: string; readonly after: string };
+}
+
+function statusText(r: FileResult): string {
+	return r.reason === undefined ? r.status : `${r.status}: ${r.reason}`;
 }
 
 function notComparedReason(before: Run, after: Run, file: string): string | undefined {
 	const a = after.results[file];
-	if (a?.status !== 'ok') return `the after run did not analyse it (${a?.status ?? 'absent'})`;
+	if (a === undefined) {
+		const listed = after.record.files?.notAnalysed?.find((x) => x.file === file);
+		return `the after run did not reach it (${listed?.status ?? 'absent'})`;
+	}
+	if (a.status !== 'ok') return `the after run did not analyse it (${statusText(a)})`;
 	const b = before.results[file];
-	if (b !== undefined && b.status !== 'ok') return `the before run did not analyse it (${b.status})`;
+	if (b !== undefined && b.status !== 'ok') return `the before run did not analyse it (${statusText(b)})`;
 	return undefined;
 }
 
@@ -137,7 +169,8 @@ function notComparedReason(before: Run, after: Run, file: string): string | unde
 export function compareRuns(before: Run, after: Run, only?: ReadonlySet<string>): Comparison {
 	const files: FileComparison[] = [];
 	const notCompared: { file: string; why: string }[] = [];
-	const names = Object.keys(after.results)
+	const listedNotReached = (after.record.files?.notAnalysed ?? []).map((x) => x.file).filter((f) => after.results[f] === undefined);
+	const names = [...new Set([...Object.keys(after.results), ...listedNotReached])]
 		.filter((f) => only === undefined || only.has(f))
 		.sort((x, y) => Number(x > y) - Number(x < y));
 	for (const file of names) {
@@ -159,12 +192,15 @@ export function compareRuns(before: Run, after: Run, only?: ReadonlySet<string>)
 		}
 	}
 	const sum = (xs: readonly { count: number }[]): number => xs.reduce((n, x) => n + x.count, 0);
+	const nodes = { before: before.record.node?.version ?? '(none)', after: after.record.node?.version ?? '(none)' };
 	return {
 		files,
 		notCompared,
 		cleared: files.reduce((n, f) => n + sum(f.cleared), 0),
 		introduced: files.reduce((n, f) => n + sum(f.introduced), 0),
-		censusChanged: before.record.census?.sha256 !== after.record.census?.sha256
+		compared: names.length - notCompared.length,
+		censusChanged: before.record.census?.sha256 !== after.record.census?.sha256,
+		...(nodes.before === nodes.after ? {} : { nodeChanged: nodes })
 	};
 }
 
@@ -177,6 +213,7 @@ export function render(c: Comparison): string {
 	}
 	for (const n of c.notCompared) lines.push(`NOT COMPARED ${n.file}: ${n.why}`);
 	if (c.censusChanged) lines.push('(the two runs used different scope censuses; files present in both are compared)');
+	if (c.nodeChanged !== undefined) lines.push(`(the two runs ran on different Node versions, ${c.nodeChanged.before} before and ${c.nodeChanged.after} after: reported, not refused)`);
 	lines.push(`TOTAL cleared ${c.cleared} | introduced ${c.introduced} | not compared ${c.notCompared.length}`);
 	return `${lines.join('\n')}\n`;
 }
@@ -189,8 +226,15 @@ export function main(argv: readonly string[], out: (s: string) => void, err: (s:
 		return 2;
 	}
 	const [beforeDir = '', afterDir = ''] = positional;
-	const before = loadRun(resolve(beforeDir));
-	const after = loadRun(resolve(afterDir));
+	let before: Run;
+	let after: Run;
+	try {
+		before = loadRun(resolve(beforeDir));
+		after = loadRun(resolve(afterDir));
+	} catch (e) {
+		err(`sonar:compare refused: a run's record cannot be read (${e instanceof Error ? e.message : String(e)})\n`);
+		return 2;
+	}
 	const problems = comparabilityProblems(before, after);
 	if (problems.length > 0) {
 		err(`sonar:compare refused: ${problems.join('; ')}\n`);
@@ -207,6 +251,10 @@ export function main(argv: readonly string[], out: (s: string) => void, err: (s:
 				);
 	const c = compareRuns(before, after, only);
 	out(render(c));
+	if (c.compared === 0) {
+		err('sonar:compare: no file was compared, so there is no result (J4)\n');
+		return 3;
+	}
 	return argv.includes('--fail-on-introduced') && c.introduced > 0 ? 1 : 0;
 }
 

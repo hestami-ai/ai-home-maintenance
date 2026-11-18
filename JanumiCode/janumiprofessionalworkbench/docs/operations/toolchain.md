@@ -216,6 +216,12 @@ security trigger only, never a gate step: dependency scanning stays deferred as 
 Act between reviews on: a security advisory on a used component (within days); an end of life within 90 days; a blocked
 upgrade's blocker lifting; a needed feature.
 
+**Owner and next due** (the sponsor's ruling of 2026-11-18). An agent, named by the sponsor, runs
+`bun run toolchain:review` each month and resolves what it finds. The review stays out of the gate: it runs `bun
+audit` and reads the network (REG-Q-049). The next review is due a month after the date of the newest report in
+`docs/operations/toolchain-reviews/`. The Sonar sweep beside it is run by the gate when due
+(`docs/operations/sonarqube.md` §9).
+
 ## The boundary step's population guard (D-4)
 
 `bun run boundary` first runs the rules' cruise unchanged, then `scripts/toolchain/boundary.ts`, which runs its own

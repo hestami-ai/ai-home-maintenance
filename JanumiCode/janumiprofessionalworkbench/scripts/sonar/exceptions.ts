@@ -13,7 +13,10 @@
  * - each declared pin: the folder a test pins, its pin's words still in that test (route (b));
  * - the scan of the Sonar scope: every ESLint directive that can turn a rule off is a marker; each marker joins its
  *   entry, and each entry has its markers (V-8's third and fourth limbs); no comment starts with NOSONAR (V-10);
- * - the page, byte for byte what the register generates.
+ * - the page, byte for byte what the register generates;
+ * - each baseline (S4; D-2's record, "Each baseline is one entry in the exceptions register"): its §7.4 fields and
+ *   approval, as an exception's, and its join: its file holds the baseline's form, and the file's `approved` block
+ *   is the record it names.
  *
  * usage: bun run sonar:exceptions [--check] [--root=<dir>]
  * exit:  0 the page written (or, with --check, every check holds); 1 a defect, each printed, and nothing written;
@@ -23,6 +26,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import { ENGINE_FIELDS, parseBaseline } from './baseline.js';
 import { freshCensus, JPWB_ROOT } from './census.js';
 
 export const REGISTER_FILE = 'docs/operations/sonar-exceptions.json';
@@ -77,6 +81,20 @@ export interface Entry {
 	readonly term: Term;
 }
 
+/** A baseline (S4): findings older than the gate, held as counts that may only fall, in its file. */
+export interface BaselineItem {
+	readonly id: string;
+	readonly tool: string;
+	readonly kind: string;
+	readonly file: string;
+	readonly why: string;
+	readonly risk: string;
+	readonly controls: string;
+	readonly approval: Approval;
+	readonly owner: string;
+	readonly term: Term;
+}
+
 export interface PinnedFolder {
 	readonly folder: string;
 	readonly pinnedBy: string;
@@ -121,6 +139,7 @@ export interface Register {
 	readonly schema: string;
 	readonly $comment: string;
 	readonly exceptions: readonly Entry[];
+	readonly baselines: readonly BaselineItem[];
 	readonly pinnedFolders: readonly PinnedFolder[];
 	readonly sharedNames: {
 		readonly $comment: string;
@@ -145,6 +164,11 @@ const ENTRY_FIELDS = new Set([
 	'term'
 ]);
 const TEXT_FIELDS = ['finding', 'why', 'risk', 'controls', 'owner'] as const;
+const BASELINE_TEXT_FIELDS = ['why', 'risk', 'controls', 'owner'] as const;
+const BASELINE_FIELDS = new Set(['id', 'tool', 'kind', 'file', ...BASELINE_TEXT_FIELDS, 'approval', 'term']);
+const BASELINE_ID = /^BASE-\d{3}$/;
+/** The register's top-level keys; any other is refused, so nothing can sit in the file unread. */
+const REGISTER_KEYS = new Set(['schema', '$comment', 'exceptions', 'baselines', 'pinnedFolders', 'sharedNames', 'markerProof']);
 const ID = /^EXC-\d{3}$/;
 const RULE_KEY = /^(?:javascript|typescript):S\d+$/;
 const ESLINT_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?(?:[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9-]*$/;
@@ -173,9 +197,9 @@ export function isDate(v: unknown): v is string {
 	return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
 
-function textProblems(id: string, e: Json): string[] {
+function textProblems(id: string, e: Json, fields: readonly string[] = TEXT_FIELDS): string[] {
 	const out: string[] = [];
-	for (const field of TEXT_FIELDS) {
+	for (const field of fields) {
 		const v = e[field];
 		if (!isText(v)) out.push(`${id}: "${field}" is missing or empty (JAN-ENGC-001 §7.4)`);
 		else if (/[\r\n]/.test(v)) out.push(`${id}: "${field}" holds a line break; write it as one line`);
@@ -265,6 +289,23 @@ export function entryProblems(entry: unknown, ruleKeys: ReadonlySet<string>): st
 	];
 }
 
+/** One baseline's form (S4): an id no marker can cite, the engine's tool and kind, its file, and §7.4's fields. */
+export function baselineItemProblems(item: unknown): string[] {
+	if (!isObject(item)) return ['a baseline is not an object'];
+	const id = typeof item.id === 'string' && BASELINE_ID.test(item.id) ? item.id : undefined;
+	if (id === undefined) return [`a baseline's "id" must be BASE- and three digits, not ${JSON.stringify(item.id)}`];
+	const unknown = Object.keys(item).filter((k) => !BASELINE_FIELDS.has(k));
+	return [
+		...unknown.map((k) => `${id}: unknown field "${k}"`),
+		...(item.tool === 'SonarJS' ? [] : [`${id}: "tool" must be "SonarJS", not ${JSON.stringify(item.tool)}`]),
+		...(item.kind === 'engine' ? [] : [`${id}: "kind" must be "engine", not ${JSON.stringify(item.kind)}`]),
+		...(isText(item.file) ? [] : [`${id}: "file" must name the baseline's file`]),
+		...textProblems(id, item, BASELINE_TEXT_FIELDS),
+		...approvalFormProblems(id, item.approval),
+		...termProblems(id, item.term)
+	];
+}
+
 function pinnedFolderProblems(folders: unknown): string[] {
 	if (!Array.isArray(folders)) return ['"pinnedFolders" must be a list'];
 	const out: string[] = [];
@@ -294,11 +335,18 @@ export function registerProblems(r: unknown, ruleKeys: ReadonlySet<string>): str
 	if (!isObject(r)) return [`${REGISTER_FILE} is not a JSON object`];
 	if (r.schema !== REGISTER_SCHEMA) return [`${REGISTER_FILE}: "schema" must be ${REGISTER_SCHEMA}, not ${JSON.stringify(r.schema)}`];
 	if (!Array.isArray(r.exceptions)) return [`${REGISTER_FILE}: "exceptions" must be a list`];
-	const out: string[] = [];
+	if (!Array.isArray(r.baselines)) return [`${REGISTER_FILE}: "baselines" must be a list`];
+	const out: string[] = Object.keys(r)
+		.filter((k) => !REGISTER_KEYS.has(k))
+		.map((k) => `${REGISTER_FILE}: unknown top-level key "${k}"`);
 	const ids = new Map<string, number>();
 	for (const e of r.exceptions as unknown[]) {
 		out.push(...entryProblems(e, ruleKeys));
 		if (isObject(e) && typeof e.id === 'string') ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
+	}
+	for (const b of r.baselines as unknown[]) {
+		out.push(...baselineItemProblems(b));
+		if (isObject(b) && typeof b.id === 'string') ids.set(b.id, (ids.get(b.id) ?? 0) + 1);
 	}
 	for (const [id, n] of ids) if (n > 1) out.push(`${id}: ${n} entries have this id`);
 	out.push(...pinnedFolderProblems(r.pinnedFolders), ...recordProblems(r));
@@ -355,7 +403,13 @@ function delegationProblem(id: string, ruling: string, delegation: string, rulin
 	return undefined;
 }
 
-function kindProblem(entry: Entry, r: Ruling, rulings: ReadonlyMap<string, Ruling>): string | undefined {
+/** What an approval is checked on: an exception or a baseline, each an id with its approval. */
+interface Approved {
+	readonly id: string;
+	readonly approval: Approval;
+}
+
+function kindProblem(entry: Approved, r: Ruling, rulings: ReadonlyMap<string, Ruling>): string | undefined {
 	const { id, approval } = entry;
 	if (approval.kind === 'sponsor') {
 		return r.title.startsWith(SPONSOR_RULING)
@@ -368,7 +422,7 @@ function kindProblem(entry: Entry, r: Ruling, rulings: ReadonlyMap<string, Rulin
 }
 
 /** One entry's approval against the decision register. Not the author: the sponsor, or a delegation the sponsor made. */
-export function approvalProblems(entry: Entry, rulings: ReadonlyMap<string, Ruling>): string[] {
+export function approvalProblems(entry: Approved, rulings: ReadonlyMap<string, Ruling>): string[] {
 	const { id, approval } = entry;
 	const r = rulings.get(approval.ruling);
 	if (r === undefined) return [`${id}: its approval cites ${approval.ruling}, which the decision register does not hold (${RULINGS_FILE})`];
@@ -376,7 +430,7 @@ export function approvalProblems(entry: Entry, rulings: ReadonlyMap<string, Ruli
 	const out: string[] = [];
 	const kind = kindProblem(entry, r, rulings);
 	if (kind !== undefined) out.push(kind);
-	// The id as a word: not inside a longer name or number (an id is EXC- and three digits, so it holds no pattern syntax).
+	// The id as a word: not inside a longer name or number (an id is EXC- or BASE- and three digits: no pattern syntax).
 	if (!new RegExp(`(?<![A-Za-z0-9_])${id}(?![A-Za-z0-9_])`, 'u').test(r.text)) out.push(`${id}: ${approval.ruling} does not name ${id}`);
 	return out;
 }
@@ -618,6 +672,48 @@ export function joinProblems(register: Register, markers: readonly Marker[], sco
 	return out;
 }
 
+/** A recorded run's identity, as far as a baseline's join reads it. */
+interface RecordedRun {
+	readonly tree?: { readonly head?: string };
+	readonly engine?: Readonly<Record<string, string | undefined>>;
+	readonly ruleSet?: { readonly sha256?: string };
+	readonly census?: { readonly sha256?: string };
+}
+
+function recordedRun(read: (path: string) => string | undefined, record: string): RecordedRun | undefined {
+	const text = read(`${record}/run.json`);
+	if (text === undefined) return undefined;
+	try {
+		return JSON.parse(text) as RecordedRun;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * A baseline's join (S4): its file holds the baseline's form, its `approved` block is the record it names (the
+ * commit, the engine and the hashes it ran under), and its last sweep's record is there.
+ */
+export function baselineJoinProblems(item: BaselineItem, read: (path: string) => string | undefined): string[] {
+	const text = read(item.file);
+	if (text === undefined) return [`${item.id}: its baseline file ${item.file} cannot be read`];
+	const parsed = parseBaseline(text);
+	if (parsed.baseline === undefined) return parsed.problems.map((p) => `${item.id}: ${p}`);
+	const a = parsed.baseline.approved;
+	const run = recordedRun(read, a.record);
+	if (run === undefined) return [`${item.id}: its approved record ${a.record}/run.json cannot be read`];
+	const out: string[] = [];
+	if (run.tree?.head !== a.commit) out.push(`${item.id}: its approved block names the commit ${a.commit}, and its record ran on ${run.tree?.head ?? 'none'}`);
+	for (const f of ENGINE_FIELDS) {
+		if (run.engine?.[f] !== a.engine[f]) out.push(`${item.id}: its approved block names ${f} ${a.engine[f]}, and its record ran ${run.engine?.[f] ?? 'none'}`);
+	}
+	if (run.ruleSet?.sha256 !== a.ruleSet) out.push(`${item.id}: its approved block's rule-set hash is not its record's`);
+	if (run.census?.sha256 !== a.census) out.push(`${item.id}: its approved block's census hash is not its record's`);
+	const last = parsed.baseline.lastSweep.record;
+	if (recordedRun(read, last) === undefined) out.push(`${item.id}: its last sweep's record ${last}/run.json cannot be read`);
+	return out;
+}
+
 /** Each declared pin's words must still be in the test that pins the folder. `read` gives a file's text, or undefined. */
 export function pinProblems(folders: readonly PinnedFolder[], read: (path: string) => string | undefined): string[] {
 	const out: string[] = [];
@@ -632,7 +728,7 @@ export function pinProblems(folders: readonly PinnedFolder[], read: (path: strin
 /** The dates that have passed on `today` (YYYY-MM-DD): listed by --check, judged by S4's sweep, never by the gate. */
 export function passedDates(register: Register, today: string): string[] {
 	const out: string[] = [];
-	for (const e of register.exceptions) {
+	for (const e of [...register.exceptions, ...register.baselines]) {
 		if (e.term.expiry !== undefined && e.term.expiry < today) out.push(`${e.id}: its expiry, ${e.term.expiry}, has passed`);
 		if (e.term.review !== undefined && e.term.review < today) out.push(`${e.id}: its review date, ${e.term.review}, has passed`);
 	}
@@ -667,8 +763,12 @@ function whereText(e: Entry): string {
 	return (e.locations ?? []).map((l) => `${code(l.path)} (${l.markers} marker(s))`).join(', ');
 }
 
+function approver(a: Approval): string {
+	return a.kind === 'sponsor' ? 'the sponsor' : 'a delegation the register records';
+}
+
 function entrySection(e: Entry): string[] {
-	const by = e.approval.kind === 'sponsor' ? 'the sponsor' : 'a delegation the register records';
+	const by = approver(e.approval);
 	return [
 		`### ${e.id} · ${e.rule.key} (${code(e.rule.eslintName)})`,
 		'',
@@ -680,6 +780,21 @@ function entrySection(e: Entry): string[] {
 		`- **Approved by:** ${e.approval.ruling}, a ruling of ${by}.`,
 		`- **Owner:** ${e.owner}`,
 		`- **Term:** ${termText(e.term)}`,
+		''
+	];
+}
+
+function baselineSection(b: BaselineItem): string[] {
+	return [
+		`### ${b.id} · the ${b.kind} baseline`,
+		'',
+		`- **File:** ${code(b.file)}`,
+		`- **Why it is held:** ${b.why}`,
+		`- **Risk:** ${b.risk}`,
+		`- **Compensating controls:** ${b.controls}`,
+		`- **Approved by:** ${b.approval.ruling}, a ruling of ${approver(b.approval)}.`,
+		`- **Owner:** ${b.owner}`,
+		`- **Term:** ${termText(b.term)}`,
 		''
 	];
 }
@@ -720,6 +835,11 @@ export function renderPage(register: Register): string {
 		'## Exceptions',
 		'',
 		...(entries.length === 0 ? ['No exception is recorded.', ''] : entries.flatMap(entrySection)),
+		'## Baselines',
+		'',
+		'Findings older than the gate, held as counts per file and rule that may only fall (JAN-SONARCM D-2 and D-4). Each baseline is one item, with its file; the procedure is `docs/operations/sonarqube.md` §9.',
+		'',
+		...(register.baselines.length === 0 ? ['No baseline is recorded.', ''] : register.baselines.flatMap(baselineSection)),
 		'## Folders whose bytes a test pins',
 		'',
 		'A finding in these folders cannot take a marker without re-pinning the test, so its entry is `pinned`: located by path, rule and count, and held by the engine baseline (route (b)).',
@@ -826,6 +946,7 @@ export function problemsOf(c: CheckInputs): string[] {
 	const scan = scanScope(c.files);
 	return [
 		...register.exceptions.flatMap((e) => approvalProblems(e, rulings)),
+		...register.baselines.flatMap((b) => [...approvalProblems(b, rulings), ...baselineJoinProblems(b, c.read)]),
 		...pinProblems(register.pinnedFolders, c.read),
 		...scan.problems,
 		...joinProblems(register, scan.markers, new Set(c.files.map((f) => f.path))),

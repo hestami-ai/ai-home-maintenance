@@ -178,6 +178,8 @@ class Run {
 		this.logFile = path.join(args.out, 'ls-log.txt');
 		/** @type {import('node:child_process').ChildProcessWithoutNullStreams | undefined} */
 		this.child = undefined;
+		/** What the server's log says it analysed, matched to each file by the path a line names (S4). */
+		this.evidence = core.analysisEvidence();
 	}
 
 	/** @param {string} line */
@@ -376,6 +378,7 @@ class Run {
 
 	/** @param {string} text */
 	onLog(text) {
+		this.evidence.observe(text, this.current === undefined ? undefined : path.join(JPWB_ROOT, this.current.file));
 		this.checkEchoes(text);
 		const am = /Analysis detected (\d+) issues?/.exec(text);
 		if (am !== null && this.current !== undefined && Date.now() - this.current.openTime > 700) {
@@ -480,7 +483,7 @@ class Run {
 			rule: d.code?.value ?? d.code ?? d.data?.ruleKey ?? '?',
 			line: d.range.start.line + 1,
 			column: d.range.start.character + 1,
-			message: d.message,
+			message: core.rootRelativeMessage(String(d.message ?? ''), JPWB_ROOT),
 			severity: d.severity,
 			impacts: d.data?.impacts
 		}));
@@ -494,6 +497,7 @@ class Run {
 	}
 
 	finish() {
+		this.judgeAnalysis();
 		const listed = this.plan.files.length;
 		const analysed = Object.values(this.results).filter((r) => r.status === 'ok').length;
 		const anyTs = Object.entries(this.results).some(([f, r]) => r.status === 'ok' && !r.reused && languageIdOf(f) === 'typescript');
@@ -505,6 +509,20 @@ class Run {
 		const code = core.exitCodeFor(listed, analysed);
 		this.write(code === core.EXIT.OK ? 'complete' : 'incomplete');
 		return this.stop(code);
+	}
+
+	/**
+	 * Every file the run settled as "ok" is judged by what the analyzer logged, now that every line has arrived (S4):
+	 * one it never named, or whose parse failed, is not analysed, with the server's evidence.
+	 */
+	judgeAnalysis() {
+		for (const [file, r] of Object.entries(this.results)) {
+			if (r.status !== 'ok' || r.reused === true) continue;
+			const verdict = this.evidence.verdict(path.join(JPWB_ROOT, file));
+			if (verdict.analysed) continue;
+			this.results[file] = { ...r, status: 'not analysed', reason: verdict.reason };
+			console.log(`not analysed: ${file}: ${verdict.reason}`);
+		}
 	}
 
 	/** @param {string} reason */
@@ -538,7 +556,9 @@ class Run {
 	 */
 	write(status, refusal) {
 		const results = this.results;
-		const notAnalysed = this.plan.files.filter((f) => results[f]?.status !== 'ok').map((f) => ({ file: f, status: results[f]?.status ?? 'not reached' }));
+		const notAnalysed = this.plan.files
+			.filter((f) => results[f]?.status !== 'ok')
+			.map((f) => ({ file: f, status: results[f]?.status ?? 'not reached', reason: results[f]?.reason }));
 		/** @type {Record<string, number>} */
 		const byRule = {};
 		for (const r of Object.values(results)) for (const f of r.findings ?? []) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;

@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import { afterAll, describe, expect, it } from 'vitest';
+import { BASELINE_FILE } from '../scripts/sonar/baseline.js';
 import {
 	checkTree,
 	commentsOf,
@@ -74,7 +75,7 @@ const RULINGS = [
 	'',
 	'### REG-D-990 — SPONSOR RULING: the first exceptions',
 	'',
-	'EXC-001 and EXC-002 are approved, each for the reason its entry gives.',
+	'EXC-001 and EXC-002 are approved, each for the reason its entry gives; and BASE-001, the engine baseline.',
 	'',
 	'### REG-D-991 — SPONSOR RULING: the lead may approve exceptions',
 	'',
@@ -86,7 +87,7 @@ const RULINGS = [
 	'',
 	"### REG-D-993 — DECISION: a lead's own decision",
 	'',
-	'It names EXC-001 and EXC-003.',
+	'It names EXC-001, EXC-003 and BASE-001.',
 	'',
 	'### ~~REG-D-994~~ — SPONSOR RULING: struck',
 	'',
@@ -145,6 +146,7 @@ function baseRegister(): Json {
 				term: { temporary: true, removal: 'when the parser of record accepts the chain', expiry: '2027-06-30' }
 			})
 		],
+		baselines: [],
 		pinnedFolders: [{ folder: 'verif/fixtures/phase7/reference/', pinnedBy: PIN_TEST, pin: PIN }],
 		sharedNames: { $comment: 'A fixture.', derivedFrom: {}, names: [] },
 		markerProof: { $comment: 'A fixture.', runs: [], cases: [] }
@@ -854,5 +856,132 @@ describe("V-9's record and the shared names", () => {
 		expect(run).toBeDefined();
 		const doctored = { ...run!, engine: { ...run!.engine, sonarjs: '14.5.0.1' } };
 		expect(engineDrift([doctored], pins)).toEqual([`${doctored.id}: sonarjs 14.5.0.1, the matrix pins ${pins.sonarjs}`]);
+	});
+});
+
+describe('S4: the baselines, each fault alone (D-2: "Each baseline is one entry in the exceptions register")', () => {
+	const RECORD = 'docs/operations/sonar-cycles/sweep-2026-11-18';
+	const COMMIT = 'c'.repeat(40);
+	const ENGINE = { extension: '6.3.0', languageServer: '6.3.0.79979', sonarjs: '14.4.0.46458', jre: '21.0.12.1' };
+	const provenance = (): Json => ({
+		record: RECORD,
+		commit: COMMIT,
+		date: '2026-11-18',
+		engine: { ...ENGINE },
+		node: '24.22.3',
+		ruleSet: 'a'.repeat(64),
+		census: 'b'.repeat(64),
+		scopeSettings: 'd'.repeat(64)
+	});
+	const item = (more: Json = {}): Json => ({
+		id: 'BASE-001',
+		tool: 'SonarJS',
+		kind: 'engine',
+		file: BASELINE_FILE,
+		why: 'Findings older than the gate.',
+		risk: 'A held finding is not fixed while it is held.',
+		controls: 'Its counts may only fall.',
+		approval: { ruling: 'REG-D-990', kind: 'sponsor' },
+		owner: 'an agent, named by the sponsor',
+		term: { temporary: false },
+		...more
+	});
+	const baselineFile = (): Json => ({
+		note: 'A fixture.',
+		generator: 'A fixture.',
+		approved: provenance(),
+		lastSweep: provenance(),
+		notAnalysed: {},
+		files: { 'scripts/a.ts': { 'typescript:S3776': 1 } }
+	});
+	const recordedRun = (): Json => ({ tree: { head: COMMIT }, engine: { ...ENGINE }, ruleSet: { sha256: 'a'.repeat(64) }, census: { sha256: 'b'.repeat(64) } });
+
+	/** The fixture with BASE-001: its item in the register, its file and its record readable. */
+	function withBaseline(more: Json = {}, file: Json = baselineFile(), run: Json = recordedRun()): Fixture {
+		const f = fixture();
+		(f.register.baselines as Json[]).push(item(more));
+		f.pins[BASELINE_FILE] = JSON.stringify(file);
+		f.pins[`${RECORD}/run.json`] = JSON.stringify(run);
+		return f;
+	}
+
+	it('CONTROL — a baseline with its fields, a sponsor ruling that names it, its file and its record passes every check', () => {
+		expect(problems(withBaseline())).toEqual([]);
+		expect(renderPage(withBaseline().register as unknown as Register)).toContain('### BASE-001 · the engine baseline');
+	});
+
+	it('PREDICTED RED — a baseline with no owner (V-8\'s first limb, for a baseline)', () => {
+		const f = withBaseline();
+		delete (f.register.baselines as Json[])[0]!.owner;
+		expect(problems(f)).toEqual(['BASE-001: "owner" is missing or empty (JAN-ENGC-001 §7.4)']);
+	});
+
+	it("PREDICTED RED — a baseline approved by a lead's own DECISION", () => {
+		expect(problems(withBaseline({ approval: { ruling: 'REG-D-993', kind: 'sponsor' } }))).toEqual([
+			'BASE-001: its approval is "sponsor", but REG-D-993 is not a sponsor ruling (its heading reads "DECISION: a lead\'s own decision")'
+		]);
+	});
+
+	it('PREDICTED RED — a ruling that does not name the baseline', () => {
+		expect(problems(withBaseline({ approval: { ruling: 'REG-D-997', kind: 'sponsor' } }))).toEqual(['BASE-001: REG-D-997 does not name BASE-001']);
+	});
+
+	it('PREDICTED RED — a baseline whose file is missing', () => {
+		const f = withBaseline();
+		delete f.pins[BASELINE_FILE];
+		expect(problems(f)).toEqual([`BASE-001: its baseline file ${BASELINE_FILE} cannot be read`]);
+	});
+
+	it('PREDICTED RED — a baseline whose approved block is not its record: the record ran another SonarJS', () => {
+		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), engine: { ...ENGINE, sonarjs: '14.5.0.1' } }))).toEqual([
+			'BASE-001: its approved block names sonarjs 14.4.0.46458, and its record ran 14.5.0.1'
+		]);
+	});
+
+	it("PREDICTED RED — a baseline file that fails its form (V-15): no SonarJS in what it was taken under", () => {
+		const file = baselineFile();
+		(file.approved as Json).engine = { ...ENGINE, sonarjs: '' };
+		expect(problems(withBaseline({}, file))).toEqual([`BASE-001: ${BASELINE_FILE}: "approved.engine" has no sonarjs version`]);
+	});
+
+	it("PREDICTED RED — a baseline's tool, kind and file, each wrong alone", () => {
+		expect(problems(withBaseline({ tool: 'ESLint' }))).toEqual(['BASE-001: "tool" must be "SonarJS", not "ESLint"']);
+		expect(problems(withBaseline({ kind: 'lint' }))).toEqual(['BASE-001: "kind" must be "engine", not "lint"']);
+		const noFile = withBaseline({ file: '' });
+		expect(problems(noFile)).toContain('BASE-001: "file" must name the baseline\'s file');
+	});
+
+	it("PREDICTED RED — a baseline's approved block whose commit, rule set or census is not its record's, and a last sweep with no record", () => {
+		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), tree: { head: 'e'.repeat(40) } }))).toEqual([
+			`BASE-001: its approved block names the commit ${COMMIT}, and its record ran on ${'e'.repeat(40)}`
+		]);
+		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), ruleSet: { sha256: 'f'.repeat(64) } }))).toEqual([
+			"BASE-001: its approved block's rule-set hash is not its record's"
+		]);
+		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), census: { sha256: 'f'.repeat(64) } }))).toEqual(["BASE-001: its approved block's census hash is not its record's"]);
+		const file = baselineFile();
+		(file.lastSweep as Json).record = 'docs/operations/sonar-cycles/sweep-2026-12-18';
+		expect(problems(withBaseline({}, file))).toEqual(['BASE-001: its last sweep\'s record docs/operations/sonar-cycles/sweep-2026-12-18/run.json cannot be read']);
+	});
+
+	it('PREDICTED RED — a top-level key the register does not read, which could otherwise sit there unchecked', () => {
+		const f = fixture();
+		f.register.notes = 'a list nothing reads';
+		expect(problems(f)).toEqual(['docs/operations/sonar-exceptions.json: unknown top-level key "notes"']);
+	});
+
+	it('PREDICTED RED — a register with no "baselines" list', () => {
+		const f = fixture();
+		delete f.register.baselines;
+		expect(problems(f)).toEqual(['docs/operations/sonar-exceptions.json: "baselines" must be a list']);
+	});
+
+	it('PREDICTED RED — a baseline id a marker could take: an EXC id', () => {
+		expect(problems(withBaseline({ id: 'EXC-009' }))).toEqual(['a baseline\'s "id" must be BASE- and three digits, not "EXC-009"']);
+	});
+
+	it("lists a baseline's passed review date with the exceptions' (the gate judges no date)", () => {
+		const f = withBaseline({ term: { temporary: true, review: '2026-12-18' } });
+		expect(passedDates(f.register as unknown as Register, '2026-12-19')).toContain('BASE-001: its review date, 2026-12-18, has passed');
 	});
 });

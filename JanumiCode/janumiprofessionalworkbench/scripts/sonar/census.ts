@@ -9,20 +9,17 @@
  * exit:  0 written (or, with --check, already fresh); 1 with --check, the census is stale (each difference printed).
  */
 
-import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitOut } from './git.js';
 import { CENSUS_FILE, censusDrift, censusOf, PROPERTIES_FILE, renderCensus, type Census } from './scope.js';
 
 export const JPWB_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-/** The tracked files under `root`, relative to it, `/`-separated (git's own form). */
+/** The tracked files under `root`, relative to it, `/`-separated (git's own form), through the tooling's one git site (`git.ts`). */
 export function trackedFiles(root: string): string[] {
-	// S4036: kept - repository tooling asks the operator's own git, found on PATH, for the tracked files; a fixed path would tie the census to one machine (V-2).
-	const r = spawnSync('git', ['-C', root, '--no-optional-locks', 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-	if (r.error !== undefined || r.status !== 0) throw new Error(`git ls-files failed in ${root}: ${r.error?.message ?? r.stderr}`);
-	return r.stdout.split('\0').filter((p) => p !== '');
+	return gitOut(root, ['ls-files', '-z']).split('\0').filter((p) => p !== '');
 }
 
 export function freshCensus(root: string): Census {

@@ -3,19 +3,30 @@
  * records its engine, rule set and census, and both ran the same engine and rule set. Each refusal is a fixture that
  * fails alone, with its own message. The comparison matches findings per file as a multiset of (rule, message), and a
  * file either run did not analyse is listed as not compared, never as clean (J4).
+ *
+ * S4 closed five gaps S1 left, each with its red below: a run that never finished, an engine version missing beside
+ * SonarJS's, a record that cannot be read, a file the second run listed and never reached, and a comparison of nothing;
+ * and a run recorded before S4, whose "ok" did not prove a file analysed, is refused. A different Node is reported.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { comparabilityProblems, compareRuns, loadRun, main, type FileResult, type RunRecord } from '../scripts/sonar/compare.js';
+import { comparabilityProblems, compareRuns, loadRun, main, render, type FileResult, type RunRecord } from '../scripts/sonar/compare.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'jpwb-sonar-compare-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 const ENGINE = { extension: '6.3.0', languageServer: '6.3.0.79979', sonarjs: '14.4.0.46458', jre: '21.0.12.1' };
-const RECORD: RunRecord = { status: 'complete', engine: ENGINE, ruleSet: { sha256: 'rules' }, census: { sha256: 'census' } };
+const RECORD: RunRecord = {
+	schema: 'jpwb-sonar-run/2',
+	status: 'complete',
+	node: { version: '24.22.3' },
+	engine: ENGINE,
+	ruleSet: { sha256: 'rules' },
+	census: { sha256: 'census' }
+};
 
 let n = 0;
 function runFolder(record: RunRecord, results: Record<string, FileResult>): string {
@@ -63,6 +74,26 @@ describe('two comparable runs', () => {
 		const c = compareRuns(loadRun(runFolder(RECORD, BEFORE)), loadRun(runFolder({ ...RECORD, census: { sha256: 'grown' } }, AFTER)));
 		expect(c.censusChanged).toBe(true);
 	});
+
+	it('S4 — compares a finished run with files not analysed, each named with the server\'s reason, never as clean (J4)', () => {
+		const after = { ...AFTER, 'c.ts': { status: 'not analysed', reason: 'the server indexed no file ("0 files indexed")', findings: [] } };
+		const c = compareRuns(loadRun(runFolder(RECORD, BEFORE)), loadRun(runFolder({ ...RECORD, status: 'incomplete' }, after)));
+		expect(c.notCompared).toEqual([{ file: 'c.ts', why: 'the after run did not analyse it (not analysed: the server indexed no file ("0 files indexed"))' }]);
+		expect(c.compared).toBe(2);
+	});
+
+	it('PREDICTED RED (S4) — a file the after run listed and never reached is named, not left out', () => {
+		const reached: Record<string, FileResult> = Object.fromEntries(Object.entries(AFTER).filter(([file]) => file !== 'c.ts'));
+		const record: RunRecord = { ...RECORD, status: 'incomplete', files: { notAnalysed: [{ file: 'c.ts', status: 'not reached' }] } };
+		const c = compareRuns(loadRun(runFolder(RECORD, BEFORE)), loadRun(runFolder(record, reached)));
+		expect(c.notCompared).toEqual([{ file: 'c.ts', why: 'the after run did not reach it (not reached)' }]);
+	});
+
+	it('S4 — reports a different Node, and compares the runs', () => {
+		const c = compareRuns(loadRun(runFolder(RECORD, BEFORE)), loadRun(runFolder({ ...RECORD, node: { version: '24.23.0' } }, AFTER)));
+		expect(c.nodeChanged).toEqual({ before: '24.22.3', after: '24.23.0' });
+		expect(render(c)).toContain('(the two runs ran on different Node versions, 24.22.3 before and 24.23.0 after: reported, not refused)');
+	});
 });
 
 describe('runs that cannot be compared (J2, J3; V-15)', () => {
@@ -86,6 +117,23 @@ describe('runs that cannot be compared (J2, J3; V-15)', () => {
 	it("PREDICTED RED: a run without its census's hash", () => {
 		const dir = runFolder({ ...RECORD, census: {} }, AFTER);
 		expect(comparabilityProblems(ok(), loadRun(dir))).toEqual([`${dir}: no census hash recorded`]);
+	});
+
+	it('PREDICTED RED (S4) — a run that never finished (a crash leaves its record "running")', () => {
+		const dir = runFolder({ ...RECORD, status: 'running' }, AFTER);
+		expect(comparabilityProblems(ok(), loadRun(dir))).toEqual([`${dir}: the run never finished (its record says "running"): its results are partial`]);
+	});
+
+	it('PREDICTED RED (S4) — a run without its language server\'s version, though SonarJS\'s is there', () => {
+		const dir = runFolder({ ...RECORD, engine: { ...ENGINE, languageServer: undefined } }, AFTER);
+		expect(comparabilityProblems(ok(), loadRun(dir))).toEqual([`${dir}: no languageServer version recorded`]);
+	});
+
+	it('PREDICTED RED (S4) — a run recorded before S4, whose "ok" did not prove a file analysed', () => {
+		const dir = runFolder({ ...RECORD, schema: 'jpwb-sonar-run/1' }, AFTER);
+		expect(comparabilityProblems(ok(), loadRun(dir))).toEqual([
+			`${dir}: its record is "jpwb-sonar-run/1", not jpwb-sonar-run/2: a run before S4 took a dropped file for analysed`
+		]);
 	});
 
 	it('refuses a refused run, and two runs under different rule sets', () => {
@@ -113,6 +161,20 @@ describe('the command', () => {
 		const b = capture();
 		expect(main([before, runFolder({ ...RECORD, engine: { ...ENGINE, extension: '6.4.0' } }, AFTER)], b.o, b.e)).toBe(2);
 		expect(b.err.join('')).toContain('sonar:compare refused: the runs used different engines: extension 6.3.0 before, 6.4.0 after (J3)');
+	});
+
+	it('PREDICTED RED (S4) — a record that cannot be read exits 2 with its reason, not a throw', () => {
+		const a = capture();
+		expect(main([runFolder(RECORD, BEFORE), join(scratch, 'no-such-run')], a.o, a.e)).toBe(2);
+		expect(a.err.join('')).toContain("sonar:compare refused: a run's record cannot be read (");
+	});
+
+	it('PREDICTED RED (S4) — a comparison of no file at all exits 3: it is no result (J4)', () => {
+		const list = join(scratch, 'none.txt');
+		writeFileSync(list, 'c.ts\n');
+		const a = capture();
+		expect(main([runFolder(RECORD, BEFORE), runFolder(RECORD, AFTER), '--files', list], a.o, a.e)).toBe(3);
+		expect(a.err.join('')).toBe('sonar:compare: no file was compared, so there is no result (J4)\n');
 	});
 
 	it('limits the comparison to the files named', () => {
