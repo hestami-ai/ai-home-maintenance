@@ -6,8 +6,11 @@
 // cannot tell, and gives no verdict; its guidance is advice that changes nothing of a unit's definition, outputs or criteria. Read: a named unit
 // outside the candidates refuses the diagnosis; a claimed check the host did not capture it running is a finding, the diagnosis standing as advice.
 // Its place in the stage — in a copy, its hashes compared, its commands captured — is `stage-helper-run.test.ts`'s and the stage's own test's.
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { DIAGNOSIS_FORM, hypothesizerPrompt, readDiagnosis, type HypothesizerCandidate } from './hypothesizer.js';
+// ⭐ L17b7 (D97; the lead's §66 ruling 4) — the process runner's cap, and a byte count's words, which the task's cut is held to.
+import { byteCountWords, CAPTURE_CAP_BYTES } from '../execution/child-process-runner.js';
 
 const CANDIDATES: readonly HypothesizerCandidate[] = [
 	{ id: 'pwu_ver', title: 'Verification', purpose: 'Do the Verification', completionRule: 'every check passes', changedFiles: ['test/e2e.test.ts (added)'] },
@@ -21,6 +24,27 @@ const CANDIDATES: readonly HypothesizerCandidate[] = [
 	}
 ];
 const IDS = new Set(CANDIDATES.map((c) => c.id));
+
+/** ⭐ L17b7 — D97's four texts, the lead's words (§64 ruling 6), each whole on one line of the task. */
+const D97 = {
+	opening: 'Find the earliest unit whose work must change for the fault to go: the rejected unit itself, or a unit whose accepted work its work used.',
+	// ⭐ RESTATED (L17b7 round 4; the lead's §75 ruling 2; the review's L7R-02) — ~~'… Unless the sponsor is then asked to decide, naming an earlier unit sends the work back to it: …'~~: the second sentence opens with its
+	// condition, the rest of the ask unchanged. The CONTROL's put-back follows this constant; the pin stays HEAD's.
+	ask:
+		'Name ONE candidate: the earliest unit whose work must change for the fault to go. Where your diagnosis is recorded, and unless the sponsor is then asked to decide, naming an earlier unit sends the work back to it: it and every started unit its work reached are redone by replacement, its successor given the failed criteria, your diagnosis and the Historian’s judgment, and each other successor the narrative; naming the rejected unit re-runs its own work in place where that is offered, and else leaves the way back to a person. Or say you cannot tell (named: null), and the way back is left to a person.',
+	cut: 'A command’s output and its error output are each cut at 65,536 bytes: read a long file in parts, and say so where a cut may hide what you need.',
+	named: '<the candidate id of the earliest unit whose work must change for the fault to go, or null if you cannot tell>'
+} as const;
+/** ⭐ L17b7 — today's four texts, as at `33ed32e9`, which D97's CONTROL puts back. */
+const TODAY = {
+	opening: 'rejected its work. Find which unit’s work most likely holds the fault: the rejected unit itself, or a unit whose work its work used.',
+	ask: 'Name ONE candidate whose work most likely holds the fault, or say you cannot tell (named: null). Give no verdict on the work.',
+	dutiesEnd: 'after your answer. Change nothing outside it.',
+	named: '<the candidate id whose work most likely holds the fault, or null if you cannot tell>'
+} as const;
+/** ⭐ L17b7 — the task's sha256, HEAD's own builder at `33ed32e9`, for the arguments of D97's CONTROL. */
+const HEAD_TASK_SHA256 = 'b5869101ed9aaf22e66b589cd794c1377f1ca50536a5a0623f0fb095550e4a01';
+const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 describe('⭐⭐ L17b1 (D74, D87) — the Hypothesizer’s prompt', () => {
 	it('⛔ RED FIRST — it holds the rejected unit, the failed criteria, each candidate in full, the narrative, the duty to run its checks in a copy, the guidance as advice, and the form', () => {
@@ -44,7 +68,9 @@ describe('⭐⭐ L17b1 (D74, D87) — the Hypothesizer’s prompt', () => {
 			'Chapter art_ch1:\n- Source was accepted. [pwu_src]',
 			'Chapter art_ch0 failed its check and is left out: judge from the records instead.',
 			'You work in a COPY of the Undertaking’s shared workspace',
-			'Name ONE candidate whose work most likely holds the fault, or say you cannot tell (named: null). Give no verdict on the work.',
+			// ⭐ RESTATED (L17b7; the lead's §64 ruling 6; D97): ~~'Name ONE candidate whose work most likely holds the fault, or say you cannot tell (named:
+			// null). Give no verdict on the work.'~~ — the ask names the earliest unit whose work must change for the fault to go, and what naming does.
+			`${D97.ask} Give no verdict on the work.`,
 			'must not change any unit’s definition, its outputs or its criteria.',
 			DIAGNOSIS_FORM
 		])
@@ -133,5 +159,55 @@ describe('⭐⭐ L17b1 (D74, D87) — its answer read', () => {
 			ok: false,
 			why: 'the answer does not parse as one JSON object'
 		});
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — design D97 (`REG-D-206` (1); `REG-F-694`; the lead's §64 rulings 3, 5, 6) — THE HYPOTHESIZER NAMES THE
+// EARLIEST UNIT WHOSE WORK MUST CHANGE FOR THE FAULT TO GO, is told what naming does, and that a command's output is cut: four texts, each whole on
+// one line, and the rest of the task byte for byte today's.
+describe('⭐⭐ L17b7 (D97) — the Hypothesizer names the earliest unit whose work must change for the fault to go', () => {
+	const ARGS = {
+		rejectedUnit: { id: 'pwu_ver', title: 'Verification' },
+		failedCriteria: [{ code: 'RC-01', statement: 'The standard-input mode exits 1.' }],
+		candidates: CANDIDATES,
+		narrative: [{ id: 'art_ch1', failing: false, statements: [{ text: 'Source was accepted.', cites: ['pwu_src'] }] }],
+		recordFiles: [{ unitId: 'pwu_src', title: 'Source', file: '.jpwb/record/source--pwu_src.md' }]
+	};
+
+	// ⭑ Each text's check soft, so each one's red is seen at HEAD.
+	it('⛔ RED FIRST — L17b7 (D97): the task asks for the earliest unit whose work must change for the fault to go, says what naming each unit does, and that a command’s output and its error output are each cut', () => {
+		const lines = hypothesizerPrompt(ARGS).split('\n');
+		expect.soft(lines, 'the task does not ask for the earliest unit whose work must change').toContain(D97.opening);
+		expect.soft(lines[lines.indexOf(D97.opening) - 1], 'the opening’s line is not kept before it').toBe('rejected its work.');
+		expect.soft(lines, 'the ask does not say what naming does, with its condition').toContain(`${D97.ask} Give no verdict on the work.`);
+		expect.soft(lines[lines.indexOf(D97.cut) - 1], 'the cut’s sentence is not the duties’ last line').toBe(TODAY.dutiesEnd);
+	});
+
+	// ⭐ The lead's §64, found besides 3 — the answer's form left the old meaning in its named field (`hypothesizer.ts:29`); its fields and structure are
+	// kept, which the CONTROL below holds.
+	it('⛔ RED FIRST — L17b7 (D97): the answer’s form asks, in its named field, for the candidate id of the earliest unit whose work must change for the fault to go, or null', () => {
+		expect(DIAGNOSIS_FORM, 'the form’s named field does not ask for the earliest unit').toContain(`"named": "${D97.named}"`);
+		expect.soft(DIAGNOSIS_FORM, 'the form’s named field still asks for the unit whose work most likely holds the fault').not.toContain(TODAY.named);
+	});
+
+	// ⭐ The lead's §66 ruling 4 — the cut's number is the process runner's cap, in a byte count's words (`byteCountWords`, its own test in
+	// `child-process-runner.test.ts`): held here at the cap. ⚠ The one mutant left, the cap's value written at the call site in the cap's place, is
+	// equivalent while the cap is 65,536.
+	it('⛔ RED FIRST — L17b7 (D97; the lead’s §66 ruling 4): the cut’s sentence says the process runner’s cap in a byte count’s words', () => {
+		expect(byteCountWords(CAPTURE_CAP_BYTES), 'the cap in words is not the lead’s number').toBe('65,536');
+		expect(hypothesizerPrompt(ARGS).split('\n'), 'the task’s cut is not the cap in a byte count’s words').toContain(
+			`A command’s output and its error output are each cut at ${byteCountWords(CAPTURE_CAP_BYTES)} bytes: read a long file in parts, and say so where a cut may hide what you need.`
+		);
+	});
+
+	// ⭑ CONTROL — D97's four texts put back to today's (the opening, the ask, the duties without the cut's sentence, the form's `named`): the task is
+	// today's, byte for byte, by HEAD's own sha256.
+	it('⭑ CONTROL — L17b7 (D97): with today’s four texts put back, the task is today’s, byte for byte', () => {
+		const today = hypothesizerPrompt(ARGS)
+			.replace(`rejected its work.\n${D97.opening}`, TODAY.opening)
+			.replace(`${D97.ask} Give no verdict on the work.`, TODAY.ask)
+			.replace(`${TODAY.dutiesEnd}\n${D97.cut}`, TODAY.dutiesEnd)
+			.replace(D97.named, TODAY.named);
+		expect(sha256(today), `the rest of the task is not today’s: its sha256 is ${sha256(today)}`).toBe(HEAD_TASK_SHA256);
 	});
 });

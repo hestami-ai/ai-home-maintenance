@@ -2,12 +2,18 @@
 // THE READER OF ITS ANSWER.
 //
 // ⭑ ITS DUTIES (the PWA specification's role model, §36): to generate plausible failure hypotheses, challenge evidence, identify untested conditions
-// and propose discriminating checks — and to RUN them, in a copy of the shared workspace (`stage-helper-run.ts`), naming the candidate whose work most
-// likely holds the fault, or saying it cannot tell. ⭑ AND ITS GUIDANCE (D87): how the next worker might proceed — advice, never a change to a unit's
-// definition, its outputs or its criteria.
+// and propose discriminating checks — and to RUN them, in a copy of the shared workspace (`stage-helper-run.ts`), naming ~~the candidate whose work most
+// likely holds the fault~~ ⭐ (L17b7, D97) the earliest unit whose work must change for the fault to go, or saying it cannot tell. ⭑ AND ITS GUIDANCE
+// (D87): how the next worker might proceed — advice, never a change to a unit's definition, its outputs or its criteria.
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — design D97 (`REG-D-206` (1); `REG-F-694`; the lead's §64 rulings 5 and 6, §66 ruling 4) — FOUR TEXTS, each
+// whole on one line, the rest of the task byte for byte as it was: the opening asks for the earliest unit whose work must change for the fault to go;
+// the ask says what naming each unit does, with its condition; the duties' last line says that a command's output and its error output are each cut at
+// the process runner's cap (`CAPTURE_CAP_BYTES`, in `byteCountWords`); and the answer's form asks the same in its named field.
 // ⛔ IT GIVES NO VERDICT: its answer is recorded as advice. A named unit outside the candidates refuses the diagnosis; a check it claims that the host
 // did not capture it running is a finding on the diagnosis, which stands as advice (D74).
 import { oneJsonObject } from './assurance-stage-records.js';
+// ⭐ L17b7 (D97; the lead's §64 ruling 6, §66 ruling 4) — the cap the cut's sentence states, read-only, and a byte count's words.
+import { byteCountWords, CAPTURE_CAP_BYTES } from '../execution/child-process-runner.js';
 import type { ChapterStatement } from './narrative-chapter.js';
 
 /** One candidate (D72): a unit whose work the rejected unit's work used, or the rejected unit itself. */
@@ -22,11 +28,15 @@ export interface HypothesizerCandidate {
 	readonly changedFiles: readonly string[];
 }
 
-/** ⭐ D74 + D87 — the answer's JSON form, as the Hypothesizer is asked for it. */
+/**
+ * ⭐ D74 + D87 — the answer's JSON form, as the Hypothesizer is asked for it. ⭐ L17b7 (D97; the lead's §64, found besides 3, ruling 6) — its named
+ * field ~~"<the candidate id whose work most likely holds the fault, or null if you cannot tell>"~~ asks for the earliest unit whose work must change for
+ * the fault to go; its fields and structure as they were.
+ */
 export const DIAGNOSIS_FORM =
 	'{ "hypotheses": [{ "candidate": "<a candidate id, or null>", "statement": "<the hypothesis>", "evidence": ["<a record id or a file path>"], ' +
 	'"checks": [{ "command": ["<argv>", "..."], "why": "<what it tests>", "ifHeld": "<what it would show if the hypothesis held>", "showed": "<what it showed>" }] }], ' +
-	'"named": "<the candidate id whose work most likely holds the fault, or null if you cannot tell>", "confidence": "<how sure you are, in words>", ' +
+	'"named": "<the candidate id of the earliest unit whose work must change for the fault to go, or null if you cannot tell>", "confidence": "<how sure you are, in words>", ' +
 	'"guidance": "<how the next worker might proceed — advice only>" }';
 
 /** ⭐ D74 — THE HYPOTHESIZER'S PROMPT. */
@@ -45,11 +55,17 @@ export function hypothesizerPrompt(h: {
 	);
 	return [
 		`You are the Hypothesizer of the assurance stage of a professional work Undertaking. The declared reviews of "${h.rejectedUnit.title}" (${h.rejectedUnit.id})`,
-		'rejected its work. Find which unit’s work most likely holds the fault: the rejected unit itself, or a unit whose work its work used.',
+		// ⭐ L17b7 (D97; the lead's §64 ruling 6) — ~~'rejected its work. Find which unit’s work most likely holds the fault: the rejected unit itself, or a
+		// unit whose work its work used.'~~: the line keeps its first sentence, and the opening goes on its own line.
+		'rejected its work.',
+		'Find the earliest unit whose work must change for the fault to go: the rejected unit itself, or a unit whose accepted work its work used.',
 		'',
 		'Your duties: generate plausible failure hypotheses; challenge the evidence; identify untested conditions; propose discriminating checks — and RUN',
 		'them. You work in a COPY of the Undertaking’s shared workspace: write_file writes there and run_command runs there, and the copy is discarded',
 		'after your answer. Change nothing outside it.',
+		// ⭐ L17b7 (D97; the lead's §64, found besides 4, rulings 5 and 6; §66 ruling 4) — the duties' last line: the cut is kept per stream, at the process
+		// runner's cap, in a byte count's words. ⚠ The one mutant left, the cap's value written here in the cap's place, is equivalent while the cap is 65,536.
+		`A command’s output and its error output are each cut at ${byteCountWords(CAPTURE_CAP_BYTES)} bytes: read a long file in parts, and say so where a cut may hide what you need.`,
 		'',
 		'The criteria the rejecting reviews found not met, each with its review’s rationale:',
 		...h.failedCriteria.map((f) => `- ${f.code}: ${f.statement}`),
@@ -67,7 +83,11 @@ export function hypothesizerPrompt(h: {
 		'The narrative memory of the Undertaking so far, this round’s chapter included:',
 		...(narrative.length > 0 ? narrative : ['- (none written)']),
 		'',
-		'Name ONE candidate whose work most likely holds the fault, or say you cannot tell (named: null). Give no verdict on the work.',
+		// ⭐ L17b7 (D97; the lead's §64, found besides 5, ruling 6) — ~~'Name ONE candidate whose work most likely holds the fault, or say you cannot tell
+		// (named: null). Give no verdict on the work.'~~: the ask, what naming each unit does with its condition, then today's last sentence.
+		// ⭐ Round 4 (the lead's §75 ruling 2; the review's L7R-02) — ~~'… Unless the sponsor is then asked to decide, naming an earlier unit sends the work back to it: …'~~: the second sentence opens with its
+		// condition, since the rule follows a name only where the diagnosis is recorded; the rest of the ask is unchanged.
+		'Name ONE candidate: the earliest unit whose work must change for the fault to go. Where your diagnosis is recorded, and unless the sponsor is then asked to decide, naming an earlier unit sends the work back to it: it and every started unit its work reached are redone by replacement, its successor given the failed criteria, your diagnosis and the Historian’s judgment, and each other successor the narrative; naming the rejected unit re-runs its own work in place where that is offered, and else leaves the way back to a person. Or say you cannot tell (named: null), and the way back is left to a person. Give no verdict on the work.',
 		'Then give your guidance: how the next worker might proceed — for example, to build the work in parts and check each. It is advice only: it',
 		'must not change any unit’s definition, its outputs or its criteria.',
 		'',

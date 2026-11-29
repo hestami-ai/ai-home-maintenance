@@ -135,7 +135,11 @@ export function successorFeedback(input: {
 			'',
 			`The diagnosis (${d.id}) — advice, not a verdict:`,
 			...d.hypotheses.map((h) => `- ${h.statement}${h.candidate ? ` (points to ${h.candidate})` : ''}`),
-			d.named === null ? 'It could not tell which unit’s work holds the fault.' : `It names ${d.named} as the unit whose work most likely holds the fault.`,
+			// ⭐ L17b7 (D97; the lead's §64 ruling 7) — ~~'It could not tell which unit’s work holds the fault.'~~ and ~~`It names ${d.named} as the unit
+			// whose work most likely holds the fault.`~~: the diagnosis names the earliest unit whose work must change for the fault to go.
+			d.named === null
+				? 'It could not tell which unit’s work must change for the fault to go.'
+				: `It names ${d.named} as the earliest unit whose work must change for the fault to go.`,
 			...(d.confidence ? [`How sure it is: ${d.confidence}`] : []),
 			...(d.guidance
 				? ['', 'Its guidance on how you might proceed — advice only, which changes nothing of this unit’s definition, its outputs or its criteria:', d.guidance]

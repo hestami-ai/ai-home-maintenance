@@ -29,6 +29,10 @@
 // ⛔ IT NEVER THROWS: whatever it throws, whatever the value, is its part's failure, said through the one describer (`describedThrow`).
 // ⭑ ⭐ D84 (`REG-D-189`) — WHAT IT IS SHOWN IS ONE FUNCTION, `historianInputOf`, which the part and D84's measurement driver both call, so the folder the
 // driver shows the sponsor is built from the same reading as the folder the part's call runs in.
+// ⭑ ⭐ L17b7 — design D96 (`REG-D-205` (1); `REG-F-692`; the lead's §64 ruling 1) — ITS PROMPT SAYS WHAT RECOMMENDING NO CONTROL ACTION DOES in the round's
+// case, the loop rule's own way back for a concluded answer that recommends nothing (`wayBackIfNoAction`), read in `historianInputOf`; and design D98
+// (`REG-D-207` (4); `REG-F-693`; the lead's §64 rulings 8 and 10) — THE IDS IT IS GIVEN are each record file's id, each observation an assessment's file
+// holds and each exchange a written conversation lists, each from the values its file is written from.
 import { reasoningReviewResultFromJudgement, type FloorCriterion } from '@janumipwb/rph-assurance';
 import type { ActorReference, AssessmentCriterion, RecordModelExchangePayload } from '@janumipwb/rph-contracts';
 import { driveAssessmentToAssessing, listByType, listPwus, type EngineHandle } from '@janumipwb/rph-engine';
@@ -66,6 +70,8 @@ import { declaredVerdict, evidenceCeiling, type AssessmentDisposition } from './
 import { captureTry, createExchangeSink } from './exchange-capture.js';
 import { recordExchanges } from './exchange-recorder.js';
 import { HISTORIAN_VALIDATOR_ID, historianPrompt, readHistorianAnswer, type HistorianAnswer } from './historian.js';
+// ⭐ L17b7 (D96) — the loop rule's reading of the round, and its way back if the Historian recommends nothing, in the case's words.
+import { isNoActionCase, noActionCaseWords, wayBackIfNoAction, wayBackOffer, type StageReaders } from '../execution/loop-rule.js';
 import { refusalMessage, selectReviewer } from './reviewer-selection.js';
 
 /** ⭐ Ruling 10 (as §6.3 has it) — the finding on the Historian's assessment for a record its recurrence cites and it was not given. */
@@ -136,8 +142,15 @@ export interface HistorianPartContext {
 	/** The recorded conversations of the rejected unit and of each candidate, as the Hypothesizer is given them (`recordFilesOf`). */
 	readonly conversations: {
 		readonly files: readonly { readonly path: string; readonly text: string }[];
-		readonly named: readonly { readonly unitId: string; readonly title: string; readonly file: string }[];
+		// ⭐ L17b7 (D98; the lead's §64 ruling 8) — ~~`{ unitId; title; file }`~~: and the ids of the exchanges each file lists, carried beside it.
+		readonly named: readonly { readonly unitId: string; readonly title: string; readonly file: string; readonly exchangeIds: readonly string[] }[];
 	};
+	/**
+	 * ⭐ L17b7 (D96; the lead's §64 ruling 1) — the stage's own readers of the round (`WAY_BACK_STAGE_READERS`), handed in by the stage, the re-ask and D84's
+	 * driver, so the loop rule's reading here is `wayBackOffer`'s own; handed in since the stage's module reads this one, and an import back would be a
+	 * cycle.
+	 */
+	readonly stageReaders: StageReaders;
 }
 
 /** The stored Historian's policy, as its prompt, its rows and its verdict read it: never a constant (`ASR-4`). */
@@ -262,20 +275,22 @@ async function historianRecordsOf(
 	);
 	const observations = listByType(engine, 'ASSURANCE_OBSERVATION');
 	const files: HistorianRecordFile[] = [];
-	const assessmentFile = (id: string, what: string): HistorianRecordFile => {
+	// ⭐ L17b7 (D98; the lead's §64 ruling 8) — ~~`(id: string, what: string): HistorianRecordFile =>`~~: an assessment's file, and the ids of the
+	// observations it holds, returned from the list it is written from.
+	const assessmentFile = (id: string, what: string): { readonly record: HistorianRecordFile; readonly observationIds: readonly string[] } => {
 		const s = (engine.loadObject(id)?.state ?? {}) as Record<string, unknown>;
+		const held = observations.filter((o) => o.state.assessmentId === id);
 		return {
-			file: `${id}.json`,
-			what,
-			text: json({
-				assessmentId: id,
-				policyId: str(s.assurancePolicyId),
-				state: str(s.assessmentState),
-				subjects: strings(s.subjectObjectIds).map((u) => ({ id: u, title: titleOf(u) })),
-				criteria: rows.get(id) ?? [],
-				observations: observations
-					.filter((o) => o.state.assessmentId === id)
-					.map((o) => ({
+			record: {
+				file: `${id}.json`,
+				what,
+				text: json({
+					assessmentId: id,
+					policyId: str(s.assurancePolicyId),
+					state: str(s.assessmentState),
+					subjects: strings(s.subjectObjectIds).map((u) => ({ id: u, title: titleOf(u) })),
+					criteria: rows.get(id) ?? [],
+					observations: held.map((o) => ({
 						observationId: o.id,
 						findingCode: str(o.state.findingCode),
 						severity: str(o.state.severity),
@@ -283,9 +298,17 @@ async function historianRecordsOf(
 						statement: str(o.state.statement),
 						evidenceIds: strings(o.state.evidenceIds)
 					})),
-				recommendedControlActions: completed.get(id)?.recommendedControlActions ?? []
-			})
+					recommendedControlActions: completed.get(id)?.recommendedControlActions ?? []
+				})
+			},
+			observationIds: held.map((o) => o.id)
 		};
+	};
+	/** ⭐ L17b7 (D98) — the ids of the observations the assessments' files hold, in the files' order. */
+	const observationIds: string[] = [];
+	const addAssessment = (a: ReturnType<typeof assessmentFile>): void => {
+		files.push(a.record);
+		observationIds.push(...a.observationIds);
 	};
 	// The assessments: every REJECTED one over a unit of the Undertaking — this round's rejecting verdicts first — and each earlier round's Historian's.
 	const assessments = listByType(engine, 'ASSURANCE_ASSESSMENT').filter((a) => strings(a.state.subjectObjectIds).some((u) => unitIds.has(u)));
@@ -293,13 +316,13 @@ async function historianRecordsOf(
 		`${when} under ${str(a.state.assurancePolicyId)} over ${strings(a.state.subjectObjectIds)
 			.map((u) => `"${titleOf(u)}" (${u})`)
 			.join(', ')}, ${str(a.state.assessmentState)}, with its criteria results and its findings`;
-	for (const a of assessments.filter((x) => rejectingIds.has(x.id))) files.push(assessmentFile(a.id, verdictWhat(a, 'a rejecting verdict of this round')));
+	for (const a of assessments.filter((x) => rejectingIds.has(x.id))) addAssessment(assessmentFile(a.id, verdictWhat(a, 'a rejecting verdict of this round')));
 	for (const a of assessments.filter((x) => !rejectingIds.has(x.id))) {
 		const round = earlierHistorians.get(a.id);
 		if (round !== undefined)
-			files.push(assessmentFile(a.id, `the Historian's assessment of an earlier round (${round}), ${str(a.state.assessmentState)}, with its criteria results, its findings and the action it recommended`));
+			addAssessment(assessmentFile(a.id, `the Historian's assessment of an earlier round (${round}), ${str(a.state.assessmentState)}, with its criteria results, its findings and the action it recommended`));
 		else if (str(a.state.assessmentState) === 'REJECTED' && completed.get(a.id)?.validatorId !== HISTORIAN_VALIDATOR_ID)
-			files.push(assessmentFile(a.id, verdictWhat(a, 'an earlier rejecting verdict')));
+			addAssessment(assessmentFile(a.id, verdictWhat(a, 'an earlier rejecting verdict')));
 	}
 	// The stage records: each of the Undertaking's, but this round's own Historian records (a re-ask is shown what the first ask was shown).
 	for (const r of stage.filter((x) => !(x.part === STAGE_PART.HISTORIAN && x.roundId === ctx.roundId))) files.push(await stageRecordFile(store, r, titleOf));
@@ -336,7 +359,10 @@ async function historianRecordsOf(
 			})
 		});
 	}
-	const givenIds = new Set(files.map((f) => f.file.replace(/\.json$/, '')));
+	// ⭐ L17b7 (D98; `REG-F-693`; the lead's §64 rulings 8 and 10) — ~~`const givenIds = new Set(files.map((f) => f.file.replace(/\.json$/, '')));`~~: the
+	// ids the Historian is given — each record file's id, the `.json` files as before (a conversation file's name is not an id); each observation an
+	// assessment's file holds; and, below, each exchange a recorded conversation lists, where its file is written into the folder.
+	const givenIds = new Set([...files.map((f) => f.file.replace(/\.json$/, '')), ...observationIds]);
 	// ⭐ D89 — the recorded conversations of the rejected unit and of each candidate: the Hypothesizer's very files, at their names.
 	for (const n of ctx.conversations.named) {
 		const text = ctx.conversations.files.find((f) => f.path === n.file)?.text;
@@ -346,6 +372,10 @@ async function historianRecordsOf(
 			what: `the recorded conversation of "${n.title}" (${n.unitId}), as the Governed Stream recorded it`,
 			text
 		});
+		// ⭐ L17b7 (D98) — and each exchange the written file lists, carried beside it from the conversation it is rendered from (`recordFilesOf`).
+		// ⚠ EQUIVALENT (§71): no path names a conversation without its file's text — `recordFilesOf` builds the two together — so this line above the
+		// `continue` would give the same ids.
+		for (const x of n.exchangeIds) givenIds.add(x);
 	}
 	// ⭐ D73 — each earlier round of the Undertaking, by its opening verdict (each round the stage ran for), with its failed criteria.
 	const rounds: string[] = [];
@@ -625,13 +655,42 @@ export async function historianInputOf(ctx: HistorianPartContext): Promise<Histo
 	// on one name in its copy, case not told apart: the same, both paths named.
 	const copyClash = workspaceCopyClash(copied.files);
 	if (copyClash !== undefined) return notRun(copyClash);
+	// ── ⭐⭐ L17b7 — design D96 (`REG-D-205` (1); `REG-F-692`; the lead's §64 rulings 1 and 2) — WHAT RECOMMENDING NO CONTROL ACTION DOES IN THIS ROUND:
+	// the loop rule's own way back for a concluded answer that recommends nothing (`wayBackIfNoAction`, over `wayBackOffer`'s reading with the stage's
+	// readers), in the case's words — one definition, so the stage, the re-ask and D84's driver each tell the Historian the same.
+	// ⚠ EQUIVALENT (§71): the readers handed to `wayBackOffer` are set aside here — `wayBackIfNoAction` releases the hold and passes the step-back's gate —
+	// so readers that answered otherwise would give the same case.
+	const offer = wayBackOffer(engine, ctx.pwuId, ctx.stageReaders);
+	const ifNoAction = offer === undefined ? undefined : wayBackIfNoAction(offer.reading);
+	// ⛔ FAIL CLOSED (the lead's §64 ruling 1; §68, ruling (A)): where the rule gives no way back of the three a concluded answer can lead to, the Historian
+	// is not run. ⭑ `RUN_STAGE`, a round that holds no chapter part (§68 rulings 1 and 2): the rule offers the round's stage again before it reads any ask
+	// (`wayBackChoice`), so no answer of the Historian's could lead anywhere else, and a call there would spend a paid call on lines that would not hold;
+	// said in the lead's words. ⭑ WHAT REACHES IT (§67.3, §68): a press whose chapter's record the store refuses — the stage records its other parts and
+	// goes on, so the round holds no chapter part when the Historian is prepared. ⭑ No stage path reaches the other arm: no round (the stage's offer, the
+	// re-ask's and D84's copy each hold the unit in D71's rejected state), or a kind but these four, which the rule as it stands does not give once a
+	// concluded, no-action ask is appended. ⭑ ITS COST (§68 ruling 7): the not-run is an unconcluded ask (ruling 7), so an inconclusive Historian at the
+	// next press brings the sponsor's decision with no re-ask between.
+	// ⭑ THIS ARM, `RUN_STAGE`'s (the lead's §70 ruling 1): with it removed, a round with no chapter part is refused by the general arm below, in its words
+	// and not the lead's; with both arms removed and the type forced, `noActionCaseWords` would be handed a kind it has no words for and would word it as
+	// a person's choice that offers nothing: the Historian of a round with no chapter part would be run and told a person decides, though the page then
+	// offers its stage again.
+	if (ifNoAction?.kind === 'RUN_STAGE') return notRun('this round holds no chapter part, so the page offers its stage again whatever the Historian would answer: the Historian is not run (design D96)');
+	// ⭑ THE GENERAL ARM (the lead's §70 ruling 1): no stage path reaches it — no round, or a kind but these four — and its removal does not compile, since
+	// `noActionCaseWords` takes a `NoActionCase` alone.
+	if (ifNoAction === undefined || !isNoActionCase(ifNoAction))
+		return notRun(
+			`the round's rule gives ${ifNoAction === undefined ? 'no round for this unit' : ifNoAction.kind} where the Historian is to be told what recommending ` +
+				'no control action does: only a re-run in place, a send-back or a person’s choice can follow a concluded answer, so the Historian is not run (design D96)'
+		);
 	const prompt = historianPrompt({
 		rejectedUnit: { id: ctx.pwuId, title: ctx.unitTitle },
 		policy,
 		failedCriteria: ctx.failedCriteria,
 		earlierRounds: records.earlierRounds,
 		narrative: ctx.narrative,
-		records: records.files.map((f) => ({ file: f.file, what: f.what }))
+		records: records.files.map((f) => ({ file: f.file, what: f.what })),
+		// ⭐ L17b7 (D96) — and the round's case, in the lead's words.
+		noActionCase: noActionCaseWords(ifNoAction)
 	});
 	return { ok: true, runner, bound, copied, policy, records, prompt };
 }

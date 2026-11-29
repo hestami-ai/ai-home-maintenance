@@ -60,7 +60,9 @@ import {
 import { runStageHelper } from './stage-helper-run.js';
 import { readStepBack, unstickingPrompt } from './unsticking-agent.js';
 import { HISTORIAN_POLICY_ID, KNOWN_FAILURE_RECURRENCE, NARRATIVE_WRITER_INVOKER, REPLAY_RUNS_NO_STAGE } from './assurance-stage-roles.js';
-import { recordFilePath, recordRowsOf, renderUnitConversation, unitConversationOf } from '../execution/earlier-attempt-record.js';
+// ⭐ L17b7 (Q11) — ~~`import { recordFilePath, recordRowsOf, renderUnitConversation, unitConversationOf } from '../execution/earlier-attempt-record.js';`~~:
+// and the renderer's reading of an executor exchange, shared.
+import { isExecutorExchangeOf, recordFilePath, recordRowsOf, renderUnitConversation, unitConversationOf } from '../execution/earlier-attempt-record.js';
 // ⭐⭐ Package L17b2 — design D73, D86 — the Historian's part, third in the stage (`historian-part.ts`); its seams' types; and the round's rule (D73's).
 import { historianPart, type HistorianPartContext, type HistorianPartOutcome } from './historian-part.js';
 // ⭐ L17b6 (D94) — ~~`import type { HistorianExec, HistorianVersionOf } from '../tools/devin-historian.js';`~~: the Historian's program is its ACP child's.
@@ -565,7 +567,9 @@ export function historianContextOf(round: RoundContext, input: HypothesizerInput
 		failedCriteria: input.findings,
 		rejectingVerdictIds: rejectingVerdictFindings(engine, pwuId).rejected.map((v) => v.assessmentId),
 		// ⭐ D89 — the recorded conversations of the rejected unit and of each candidate: the Hypothesizer's very files.
-		conversations: input.conversations
+		conversations: input.conversations,
+		// ⭐ L17b7 (D96) — the stage's own readers of the round, for the loop rule's reading of it (`historianInputOf`).
+		stageReaders: WAY_BACK_STAGE_READERS
 	};
 }
 
@@ -797,7 +801,9 @@ async function historianAgainOfRound(pwuId: string, roundId: string, deps: Assur
 		narrative: await chaptersOf(engine, store, undertakingId),
 		failedCriteria: rejecting.findings,
 		rejectingVerdictIds: rejecting.rejected.map((v) => v.assessmentId),
-		conversations: await recordFilesOf(engine, store, deps.tenantPrefix, candidateIds)
+		conversations: await recordFilesOf(engine, store, deps.tenantPrefix, candidateIds),
+		// ⭐ L17b7 (D96) — the stage's own readers of the round, for the loop rule's reading of it (`historianInputOf`).
+		stageReaders: WAY_BACK_STAGE_READERS
 	});
 	parts.push(asked);
 	// ⭐ Reading 6 — the Unsticking Agent, where this ask's recurrence is open and the round has no step-back record yet.
@@ -852,17 +858,19 @@ async function recordFilesOf(
 	unitIds: readonly string[]
 ): Promise<{
 	readonly files: readonly { readonly path: string; readonly text: string }[];
-	readonly named: readonly { readonly unitId: string; readonly title: string; readonly file: string }[];
+	// ⭐ L17b7 (D98; the lead's §64 ruling 8) — ~~`{ unitId; title; file }`~~: and beside each file the ids of the exchanges it lists, from the
+	// conversation it is rendered from.
+	readonly named: readonly { readonly unitId: string; readonly title: string; readonly file: string; readonly exchangeIds: readonly string[] }[];
 }> {
 	const rows = recordRowsOf(engine);
 	const files: { path: string; text: string }[] = [];
-	const named: { unitId: string; title: string; file: string }[] = [];
+	const named: { unitId: string; title: string; file: string; exchangeIds: readonly string[] }[] = [];
 	for (const unitId of [...new Set(unitIds)]) {
 		const conversation = await unitConversationOf(rows, store, tenantPrefix, unitId);
 		if (conversation.exchanges.length === 0) continue;
 		const file = recordFilePath(conversation.title, unitId);
 		files.push({ path: file, text: renderUnitConversation(conversation).join('\n\n') });
-		named.push({ unitId, title: conversation.title, file });
+		named.push({ unitId, title: conversation.title, file, exchangeIds: conversation.exchanges.map((x) => x.exchangeId) });
 	}
 	return { files, named };
 }
@@ -873,6 +881,8 @@ async function recordFilesOf(
  * assessment's subjects, a cited stage record's unit, a cited unit — each in order, never from the observation's own subjects: the kernel gives an
  * observation its assessment's subjects, so the Historian's recurrence, recorded on its assessment of the rejected unit, names that unit alone. ⛔ Never
  * from its statement either. A cited id that is none of the three names no unit.
+ * ⭐ L17b7 (the lead's §64 ruling 9, Q11) — ~~none of the three~~: and two structures more, a cited executor exchange's unit and a cited observation's
+ * assessment's subjects (`unitsNamedBy`); a cited id that is none of the five names no unit.
  */
 function recurrenceSubjectsOf(engine: EngineHandle, recurrence: readonly { readonly id: string; readonly evidenceIds: readonly string[] }[]): string[] {
 	const stageUnits = new Map(stageRecordsIn(engine).map((r) => [r.artifactId, r.unitId] as const));
@@ -885,6 +895,28 @@ function unitsNamedBy(engine: EngineHandle, id: string, stageUnits: ReadonlyMap<
 	if (state?.objectType === 'PROFESSIONAL_WORK_UNIT') return [id];
 	if (state?.objectType === 'ASSURANCE_ASSESSMENT')
 		return Array.isArray(state.subjectObjectIds) ? state.subjectObjectIds.filter((s): s is string => typeof s === 'string') : [];
+	// ⭐ L17b7 (the lead's §64 ruling 9, Q11) — a cited executor exchange names its unit, read as the renderer reads an exchange (`isExecutorExchangeOf`,
+	// the one definition): the EXECUTION plane's, its subject the unit, the assurance stage's left out.
+	if (state?.objectType === 'MODEL_EXCHANGE') {
+		const exchange = state as Record<string, unknown>;
+		const subject = str(exchange.subjectObjectId);
+		// ⭑ ITS EMPTY ANSWER (the lead's §70 ruling 1), taken by no test: equivalent through the stage. No conversation lists a stage's exchange, so the
+		// Historian is never given one (D98); an operator's recorded recurrence could cite one, and this answer's removal would then name that exchange's
+		// subject, the rejected unit, whose conversation the Unsticking Agent is given already.
+		return subject !== '' && isExecutorExchangeOf(exchange, subject) ? [subject] : [];
+	}
+	// ⭐ L17b7 (Q11) — a cited observation names its assessment's subjects, read as a cited assessment is, above.
+	if (state?.objectType === 'ASSURANCE_OBSERVATION') {
+		const assessmentId = str((state as { assessmentId?: unknown }).assessmentId);
+		const assessment = engine.loadObject(assessmentId)?.state as { objectType?: unknown } | undefined;
+		// ⭑ ITS EMPTY ANSWER (the lead's §70 ruling 1), ~~taken by no test~~ ⭐ taken by the test of §72 ruling 2 (an operator's recurrence citing an
+		// observation recorded on a unit), and reached by no product path. The kernel records an observation on any object that loads
+		// (`recordAssuranceObservation`, `packages/rph-application/src/handlers/assurance.ts`: "requires an existing assessment", its type unchecked), but
+		// nothing in the product records one on an object that is not an assessment, and the Historian is given only the observations its assessment files
+		// hold (D98). An operator's recorded recurrence citing such an observation reaches this answer; its removal would then name what the observation was
+		// recorded on, read as a cited record is (a unit, a stage record's unit, an exchange's).
+		return assessment?.objectType === 'ASSURANCE_ASSESSMENT' ? unitsNamedBy(engine, assessmentId, stageUnits) : [];
+	}
 	const unit = stageUnits.get(id);
 	return unit === undefined || unit === '' ? [] : [unit];
 }

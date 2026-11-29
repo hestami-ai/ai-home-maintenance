@@ -13,6 +13,9 @@
 // as given — an action that is not a string as its JSON — so Gate B, not this reader, refuses an action outside the policy's list (ruling 22).
 // ⛔ THE VERDICT IS NOT THE READER'S: the stage records each criterion's result and computes the verdict from them, as every declared review's is, never
 // from the reviewer's recommendation (`REG-F-523`; `declaredVerdict`).
+// ⭑ ⭐ L17b7 (design D96; `REG-D-205` (1); `REG-F-692`; the lead's §64 rulings 2 and 4) — AND WHAT RECOMMENDING NO CONTROL ACTION DOES: one line after the
+// permitted actions, `  - null, no action: ` and the round's case's words (`noActionCase`, which the part computes by the loop rule's own function and
+// hands in), always — also where the policy permits none, since null is always allowed.
 import type { AssessmentCriterion } from '@janumipwb/rph-contracts';
 // ⭐ L17b6 (D94; `REG-D-204`) — ~~`import { extractJson } from './agy-cli.js';`~~: the answer is found by `theOneJsonObjectIn`, below.
 import { coerceJudgement, type CoercedJudgement } from './reasoning-review-validator.js';
@@ -54,6 +57,11 @@ export interface HistorianPromptInput {
 	}[];
 	/** The files under `records/`, each with what it is: the lines of its index (D86; ruling 9). */
 	readonly records: readonly { readonly file: string; readonly what: string }[];
+	/**
+	 * ⭐ L17b7 (D96; the lead's §64 rulings 1, 2 and 4; §66 ruling 3) — what recommending no control action does in this round, in the case's words
+	 * (`noActionCaseWords`), computed by the part (`historianInputOf`). Required, with no default.
+	 */
+	readonly noActionCase: string;
 }
 
 /**
@@ -66,6 +74,13 @@ const ACTION_MEANING: Readonly<Record<string, string>> = {
 		'criteria do not change',
 	REQUEST_HUMAN_DECISION: 'where the loop is not getting any better and a person must decide: no way back is then offered, and the sponsor decides'
 };
+
+/**
+ * ⭐ L17b7 round 4 (the lead's §75 ruling 1; the review's L7R-01) — THE NULL LINE'S PROVISO, the lead's words: each of the case's four forms holds only
+ * under the three things the rule's what-if assumes (`wayBackIfNoAction`) — the Historian's answer concludes; its record is kept; and any step-back it
+ * brings is recorded. Built once here, after the case's words, and not in each form (`noActionCaseWords` is unchanged).
+ */
+const NULL_LINE_PROVISO = ', if your answer concludes and is recorded, with any step-back it brings';
 
 /** The failed criteria as lines, or a line saying none is recorded. */
 const criteriaLines = (failed: readonly { readonly code: string; readonly statement: string }[]): string[] =>
@@ -112,6 +127,9 @@ export function historianPrompt(h: HistorianPromptInput): string {
 		'  the earlier records it rests on by their ids.',
 		`- recommendedControlAction: one of the control actions this policy permits, with your reason — or null, for none. It permits ${permitted.length > 0 ? permitted.join(', ') : 'none'}:`,
 		...permitted.map((a) => `  - ${a}${ACTION_MEANING[a] === undefined ? '' : `: ${ACTION_MEANING[a]}`}`),
+		// ⭐ L17b7 (D96) — and what recommending none does, in the round's case's words, right after the permitted actions and also where there are none.
+		// ⭐ Round 4 (§75 ruling 1) — ~~`  - null, no action: ${h.noActionCase}`~~: and its proviso after the case's words, still with no final stop.
+		`  - null, no action: ${h.noActionCase}${NULL_LINE_PROVISO}`,
 		'',
 		'Reply with ONE JSON object and nothing else, in this form:',
 		HISTORIAN_ANSWER_FORM

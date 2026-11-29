@@ -83,7 +83,9 @@ describe('⭐⭐ L17b1 (D77, D87) — the faulty unit’s successor’s first tu
 				'The diagnosis (art_dx) — advice, not a verdict:',
 				'- Source’s reader treats a pipe as a file. (points to pwu_src)',
 				'- The verification’s harness may close standard input early.',
-				'It names pwu_src as the unit whose work most likely holds the fault.',
+				// ⭐ RESTATED (L17b7; the lead's §64 ruling 7; D97): ~~'It names pwu_src as the unit whose work most likely holds the fault.'~~ — the diagnosis now
+				// names the earliest unit whose work must change for the fault to go.
+				'It names pwu_src as the earliest unit whose work must change for the fault to go.',
 				'How sure it is: fairly sure: the reader fails alone, outside the harness',
 				'',
 				'Its guidance on how you might proceed — advice only, which changes nothing of this unit’s definition, its outputs or its criteria:',
@@ -97,6 +99,20 @@ describe('⭐⭐ L17b1 (D77, D87) — the faulty unit’s successor’s first tu
 			].join('\n')
 		);
 		expect(feedback?.crossUnit, 'the turn is not said to carry another unit’s findings (REG-D-170)').toBe(true);
+	});
+
+	// ⭐⭐ L17b7 (the lead's §64 ruling 7; D97) — THE DIAGNOSIS'S NULL BRANCH, held by no test before: a diagnosis that names no unit tells the successor it
+	// could not tell which unit's work must change for the fault to go.
+	it('⛔ RED FIRST — L17b7 (D97): a diagnosis that names no unit tells the faulty unit’s successor it could not tell which unit’s work must change for the fault to go', () => {
+		const feedback = successorFeedback({
+			for: { kind: 'FAULTY_SUCCESSOR', failedCriteria: CRITERIA, tacticRecordPath: PATH },
+			chapters: CHAPTERS,
+			diagnosis: { ...DIAGNOSIS, named: null },
+			stepBack: STEP_BACK
+		});
+		const lines = feedback?.text.split('\n') ?? [];
+		expect(lines, 'the successor is not told the diagnosis could not tell which unit’s work must change').toContain('It could not tell which unit’s work must change for the fault to go.');
+		expect.soft(lines, 'the old words are still there').not.toContain('It could not tell which unit’s work holds the fault.');
 	});
 
 	it('⛔ RED FIRST — the two parts package L17b2 fills are rendered only when handed in, after the step-back and before the request; absent, nothing', () => {

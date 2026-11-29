@@ -18,6 +18,8 @@
 //     B refuses at completion, read as nothing recommended — by the diagnosis: naming the rejected unit, its own work re-run in place (D71); naming an
 //     earlier candidate, the work sent back to that unit alone (D72); naming none, or a diagnosis refused, failing or not run, the person's choice — the
 //     re-run beside every candidate. ⛔ No count bounds the rounds: the spend limit stays the one hard stop (`REG-D-148`).
+// ⭑ ⭐ L17b7 (design D96; the lead's §64 rulings 1 and 2) — THE WAY BACK IF THE HISTORIAN RECOMMENDS NOTHING (`wayBackIfNoAction`), the rule's own choice
+// over the round's reading with a concluded, no-action ask appended, and its case's words (`noActionCaseWords`), which the Historian's prompt states.
 // ⭑ ITS READING FROM THE RECORD (`wayBackOffer`, below) is the one reading the page's offers, its acts and the lane read (§16 (4): each act checks its own
 // rationale, target and state first, then this). ⭑ Read from the engine alone — the stage records, the Historian's assessments and their completion
 // events — since the page's `load` is synchronous (L17b2 facts §26.4, reading 1).
@@ -101,6 +103,46 @@ export function wayBackChoice(r: RoundReading): WayBackChoice {
 	const named = d?.status === 'recorded' ? r.candidates.find((c) => c.id === d.named) : undefined;
 	if (named !== undefined) return { kind: 'SEND_BACK', candidate: named, ...reason };
 	return { kind: 'PERSON_CHOOSES', rerunInPlace: r.rerunInPlaceOffered, candidates: r.candidates, ...reason };
+}
+
+/** ⭐ L17b7 (D96) — the kinds a concluded answer that recommends no control action can lead to: the way back by the diagnosis, or a person's choice. */
+export type NoActionCase = Extract<WayBackChoice, { readonly kind: 'RERUN_IN_PLACE' | 'SEND_BACK' | 'PERSON_CHOOSES' }>;
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — design D96 (`REG-D-205` (1); `REG-F-692`; the lead's §64 ruling 1) — THE WAY BACK IF THE HISTORIAN RECOMMENDS
+ * NOTHING: the round's reading as `wayBackOffer` reads it, with the hold released, the step-back's gate passed and a concluded ask with no control
+ * action appended as the latest, every other field as read; then the rule's own choice (`wayBackChoice`). Pure. Read while the stage runs, before the
+ * Historian answers, so its prompt says what recommending nothing does (`historianInputOf`). ⭑ As the rule stands, it gives a `NoActionCase`, or
+ * `RUN_STAGE` where the round holds no chapter part.
+ */
+export function wayBackIfNoAction(r: RoundReading): WayBackChoice {
+	return wayBackChoice({
+		...r,
+		stageRunning: false,
+		stepBackNotRecorded: false,
+		historianAsks: [...r.historianAsks, { concluded: true, recommendedControlAction: null }]
+	});
+}
+
+/** ⭐ L17b7 (D96) — whether a choice is one of the three kinds a concluded answer recommending nothing can lead to (`NoActionCase`): the one definition. */
+export function isNoActionCase(choice: WayBackChoice): choice is NoActionCase {
+	return choice.kind === 'RERUN_IN_PLACE' || choice.kind === 'SEND_BACK' || choice.kind === 'PERSON_CHOOSES';
+}
+
+/**
+ * ⭐⭐ L17b7 (D96; the lead's §64 ruling 2) — THE CASE'S WORDS, the lead's, in four forms: the re-run in place; the send-back, naming its unit by its title
+ * and id; a person's choice where the round offers a way back; and a person's choice where it offers none — split as the page's own readers read the
+ * choice (`offersRerunInPlace`, `sendBackCandidatesOf`). No final stop: the Historian's prompt sets them after `  - null, no action: `, as its sibling
+ * lines have none.
+ */
+export function noActionCaseWords(choice: NoActionCase): string {
+	if (choice.kind === 'RERUN_IN_PLACE')
+		return 'the way back that follows from the diagnosis is then offered — the rejected unit’s own work re-run in place, with its reviews’ findings — and the loop goes on';
+	if (choice.kind === 'SEND_BACK')
+		return `the way back that follows from the diagnosis is then offered — the work of "${choice.candidate.title}" (${choice.candidate.id}), and of every started unit its work reached, redone by replacement — and the loop goes on`;
+	return offersRerunInPlace(choice) || sendBackCandidatesOf(choice).length > 0
+		? 'no way back follows from the diagnosis, so a person then chooses the way back from what the round offers'
+		: 'no way back follows from the diagnosis and the round offers none, so a person then decides what happens next';
 }
 
 /** ⭐ What the round's rule offers a unit, read from the record: the round, its reading, and the way back chosen from it. */

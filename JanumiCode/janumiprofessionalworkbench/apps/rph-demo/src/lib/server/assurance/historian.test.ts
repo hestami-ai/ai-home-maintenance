@@ -10,6 +10,7 @@
 // Historian's two fields: `recurrence` (`{ recurs, statement, earlierRecords }`, the earlier records held to the ids it was given; one outside
 // them left out and named in a finding, ruling 10) and `recommendedControlAction` (`{ action, reason } | null`, passed through as given, a
 // non-string action as its JSON, so Gate B — not the reader — refuses an action outside the policy's list, ruling 22).
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ontology } from '@janumipwb/rph-product-realization-pwa';
 import type { AssessmentCriterion } from '@janumipwb/rph-contracts';
@@ -39,7 +40,9 @@ const PROMPT_INPUT = {
 	records: [
 		{ file: 'asm_round_one.json', what: 'the first round’s rejecting verdict, with its criteria results' },
 		{ file: 'source-construction--pwu_source.md', what: 'the recorded conversation of “Source Construction” (pwu_source)' }
-	]
+	],
+	// ⭐ L17b7 (D96; the lead's §66 ruling 3) — the field the prompt now requires, with no default: the re-run's case, one of the lead's four forms.
+	noActionCase: 'the way back that follows from the diagnosis is then offered — the rejected unit’s own work re-run in place, with its reviews’ findings — and the loop goes on'
 } as const;
 
 describe('⭐⭐ L17b2 (D73, D86) — the Historian’s prompt, over the stored rubric', () => {
@@ -328,5 +331,53 @@ describe('⭐⭐ L17b6 (D94; REG-D-204) — the Historian’s answer: the one JS
 		]);
 		const listed = readOf(`[${bare}]`);
 		expect.soft(listed.ok ? 'read' : listed.why, '⭑ CONTROL — a list holding the answer is not one value holding no object of the text').toContain('no JSON object');
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — design D96 (`REG-D-205` (1); `REG-F-692`; the lead's §64 rulings 1, 2 and 4) — THE HISTORIAN IS TOLD WHAT
+// RECOMMENDING NO CONTROL ACTION DOES: one line after the permitted actions, `  - null, no action: ` and the round's case's words, which the part
+// computes by the loop rule's own function (`loop-rule.test.ts`, the route test) and hands the builder; also where the policy permits none.
+describe('⭐⭐ L17b7 (D96) — the Historian is told what recommending no control action does', () => {
+	const CASE = 'the way back that follows from the diagnosis is then offered — the rejected unit’s own work re-run in place, with its reviews’ findings — and the loop goes on';
+	// ⭐ L17b7 round 4 (the lead's §75 ruling 1; the review's L7R-01) — the null line's proviso, the lead's words, byte for byte: the case holds only where
+	// the Historian's answer concludes and is recorded, with any step-back it brings.
+	const PROVISO = ', if your answer concludes and is recorded, with any step-back it brings';
+	// ⭐ RESTATED (round 4; §75 ruling 1) — ~~`const NULL_LINE = `  - null, no action: ${CASE}`;`~~: and its proviso after the case's words, no final stop.
+	const NULL_LINE = `  - null, no action: ${CASE}${PROVISO}`;
+	/** ⭐ The prompt's sha256, HEAD's own builder at `33ed32e9`, for `PROMPT_INPUT`. */
+	const HEAD_PROMPT_SHA256 = '34b9edfb2e1e841ef3df2def3891280af3f74f69aa45e1a24c9a013ea33a55b6';
+	const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+	it('⛔ RED FIRST — L17b7 (D96): it says what recommending no control action does, right after the permitted actions, in the round’s case’s words', () => {
+		const lines = historianPrompt({ ...PROMPT_INPUT, noActionCase: CASE }).split('\n');
+		const lastPermitted = lines.findLastIndex((l) => POLICY.permittedControlActions.some((a) => l.startsWith(`  - ${a}`)));
+		expect(lastPermitted, 'arrangement: the permitted actions’ lines').toBeGreaterThan(0);
+		expect(lines[lastPermitted + 1], 'it does not say what no action does, right after the permitted actions').toBe(NULL_LINE);
+		expect.soft(lines[lastPermitted + 2], 'the null line is not followed by the blank line before the answer’s form').toBe('');
+	});
+
+	it('⛔ RED FIRST — L17b7 (D96): where the policy permits no control action, it still says what recommending none does', () => {
+		const lines = historianPrompt({ ...PROMPT_INPUT, policy: { ...POLICY, permittedControlActions: [] }, noActionCase: CASE }).split('\n');
+		const permits = lines.findIndex((l) => l.startsWith('- recommendedControlAction:'));
+		expect(lines[permits], 'arrangement: the policy permits none').toContain('It permits none:');
+		expect(lines[permits + 1], 'it does not say what no action does, where none is permitted').toBe(NULL_LINE);
+	});
+
+	// ⭐⭐ L17b7 round 4 (the lead's §75 ruling 1; the review's L7R-01) — THE PROVISO, ONCE: built in the prompt builder after the case's words, not in each
+	// form, so whatever case the part hands in, the null line ends with it, and the prompt holds it once.
+	it('⛔ RED FIRST — L17b7 round 4 (the lead’s §75 ruling 1; the review’s L7R-01): the null line ends, after the case’s words, with its proviso, once, and no final stop — whatever the case', () => {
+		for (const words of [CASE, 'no way back follows from the diagnosis and the round offers none, so a person then decides what happens next']) {
+			const prompt = historianPrompt({ ...PROMPT_INPUT, noActionCase: words });
+			const line = prompt.split('\n').find((l) => l.startsWith('  - null, no action: '));
+			expect.soft(line, `the null line does not end with its proviso, after: ${words.slice(0, 48)}`).toBe(`  - null, no action: ${words}${PROVISO}`);
+			expect.soft(prompt.split(PROVISO).length - 1, 'the proviso is not in the prompt once').toBe(1);
+		}
+	});
+
+	// ⭑ CONTROL — the null line taken out, the prompt is today's, byte for byte, by HEAD's own sha256 for the same input.
+	// ⭐ L17b7 round 4 — the null line it takes out is the restated one, its proviso with it; the pin stays HEAD's.
+	it('⭑ CONTROL — L17b7 (D96): with the null line taken out, the rest of the prompt is today’s, byte for byte', () => {
+		const today = historianPrompt({ ...PROMPT_INPUT, noActionCase: CASE }).replace(`\n${NULL_LINE}`, '');
+		expect(sha256(today), `the rest of the prompt is not today’s: its sha256 is ${sha256(today)}`).toBe(HEAD_PROMPT_SHA256);
 	});
 });

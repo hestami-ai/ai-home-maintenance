@@ -74,8 +74,11 @@ export function recordRowsOf(engine: {
 	return { objects, events };
 }
 
-/** Whether `state` is one of `unitId`'s own executor exchanges: the EXECUTION plane's, its subject the unit, the assurance stage's left out. */
-function isExecutorExchangeOf(state: Record<string, unknown>, unitId: string): boolean {
+/**
+ * Whether `state` is one of `unitId`'s own executor exchanges: the EXECUTION plane's, its subject the unit, the assurance stage's left out. ⭐ L17b7 (the
+ * lead's §64 ruling 9, Q11) — exported: the one reading of an executor exchange, which the stage's reading of the units a recurrence names shares.
+ */
+export function isExecutorExchangeOf(state: Record<string, unknown>, unitId: string): boolean {
 	return state.plane === 'EXECUTION' && state.subjectObjectId === unitId && !isAssuranceStageExchange(state);
 }
 
