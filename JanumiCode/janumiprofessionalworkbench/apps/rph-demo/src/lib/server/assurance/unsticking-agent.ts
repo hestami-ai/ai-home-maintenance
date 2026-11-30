@@ -4,7 +4,11 @@
 // Historian judges it (package L17b2 makes the Historian record it). The legacy specification's §8.6: *"The Unsticking Agent never tells the stuck
 // agent what to do. It asks questions and provides context that help the stuck agent deduce the path forward itself."* — in two modes, questions
 // for the worker and facts it finds in the workspace and the history. One exchange per recurrence, on the Hypothesizer's harness, in a copy.
-import { oneJsonObject } from './assurance-stage-records.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's §86 ruling 1) — ITS ANSWER READ FROM INSIDE THE
+// EXECUTOR'S ENVELOPE, by the one reading of a helper's answer (`helperAnswerObject`), as the Hypothesizer's is; and its fields by one definition
+// (`stepBackOf`), which the stage's reader and a successor's turn both take them from.
+// ⭐ L17b7b (D99) — ~~`import { oneJsonObject } from './assurance-stage-records.js';`~~
+import { helperAnswerObject } from './assurance-stage-records.js';
 import type { ChapterStatement } from './narrative-chapter.js';
 
 /** ⭐ D75 — the answer's JSON form. */
@@ -55,18 +59,30 @@ export interface ReadStepBack {
 	readonly facts: readonly { readonly fact: string; readonly source: string }[];
 }
 
-/** ⭐ D75 — READ THE ANSWER: its JSON form; `undefined` with why when it does not parse. */
-export function readStepBack(answer: string): { readonly ok: true; readonly stepBack: ReadStepBack } | { readonly ok: false; readonly why: string } {
-	const parsed = oneJsonObject(answer);
-	if (!parsed.ok) return { ok: false, why: parsed.why };
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-F-704`; the lead's §86 ruling 1) — A STEP-BACK'S FIELDS, ONE DEFINITION, from its answer as
+ * read (`helperAnswerObject`): its questions, each with what it asks the worker to reconsider, and its facts, each with its source. The stage's reader
+ * takes them from here (`readStepBack`), and so does a successor's turn (`execution/successor-feedback.ts`, `stagePartsForTurn`). ⭑ The lines are
+ * `readStepBack`'s own of `a61eaffb`, moved here whole, their text kept.
+ */
+export function stepBackOf(parsed: { readonly value: Record<string, unknown> }): ReadStepBack {
 	const items = (v: unknown): Record<string, unknown>[] =>
 		(Array.isArray(v) ? v : []).map((x) => (typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {}));
 	const s = (v: unknown): string => (typeof v === 'string' ? v : '');
 	return {
-		ok: true,
-		stepBack: {
-			questions: items(parsed.value.questions).map((q) => ({ reconsider: s(q.reconsider), question: s(q.question) })),
-			facts: items(parsed.value.facts).map((f) => ({ fact: s(f.fact), source: s(f.source) }))
-		}
+		questions: items(parsed.value.questions).map((q) => ({ reconsider: s(q.reconsider), question: s(q.question) })),
+		facts: items(parsed.value.facts).map((f) => ({ fact: s(f.fact), source: s(f.source) }))
 	};
+}
+
+/**
+ * ⭐ D75 — READ THE ANSWER: its JSON form; `undefined` with why when it does not parse. ⭐ L17b7b (D99) — its JSON form read from inside the executor's
+ * envelope (`helperAnswerObject`), and its fields by their one definition (`stepBackOf`).
+ */
+export function readStepBack(answer: string): { readonly ok: true; readonly stepBack: ReadStepBack } | { readonly ok: false; readonly why: string } {
+	// ⭐ L17b7b (D99) — ~~`const parsed = oneJsonObject(answer);`~~: the answer read from inside the envelope, where it has one.
+	const parsed = helperAnswerObject(answer);
+	if (!parsed.ok) return { ok: false, why: parsed.why };
+	// ⭐ L17b7b (D99) — the fields' lines moved whole into `stepBackOf`, their text kept.
+	return { ok: true, stepBack: stepBackOf(parsed) };
 }

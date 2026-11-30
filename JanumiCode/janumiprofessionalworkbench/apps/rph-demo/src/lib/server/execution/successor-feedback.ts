@@ -18,17 +18,23 @@
 import { acceptedWorkFile } from '@janumipwb/rph-application';
 import { listByType, listPwus, type EngineHandle } from '@janumipwb/rph-engine';
 import type { ArtifactStore, Workspace } from '@janumipwb/rph-ports';
+// ⭐ L17b7b (D99) — and `stageAnswerOf`, the round's diagnosis and step-back read back by the stage's one reading of a helper's answer.
 import {
 	historianAsksOf,
 	oneJsonObject,
 	recordStagePart,
 	STAGE_PART,
+	stageAnswerOf,
 	stageJsonOf,
 	stageRecordsIn,
 	type StageRecordDeps
 } from '../assurance/assurance-stage-records.js';
 // ⭐⭐ L17b2 (D87, D77; ruling 19) — the Historian's policy and its recurrence's code, from the stage's leaf, for its judgment as a turn shows it.
 import { HISTORIAN_POLICY_ID, KNOWN_FAILURE_RECURRENCE } from '../assurance/assurance-stage-roles.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's §86 ruling 1) — a diagnosis's and a step-back's fields by
+// the stage's own definitions, one reading of each.
+import { diagnosisOf } from '../assurance/hypothesizer.js';
+import { stepBackOf } from '../assurance/unsticking-agent.js';
 import { FEEDBACK_HEADING } from './executor-session.js';
 import { rejectingVerdictFindings } from './rejected-rerun.js';
 import type { TurnFeedback } from './run-model-step.js';
@@ -198,30 +204,30 @@ export async function stagePartsForTurn(
 	const ran = ofRound.some((x) => x.part === STAGE_PART.CHAPTER);
 	let diagnosis: DiagnosisForTurn | undefined;
 	const dRec = ofRound.find((x) => x.part === STAGE_PART.DIAGNOSIS && x.status === 'recorded');
-	const dJson = dRec ? await stageJsonOf(store, dRec) : undefined;
-	if (dRec && dJson)
+	// ⭐ L17b7b (design D99; `REG-F-704`; the lead's §86 ruling 1) — STRUCK, the turn's own reading of the record's top level and its own copy of each
+	// field, each line shortened here so that no mutant's find holds it: ~~`const dJson = dRec ? await stageJsonOf(store, dRec) : undefined;`~~,
+	// ~~`hypotheses: (Array.isArray(dJson.hypotheses) ? dJson.hypotheses : []).map((h) => { … })`~~, ~~`named: typeof dJson.named === 'string' &&
+	// dJson.named !== '' ? …`~~ (the named unit untrimmed, where the stage trims it), ~~`confidence: str(dJson.conf…)`~~ and
+	// ~~`guidance: str(dJson.gui…)`~~. The record is read by the stage's one reading of a helper's answer (`stageAnswerOf`), and each field by its one
+	// definition (`diagnosisOf`), so what the loop rule follows and what the successor is told are one reading.
+	const dJson = dRec ? await stageAnswerOf(store, dRec) : undefined;
+	if (dRec && dJson) {
+		const d = diagnosisOf(dJson);
 		diagnosis = {
 			id: dRec.artifactId,
-			hypotheses: (Array.isArray(dJson.hypotheses) ? dJson.hypotheses : []).map((h) => {
-				const o = (typeof h === 'object' && h !== null ? h : {}) as { candidate?: unknown; statement?: unknown };
-				return { candidate: typeof o.candidate === 'string' ? o.candidate : null, statement: str(o.statement) };
-			}),
-			named: typeof dJson.named === 'string' && dJson.named !== '' ? dJson.named : null,
-			confidence: str(dJson.confidence),
-			guidance: str(dJson.guidance)
-		};
-	let stepBack: StepBackForTurn | undefined;
-	const sRec = ofRound.find((x) => x.part === STAGE_PART.STEP_BACK && x.status === 'recorded');
-	const sJson = sRec ? await stageJsonOf(store, sRec) : undefined;
-	if (sRec && sJson) {
-		const items = (v: unknown): Record<string, unknown>[] =>
-			(Array.isArray(v) ? v : []).map((x) => (typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {}));
-		stepBack = {
-			id: sRec.artifactId,
-			questions: items(sJson.questions).map((q) => ({ reconsider: str(q.reconsider), question: str(q.question) })),
-			facts: items(sJson.facts).map((f) => ({ fact: str(f.fact), source: str(f.source) }))
+			hypotheses: d.hypotheses.map(({ candidate, statement }) => ({ candidate, statement })),
+			named: d.named,
+			confidence: d.confidence,
+			guidance: d.guidance
 		};
 	}
+	let stepBack: StepBackForTurn | undefined;
+	const sRec = ofRound.find((x) => x.part === STAGE_PART.STEP_BACK && x.status === 'recorded');
+	// ⭐ L17b7b (design D99; `REG-F-704`; the lead's §86 ruling 1) — STRUCK, as above: ~~`const sJson = sRec ? await stageJsonOf(store, sRec) :
+	// undefined;`~~, its own `items` (~~`(Array.isArray(v) ? v : []).map(…)`~~), ~~`questions: items(sJson.questions).map(…)`~~ and
+	// ~~`facts: items(sJson.facts).map(…)`~~. The record is read by `stageAnswerOf`, and its fields by their one definition (`stepBackOf`).
+	const sJson = sRec ? await stageAnswerOf(store, sRec) : undefined;
+	if (sRec && sJson) stepBack = { id: sRec.artifactId, ...stepBackOf({ value: sJson }) };
 	const historian = historianForTurn(engine, roundId);
 	return { ran, chapters, ...(diagnosis ? { diagnosis } : {}), ...(stepBack ? { stepBack } : {}), ...(historian ? { historian } : {}) };
 }

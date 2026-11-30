@@ -10,10 +10,15 @@
 // artifacts as its tries' work products, one per try in record order (`stopped-unit-recovery.ts`, `tryOfWorkProduct`, `stoppedUnitOf`;
 // `run-report-core.ts`), and list a unit's artifacts by its producing unit. So the unit and the attempt are named in the evidence's `stage` alone.
 // ⭑ READ BY THE ROUND, NEVER BY MEMORY: the evidence is walked in the event log's order, and each part's bytes are re-hashed against the record.
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's rulings in `l17b4-facts.md` §86) — AND A STAGE HELPER'S
+// ANSWER READ BY ONE DEFINITION (`helperAnswerObject`): the Hypothesizer and the Unsticking Agent run on Pi, which has every model it runs answer inside
+// the executor's envelope, so their answers are read from inside it — the stage's readers and a successor's turn alike (`stageAnswerOf`).
 import { createHash } from 'node:crypto';
 import type { ActorReference } from '@janumipwb/rph-contracts';
 import { listByType, type EngineHandle } from '@janumipwb/rph-engine';
 import type { ArtifactStore } from '@janumipwb/rph-ports';
+// ⭐ L17b7b (D99) — the work units' own reading of the envelope, its work product taken as they take it.
+import { splitExecutionEnvelope } from '../execution/execution-contract.js';
 
 /**
  * The parts of the stage, as their artifacts' `artifactType` names them, and a unit's tactic record (D77). ⭐ L17b2 (D73, D86; ruling 5) — and the
@@ -238,9 +243,12 @@ export async function stageBytesOf(store: ArtifactStore, rec: Pick<StageRecord, 
 }
 
 /**
- * ⭐ A record's bytes read as one JSON object, or `undefined`. ⭐ The review's re-check (B) — READ WITH THE PARSE THAT ACCEPTED THEM (`oneJsonObject`): a
- * diagnosis, a step-back or a tactic record a model wrote inside a Markdown fence was accepted so, and its recorded bytes keep the fence, which a bare
- * `JSON.parse` called unreadable.
+ * ⭐ A record's bytes read as one JSON object, or `undefined`. ⭐ The review's re-check (B) — ~~READ WITH THE PARSE THAT ACCEPTED THEM (`oneJsonObject`)~~
+ * ⭐ (L17b7b, design D99) READ AS ONE JSON OBJECT, A FENCE AROUND IT ALLOWED (`oneJsonObject`): a diagnosis, a step-back or a tactic record a model wrote
+ * inside a Markdown fence was accepted so, and its recorded bytes keep the fence, which a bare `JSON.parse` called unreadable. ⭐ L17b7b (D99) — that is
+ * the parse that accepted a chapter or a tactic record; a diagnosis and a step-back are accepted by the one reading of a helper's answer
+ * (`helperAnswerObject`), and this reads them whole, the executor's envelope and its rationale kept, as a record shown to a model whole is read.
+ * A reader that takes a field of one reads it by `stageAnswerOf`.
  */
 export async function stageJsonOf(store: ArtifactStore, rec: Pick<StageRecord, 'storageKey' | 'contentHash'>): Promise<Record<string, unknown> | undefined> {
 	const bytes = await stageBytesOf(store, rec);
@@ -260,4 +268,34 @@ export function oneJsonObject(answer: string): { readonly ok: true; readonly val
 	} catch {
 		return { ok: false, why: 'the answer does not parse as one JSON object' };
 	}
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's §86 rulings 1, 3 and 4) — A STAGE HELPER'S ANSWER, READ
+ * BY ONE DEFINITION:
+ *   1. the answer as one JSON object, by `oneJsonObject`: the whole answer, a whole-answer fence allowed, as before;
+ *   2. where that object has a `workProduct` field — the executor's envelope (`EXECUTION_CONTRACT_PROMPT`) — its work product as the work units' reading
+ *      gives it (`splitExecutionEnvelope`: a string as it is, any other value as its JSON), read again by `oneJsonObject`, and its object is the answer;
+ *   3. else the object itself, as before.
+ * ⛔ One envelope is taken off, never two: the work product's object is the answer, whatever it holds. A work product that is not one JSON object is not
+ * read, and the reason says it is the work product (`oneJsonObject`'s two reasons, said of it). The envelope's rationale is not read; it stays in the
+ * recorded bytes, which are the helper's whole answer. ⭑ `splitExecutionEnvelope` is handed the object step 1 read, written again as JSON: its own
+ * `JSON.parse` takes no fence, so a fenced envelope handed it whole would come back whole; for one with no fence the work product is the same.
+ */
+export function helperAnswerObject(answer: string): { readonly ok: true; readonly value: Record<string, unknown> } | { readonly ok: false; readonly why: string } {
+	const read = oneJsonObject(answer);
+	if (!read.ok || !('workProduct' in read.value)) return read;
+	const inner = oneJsonObject(splitExecutionEnvelope(JSON.stringify(read.value)).workProduct);
+	return inner.ok ? inner : { ok: false, why: inner.why.replace(/^the answer /, 'the answer’s work product ') };
+}
+
+/**
+ * ⭐ L17b7b (D99; the lead's §86 ruling 1) — A HELPER'S RECORD READ AS ITS ANSWER: its bytes, re-hashed against the record (`stageBytesOf`), read by the
+ * one reading (`helperAnswerObject`); `undefined` when gone, when they do not hash to what it names, or when they are not read.
+ */
+export async function stageAnswerOf(store: ArtifactStore, rec: Pick<StageRecord, 'storageKey' | 'contentHash'>): Promise<Record<string, unknown> | undefined> {
+	const bytes = await stageBytesOf(store, rec);
+	if (bytes === undefined) return undefined;
+	const read = helperAnswerObject(bytes);
+	return read.ok ? read.value : undefined;
 }

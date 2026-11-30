@@ -841,7 +841,9 @@ async function earlierRoundsOf(
 		const ofThisUndertaking = r.undertakingId === undertakingId || unitIds.has(r.unitId);
 		if (!ofThisUndertaking || (r.part !== STAGE_PART.DIAGNOSIS && r.part !== STAGE_PART.TACTIC)) continue;
 		const json = await stageJsonOf(store, r);
-		out.push({ id: r.artifactId, kind: r.part, text: json === undefined ? `(${r.status}, unreadable)` : JSON.stringify(json).slice(0, 2000) });
+		// ⭐ L17b7b (`REG-F-706`; the sponsor's ruling of 13:07:58Z, `l17b4-facts.md` §84; the lead's §86 ruling 8) — ~~`JSON.stringify(json).slice(0,
+		// 2000)`~~: each earlier round's diagnosis and tactic record shown whole, as design D75 says, read as before, the envelope kept.
+		out.push({ id: r.artifactId, kind: r.part, text: json === undefined ? `(${r.status}, unreadable)` : JSON.stringify(json) });
 	}
 	return out;
 }

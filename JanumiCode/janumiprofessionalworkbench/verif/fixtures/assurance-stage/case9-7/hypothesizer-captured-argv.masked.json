@@ -1,0 +1,93 @@
+[
+ [
+  "node",
+  "--version"
+ ],
+ [
+  "python",
+  "-c",
+  "from pathlib import Path\nfor f in ['bin/wordfreq.js','src/io.js','src/app.js','test/e2e/wordfreq.test.js','package.json']:\n print('\\n### '+f); print(Path(f).read_text(encoding='utf-8'))"
+ ],
+ [
+  "python",
+  "-c",
+  "from pathlib import Path\nfor f in Path('.jpwb/accepted').glob('*source-construction*'):\n print(f); print(f.read_text(encoding='utf-8'))"
+ ],
+ [
+  "node",
+  "--test",
+  "test/e2e/wordfreq.test.js"
+ ],
+ [
+  "node",
+  "-e",
+  "import {spawnSync} from 'node:child_process'; const code=`import {readFile} from 'node:fs/promises';try{console.log(JSON.stringify({data:await readFile(0,{encoding:'utf8'})}))}catch(e){console.error(JSON.stringify({name:e.name,code:e.code,message:e.message,stack:e.stack}))}`; const r=spawnSync(process.execPath,['--input-type=module','-e',code],{input:'Alpha beta alpha',encoding:'utf8'}); console.log(JSON.stringify({status:r.status,stdout:r.stdout,stderr:r.stderr}))"
+ ],
+ [
+  "where.exe",
+  "node"
+ ],
+ [
+  "docker",
+  "--version"
+ ],
+ [
+  "python",
+  "-c",
+  "from pathlib import Path\nfor pat in ['*technical-design*','*requirements-specification*']:\n for f in Path('.jpwb/accepted').glob(pat):\n  print('\\n###',f); print(f.read_text(encoding='utf-8'))"
+ ],
+ [
+  "python",
+  "-c",
+  "from pathlib import Path\nfor f in [Path('.jpwb/record/wordfreq-technical-design--pwu_01M7ET0M852055C8BPZF2ZC0Z9.md'),Path('.jpwb/record/wordfreq-source-construction--pwu_01M7ET0M852055C8BPZF2ZC0ZC.md')]:\n s=f.read_text(encoding='utf-8'); print('\\n###',f, len(s));\n for term in ['stdin','readFile','fd 0','readStdin','Node.js 20']:\n  print('\\n--',term); start=0\n  while True:\n   i=s.lower().find(term.lower(),start)\n   if i<0: break\n   print(s[max(0,i-300):min(len(s),i+500)].replace('\\n',' ')); start=i+len(term)\n"
+ ],
+ [
+  "docker",
+  "run",
+  "--rm",
+  "-i",
+  "-v",
+  "<copy>/demo.sqlite.workspaces/und_01M7ET0M7MTMT856G0J71GWE16-6975a27aef73361e.hypothesizer-asm_01M7GJCBC8V104VBPSKAC5KCM6:/work",
+  "-w",
+  "/work",
+  "node:20",
+  "node",
+  "--test",
+  "test/e2e/wordfreq.test.js"
+ ],
+ [
+  "python",
+  "-c",
+  "from pathlib import Path\np=Path('src/io.js'); s=p.read_text(encoding='utf-8'); old=\"  readStdin() {\\n    return readUtf8(0);\\n  },\"; new=\"  async readStdin() {\\n    process.stdin.setEncoding('utf8');\\n    let text = '';\\n    for await (const chunk of process.stdin) text += chunk;\\n    return text;\\n  },\"; assert old in s; p.write_text(s.replace(old,new),encoding='utf-8')"
+ ],
+ [
+  "node",
+  "--test",
+  "test/e2e/wordfreq.test.js"
+ ],
+ [
+  "docker",
+  "run",
+  "--rm",
+  "-i",
+  "-v",
+  "<copy>/demo.sqlite.workspaces/und_01M7ET0M7MTMT856G0J71GWE16-6975a27aef73361e.hypothesizer-asm_01M7GJCBC8V104VBPSKAC5KCM6:/work",
+  "-w",
+  "/work",
+  "node:20",
+  "node",
+  "--test",
+  "test/e2e/wordfreq.test.js"
+ ],
+ [
+  "docker",
+  "run",
+  "--rm",
+  "-i",
+  "node:20",
+  "node",
+  "--input-type=module",
+  "-e",
+  "import {readFile} from 'node:fs/promises';try{await readFile(0,{encoding:'utf8'});console.log('unexpected success')}catch(e){console.log(JSON.stringify({name:e.name,code:e.code,message:e.message}))}"
+ ]
+]

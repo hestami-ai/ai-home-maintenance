@@ -11,7 +11,11 @@
 // the process runner's cap (`CAPTURE_CAP_BYTES`, in `byteCountWords`); and the answer's form asks the same in its named field.
 // ⛔ IT GIVES NO VERDICT: its answer is recorded as advice. A named unit outside the candidates refuses the diagnosis; a check it claims that the host
 // did not capture it running is a finding on the diagnosis, which stands as advice (D74).
-import { oneJsonObject } from './assurance-stage-records.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's §86 ruling 1) — ITS ANSWER READ FROM INSIDE THE
+// EXECUTOR'S ENVELOPE, by the one reading of a helper's answer (`helperAnswerObject`); and its fields by one definition (`diagnosisOf`), which the
+// stage's reader and a successor's turn both take them from.
+// ⭐ L17b7b (D99) — ~~`import { oneJsonObject } from './assurance-stage-records.js';`~~
+import { helperAnswerObject } from './assurance-stage-records.js';
 // ⭐ L17b7 (D97; the lead's §64 ruling 6, §66 ruling 4) — the cap the cut's sentence states, read-only, and a byte count's words.
 import { byteCountWords, CAPTURE_CAP_BYTES } from '../execution/child-process-runner.js';
 import type { ChapterStatement } from './narrative-chapter.js';
@@ -115,20 +119,23 @@ export interface ReadDiagnosis {
 	readonly findings: readonly string[];
 }
 
+/** ⭐ L17b7b (D99) — a diagnosis's fields as the stage reads them: each hypothesis with the checks it claims. */
+export interface DiagnosisFields {
+	readonly named: string | null;
+	readonly guidance: string;
+	readonly confidence: string;
+	readonly hypotheses: readonly { readonly candidate: string | null; readonly statement: string; readonly checks: readonly unknown[] }[];
+}
+
 /**
- * ⭐⭐ D74 + D87 — READ THE ANSWER: its JSON form, a named unit held to the candidates (outside them, the diagnosis is refused), and each claimed
- * check held to the commands the host captured (absent, a finding). ⛔ `undefined` with why when it does not parse.
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-F-704`; the lead's §86 ruling 1) — A DIAGNOSIS'S FIELDS, ONE DEFINITION, from its answer
+ * as read (`helperAnswerObject`): the named unit trimmed, none where it is no string or holds only spaces; each hypothesis's candidate, statement and
+ * claimed checks; the guidance; and how sure it is. The stage's reader takes them from here (`readDiagnosis`), and so does a successor's turn
+ * (`execution/successor-feedback.ts`, `stagePartsForTurn`), so what the loop rule follows and what the successor is told are one reading. ⭑ The lines
+ * are `readDiagnosis`'s own of `a61eaffb`, moved here whole, their text kept.
  */
-export function readDiagnosis(
-	answer: string,
-	candidateIds: ReadonlySet<string>,
-	capturedArgv: readonly (readonly string[])[]
-): { readonly ok: true; readonly diagnosis: ReadDiagnosis } | { readonly ok: false; readonly why: string } {
-	const parsed = oneJsonObject(answer);
-	if (!parsed.ok) return { ok: false, why: parsed.why };
-	const v = parsed.value;
+export function diagnosisOf(v: Record<string, unknown>): DiagnosisFields {
 	const named = typeof v.named === 'string' && v.named.trim() !== '' ? v.named.trim() : null;
-	const ran = new Set(capturedArgv.map((a) => JSON.stringify(a)));
 	const hypotheses = (Array.isArray(v.hypotheses) ? v.hypotheses : []).map((h) => {
 		const o = (typeof h === 'object' && h !== null ? h : {}) as Record<string, unknown>;
 		return {
@@ -137,6 +144,31 @@ export function readDiagnosis(
 			checks: Array.isArray(o.checks) ? o.checks : []
 		};
 	});
+	return {
+		named,
+		guidance: typeof v.guidance === 'string' ? v.guidance : '',
+		confidence: typeof v.confidence === 'string' ? v.confidence : '',
+		hypotheses
+	};
+}
+
+/**
+ * ⭐⭐ D74 + D87 — READ THE ANSWER: its JSON form, a named unit held to the candidates (outside them, the diagnosis is refused), and each claimed
+ * check held to the commands the host captured (absent, a finding). ⛔ `undefined` with why when it does not parse. ⭐ L17b7b (D99) — its JSON form
+ * read from inside the executor's envelope (`helperAnswerObject`), and its fields by their one definition (`diagnosisOf`).
+ */
+export function readDiagnosis(
+	answer: string,
+	candidateIds: ReadonlySet<string>,
+	capturedArgv: readonly (readonly string[])[]
+): { readonly ok: true; readonly diagnosis: ReadDiagnosis } | { readonly ok: false; readonly why: string } {
+	// ⭐ L17b7b (D99) — ~~`const parsed = oneJsonObject(answer);`~~: the answer read from inside the envelope, where it has one.
+	const parsed = helperAnswerObject(answer);
+	if (!parsed.ok) return { ok: false, why: parsed.why };
+	const v = parsed.value;
+	// ⭐ L17b7b (D99) — the fields' lines moved whole into `diagnosisOf`, their text kept: the named unit, the hypotheses, the guidance, the confidence.
+	const { named, guidance, confidence, hypotheses } = diagnosisOf(v);
+	const ran = new Set(capturedArgv.map((a) => JSON.stringify(a)));
 	const findings: string[] = [];
 	for (const h of hypotheses)
 		for (const check of h.checks) {
@@ -148,8 +180,8 @@ export function readDiagnosis(
 		ok: true,
 		diagnosis: {
 			named,
-			guidance: typeof v.guidance === 'string' ? v.guidance : '',
-			confidence: typeof v.confidence === 'string' ? v.confidence : '',
+			guidance,
+			confidence,
 			hypotheses: hypotheses.map(({ candidate, statement }) => ({ candidate, statement })),
 			...(named !== null && !candidateIds.has(named)
 				? { refusedBecause: `it names ${named}, which is not among the candidates (design D74)` }

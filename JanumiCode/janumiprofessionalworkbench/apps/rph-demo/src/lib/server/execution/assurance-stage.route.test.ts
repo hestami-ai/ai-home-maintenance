@@ -24,6 +24,11 @@
 // producer answering as Pi's adapter does, with the stops of the messages its answer was gathered from, where a case gives them (`seam.gatheredFrom`),
 // or as a result with no such field — the fail-safe's case (the lead's ruling 2 on Stage 1's writing); and a content-store key a case makes unreadable
 // (`seam.unreadable`, `getArtifactStore`). A helper's copy is listed at its turn (`onPi`'s `recordFiles`).
+// ⭐ PACKAGE L17b7b (design D99; `REG-F-704`; `REG-F-706`) — THE STAND-IN PI ANSWERS IN THE EXECUTOR'S ENVELOPE, as the real one does (`inEnvelope`), each
+// helper's answer its work product; a case that says `asGiven` gives its answers as they are — a bare form, a fenced one, or a recorded answer already in
+// its envelope; and `runs`, the commands the Hypothesizer's turn reports through the host's real observer. The recorded answer is `case9-7`'s, the
+// fixture `verif/fixtures/assurance-stage/case9-7/` (its source and its masking in `assurance/hypothesizer.test.ts`'s header), its three unit ids
+// written as this file's.
 // ⛔ HERMETIC: devin's exec seam starts nothing; no process is started; PATH finds no program; the decision model is the product's double.
 import { vi } from 'vitest';
 
@@ -1041,7 +1046,19 @@ let tmpCase = 0;
  */
 // ⭐ L17b2, after the independent review of the committed code (Codex's L17B2C-A01; the lead's r26 (1)) — and, where a case gives it, the Unsticking Agent's
 // turn held until `stepBackHeld` settles (its answer then given as before): the round's step-back pending, its Historian's record already made.
-function onPi(answers: { readonly diagnosis: string; readonly stepBack: string; readonly stepBackHeld?: Promise<void> }) {
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's §86 rulings 5 and 6) — EACH ANSWER IN THE EXECUTOR'S
+// ENVELOPE (`inEnvelope`), as Pi has every model it runs answer: ~~each answer as the case gives it, the form the helper's task asks for~~, which no real Pi
+// gives (`REG-F-704`: the stand-in answered the bare form, so no test met the envelope). Where a case says `asGiven`, its answers as it gives them: a
+// bare form (D99's control), a fenced one, or a recorded answer that is the envelope already. And `runs`: the commands the Hypothesizer's turn reports
+// through the host's real observer, as the scripted producer reports a unit's (`seam.runs`), each exiting 0 — the fixture holds the commands alone.
+function onPi(answers: {
+	readonly diagnosis: string;
+	readonly stepBack: string;
+	readonly stepBackHeld?: Promise<void>;
+	readonly asGiven?: boolean;
+	readonly runs?: readonly (readonly string[])[];
+}) {
+	const given = (text: string): string => (answers.asGiven === true ? text : inEnvelope(text));
 	const dir = join(TMP, `case-${++tmpCase}`, 'demo.sqlite.workspaces', 'und-0123456789abcdef');
 	mkdirSync(join(dir, 'src'), { recursive: true });
 	writeFileSync(join(dir, 'src', 'reader.ts'), 'export const read = () => "";\n');
@@ -1066,28 +1083,75 @@ function onPi(answers: { readonly diagnosis: string; readonly stepBack: string; 
 		executor: { kind: 'PI', modelId: 'faux/model' } as const,
 		sandboxOf: () => ({ workspace: shared }) as never,
 		sessionsRoot: join(TMP, `case-${tmpCase}`, 'demo.sqlite.sessions'),
-		openPi: async (context: ProducerSessionContext): Promise<ProducerSession> => ({
-			retainsHistory: true,
-			mintedToolNames: [], // ⭐ L17b3 (D89) — arrangement: the session says the tools it minted (none), as every `ProducerSession` now does.
-			turn: async (prompt: string) => {
-				const records = join(context.workspace.directoryPath ?? '', '.jpwb', 'record');
-				const recordFiles = existsSync(records) ? readdirSync(records).sort() : [];
-				asked.push({
-					dir: context.workspace.directoryPath,
-					prompt,
-					recordFiles,
-					recordTexts: Object.fromEntries(recordFiles.map((f) => [f, readFileSync(join(records, f), 'utf8')]))
-				});
-				if (prompt.includes('You are the Hypothesizer')) return answers.diagnosis;
-				if (answers.stepBackHeld !== undefined) await answers.stepBackHeld;
-				return answers.stepBack;
-			},
-			lastTurnObservation: () => ({ canObserve: false, reason: 'a scripted fixture observes no tool calls' }),
-			processRuns: () => createProcessRunObserver().observed(),
-			dispose: () => undefined
-		})
+		// ⭐ L17b7b (D99) — ~~`openPi: async (context: ProducerSessionContext): Promise<ProducerSession> => ({`~~: a block, so each session has the host's
+		// observer its `runs` are reported through; ~~`processRuns: () => createProcessRunObserver().observed(),`~~, its observer's, empty where no run is given.
+		openPi: async (context: ProducerSessionContext): Promise<ProducerSession> => {
+			const observer = createProcessRunObserver();
+			return {
+				retainsHistory: true,
+				mintedToolNames: [], // ⭐ L17b3 (D89) — arrangement: the session says the tools it minted (none), as every `ProducerSession` now does.
+				turn: async (prompt: string) => {
+					const records = join(context.workspace.directoryPath ?? '', '.jpwb', 'record');
+					const recordFiles = existsSync(records) ? readdirSync(records).sort() : [];
+					asked.push({
+						dir: context.workspace.directoryPath,
+						prompt,
+						recordFiles,
+						recordTexts: Object.fromEntries(recordFiles.map((f) => [f, readFileSync(join(records, f), 'utf8')]))
+					});
+					// ⭐ L17b7b (D99) — ~~`if (prompt.includes('You are the Hypothesizer')) return answers.diagnosis;`~~: its commands reported first, then its answer,
+					// in the envelope unless the case gives it as it is.
+					if (prompt.includes('You are the Hypothesizer')) {
+						for (const argv of answers.runs ?? [])
+							observer.ran({
+								argv: [...argv],
+								exitCode: 0,
+								timedOut: false,
+								durationMs: 7,
+								outputComplete: true,
+								omittedRegions: [],
+								retention: {
+									retained: true,
+									workspaceOwnerId: 'und_l17b7b',
+									purgeability: 'PURGEABLE_AT_EXPIRY',
+									stdoutPath: 'captures/l17b7b/stdout.txt',
+									stderrPath: 'captures/l17b7b/stderr.txt',
+									omittedRegions: [],
+									omissionsPath: 'captures/l17b7b/omissions.json'
+								},
+								stdout: '',
+								stderr: ''
+							});
+						return given(answers.diagnosis);
+					}
+					if (answers.stepBackHeld !== undefined) await answers.stepBackHeld;
+					// ⭐ L17b7b (D99) — ~~`return answers.stepBack;`~~
+					return given(answers.stepBack);
+				},
+				lastTurnObservation: () => ({ canObserve: false, reason: 'a scripted fixture observes no tool calls' }),
+				processRuns: () => observer.observed(),
+				dispose: () => undefined
+			};
+		}
 	};
 	return { dir, asked, deps };
+}
+/** ⭐ L17b7b (D99) — the rationale of the stand-in's envelope: the scripted producer's (above). */
+const RATIONALE = { rationale: 'An account.', assumptions: [], limitations: [], residualUncertainty: [] };
+/**
+ * ⭐⭐ L17b7b (D99; `REG-F-704`; the lead's §86 ruling 6) — AN ANSWER IN THE EXECUTOR'S ENVELOPE, as Pi has every model it runs give one
+ * (`EXECUTION_CONTRACT_PROMPT`): its JSON object as the work product where the answer is one, else the answer itself, a string work product (prose, or a
+ * fence around JSON); and the rationale above.
+ */
+function inEnvelope(text: string): string {
+	let workProduct: unknown = text;
+	try {
+		const parsed: unknown = JSON.parse(text);
+		if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) workProduct = parsed;
+	} catch {
+		// ⭑ Not JSON: the answer itself is the work product.
+	}
+	return JSON.stringify({ workProduct, rationale: RATIONALE });
 }
 const DIAGNOSIS = JSON.stringify({
 	hypotheses: [
@@ -1263,7 +1327,10 @@ describe('⭐⭐ L17b1 (D76, D74, D75) — one press: the chapter first, then th
 			['its check ["node","bin/wf.js","-"] is not among the commands the host captured it running (design D74)']
 		]);
 		const artifact = getObject(getEngine(), String((diagnosis[0]!.state.contentReference as { artifactId: string }).artifactId)) ?? {};
-		expect(JSON.parse((await getArtifactStore().get(String(artifact.storageKey))) ?? '{}').guidance, 'the guidance is not recorded').toBe(
+		// ⭐ RESTATED (L17b7b, design D99; `REG-F-704`; the lead's §86): ~~`expect(JSON.parse((await getArtifactStore().get(String(artifact.storageKey))) ??
+		// '{}').guidance, 'the guidance is not recorded')`~~ — the stand-in answers in the executor's envelope, as Pi does, and what is stored is the
+		// helper's whole answer, as before: the guidance is its work product's.
+		expect(JSON.parse((await getArtifactStore().get(String(artifact.storageKey))) ?? '{}').workProduct?.guidance, 'the guidance is not recorded').toBe(
 			'Build the reader in parts and check each against a pipe before the whole.'
 		);
 		const helper = listByType(getEngine(), 'MODEL_EXCHANGE').filter((x) => x.state.invokerId === HELPER_INVOKER.hypothesizer);
@@ -1710,7 +1777,8 @@ describe('⭐⭐ L17b1 (D76, D74, D75) — one press: the chapter first, then th
 		});
 		expect(recurrence.status, `arrangement: the recurrence — ${recurrence.error?.message ?? ''}`).toBe('ACCEPTED');
 		const fenced = (json: string) => ['```json', json, '```'].join('\n');
-		const pi = onPi({ diagnosis: fenced(DIAGNOSIS.replaceAll('SOURCE', r.ids.source)), stepBack: fenced(STEP_BACK) });
+		// ⭐ L17b7b (D99) — `asGiven`: the fenced bare answers as they are, so each stored record still starts with its fence, the case this test is about.
+		const pi = onPi({ diagnosis: fenced(DIAGNOSIS.replaceAll('SOURCE', r.ids.source)), stepBack: fenced(STEP_BACK), asGiven: true });
 		const done = await runAssuranceStage(r.ids.verification, pi.deps);
 		// ⭐ L17b2 (D73; ruling 5) — RESTATED: ~~`expect(` … `['recorded', 'recorded', 'recorded']`~~ the Historian third, not run here (its time bound
 		// unset); soft, the control after it holding the arrangement as it was.
@@ -4205,13 +4273,16 @@ async function pressWithHistorian(
 	/** ⭐ L17b2 (item 4) — a diagnosis of the case's own, in place of the one naming `named`. */
 	diagnosis?: string,
 	/** ⭐ L17b6 round 5 (the lead's §47.7, item 10) — the Historian's time bound, in place of the set one, where a case holds the call to it. */
-	boundMs?: string
+	boundMs?: string,
+	/** ⭐ L17b7b (D99) — the stand-in's answers as given, and the commands its Hypothesizer reports, where a case sets them (`onPi`). */
+	stand: { readonly asGiven?: boolean; readonly runs?: readonly (readonly string[])[] } = {}
 ) {
 	historianBoundSet();
 	if (boundMs !== undefined) vi.stubEnv('JPWB_HISTORIAN_CALL_MS', boundMs);
 	seam.review = chapterAnswering;
 	seam.historian = historian;
-	const pi = onPi({ diagnosis: diagnosis ?? (named === null ? DIAGNOSIS_NONE : DIAGNOSIS.replaceAll('SOURCE', named)), stepBack: STEP_BACK });
+	// ⭐ L17b7b (D99) — ~~`const pi = onPi({ diagnosis: …, stepBack: STEP_BACK });`~~: and the case's `stand`.
+	const pi = onPi({ diagnosis: diagnosis ?? (named === null ? DIAGNOSIS_NONE : DIAGNOSIS.replaceAll('SOURCE', named)), stepBack: STEP_BACK, ...stand });
 	const done = await runAssuranceStage(r.ids.verification, pi.deps);
 	return { done, pi };
 }
@@ -5981,6 +6052,179 @@ describe('⭐⭐ L17b7 (D96, D98; the lead’s §64) — through the stage: what
 		expect(pi.asked[1]?.recordFiles, 'an observation recorded on a unit named that unit: the Unsticking Agent is given its conversation').toEqual([
 			conversationFileOf('Verification', r.ids.verification)
 		]);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`) and `REG-F-706` (the sponsor's ruling of 13:07:58Z, `l17b4-facts.md`
+// §84; the lead's rulings in §86) — THROUGH THE STAGE, ITS STAND-IN PI ANSWERING AS THE REAL ONE DOES: `case9-7`'s recorded answer, the executor's
+// envelope, read from inside it — its record naming the unit it names, the loop rule's way back the send-back to that unit, the Historian's null line
+// stating it, and that unit's successor told it; the stand-in answering bare, read as before (the control); the successor told the named unit as the
+// stage read it, by one reading of each field; and the Unsticking Agent shown each earlier round's diagnosis and tactic record whole, as design D75 says.
+describe('⭐⭐ L17b7b (D99; REG-F-706) — through the stage: a stage helper’s answer read from inside the executor’s envelope, and the earlier rounds shown whole', () => {
+	const fixture = (name: string): string =>
+		readFileSync(new URL(`../../../../../../verif/fixtures/assurance-stage/case9-7/${name}`, import.meta.url), 'utf8');
+	/** `case9-7`'s recorded answer, masked, and the 14 commands its host captured (the fixture: `assurance/hypothesizer.test.ts`'s header). */
+	const CASE_ANSWER = fixture('hypothesizer-answer.masked.json');
+	const CASE_CAPTURED = JSON.parse(fixture('hypothesizer-captured-argv.masked.json')) as readonly (readonly string[])[];
+	/** Its three unit ids: the Technical Design it names, Source Construction and the E2E Test Suite — each `pwu_` and 26 characters, as this file's. */
+	const CASE_UNITS = ['pwu_01M7ET0M852055C8BPZF2ZC0Z9', 'pwu_01M7ET0M852055C8BPZF2ZC0ZC', 'pwu_01M7ET0M852055C8BPZF2ZC0ZF'] as const;
+	/** The answer with its three unit ids written as `named`, `second` and `third`, each of the same length, so every position in it stays. */
+	const caseAnswerNaming = (named: string, second: string, third: string): string => {
+		for (const id of [named, second, third]) expect(id.length, `arrangement: ${id} is not of the case’s ids’ length`).toBe(CASE_UNITS[0].length);
+		return CASE_ANSWER.replaceAll(CASE_UNITS[0], named).replaceAll(CASE_UNITS[1], second).replaceAll(CASE_UNITS[2], third);
+	};
+	/** An answer's work product, read by `JSON.parse` alone: what the reader must give. */
+	const workOf = (answer: string) =>
+		(
+			JSON.parse(answer) as {
+				readonly workProduct: { readonly hypotheses: readonly { readonly candidate: string; readonly statement: string }[]; readonly guidance: string };
+			}
+		).workProduct;
+	/** The one stage record of a part: its evidence's `stage`, and its limitations. */
+	const recordOf = (part: string) => {
+		const evidence = stageEvidenceOf(part);
+		expect(evidence.length, `arrangement: one ${part} record`).toBe(1);
+		return {
+			stage: ((evidence[0]!.state.contentReference ?? {}) as { stage?: Record<string, unknown> }).stage ?? ({} as Record<string, unknown>),
+			limitations: evidence[0]!.state.limitations
+		};
+	};
+	/** The new Source's first turn, once the work is sent back to Source. */
+	const sourceTurnAfterTheSendBack = async (r: Rejected): Promise<string> => {
+		expect((await sendBackToSource(r)).error, 'arrangement: the work sent back to Source').toBeUndefined();
+		const turns = seam.turns.length;
+		expect((await press(r.u, 'beginExecute', { pwuId: currentOf(r.u, 'Source').id })).error, 'arrangement: the new Source ran').toBeUndefined();
+		return seam.turns[turns] ?? '';
+	};
+	/** The guidance's heading, as a successor's turn gives it (`successorFeedback`). */
+	const GUIDANCE_HEADING = 'Its guidance on how you might proceed — advice only, which changes nothing of this unit’s definition, its outputs or its criteria:';
+
+	it('⛔ RED FIRST — L17b7b (D99): through the stage, case9-7’s recorded answer as its stand-in Pi gives it: the diagnosis’s record names the unit it names, its claimed checks held to the commands captured; the way back offered is the send-back to that unit alone, and the Historian’s null line states it; and that unit’s successor is told the unit, its hypotheses and its guidance', async () => {
+		const r = await verificationRejected();
+		// ⭑ The Technical Design it names written as Source's id; Source Construction as Tests', the E2E Test Suite as Lint's: each a candidate.
+		const answer = caseAnswerNaming(r.ids.source, r.ids.tests, r.ids.lint);
+		const work = workOf(answer);
+		const { done } = await pressWithHistorian(r, null, undefined, answer, undefined, { asGiven: true, runs: CASE_CAPTURED });
+		expect(partOf(done, HISTORIAN_PART)?.status, 'arrangement: the Historian’s part recorded').toBe('recorded');
+		const diagnosis = recordOf('fault-diagnosis');
+		expect
+			.soft(
+				[partOf(done, 'fault-diagnosis')?.status, diagnosis.stage.named, diagnosis.limitations],
+				'the diagnosis’s record does not name the unit its answer names, or a claimed check is not among the commands captured'
+			)
+			.toEqual(['recorded', r.ids.source, []]);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect
+			.soft([offers.sendBack?.candidates.map((c) => c.title), offers.rerun !== undefined], 'the way back offered is not the send-back to the unit the answer names, alone')
+			.toEqual([['Source'], false]);
+		expect.soft(noActionCasesNamed(), 'the Historian’s null line does not state the send-back to the unit the answer names').toEqual([
+			NO_ACTION_CASE.sendBack({ id: r.ids.source, title: 'Source' })
+		]);
+		const turn = await sourceTurnAfterTheSendBack(r);
+		for (const part of [
+			`It names ${r.ids.source} as the earliest unit whose work must change for the fault to go.`,
+			...work.hypotheses.map((h) => `- ${h.statement} (points to ${h.candidate})`),
+			`${GUIDANCE_HEADING}\n${work.guidance}`
+		])
+			expect.soft(turn, `the successor’s turn does not carry: ${part.slice(0, 100)}`).toContain(part);
+	});
+
+	it('⭑ CONTROL — L17b7b (D99): the stand-in answering bare, as before the package: the diagnosis’s record names the unit, the send-back to it alone is offered, and its successor is told it', async () => {
+		const r = await verificationRejected();
+		const { done } = await pressWithHistorian(r, r.ids.source, undefined, undefined, undefined, { asGiven: true });
+		const diagnosis = recordOf('fault-diagnosis');
+		expect
+			.soft(
+				[partOf(done, 'fault-diagnosis')?.status, diagnosis.stage.named, diagnosis.limitations],
+				'a bare answer’s record does not name the unit it names, its one uncaptured check a finding, as before'
+			)
+			.toEqual(['recorded', r.ids.source, ['its check ["node","bin/wf.js","-"] is not among the commands the host captured it running (design D74)']]);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect
+			.soft([offers.sendBack?.candidates.map((c) => c.title), offers.rerun !== undefined], 'a bare answer’s way back is not the send-back to the unit it names, alone')
+			.toEqual([['Source'], false]);
+		const turn = await sourceTurnAfterTheSendBack(r);
+		for (const part of [
+			`It names ${r.ids.source} as the earliest unit whose work must change for the fault to go.`,
+			`- Source’s reader treats a pipe as a file. (points to ${r.ids.source})`,
+			`${GUIDANCE_HEADING}\nBuild the reader in parts and check each against a pipe before the whole.`
+		])
+			expect.soft(turn, `the successor of a bare answer’s named unit is not told: ${part.slice(0, 100)}`).toContain(part);
+	});
+
+	it('⛔ RED FIRST — L17b7b (D99): the faulty unit’s successor is told the named unit as the stage read it, trimmed: one reading of each field', async () => {
+		const r = await verificationRejected();
+		const bare = DIAGNOSIS.replaceAll('SOURCE', r.ids.source);
+		const padded = bare.replace(`"named":"${r.ids.source}"`, `"named":" ${r.ids.source} "`);
+		expect(padded, 'arrangement: the named unit is not written with a space on each side').not.toBe(bare);
+		await pressWithHistorian(r, null, undefined, padded, undefined, { asGiven: true });
+		expect(recordOf('fault-diagnosis').stage.named, 'arrangement: the stage did not read the named unit trimmed, as before').toBe(r.ids.source);
+		expect(
+			wayBackOffersOf(r.u, r.ids.verification).sendBack?.candidates.map((c) => c.title),
+			'arrangement: the send-back to Source is not offered alone'
+		).toEqual(['Source']);
+		const turn = await sourceTurnAfterTheSendBack(r);
+		expect(turn, 'the successor is not told the named unit as the stage read it, trimmed').toContain(
+			`It names ${r.ids.source} as the earliest unit whose work must change for the fault to go.`
+		);
+	});
+
+	it('⛔ RED FIRST — L17b7b (REG-F-706; the sponsor’s ruling of 13:07:58Z): the Unsticking Agent is shown each earlier round’s diagnosis and tactic record whole: case9-7’s recorded diagnosis, its named unit and its guidance with it, and a tactic record past 2,000 characters, to its end', async () => {
+		const r = await verificationRejected();
+		const round1 = r.verdicts[0]!.assessmentId;
+		// ── Round 1, on Pi: the recorded answer as given, the unit it names written as Verification's id — the rejected unit, so D71's re-run is offered.
+		const answer = caseAnswerNaming(r.ids.verification, r.ids.tests, r.ids.lint);
+		const first = await pressWithHistorian(r, null, undefined, answer, undefined, { asGiven: true });
+		expect(partOf(first.done, 'fault-diagnosis')?.status, 'arrangement: round 1’s diagnosis recorded').toBe('recorded');
+		const diagnosisRef = stageEvidenceOf('fault-diagnosis')[0]!.state.contentReference as { artifactId: string; storageKey: string };
+		const stored = (await getArtifactStore().get(diagnosisRef.storageKey)) ?? '';
+		expect(stored, 'arrangement: round 1’s diagnosis is not the answer as given').toBe(answer);
+		expect(JSON.stringify(JSON.parse(stored)).length, 'arrangement: round 1’s diagnosis is not past 2,000 characters').toBeGreaterThan(2000);
+		// ── D71's re-run, its producer writing a tactic record past 2,000 characters, a marker at its end; its sign-off rejected again: round 2.
+		const tactic = JSON.stringify({
+			priorTactic: 'read the whole input as a file',
+			whatItProduced: `a reader that cannot read a pipe ${'R'.repeat(2400)}`,
+			whyChange: 'the verification ran the tool on a pipe',
+			newTactic: 'read standard input as a stream, in chunks',
+			expectedImprovement: 'PAST-THE-CUT'
+		});
+		seam.onTurn = async (text: string) => {
+			const path = askedTacticPath(text);
+			if (path !== undefined) await workspaceOf(r.u).writeFile(path, tactic);
+		};
+		expect((await press(r.u, 'rerunRejectedWork', { pwuId: r.ids.verification, rationale: 'Re-run it with the findings.' })).error, 'arrangement: D71’s re-run').toBeUndefined();
+		seam.onTurn = undefined;
+		const taken = stageEvidenceOf('tactic-record');
+		expect(
+			taken.map((e) => (e.state.contentReference as { stage?: { round?: unknown } }).stage?.round),
+			'arrangement: the re-run’s tactic record is not taken, once, in round 1'
+		).toEqual([round1]);
+		const tacticId = String((taken[0]!.state.contentReference as { artifactId: string }).artifactId);
+		const cov = policyOf(COVERAGE).criteria.map((c) => c.id);
+		seam.answer = (policyId) =>
+			policyId === COVERAGE ? answerOf(COVERAGE, { 0: ['NOT_MET', 'The standard-input mode still exits 1.'] }, cov[0]) : answerOf(policyId);
+		await press(r.u, 'recordAssurance', { pwuId: r.ids.verification });
+		seam.answer = (policyId) => answerOf(policyId);
+		expect(axesOf(r.ids.verification), 'arrangement: the re-run rejected again at its sign-off').toEqual(['UNDER_ASSURANCE', 'SUCCEEDED', 'REJECTED']);
+		const round2 = verdictsOf(r.ids.verification, [COVERAGE])[0]!.assessmentId;
+		expect(round2, 'arrangement: no second round').not.toBe(round1);
+		// ── A recurrence open on round 2, so its stage brings the Unsticking Agent; then the stage, on Pi again.
+		const recurrence = dispatch('RecordAssuranceObservation', 'ASSURANCE_OBSERVATION', mintUiId('obs'), {
+			assessmentId: round2,
+			observationType: 'FINDING',
+			findingCode: 'KNOWN_FAILURE_RECURRENCE',
+			severity: 'INFORMATIONAL',
+			statement: 'The standard-input mode fails again, as it did in the round before.'
+		});
+		expect(recurrence.status, `arrangement: the recurrence — ${recurrence.error?.message ?? ''}`).toBe('ACCEPTED');
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+		const done = await runAssuranceStage(r.ids.verification, pi.deps);
+		expect(partOf(done, 'step-back')?.status, 'arrangement: round 2’s Unsticking Agent did not run').toBe('recorded');
+		const prompt = pi.asked.find((a) => a.prompt.startsWith('You are the Unsticking Agent'))?.prompt ?? '';
+		expect.soft(prompt, 'round 1’s diagnosis is not shown whole').toContain(`- [${diagnosisRef.artifactId}] fault-diagnosis: ${JSON.stringify(JSON.parse(stored))}`);
+		expect.soft(prompt, 'round 1’s tactic record is not shown whole').toContain(`- [${tacticId}] tactic-record: ${JSON.stringify(JSON.parse(tactic))}`);
+		expect.soft(prompt, 'round 1’s diagnosis’s named unit is not shown').toContain(`"named":"${r.ids.verification}"`);
+		expect.soft(prompt, 'round 1’s diagnosis’s guidance is not shown').toContain(workOf(answer).guidance);
 	});
 });
 

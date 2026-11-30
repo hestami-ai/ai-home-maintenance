@@ -23,6 +23,8 @@ import {
 	type DiagnosisForTurn,
 	type StepBackForTurn
 } from './successor-feedback.js';
+// ⭐ L17b7b (D99; the lead's §90 ruling 2) — the one reader of a round's diagnosis and step-back records, read back against their hash.
+import { stageAnswerOf } from '../assurance/assurance-stage-records.js';
 
 const CHAPTERS: readonly ChapterForTurn[] = [
 	{
@@ -430,5 +432,34 @@ describe('⭐⭐ L17b1 (D77, option D) — the tactic record: read, recorded and
 		const files = deliverableFiles(baseline, await takeManifest(workspace));
 
 		expect(files.map((f) => f.path), 'a view lists a tactic record').toEqual(['src/reader.ts']);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 and the lead's §90 ruling 2 (`REG-F-691`'s rule; `l17b4-facts.md` §89.4) — A ROUND'S RECORD READ
+// BACK AGAINST ITS HASH, BY THE ONE READING (`stageAnswerOf`), as the successor's turn reads the round's diagnosis and step-back: its bytes gone, or no
+// longer hashing to the record, it reads as none and its part is left out, never a throw out of each successor's feedback of the round. Over the real
+// content store; each read settled first, a throw kept as its words. ⭑ The code already holds the guard, so the test is green at the staged code,
+// and its red is its mutant's, observed.
+describe('⭐⭐ L17b7b (D99; the lead’s §90 ruling 2) — a round’s record read back against its hash, by the one reading', () => {
+	it('⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a record whose bytes are gone, or no longer hash to it, reads as none, never a throw; read back whole, it is read from inside its envelope', async () => {
+		const store = createInMemoryArtifactStore();
+		const put = (bytes: string) => store.put({ tenantPrefix: 'tnt-test', bytes, mediaType: 'application/json', purgeability: 'RETAINED_BY_PARTICIPATION' });
+		const held = await put(JSON.stringify({ workProduct: { named: 'pwu_src', guidance: 'Build the reader in parts.' }, rationale: 'An account.' }));
+		const other = await put(JSON.stringify({ workProduct: { named: 'pwu_ver' }, rationale: 'Another account.' }));
+		const settled = (rec: { readonly storageKey: string; readonly contentHash: string }) =>
+			stageAnswerOf(store, rec).then(
+				(value) => ({ value }),
+				(e: unknown) => ({ threw: String(e) })
+			);
+
+		expect
+			.soft(await settled(held), 'arrangement: a record read back whole is not read from inside its envelope')
+			.toEqual({ value: { named: 'pwu_src', guidance: 'Build the reader in parts.' } });
+		expect
+			.soft(await settled({ storageKey: `${held.storageKey}-gone`, contentHash: held.contentHash }), 'a record whose bytes are gone does not read as none')
+			.toStrictEqual({ value: undefined });
+		expect
+			.soft(await settled({ storageKey: other.storageKey, contentHash: held.contentHash }), 'a record whose bytes no longer hash to it does not read as none')
+			.toStrictEqual({ value: undefined });
 	});
 });

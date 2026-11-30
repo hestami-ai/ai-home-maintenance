@@ -271,7 +271,9 @@ const STRAY_BRACKET_COST = 'and a bracket in its words that does not close gets 
  * swallows it, and the answer is not read~~ ⭐ (§43.3; told to the sponsor, §43.11) a bracket of the words that does not close — a stray `{`, `[`, `}`
  * or `]`, before the answer or after it — gets the answer refused (held by `historian.test.ts`). ⚠ A try that fails may scan to the text's end, so the
  * time grows with the words' unclosed brackets times the text's length: a last message is a model's reply (probe 3's, 5,087 characters). ⛔ Not
- * `oneJsonObject` (`assurance-stage-records.ts`), the helpers' rule — the whole answer, a whole-answer fence allowed — which stays unchanged.
+ * ~~`oneJsonObject` (`assurance-stage-records.ts`), the helpers' rule — the whole answer, a whole-answer fence allowed — which stays unchanged.~~
+ * ⭐ (L17b7b, design D99; `REG-F-704`) the helpers' rule, `helperAnswerObject` (`assurance-stage-records.ts`): the whole answer by `oneJsonObject`, a
+ * whole-answer fence allowed, then the executor's envelope taken off where there is one — which this does not change.
  */
 export function theOneJsonObjectIn(
 	text: string

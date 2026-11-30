@@ -6,7 +6,15 @@
 // cannot tell, and gives no verdict; its guidance is advice that changes nothing of a unit's definition, outputs or criteria. Read: a named unit
 // outside the candidates refuses the diagnosis; a claimed check the host did not capture it running is a finding, the diagnosis standing as advice.
 // Its place in the stage — in a copy, its hashes compared, its commands captured — is `stage-helper-run.test.ts`'s and the stage's own test's.
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`) — AND ITS ANSWER READ FROM INSIDE THE EXECUTOR'S ENVELOPE, as Pi
+// gives every answer (`{ "workProduct": …, "rationale": … }`), by one definition; an answer with no envelope read as before. ⭑ THE FIXTURE, the real
+// recorded answer (`verif/fixtures/assurance-stage/case9-7/`, the handoff's `l17b4/runs/c97/` copied byte for byte; `l17b4-facts.md` §82, §85.4,
+// §86 ruling 5): `hypothesizer-answer.masked.json`, the answer the stage recorded as `case9-7`'s diagnosis (round `asm_01M7GJCBC8V104VBPSKAC5KCM6`,
+// artifact `art_01M8JJQBWFJTK1VPN98K2GRHBS`), byte for byte but for one masking, the measurement copy's absolute folder written `<copy>` (1 place);
+// and `hypothesizer-captured-argv.masked.json`, the 14 commands its host captured the Hypothesizer running, each its evidence's `command`, in their
+// ordinal order, the same masking (2 places). Neither holds a machine path, an account name or a home folder.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DIAGNOSIS_FORM, hypothesizerPrompt, readDiagnosis, type HypothesizerCandidate } from './hypothesizer.js';
 // ⭐ L17b7 (D97; the lead's §66 ruling 4) — the process runner's cap, and a byte count's words, which the task's cut is held to.
@@ -209,5 +217,174 @@ describe('⭐⭐ L17b7 (D97) — the Hypothesizer names the earliest unit whose 
 			.replace(`${TODAY.dutiesEnd}\n${D97.cut}`, TODAY.dutiesEnd)
 			.replace(D97.named, TODAY.named);
 		expect(sha256(today), `the rest of the task is not today’s: its sha256 is ${sha256(today)}`).toBe(HEAD_TASK_SHA256);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's rulings in `l17b4-facts.md` §86) — THE ANSWER READ FROM
+// INSIDE THE EXECUTOR'S ENVELOPE: the answer as one JSON object, a whole-answer fence allowed; where it has a `workProduct` field, its work product, read
+// again as one JSON object; one envelope taken off, never two; a work product that is not one JSON object not read, the reason saying it is the work
+// product; an answer with no envelope read as before. `case9-7`'s recorded answer (the fixture, above) is the envelope itself.
+describe('⭐⭐ L17b7b (D99) — the answer read from inside the executor’s envelope', () => {
+	const fixture = (name: string): string =>
+		readFileSync(new URL(`../../../../../../verif/fixtures/assurance-stage/case9-7/${name}`, import.meta.url), 'utf8');
+	/** `case9-7`'s recorded answer, the executor's envelope, masked: its sha256 and size as the handoff's copy (`l17b4-facts.md` §85.4). */
+	const ANSWER = fixture('hypothesizer-answer.masked.json');
+	const ANSWER_SHA256 = 'c7a528fdd96d23380e0e4c04e14b2ee06e7216bc15b39daf6940d99a474039e5';
+	const ANSWER_BYTES = 6162;
+	/** The 14 commands its host captured the Hypothesizer running, in their ordinal order. */
+	const CAPTURED = JSON.parse(fixture('hypothesizer-captured-argv.masked.json')) as readonly (readonly string[])[];
+	/** Its diagnosis, the envelope's work product, read here by `JSON.parse` alone: what the reader must give. */
+	const WORK = (
+		JSON.parse(ANSWER) as {
+			readonly workProduct: {
+				readonly hypotheses: readonly { readonly candidate: string; readonly statement: string }[];
+				readonly named: string;
+				readonly confidence: string;
+				readonly guidance: string;
+			};
+		}
+	).workProduct;
+	/** The Technical Design, the unit it names. */
+	const TECHNICAL_DESIGN = 'pwu_01M7ET0M852055C8BPZF2ZC0Z9';
+	/**
+	 * The case's candidates: the rejected unit (`…ZC0ZE`, the End-to-End Verification) and the units whose work its work used, as `case9-6`'s task names
+	 * them — the same case (`l17b4-facts.md` §79; the handoff's `l17b4/runs/c96/hypothesizer-task-c96.txt`, lines 15 to 22).
+	 */
+	const CASE_CANDIDATES: ReadonlySet<string> = new Set(['ZE', 'Z8', 'Z9', 'ZB', 'ZC', 'ZD', 'ZF', 'ZG'].map((tail) => `pwu_01M7ET0M852055C8BPZF2ZC0${tail}`));
+	/** The executor's envelope around a work product, its rationale an account (`EXECUTION_CONTRACT_PROMPT`'s form). */
+	const envelope = (workProduct: unknown): string =>
+		JSON.stringify({ workProduct, rationale: { rationale: 'An account.', assumptions: [], limitations: [], residualUncertainty: [] } });
+	const fenced = (text: string): string => ['```json', text, '```'].join('\n');
+
+	it('⛔ RED FIRST — L17b7b (D99): case9-7’s recorded answer, the executor’s envelope, is read from inside it: it names the Technical Design, its three hypotheses are read, and its five claimed checks are each among the fourteen commands its host captured', () => {
+		expect(
+			[createHash('sha256').update(ANSWER, 'utf8').digest('hex'), Buffer.byteLength(ANSWER, 'utf8')],
+			'arrangement: the fixture is not case9-7’s recorded answer, masked, byte for byte'
+		).toEqual([ANSWER_SHA256, ANSWER_BYTES]);
+		expect(CAPTURED.length, 'arrangement: the fixture does not hold the fourteen commands its host captured').toBe(14);
+		const read = readDiagnosis(ANSWER, CASE_CANDIDATES, CAPTURED);
+		expect.soft(read.ok && read.diagnosis.named, 'the recorded answer’s named unit is not read from inside its envelope').toBe(TECHNICAL_DESIGN);
+		expect
+			.soft(read.ok && read.diagnosis.hypotheses, 'its three hypotheses are not read, each with the candidate it points to')
+			.toEqual(WORK.hypotheses.map((h) => ({ candidate: h.candidate, statement: h.statement })));
+		expect.soft(read.ok && [read.diagnosis.guidance, read.diagnosis.confidence], 'its guidance and its confidence are not read').toEqual([WORK.guidance, WORK.confidence]);
+		// ⭑ Each of its five claimed checks among the captured commands, so no finding; and no refusal, the Technical Design a candidate.
+		expect.soft(read.ok && [read.diagnosis.findings, read.diagnosis.refusedBecause], 'a claimed check is a finding, or the diagnosis is refused').toEqual([[], undefined]);
+	});
+
+	it('⛔ RED FIRST — L17b7b (D99): with one claimed check’s command left out of the captured ones, the recorded answer has one finding, naming that check', () => {
+		// ⭑ Command 14, Docker's run of `readFile(0)` on `node:20`: claimed once and captured once. Commands 4 and 12 are one argv, and so are 10 and 13,
+		// so leaving out one of a pair would leave the other, and no finding.
+		const left = CAPTURED[13]!;
+		expect(CAPTURED.filter((argv) => JSON.stringify(argv) === JSON.stringify(left)).length, 'arrangement: command 14 is captured more than once').toBe(1);
+		const read = readDiagnosis(ANSWER, CASE_CANDIDATES, CAPTURED.slice(0, 13));
+		expect(read.ok && read.diagnosis.findings, 'the check left out of the captured commands is not a finding').toEqual([
+			`its check ${JSON.stringify(left)} is not among the commands the host captured it running (design D74)`
+		]);
+	});
+
+	it('⛔ RED FIRST — L17b7b (D99): a fenced envelope is read: the fence taken off the whole answer, then the envelope', () => {
+		const read = readDiagnosis(fenced(ANSWER), CASE_CANDIDATES, CAPTURED);
+		expect(read.ok && read.diagnosis.named, 'the fenced envelope’s named unit is not read').toBe(TECHNICAL_DESIGN);
+	});
+
+	it('⛔ RED FIRST — L17b7b (D99): an envelope whose work product is not one JSON object is not read, and the reason says it is the work product, in each of its two words', () => {
+		expect
+			.soft(readDiagnosis(envelope('The Source is at fault.'), CASE_CANDIDATES, []), 'a work product that does not parse was read, or its reason is not the work product’s')
+			.toEqual({ ok: false, why: 'the answer’s work product does not parse as one JSON object' });
+		expect
+			.soft(readDiagnosis(envelope([TECHNICAL_DESIGN]), CASE_CANDIDATES, []), 'a work product that is JSON but not one object was read, or its reason is not the work product’s')
+			.toEqual({ ok: false, why: 'the answer’s work product is JSON, but not one JSON object' });
+	});
+
+	it('⛔ RED FIRST — L17b7b (D99): one envelope is taken off, never two: a work product that is itself an envelope is read as it stands', () => {
+		// ⭑ The work product names Source Construction; the envelope inside it names the Technical Design. Read, the work product is the answer.
+		const inner = { hypotheses: [], named: TECHNICAL_DESIGN, confidence: 'the envelope inside the work product', guidance: '' };
+		const work = { workProduct: inner, hypotheses: [], named: 'pwu_01M7ET0M852055C8BPZF2ZC0ZC', confidence: 'the work product', guidance: '' };
+		const read = readDiagnosis(envelope(work), CASE_CANDIDATES, []);
+		expect(read.ok && [read.diagnosis.named, read.diagnosis.confidence], 'the work product is not read as it stands: no envelope, or a second one, taken off').toEqual([
+			'pwu_01M7ET0M852055C8BPZF2ZC0ZC',
+			'the work product'
+		]);
+	});
+
+	it('⭑ CONTROL — L17b7b (D99): an answer with no envelope reads as today, bare and fenced', () => {
+		const bare = JSON.stringify({
+			hypotheses: [
+				{
+					candidate: 'pwu_src',
+					statement: 'Source’s reader treats a pipe as a file.',
+					evidence: ['src/reader.ts'],
+					checks: [{ command: ['node', 'bin/wf.js', '-'], why: 'reads a pipe', ifHeld: 'exit 1', showed: 'exit 1' }]
+				}
+			],
+			named: 'pwu_src',
+			confidence: 'fairly sure',
+			guidance: 'Build the reader in parts and check each against a pipe.'
+		});
+		const today = {
+			ok: true,
+			diagnosis: {
+				named: 'pwu_src',
+				guidance: 'Build the reader in parts and check each against a pipe.',
+				confidence: 'fairly sure',
+				hypotheses: [{ candidate: 'pwu_src', statement: 'Source’s reader treats a pipe as a file.' }],
+				findings: []
+			}
+		};
+		expect.soft(readDiagnosis(bare, IDS, [['node', 'bin/wf.js', '-']]), 'a bare answer does not read as today').toEqual(today);
+		expect.soft(readDiagnosis(fenced(bare), IDS, [['node', 'bin/wf.js', '-']]), 'a fenced bare answer does not read as today').toEqual(today);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — the lead's §90 ruling 2 (`REG-F-691`'s rule; `l17b4-facts.md` §89.4) — A DIAGNOSIS OF ANOTHER SHAPE IS READ,
+// NEVER A THROW: the shape guards of the diagnosis's one definition (`diagnosisOf`), which both readers stand on. At the stage (`readDiagnosis`) a throw
+// would come inside the helper's parse, so the part would be recorded as the helper's failure, its answer, its exchange and its commands lost; in a
+// successor's turn it would throw out of the turn. Each read is settled first, a throw kept as its words, so a reader that throws fails its check by name.
+// ⭑ The code already holds each guard, so each test is green at the staged code, and its red is its mutant's, observed.
+describe('⭐⭐ L17b7b (the lead’s §90 ruling 2) — a diagnosis of another shape is read, never a throw', () => {
+	/** The executor's envelope around a work product, its rationale an account (`EXECUTION_CONTRACT_PROMPT`'s form). */
+	const envelope = (workProduct: unknown): string =>
+		JSON.stringify({ workProduct, rationale: { rationale: 'An account.', assumptions: [], limitations: [], residualUncertainty: [] } });
+	/** The reader's result over the two candidates, or its throw as words. */
+	const settled = (answer: string): unknown => {
+		try {
+			return readDiagnosis(answer, IDS, []);
+		} catch (e) {
+			return { threw: String(e) };
+		}
+	};
+	const STATEMENT = 'Source’s reader treats a pipe as a file.';
+
+	it('⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a diagnosis with no list of hypotheses is read with none, its named unit, guidance and confidence as they are', () => {
+		const rest = { named: 'pwu_src', confidence: 'fairly sure', guidance: 'Build the reader in parts.' };
+		const read = { ok: true, diagnosis: { named: 'pwu_src', guidance: 'Build the reader in parts.', confidence: 'fairly sure', hypotheses: [], findings: [] } };
+		expect.soft(settled(envelope(rest)), 'a diagnosis with no hypotheses is not read with none').toEqual(read);
+		expect.soft(settled(envelope({ ...rest, hypotheses: 'none' })), 'a diagnosis whose hypotheses are not a list is not read with none').toEqual(read);
+	});
+
+	it('⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a null among the hypotheses is read as one with no candidate and no statement, the others as they are', () => {
+		const answer = envelope({ hypotheses: [null, { candidate: 'pwu_src', statement: STATEMENT, checks: [] }], named: 'pwu_src', confidence: 'fairly sure', guidance: '' });
+		expect(settled(answer), 'a null among the hypotheses is not read as an empty one').toEqual({
+			ok: true,
+			diagnosis: {
+				named: 'pwu_src',
+				guidance: '',
+				confidence: 'fairly sure',
+				hypotheses: [
+					{ candidate: null, statement: '' },
+					{ candidate: 'pwu_src', statement: STATEMENT }
+				],
+				findings: []
+			}
+		});
+	});
+
+	it('⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a hypothesis with no list of checks is read with none, so it claims no check and makes no finding', () => {
+		const answer = envelope({ hypotheses: [{ candidate: 'pwu_src', statement: STATEMENT }], named: 'pwu_src', confidence: 'fairly sure', guidance: '' });
+		expect(settled(answer), 'a hypothesis with no checks is not read with none').toEqual({
+			ok: true,
+			diagnosis: { named: 'pwu_src', guidance: '', confidence: 'fairly sure', hypotheses: [{ candidate: 'pwu_src', statement: STATEMENT }], findings: [] }
+		});
 	});
 });
