@@ -131,6 +131,12 @@ as register precedent. In practice:
   hand-written tools are kept as records in [`sonar-cycles/cycle-6/tools/`](sonar-cycles/cycle-6/tools/README.md).
 - **2026-11-17** (JAN-SONARCM S1): the runner, the rule set and the scope census move into JPWB
   (§7). The engine of record is SonarLint 6.3.0: language server 6.3.0.79979, SonarJS 14.4.0.46458.
+- **2026-12-03** (JAN-SONARCM S1b, under the sponsor's ruling of that day, *"Update to 6.4.0 now."*): the
+  engine of record is SonarLint 6.4.0: language server 6.4.0.80007, SonarJS 14.5.0.46527, JRE 21.0.13, which the
+  IDE installed by itself on 2026-12-02. The rule set is unchanged, and V-9's cases hold under the new engine. Its
+  full sweep of S1b's tree: 509 files listed, 506 analysed (the server did not analyse
+  `scripts/mutants/ledger.ts`, above its 5 MiB limit, or the two `.d.ts` files), 348 findings in
+  120 files. The record: [`sonar-engine/6.4.0/`](sonar-engine/6.4.0/README.md).
 
 ## 7. The runner (JAN-SONARCM S1)
 

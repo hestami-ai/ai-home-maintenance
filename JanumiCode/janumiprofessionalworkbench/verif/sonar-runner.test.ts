@@ -163,7 +163,7 @@ const at = (root: string) => ({ env: { JPWB_SONAR_FIXTURE: root }, home: root, p
 
 describe('the pinned engine (V-1)', () => {
 	it('reads its pins from the matrix rows the runner checks', () => {
-		expect(pins).toEqual({ extension: '6.3.0', languageServer: '6.3.0.79979', sonarjs: '14.4.0.46458', jre: '21.0.12.1', node: expect.any(String) });
+		expect(pins).toEqual({ extension: '6.4.0', languageServer: '6.4.0.80007', sonarjs: '14.5.0.46527', jre: '21.0.13', node: expect.any(String) });
 	});
 
 	it("finds the pinned extension in the committed layout, with the files it starts the server from", () => {
@@ -175,33 +175,33 @@ describe('the pinned engine (V-1)', () => {
 
 	it('takes the pinned extension, never the highest installed', () => {
 		const root = extensionFixture();
-		const higher = extensionFixture({ version: '6.4.0', folderVersion: '6.4.0' });
+		const higher = extensionFixture({ version: '6.5.0', folderVersion: '6.5.0' });
 		const both = core.sonarLintPaths({ sonarlint: { ...machinePaths.sonarlint, roots: ['%A%', '%B%'] } });
 		const engine = core.findEngine(both, pins, { env: { A: higher, B: root }, home: root, platform: 'win32' });
-		expect(engine.versions.extension).toBe('6.3.0');
+		expect(engine.versions.extension).toBe('6.4.0');
 	});
 
 	it("PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named", () => {
 		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ version: '9.9.9' }))))).toMatch(
-			/^SonarLint 6\.3\.0, the matrix's pin, is not installed under %JPWB_SONAR_FIXTURE%: found 9\.9\.9 \(sonarsource\.sonarlint-vscode-6\.3\.0-win32-x64\)$/
+			/^SonarLint 6\.4\.0, the matrix's pin, is not installed under %JPWB_SONAR_FIXTURE%: found 9\.9\.9 \(sonarsource\.sonarlint-vscode-6\.3\.0-win32-x64\)$/
 		);
 	});
 
 	it('PREDICTED RED (limb 2): another language server is refused, both versions named', () => {
 		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ languageServer: '6.3.0.1' }))))).toMatch(
-			/bundles language server 6\.3\.0\.1; the matrix pins 6\.3\.0\.79979$/
+			/bundles language server 6\.3\.0\.1; the matrix pins 6\.4\.0\.80007$/
 		);
 	});
 
 	it('PREDICTED RED (limb 3): another SonarJS is refused, both versions named', () => {
 		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ sonarjs: '14.5.0.1' }))))).toMatch(
-			/bundles SonarJS 14\.5\.0\.1; the matrix pins 14\.4\.0\.46458$/
+			/bundles SonarJS 14\.5\.0\.1; the matrix pins 14\.5\.0\.46527$/
 		);
 	});
 
 	it('PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', () => {
-		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ jre: '21.0.13' }))))).toMatch(
-			/bundles JRE 21\.0\.13; the matrix pins 21\.0\.12\.1$/
+		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ jre: '21.0.12.1' }))))).toMatch(
+			/bundles JRE 21\.0\.12\.1; the matrix pins 21\.0\.13$/
 		);
 	});
 

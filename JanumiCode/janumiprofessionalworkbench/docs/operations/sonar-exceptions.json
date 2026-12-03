@@ -230,7 +230,7 @@
 		]
 	},
 	"markerProof": {
-		"$comment": "V-9 (DESIGN-sonar-configuration-management.md V-9): one directive serves both channels. S1 ran it with the bare directive (2026-11-17); S5 completed it with the full marker form for each family of rule name the 23 refusal sites use, and measured V-10's NOSONAR rule (2026-11-18). Each case's messages are the channels' own, copied from the runs' outputs; the seeds and outputs stay outside the repository, as S1's one-off proofs did.",
+		"$comment": "V-9 (DESIGN-sonar-configuration-management.md V-9): one directive serves both channels. S1 ran it with the bare directive (2026-11-17); S5 completed it with the full marker form for each family of rule name the 23 refusal sites use, and measured V-10's NOSONAR rule (2026-11-18). Each case's messages are the channels' own, copied from the runs' outputs; the seeds and outputs stay outside the repository, as S1's one-off proofs did. S1b ran the four engine runs again under SonarLint 6.4.0 (2026-12-03), when the engine moved under the sponsor's ruling of that day, each seed set under 6.3.0 too as its control: every case's engine result held, word for word, and the 6.3.0 runs stay as the records of what that engine did. S1's seeds were lost, so S1b keeps its own, with their hashes, in docs/operations/sonar-engine/6.4.0/.",
 		"runs": [
 			{
 				"id": "S1-engine-ts",
@@ -329,6 +329,74 @@
 				},
 				"config": "S1-lint's, with @typescript-eslint/prefer-optional-chain and prefer-regex-literals on as errors",
 				"files": 11
+			},
+			{
+				"id": "S1b-engine-ts",
+				"date": "2026-12-03",
+				"package": "S1b",
+				"channel": "engine",
+				"tree": "0fff88d72d22f68d0aa4b74392c2386bdfd2ed8b, with 21 uncommitted paths (the 19 seeds of S1b's four runs, the census and the matrix's 6.4.0 rows); this run read S1's TypeScript seeds, re-created",
+				"engine": {
+					"extension": "6.4.0",
+					"languageServer": "6.4.0.80007",
+					"sonarjs": "14.5.0.46527",
+					"jre": "21.0.13"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "b092dc59829a2fe4a49dc653a6f191c0c53e59dda5006a041ffb920b98031ccf",
+				"files": 6
+			},
+			{
+				"id": "S1b-engine-js",
+				"date": "2026-12-03",
+				"package": "S1b",
+				"channel": "engine",
+				"tree": "0fff88d72d22f68d0aa4b74392c2386bdfd2ed8b, with 21 uncommitted paths (the 19 seeds of S1b's four runs, the census and the matrix's 6.4.0 rows); this run read S1's JavaScript seeds, re-created",
+				"engine": {
+					"extension": "6.4.0",
+					"languageServer": "6.4.0.80007",
+					"sonarjs": "14.5.0.46527",
+					"jre": "21.0.13"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "b092dc59829a2fe4a49dc653a6f191c0c53e59dda5006a041ffb920b98031ccf",
+				"files": 2
+			},
+			{
+				"id": "S1b-engine-e2e",
+				"date": "2026-12-03",
+				"package": "S1b",
+				"channel": "engine",
+				"tree": "0fff88d72d22f68d0aa4b74392c2386bdfd2ed8b, with 21 uncommitted paths (the 19 seeds of S1b's four runs, the census and the matrix's 6.4.0 rows); this run read S1's two e2e files",
+				"engine": {
+					"extension": "6.4.0",
+					"languageServer": "6.4.0.80007",
+					"sonarjs": "14.5.0.46527",
+					"jre": "21.0.13"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "b092dc59829a2fe4a49dc653a6f191c0c53e59dda5006a041ffb920b98031ccf",
+				"files": 2
+			},
+			{
+				"id": "S1b-engine-v9f",
+				"date": "2026-12-03",
+				"package": "S1b",
+				"channel": "engine",
+				"tree": "0fff88d72d22f68d0aa4b74392c2386bdfd2ed8b, with 21 uncommitted paths (the 19 seeds of S1b's four runs, the census and the matrix's 6.4.0 rows); this run read S5's eleven seeds",
+				"engine": {
+					"extension": "6.4.0",
+					"languageServer": "6.4.0.80007",
+					"sonarjs": "14.5.0.46527",
+					"jre": "21.0.13"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "b092dc59829a2fe4a49dc653a6f191c0c53e59dda5006a041ffb920b98031ccf",
+				"files": 11
 			}
 		],
 		"cases": [
@@ -342,7 +410,9 @@
 					"S1-engine-ts",
 					"S1-lint",
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-ts",
+					"S1b-engine-v9f"
 				]
 			},
 			{
@@ -353,7 +423,8 @@
 				"lint": "Nothing reported.",
 				"runs": [
 					"S1-engine-ts",
-					"S1-lint"
+					"S1-lint",
+					"S1b-engine-ts"
 				]
 			},
 			{
@@ -364,7 +435,8 @@
 				"lint": "Nothing reported.",
 				"runs": [
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-v9f"
 				]
 			},
 			{
@@ -375,7 +447,8 @@
 				"lint": "\"Unused eslint-disable directive (no problems were reported from 'sonarjs/no-identical-functions').\" (a warning) sonarjs/cognitive-complexity reported: \"Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.\"",
 				"runs": [
 					"S1-engine-ts",
-					"S1-lint"
+					"S1-lint",
+					"S1b-engine-ts"
 				]
 			},
 			{
@@ -386,7 +459,8 @@
 				"lint": "unicorn/no-array-for-each reported: \"Definition for rule 'unicorn/no-array-for-each' was not found.\" sonarjs/cognitive-complexity reported: \"Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.\"",
 				"runs": [
 					"S1-engine-ts",
-					"S1-lint"
+					"S1-lint",
+					"S1b-engine-ts"
 				]
 			},
 			{
@@ -397,7 +471,8 @@
 				"lint": "Nothing reported. Unmarked: @typescript-eslint/prefer-optional-chain reported: \"Prefer using an optional chain expression instead, as it's more concise and easier to read.\"",
 				"runs": [
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-v9f"
 				]
 			},
 			{
@@ -408,7 +483,8 @@
 				"lint": "unicorn/prefer-code-point reported: \"Definition for rule 'unicorn/prefer-code-point' was not found.\" Unmarked: Nothing reported. Lint does not load unicorn.",
 				"runs": [
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-v9f"
 				]
 			},
 			{
@@ -419,7 +495,8 @@
 				"lint": "Nothing reported. Unmarked: prefer-regex-literals reported: \"Use a regular expression literal instead of the 'RegExp' constructor.\"",
 				"runs": [
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-v9f"
 				]
 			},
 			{
@@ -430,7 +507,8 @@
 				"lint": "\"Unused eslint-disable directive (no problems were reported from 'no-unused-vars').\" (a warning) sonarjs/no-unused-vars reported: \"Remove the declaration of the unused 'spare' variable.\" sonarjs/no-dead-store reported: \"Remove this useless assignment to variable \"spare\".\" Unmarked: sonarjs/no-unused-vars reported: \"Remove the declaration of the unused 'spare' variable.\" sonarjs/no-dead-store reported: \"Remove this useless assignment to variable \"spare\".\"",
 				"runs": [
 					"S1-engine-js",
-					"S1-lint"
+					"S1-lint",
+					"S1b-engine-js"
 				]
 			},
 			{
@@ -441,7 +519,8 @@
 				"lint": "@typescript-eslint/no-unused-vars reported: \"Definition for rule '@typescript-eslint/no-unused-vars' was not found.\" sonarjs/no-unused-vars reported: \"Remove the declaration of the unused 'spare' variable.\" sonarjs/no-dead-store reported: \"Remove this useless assignment to variable \"spare\".\" S1-lint did not load typescript-eslint's plugin.",
 				"runs": [
 					"S1-engine-ts",
-					"S1-lint"
+					"S1-lint",
+					"S1b-engine-ts"
 				]
 			},
 			{
@@ -451,7 +530,8 @@
 				"engine": "typescript:S2925 reported 6 times, at the 6 places cycle 6 met it in phase7-half-b.e2e.ts and pwa-designer-gallery.e2e.ts, though neither file matches the test pattern: \"Replace this fixed wait with a synchronization on an observable condition.\"",
 				"lint": "Not run.",
 				"runs": [
-					"S1-engine-e2e"
+					"S1-engine-e2e",
+					"S1b-engine-e2e"
 				]
 			},
 			{
@@ -462,7 +542,8 @@
 				"lint": "sonarjs/cognitive-complexity reported: \"Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.\"",
 				"runs": [
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-v9f"
 				]
 			},
 			{
@@ -473,7 +554,8 @@
 				"lint": "sonarjs/cognitive-complexity reported: \"Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.\"",
 				"runs": [
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-v9f"
 				]
 			},
 			{
@@ -484,7 +566,8 @@
 				"lint": "sonarjs/cognitive-complexity reported: \"Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.\"",
 				"runs": [
 					"S5-engine",
-					"S5-lint"
+					"S5-lint",
+					"S1b-engine-v9f"
 				]
 			}
 		]

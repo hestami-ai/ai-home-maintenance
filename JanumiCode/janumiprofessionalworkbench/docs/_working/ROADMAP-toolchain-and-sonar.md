@@ -469,6 +469,37 @@ The split keeps the newest entries, and every new one, in `ledger.ts`; older ent
   - *The sweep's record.* Read from the server's log, not from `run.json`, until S4's verdicts land: the files listed, analysed and not analysed, each of the last with the server's words.
   - *The currency report.* Not run: `REG-D-186` leaves the monthly review to an agent the sponsor will name, and S1 and S5, which wrote and used the engine rows, wrote none.
   - ~~*Not decided here.*~~ *The rule for a SonarLint that updated itself, decided.* At `0fff88d7`, the toolchain page's rule for a machine tool that updated itself (`docs/operations/toolchain.md:132-133`), TOOLCUR D-13's matching sentence (`docs/_working/DESIGN-toolchain-currency.md:856-858`) and `scripts/toolchain/matrix.ts:8-9` call a SonarLint update an ordinary re-baseline, while the same page's `:27-28` and SONARCM D-4 call an engine move governed, and a SonarLint version fixes the engine. ~~Put to the sponsor on 2026-12-03; unanswered when this entry was written.~~ Put to the sponsor on 2026-12-03, who answered the same day, *"Yes to both: fix the rule in S1b, and run the review."* So S1b corrects the rule wherever it is stated (Required changes, above): a SonarLint version that moved is not recorded by hand; the pinned version goes back in the IDE, or the sponsor rules on the move, which lands as a package of its own. The same answer asks for one independent review of S1b before it lands.
+- **Built (2026-12-03).** As planned above. What was measured on S1b's tree:
+  - *The reds, in order.* With the four rows moved and nothing else: `toolchain:check` held, and the four test files
+    gave 8 of 166 red, the 8 predicted, each with its predicted message (limb 4's,
+    *"expected a refusal, and the call returned"*). With the runner's six expectations restated, its file passed. With V-9's
+    tie restated and the record still without the 6.4.0 runs, the tie was red naming each of the 14 cases, as predicted,
+    and so were two CONTROLs that read the record's runs: the one that removes S1b's runs (predicted) and `engineDrift`'s,
+    which needs a run under the pins to doctor (not predicted; the same cause). With the runs recorded, the four files
+    passed, 170 of 170.
+  - *S1b's mutants of the tie* (in scratch: the ledger does not reach the test's helpers), each run on a disposable
+    worktree against exactly the tests named for it, after a baseline in which those tests passed; each was killed, every
+    named test failing with an AssertionError first and nothing else running:
+    - `s1b-tie-pinned-ignores-engine`: killed by 3 named test(s) alone
+    - `s1b-drift-ignores-node`: killed by 1 named test(s) alone
+    - `s1b-tie-every-not-some`: killed by 2 named test(s) alone
+    - `s1b-tie-lint-counts`: killed by 2 named test(s) alone
+    - `s1b-tie-finds-nothing`: killed by 4 named test(s) alone
+    - `s1b-drift-ignores-sonarjs`: killed by 2 named test(s) alone
+  - *The full sweep of S1b's tree under 6.4.0*, after a throwaway run of the same engine: 509 files listed,
+    506 analysed by the server's own program lines, and the same 3 not analysed as in the dry run, each with
+    the server's words (`docs/operations/sonar-engine/6.4.0/README.md`); 348 findings in
+    120 files. Against the dry run's sweep of the base under 6.4.0, item by item: no finding
+    in either alone; `scripts/sonar/exceptions.ts`, the one file the engine reads that S1b had changed by then, has none
+    before or after.
+    `sonar:compare` on the two runs: exit 0 with `--fail-on-introduced`, printing *"TOTAL cleared 0 | introduced 0 | not compared 0"*
+  - *The rule for a SonarLint that updated itself*, corrected at the sponsor's answer (S1b's choices, above): the
+    toolchain page in its three places, TOOLCUR's five lines (each still at its number; the design grew only by its
+    Appendix B), `scripts/toolchain/matrix.ts` and the `sonarlint` row's note. After it, `toolchain:check` and the page's
+    `--check` held, and the four test files passed, 170 of 170.
+  - *The scan of the changed files* on the final tree, after a throwaway run (the comment in
+    `scripts/toolchain/matrix.ts` was corrected after the full sweep): `scripts/sonar/exceptions.ts` and
+    `scripts/toolchain/matrix.ts`, each analysed, with no finding before the change or after it.
 
 ### S4 · The first recorded sweep and the engine baseline
 

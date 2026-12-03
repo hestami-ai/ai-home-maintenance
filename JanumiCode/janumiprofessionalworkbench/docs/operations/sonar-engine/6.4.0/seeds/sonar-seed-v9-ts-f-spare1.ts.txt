@@ -1,0 +1,6 @@
+// V-9, S1's cases, re-created by S1b (S1's own seeds are lost): the same, under a marker naming typescript-eslint's no-unused-vars.
+export function keep(x: number): number {
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	const spare = x + 1;
+	return x;
+}

@@ -1,0 +1,5 @@
+// V-9 completion (i1): S6325 under a marker naming ESLint core's rule.
+export function matcher(): RegExp {
+	// eslint-disable-next-line prefer-regex-literals -- EXC-004 V-9 completion: an ESLint core name
+	return new RegExp('abc');
+}

@@ -1,0 +1,5 @@
+// V-9, S1's cases, re-created by S1b (S1's own seeds are lost): a value assigned to `spare` and never read, unmarked.
+export function keep(x: number): number {
+	const spare = x + 1;
+	return x;
+}

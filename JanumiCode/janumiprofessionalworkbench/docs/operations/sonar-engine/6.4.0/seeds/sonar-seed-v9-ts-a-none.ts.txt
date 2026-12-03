@@ -1,0 +1,27 @@
+// V-9, S1's cases, re-created by S1b (S1's own seeds are lost): no marker, cognitive complexity 16 (S3776).
+export function seed(a: readonly number[], b: boolean, c: boolean): number {
+	let n = 0;
+	for (const x of a) {
+		if (x > 0) {
+			if (b) {
+				n += x;
+			} else if (c) {
+				n -= x;
+			} else {
+				n *= 2;
+			}
+		}
+	}
+	while (n > 100) {
+		if (b && c) {
+			n -= 10;
+		}
+		n -= 1;
+	}
+	if (n < 0 && b) {
+		for (let i = 0; i < 3; i++) {
+			n += i;
+		}
+	}
+	return n;
+}

@@ -1,0 +1,9 @@
+// V-9 completion (g1): S6582 under a marker naming typescript-eslint's rule, which Sonar modified.
+export interface Box {
+	readonly inner?: { readonly value: number };
+}
+
+export function chain(box: Box | undefined): number | undefined {
+	// eslint-disable-next-line @typescript-eslint/prefer-optional-chain -- EXC-002 V-9 completion: a typescript-eslint name
+	return box && box.inner && box.inner.value;
+}
