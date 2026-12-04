@@ -182,7 +182,9 @@ S1b.)*
 
   Until one of the two is done, `toolchain:check` fails on every branch that carries it. The IDE's extension
   auto-update is the sponsor's machine setting, and the sponsor ruled on 2026-12-04 that it stays on, so each SonarLint
-  release stops `gate:fast` on every such branch until its package lands.
+  release stops `gate:fast` on every such branch until its package lands. The sponsor expects these moves to be
+  regular and mostly wanted, part of the regular updates (2026-12-04): each is an upgrade package for the "Sonar
+  runner (machine)" group, by the procedure below.
 - ~~**Edge until T6.** Edge's majors arrive about every two weeks. T6 moves the e2e suite to Playwright's bundled
   Chromium, which the lock pins, and takes Edge out of this.~~ **Edge since T6.** No lane runs Edge: the three
   Playwright configs run Playwright's own Chromium, which the lock pins (the `e2eBrowser` row). Edge's row records its

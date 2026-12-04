@@ -1115,3 +1115,10 @@ machine row condition 7 judges, the others being recorded with the check kind `n
 values (the Edge major, the host tools, the VS Code installs) stay ordinary re-baselines, recorded when the monthly
 review reports their drift. D-9's note stands as written: SonarLint decides no `gate:fast` step's result, and
 condition 7, which checks it, stops `gate:fast` when it moves.
+
+On 2026-12-04 the sponsor was asked whether condition 7 should stop failing on a SonarLint move, as T6 did for Edge,
+and answered, verbatim: "version updates related to SolarLint, SolarQube, etc. will be regular and desired for the
+most part so that will just have to be part of our regular updates." So condition 7 stands, and a SonarLint move is a
+regular update: D-11's package for the "Sonar runner (machine)" coupling group, as S1b ran it, with `gate:fast` red on
+every branch carrying T0 from the IDE's update until the package lands. Each move stays governed (`JAN-SONARCM` D-4)
+until the sponsor says otherwise: "for the most part" leaves room for a move the sponsor does not want.
