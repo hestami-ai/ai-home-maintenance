@@ -5903,17 +5903,27 @@ describe('⭐⭐ L17b7 (D96, D98; the lead’s §64) — through the stage: what
 		expect.soft(notGiven, 'a record its folder holds is named not given, or the one no file holds is not named').toEqual([notGivenFinding('asm_never_given')]);
 	});
 
-	// ⭑ CONTROL — D98's headline (the lead's §64 ruling 10): a record file counts by its id, the `.json` files as today; a recorded conversation's file
-	// name, `<slug>--<unit id>.md`, is not an id. Green at HEAD and after.
-	it('⭑ CONTROL — L17b7 (D98): a recurrence citing a record file keeps it by its id, as today, with no finding; a recorded conversation’s file name, which is not an id, is left out and named', async () => {
+	// ⭐ RESTATED (L17b7c, design D100; `REG-D-211` (1); `REG-F-708`; the lead's §101; `l17b4-facts.md` §100.6) — ~~⭑ CONTROL — D98's headline (the
+	// lead's §64 ruling 10): a record file counts by its id, the `.json` files as today; a recorded conversation's file name, `<slug>--<unit id>.md`, is
+	// not an id. Green at HEAD and after.~~ ⭐ D100 reverses its second half: a record file counts by its id, as today, and a recorded conversation's file
+	// name, `<slug>--<unit id>.md`, as `records/INDEX.md` lists it, stands for its unit's id. Red at `0fff88d7`. Its CONTROL now, a name no record file of
+	// the folder has, still left out and named, is L17b7c's (the describe below).
+	// ~~'⭑ CONTROL — L17b7 (D98): a recurrence citing a record file keeps it by its id, as today, with no finding; a recorded conversation’s file name,
+	// which is not an id, is left out and named'~~
+	it('⛔ RED FIRST — L17b7c (D100; D98’s CONTROL restated): a recurrence citing a record file keeps it by its id, as today, with no finding; a recorded conversation’s file name is kept as its unit’s id, with no finding', async () => {
 		const r = await verificationRejected();
 		const roundId = r.verdicts[0]!.assessmentId;
 		const conversation = conversationFileOf('Verification', r.ids.verification);
 		await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, r.ids.lint, conversation]));
 		expect(Object.keys(seam.historianCalls.at(-1)?.files ?? {}), 'arrangement: the folder holds the conversation’s file').toContain(`records/${conversation}`);
 		const { cited, notGiven } = historianObservationsOf(r.ids.verification);
-		expect(cited, 'a record file is not kept by its id, as today').toEqual([[roundId, r.ids.lint]]);
-		expect.soft(notGiven, 'a conversation file’s name is kept as an id').toEqual([notGivenFinding(conversation)]);
+		// ⭐ RESTATED (L17b7c, D100) — ~~`expect(cited, 'a record file is not kept by its id, as today').toEqual([[roundId, r.ids.lint]]);`~~: and the
+		// conversation's file name kept as its unit's id, after them.
+		expect(cited, 'a record file is not kept by its id, as today, or a recorded conversation’s file name is not kept as its unit’s id').toEqual([
+			[roundId, r.ids.lint, r.ids.verification]
+		]);
+		// ⭐ RESTATED (L17b7c, D100) — ~~`expect.soft(notGiven, 'a conversation file’s name is kept as an id').toEqual([notGivenFinding(conversation)]);`~~
+		expect.soft(notGiven, 'a recorded conversation’s file name is named not given').toEqual([]);
 	});
 
 	it('⛔ RED FIRST — L17b7 (D98): end to end, the records the Historian is given are what its folder’s files list — each record file’s id, each exchange each recorded conversation lists, each observation each assessment’s file holds — and nothing else', async () => {
@@ -6052,6 +6062,108 @@ describe('⭐⭐ L17b7 (D96, D98; the lead’s §64) — through the stage: what
 		expect(pi.asked[1]?.recordFiles, 'an observation recorded on a unit named that unit: the Unsticking Agent is given its conversation').toEqual([
 			conversationFileOf('Verification', r.ids.verification)
 		]);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7c — design D100 (`REG-D-211` (1); `REG-F-708`; the lead's rulings on L17b7c's Stage 0, `l17b4-facts.md` §101) —
+// THROUGH THE STAGE: THE HISTORIAN'S CITATIONS READ AS ITS FOLDER'S INDEX NAMES THEM, by one definition with the index. A recurrence citing the files
+// `records/INDEX.md` lists, as the index names them or with `records/` before each, keeps each as the id it stands for — a record file's id, a recorded
+// conversation as its unit's — once, with no `HISTORIAN_RECORD_NOT_GIVEN`; and so a unit a recurrence names by its conversation's file reaches the
+// Unsticking Agent (D75). ⭑ CONTROL: a name no record file of the folder has, and a workspace file's path, still left out and named, in today's words.
+// ⛔ No model and no devin: the Historian's program is the case's (`seam.historian`), behind the real call, as above.
+describe('⭐⭐ L17b7c (D100; REG-F-708) — through the stage: the Historian’s citations read as its folder’s index names them', () => {
+	/** The heading `records/INDEX.md` lists its record files under (`tools/devin-historian.ts`, `indexOf`), restated. */
+	const LISTED_UNDER = 'Each file under records/, by the id of the record it holds, and what it is:';
+	/**
+	 * ⭐ L17b7c (D100) — the names `records/INDEX.md` lists under its heading, each with the id it stands for, read from the index's lines alone, in its
+	 * order (`- <name> — <what>`): a record file's name, `<id>.json`, its id; a recorded conversation's, the unit its line names (`the recorded
+	 * conversation of "<title>" (<unit id>), as the Governed Stream recorded it`).
+	 */
+	const indexedNames = (index: string): { readonly name: string; readonly id: string }[] => {
+		const lines = index.split('\n');
+		const from = lines.indexOf(LISTED_UNDER) + 1;
+		const to = lines.indexOf('', from);
+		const out: { name: string; id: string }[] = [];
+		for (const line of from === 0 ? [] : lines.slice(from, to === -1 ? undefined : to)) {
+			const m = /^- (\S+) — (.*)$/.exec(line);
+			if (m === null) continue;
+			const name = m[1]!;
+			out.push({
+				name,
+				id: name.endsWith('.json') ? name.slice(0, -'.json'.length) : (/\((\S+)\), as the Governed Stream recorded it$/.exec(m[2]!)?.[1] ?? `(no unit named: ${name})`)
+			});
+		}
+		return out;
+	};
+
+	// ⭑ Its own bound: two Undertakings rejected, one per form of citation.
+	it('⛔ RED FIRST — L17b7c (D100; REG-F-708): through the stage, a recurrence citing every file its folder’s INDEX.md lists, as the index names it, keeps each as the id it stands for — each record file’s id, each recorded conversation as its unit’s — once, with no HISTORIAN_RECORD_NOT_GIVEN; and the same with records/ before each', async () => {
+		for (const [how, before] of [
+			['as the index names it', ''],
+			['under records/', 'records/']
+		] as const) {
+			const r = await verificationRejected();
+			let files: Readonly<Record<string, string>> = {};
+			let listed: readonly { readonly name: string; readonly id: string }[] = [];
+			await pressWithHistorian(r, r.ids.source, () => {
+				files = seam.historianCalls.at(-1)?.files ?? {};
+				listed = indexedNames(files['records/INDEX.md'] ?? '');
+				return recurrenceCiting(listed.map((l) => `${before}${l.name}`))();
+			});
+			const names = listed.map((l) => l.name);
+			const conversations = listed.filter((l) => l.name.endsWith('.md'));
+			expect(
+				[
+					names.some((n) => n.endsWith('.json')),
+					conversations.length > 0,
+					names.filter((n) => files[`records/${n}`] === undefined),
+					conversations.filter((l) => !l.name.endsWith(`--${l.id}.md`) || !names.includes(`${l.id}.json`)).map((l) => l.name)
+				],
+				`arrangement (${how}): the index does not list record files and recorded conversations, each a file of the folder, each conversation’s unit its file’s and with its record file`
+			).toEqual([true, true, [], []]);
+			const { cited, notGiven } = historianObservationsOf(r.ids.verification);
+			expect.soft(cited, `${how}: the recurrence does not keep each file the index lists as the id it stands for, once`).toEqual([[...new Set(listed.map((l) => l.id))]]);
+			expect.soft(notGiven, `${how}: a file the index lists is named not given`).toEqual([]);
+		}
+	}, 120_000);
+
+	it('⛔ RED FIRST — L17b7c (D100): through the stage, a recurrence citing Source’s recorded conversation by its file’s name, beside the round’s verdict, gives the Unsticking Agent Source’s conversation', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const source = conversationFileOf('Source', r.ids.source);
+		const { done, pi } = await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, source]));
+		expect(seam.historianCalls.at(-1)?.files[`records/${source}`], 'arrangement: the Historian’s folder holds Source’s recorded conversation').toBeDefined();
+		expect(partOf(done, 'step-back')?.status, 'arrangement: the Unsticking Agent ran on the recurrence').toBe('recorded');
+		expect(pi.asked[1]?.recordFiles, 'the Unsticking Agent is not given the conversation of the unit the recurrence cites by its recorded conversation’s file name').toEqual(
+			[conversationFileOf('Verification', r.ids.verification), source].sort()
+		);
+	});
+
+	// ⭑ CONTROL — D100's (§100.5, T8): green at `0fff88d7` and after.
+	it('⭑ CONTROL — L17b7c (D100): a bare id given is kept, as today; a name no record file of the folder has — a record file’s name, of a real record the folder does not hold, and a recorded conversation’s file name, of a real unit whose conversation it does not hold — and a workspace file’s path are each left out and named, in today’s words', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		// ⭑ Source's acceptance verdict, SATISFIED, which records/ does not hold (as D98's test above reads it); Docs' conversation, Docs being no candidate.
+		const sourceVerdict = (listByType(getEngine(), 'ASSURANCE_ASSESSMENT').find((a) => ((a.state.subjectObjectIds as string[] | undefined) ?? []).includes(r.ids.source))
+			?.id ?? '(no verdict over Source)') as string;
+		const outside = [`${sourceVerdict}.json`, conversationFileOf('Docs', r.ids.docs), 'workspace/src/reader.ts'];
+		await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, ...outside]));
+		const files = Object.keys(seam.historianCalls.at(-1)?.files ?? {});
+		expect(
+			[
+				getObject(getEngine(), sourceVerdict)?.objectType,
+				executorExchangesOf(r.ids.docs).length > 0,
+				files.includes(`records/${outside[0]}`),
+				files.includes(`records/${outside[1]}`),
+				files.includes(outside[2]!)
+			],
+			'arrangement: the two names are not of a real record and a real unit’s conversation, the folder holds a record file of either, or not the workspace file'
+		).toEqual(['ASSURANCE_ASSESSMENT', true, false, false, true]);
+		const { cited, notGiven } = historianObservationsOf(r.ids.verification);
+		expect(cited, '⭑ CONTROL — a bare id given is not kept, as today, or a name no record file of the folder has is kept').toEqual([[roundId]]);
+		expect.soft(notGiven, '⭑ CONTROL — a name no record file of the folder has, or a workspace file’s path, is not left out and named, in today’s words').toEqual(
+			outside.map((c) => notGivenFinding(c))
+		);
 	});
 });
 

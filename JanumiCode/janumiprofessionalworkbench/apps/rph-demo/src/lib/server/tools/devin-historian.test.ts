@@ -1516,7 +1516,9 @@ describe('⭐⭐ L17b6 (D94; REG-F-689, REG-F-690; REG-D-202 to REG-D-204) — t
 		expect.soft(sessionOf(outcome)?.workingRemarks, 'the working remarks are not kept in the call’s record').toEqual(remarks);
 		expect.soft(sessionOf(outcome)?.reply, 'the reply is not every message, joined').toBe(remarks.join('') + LEAD_IN + ACP_ANSWER);
 		expect.soft(JSON.stringify(sessionOf(outcome) ?? {}), 'a thought is kept on the record').not.toContain('The record shows the same failure.');
-		const read = historianReader.readHistorianAnswer(LEAD_IN + ACP_ANSWER, { criteria: [], givenRecordIds: new Set() });
+		// ⭐ RESTATED (L17b7c, design D100; the lead's §101 ruling Q1: the field's name kept, the map in the set's place) — ~~`{ criteria: [],
+		// givenRecordIds: new Set() }`~~: the map the reader is handed, empty.
+		const read = historianReader.readHistorianAnswer(LEAD_IN + ACP_ANSWER, { criteria: [], givenRecordIds: new Map() });
 		expect.soft(read.ok ? [read.answerText, read.aroundAnswer] : read.why, 'the words around the answer are not recorded beside it').toEqual([ACP_ANSWER, { before: LEAD_IN, after: '' }]);
 	});
 

@@ -1,6 +1,7 @@
 // ⭐⭐ `JAN-EXEC` Phase 7 — design D84 (as amended 2026-11-21; `REG-D-189`) — THE MEASUREMENT'S REPORT, ITS MECHANICAL PART: what the folder records,
 // gathered in one place — the copy and its checks, the case, the policy's preparation, each role's shown manifest, approval and call, each probe's,
-// and every call counted: the roles' reviewer calls (the writer's and the Historian's), the Hypothesizer's executor turn, and the probes apart — an
+// and every call counted: the roles' reviewer calls (the writer's and the Historian's), ~~the Hypothesizer's executor turn~~ ⭐ (L17b7c, design D101) the
+// executor turns of the roles called on Pi, the Hypothesizer's and the Unsticking Agent's, and the probes apart — an
 // attempt with no call record among them, and named (the lead's rulings r2, `D84R-A01`): a call that may have been made, and paid for.
 // ⛔ IT JUDGES NOTHING: each expectation D84 wrote down is the lead's to hold the answers to, with its evidence. This gathers what the record says.
 import { existsSync, readdirSync } from 'node:fs';
@@ -20,7 +21,10 @@ export interface ShownAndCalled<C> {
 	readonly call?: C;
 }
 
-/** ⭐ D84 — the calls a folder records: the roles' reviewer calls (the writer's and the Historian's), the Hypothesizer's executor turn, the probes apart. */
+/**
+ * ⭐ D84 — the calls a folder records: the roles' reviewer calls (the writer's and the Historian's), ~~the Hypothesizer's executor turn~~ ⭐ (L17b7c, D101)
+ * the executor turns, the Hypothesizer's and the Unsticking Agent's, the probes apart.
+ */
 export interface CallCounts {
 	readonly reviewer: number;
 	readonly executor: number;
@@ -80,7 +84,8 @@ const spent = (p: ShownAndCalled<unknown>): boolean => p.call !== undefined || p
 
 /**
  * ⭐⭐ D84 — GATHER THE REPORT (see the header), and write it once. A role is counted as a call where its call record exists, or its attempt (r2,
- * `D84R-A01`): the writer and the Historian as reviewer calls, the Hypothesizer as an executor turn; a probe where its own does — apart.
+ * `D84R-A01`): the writer and the Historian as reviewer calls, ~~the Hypothesizer as an executor turn~~ ⭐ (L17b7c, D101) the Hypothesizer and the
+ * Unsticking Agent each as an executor turn; a probe where its own does — apart.
  */
 export function gatherReport(folder: string): D84Report {
 	const { roles, probes, calls, unrecorded } = callsOf(folder);
@@ -120,7 +125,8 @@ function callsOf(folder: string): {
 		probes,
 		calls: {
 			reviewer: (['writer', 'historian'] as const).filter((r) => spent(roles[r])).length,
-			executor: spent(roles.hypothesizer) ? 1 : 0,
+			// ⭐ L17b7c (D101) — ~~`executor: spent(roles.hypothesizer) ? 1 : 0,`~~: each role called on Pi, the Hypothesizer's turn and the Unsticking Agent's.
+			executor: (['hypothesizer', 'unsticking'] as const).filter((r) => spent(roles[r])).length,
 			probes: Object.values(probes).filter(spent).length
 		},
 		unrecorded: [...D84_ROLES.map((r) => [r, roles[r]] as const), ...Object.entries(probes)]

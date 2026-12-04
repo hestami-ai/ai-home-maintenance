@@ -7,10 +7,14 @@
 // the copies, citing the file; and the answer's form, the policy's permitted actions named from the policy itself. ⛔ Not the reviewer's
 // NO-TOOLS preamble: the Historian has read-only tools (D86).
 // ⭑ ITS READER (D73; ruling 19): the declared review's parse first, unchanged — `extractJson`, then `coerceJudgement` — and then the
-// Historian's two fields: `recurrence` (`{ recurs, statement, earlierRecords }`, the earlier records held to the ids it was given; one outside
+// Historian's two fields: `recurrence` (`{ recurs, statement, earlierRecords }`, ~~the earlier records held to the ids it was given~~ ⭐ (L17b7c,
+// design D100; `REG-D-211` (1); `REG-F-708`) each earlier record read as its folder's index names it — an id it was given, or a name
+// `records/INDEX.md` lists, as it lists it or under `records/`, kept as the id it stands for, once; one outside
 // them left out and named in a finding, ruling 10) and `recommendedControlAction` (`{ action, reason } | null`, passed through as given, a
 // non-string action as its JSON, so Gate B — not the reader — refuses an action outside the policy's list, ruling 22).
 import { createHash } from 'node:crypto';
+// ⭐ L17b7c (D100) — the fixture's two files, read as the case9-7 fixture is read (`hypothesizer.test.ts`).
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ontology } from '@janumipwb/rph-product-realization-pwa';
 import type { AssessmentCriterion } from '@janumipwb/rph-contracts';
@@ -90,7 +94,9 @@ describe('⭐⭐ L17b2 (D73, D86) — the Historian’s prompt, over the stored 
 	});
 });
 
-const GIVEN = new Set(['asm_round_one', 'art_chapter_one']);
+// ⭐ RESTATED (L17b7c, design D100; the lead's §101 ruling Q1: the field's name kept, the map in the set's place) — ~~`const GIVEN = new
+// Set(['asm_round_one', 'art_chapter_one']);`~~: the map the reader is handed, each id given to itself.
+const GIVEN: ReadonlyMap<string, string> = new Map(['asm_round_one', 'art_chapter_one'].map((id) => [id, id] as const));
 const answer = (extra: Record<string, unknown>): string =>
 	JSON.stringify({
 		findings: [
@@ -379,5 +385,133 @@ describe('⭐⭐ L17b7 (D96) — the Historian is told what recommending no cont
 	it('⭑ CONTROL — L17b7 (D96): with the null line taken out, the rest of the prompt is today’s, byte for byte', () => {
 		const today = historianPrompt({ ...PROMPT_INPUT, noActionCase: CASE }).replace(`\n${NULL_LINE}`, '');
 		expect(sha256(today), `the rest of the prompt is not today’s: its sha256 is ${sha256(today)}`).toBe(HEAD_PROMPT_SHA256);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7c — design D100 (`REG-D-211` (1); `REG-F-708`; the lead's rulings on L17b7c's Stage 0, `l17b4/l17b4-facts.md`
+// §101) — THE HISTORIAN'S CITATIONS READ AS ITS INDEX NAMES THEM, by one definition with the index. The prompt asks for each earlier record "as
+// records/INDEX.md names it", and the index names each by its file. The reader is handed one map, in `givenRecordIds`'s place (§101 ruling Q1): each id
+// given to itself, and each name the index lists to the id it stands for — a record file's name, `<id>.json`, to its id, and a recorded conversation's
+// file name to its unit's id. It keeps a citation the map holds, as written or with `records/` before it (§101.2 (1)), as the id it stands for, once;
+// any other, a name under another folder among them (§101.2 (2)), is left out and named, in today's words.
+// ⭑ THE FIXTURE (`verif/fixtures/assurance-stage/case9-8/`, the handoff's `l17b4/runs/c98/` copied byte for byte and checked by `cmp`; §100.5, §101
+// ruling Q3): `historian-answer.json`, the answer the stage recorded as `case9-8`'s Historian answer (round `asm_01M7GJCBC8V104VBPSKAC5KCM6`, the
+// `answer` field of its record `art_01M8YBFJC9QT80W23F0HN4R1F1`), which ends with no newline, kept so; and `historian-records-INDEX.md`, that
+// Historian's `records/INDEX.md`. Neither holds a machine path, an account name or an e-mail address, so nothing is masked. ⭑ THE MAP here is this
+// file's own, made from the index's lines — `<id>.json` to its id, a recorded conversation to the unit its line names — and checks itself as
+// arrangement: 25 names, each of the six citations among them. Its making in the product is held through the stage (`assurance-stage.route.test.ts`).
+describe('⭐⭐ L17b7c (D100; REG-F-708) — the Historian’s citations read as its folder’s index names them', () => {
+	const fixture = (name: string): string =>
+		readFileSync(new URL(`../../../../../../verif/fixtures/assurance-stage/case9-8/${name}`, import.meta.url), 'utf8');
+	const sha256Of = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+	/** `case9-8`'s recorded answer: its sha256 and size as the handoff's copy (`l17b4-facts.md` §100.5). */
+	const C98_ANSWER = fixture('historian-answer.json');
+	const C98_ANSWER_SHA256 = 'd472d629d8e0c3f1840c88de488e10df93da3f5b9b9e144b24431ace92ee747e';
+	const C98_ANSWER_BYTES = 4931;
+	/** Its folder's `records/INDEX.md`, and its sha256 as the handoff's copy. */
+	const C98_INDEX = fixture('historian-records-INDEX.md');
+	const C98_INDEX_SHA256 = '9edd83d99680460d22f28eb3574a12d439082596efe1cc775cb78f75096a76ff';
+	/** The heading the index lists its record files under (`tools/devin-historian.ts`, `indexOf`), restated. */
+	const LISTED_UNDER = 'Each file under records/, by the id of the record it holds, and what it is:';
+	/**
+	 * Each name the index lists under its heading, to the id it stands for, read from its line alone (`- <name> — <what>`): `<id>.json`, its id; a
+	 * recorded conversation's file, the unit its line names (`the recorded conversation of "<title>" (<unit id>), as the Governed Stream recorded it`).
+	 */
+	const namesOf = (index: string): Map<string, string> => {
+		const lines = index.split('\n');
+		const from = lines.indexOf(LISTED_UNDER) + 1;
+		const to = lines.indexOf('', from);
+		const out = new Map<string, string>();
+		for (const line of lines.slice(from, to === -1 ? undefined : to)) {
+			const m = /^- (\S+) — (.*)$/.exec(line);
+			if (m === null) continue;
+			const name = m[1]!;
+			const what = m[2]!;
+			out.set(name, name.endsWith('.json') ? name.slice(0, -'.json'.length) : (/\((\S+)\), as the Governed Stream recorded it$/.exec(what)?.[1] ?? `(no unit named: ${name})`));
+		}
+		return out;
+	};
+	/** The six citations of its recurrence, as written. */
+	const C98_CITATIONS = (JSON.parse(C98_ANSWER) as { readonly recurrence: { readonly earlierRecords: readonly string[] } }).recurrence.earlierRecords;
+	/** The id each stands for, in order: its two record files' ids, then its four recorded conversations' units' (`l17b4-facts.md` §100.1). */
+	const C98_IDS = [
+		'asm_01M7G9MTFD4VEG30YQSC0K5SNQ',
+		'art_01M8YB36ZT34SQZ5Q84ME7R7AW',
+		'pwu_01M7ET0M852055C8BPZF2ZC0Z9',
+		'pwu_01M7ET0M852055C8BPZF2ZC0ZC',
+		'pwu_01M7ET0M852055C8BPZF2ZC0ZF',
+		'pwu_01M7ET0M852055C8BPZF2ZC0ZG'
+	];
+	/**
+	 * The map the reader is handed (§101 ruling Q1): each id given to itself — each record file's id, which the index gives by its name — and each name
+	 * the index lists to the id it stands for. ⭑ Arrangement, checked each time it is made: the index is the fixture's; it lists 25 names; each of the
+	 * six citations is one of them, standing for the id the census read (§100.1).
+	 */
+	const arrangedMap = (): ReadonlyMap<string, string> => {
+		const names = namesOf(C98_INDEX);
+		expect(sha256Of(C98_INDEX), 'arrangement: the fixture is not case9-8’s records/INDEX.md, byte for byte').toBe(C98_INDEX_SHA256);
+		expect(names.size, 'arrangement: the index does not list 25 names').toBe(25);
+		expect(C98_CITATIONS.map((c) => names.get(c) ?? `(not a name the index lists: ${c})`), 'arrangement: a citation is not a name the index lists, or stands for another id').toEqual(
+			C98_IDS
+		);
+		return new Map([...[...names.values()].map((id) => [id, id] as const), ...names]);
+	};
+
+	it('⛔ RED FIRST — L17b7c (D100; REG-F-708): case9-8’s recorded answer, its six citations as its folder’s index names them, keeps each as the id it stands for — its two record files’ ids and its four recorded conversations’ units’ — in its order, and names none not given', () => {
+		expect([sha256Of(C98_ANSWER), Buffer.byteLength(C98_ANSWER, 'utf8')], 'arrangement: the fixture is not case9-8’s recorded answer, byte for byte').toEqual([
+			C98_ANSWER_SHA256,
+			C98_ANSWER_BYTES
+		]);
+		const read = readHistorianAnswer(C98_ANSWER, { criteria: CRITERIA, givenRecordIds: arrangedMap() });
+		expect(read.ok, read.ok ? '' : `arrangement: the recorded answer is not read — ${read.why}`).toBe(true);
+		if (!read.ok) return;
+		expect(read.answer.recurrence?.earlierRecords, 'the six citations are not kept as the ids they stand for, in order').toEqual(C98_IDS);
+		expect.soft(read.answer.findings, 'a citation its folder’s index names is named not given').toEqual([]);
+	});
+
+	it('⛔ RED FIRST — L17b7c (D100; the lead’s §101.2 (1)): each of the six, cited under records/ as the prompt lists the files, is kept as the same id', () => {
+		const given = arrangedMap();
+		const value = JSON.parse(C98_ANSWER) as Record<string, unknown> & { readonly recurrence: Record<string, unknown> };
+		const underRecords = JSON.stringify({ ...value, recurrence: { ...value.recurrence, earlierRecords: C98_CITATIONS.map((c) => `records/${c}`) } });
+		const read = readHistorianAnswer(underRecords, { criteria: CRITERIA, givenRecordIds: given });
+		expect(read.ok, read.ok ? '' : `arrangement: the answer is not read — ${read.why}`).toBe(true);
+		if (!read.ok) return;
+		expect(read.answer.recurrence?.earlierRecords, 'a citation under records/ is not kept as the id it stands for').toEqual(C98_IDS);
+		expect.soft(read.answer.findings, 'a citation under records/ is named not given').toEqual([]);
+	});
+
+	it('⛔ RED FIRST — L17b7c (D100): citations that stand for one id keep it once — a unit’s record file, its recorded conversation’s file and its bare id', () => {
+		const given = arrangedMap();
+		const design = 'pwu_01M7ET0M852055C8BPZF2ZC0Z9';
+		const forms = [`${design}.json`, `wordfreq-technical-design--${design}.md`, design];
+		expect(forms.map((f) => given.get(f)), 'arrangement: a form does not stand for the Technical Design').toEqual([design, design, design]);
+		const read = readHistorianAnswer(answer({ recurrence: { recurs: true, statement: 'The design’s defect comes back.', earlierRecords: forms } }), {
+			criteria: CRITERIA,
+			givenRecordIds: given
+		});
+		expect(read.ok, read.ok ? '' : `arrangement: the answer is not read — ${read.why}`).toBe(true);
+		if (!read.ok) return;
+		expect(read.answer.recurrence?.earlierRecords, 'citations that stand for one id did not keep it once').toEqual([design]);
+		expect.soft(read.answer.findings, 'a citation that stands for an id given is named not given').toEqual([]);
+	});
+
+	it('⭑ CONTROL — L17b7c (D100; the lead’s §101.2 (2)): a bare id given is kept, as today; a record file’s name the index does not list, a name under records/ it does not list, a workspace path, and a record file’s name under workspace/ are each left out and named, in today’s words', () => {
+		const given = arrangedMap();
+		const earlier = 'asm_01M7G9MTFD4VEG30YQSC0K5SNQ';
+		const outside = ['asm_never_given.json', 'records/nothing.md', 'workspace/src/io.js', `workspace/${earlier}.json`];
+		expect([given.get(earlier), outside.filter((c) => given.has(c))], 'arrangement: the bare id is not given, or a citation meant to be outside the map is a key of it').toEqual([
+			earlier,
+			[]
+		]);
+		const read = readHistorianAnswer(answer({ recurrence: { recurs: true, statement: 'The stdin defect comes back.', earlierRecords: [earlier, ...outside] } }), {
+			criteria: CRITERIA,
+			givenRecordIds: given
+		});
+		expect(read.ok, read.ok ? '' : `arrangement: the answer is not read — ${read.why}`).toBe(true);
+		if (!read.ok) return;
+		expect(read.answer.recurrence?.earlierRecords, '⭑ CONTROL — a bare id given is not kept, as today, or a citation the map lacks is kept').toEqual([earlier]);
+		expect(read.answer.findings, '⭑ CONTROL — a citation the map lacks is not left out and named, in today’s words, in the order cited').toEqual(
+			outside.map((c) => `the recurrence cites ${c}, which is not among the records the Historian was given, so it is left out (design D73)`)
+		);
 	});
 });

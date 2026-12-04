@@ -8,9 +8,12 @@
 //   policy       the copy's Historian policy brought to the seed's form;
 //   prepare      one role (`JPWB_D84_ROLE`) prepared and shown;
 //   approve      the sponsor's approval of what was shown, recorded by the lead (`JPWB_D84_MANIFEST_SHA256`, `JPWB_D84_WORDS`);
-//   call         one role called (`JPWB_D84_PAID=1`), its answer recorded in the copy; the Hypothesizer's full request then written into `after/`, the
-//                step not ok where it could not be, its call record standing (the lead's rulings r2 (7));
-//   export       the Hypothesizer's full request written into `after/` alone, where its call step could not write it: no call is made (r2 (7));
+//   call         one role called (`JPWB_D84_PAID=1`), its answer recorded in the copy; ~~the Hypothesizer's full request~~ ⭐ (L17b7c, design D101;
+//                the lead's §101 ruling Q6) the full request of a role called on Pi, the Hypothesizer's or the Unsticking Agent's, then written into
+//                its `after/`, the step not ok where it could not be, its call record standing (the lead's rulings r2 (7));
+//   export       ~~the Hypothesizer's full request~~ ⭐ (L17b7c, Q6) the full request of the role `JPWB_D84_ROLE` names, the Hypothesizer or the
+//                Unsticking Agent, written into its `after/` alone, where its call step could not write it: no call is made (r2 (7)); a role not
+//                called on Pi refused;
 //   probe-prepare, probe-approve, probe-call   one probe (`JPWB_D84_PROBE`), as a role;
 //   report       the report's mechanical part gathered.
 // ⛔ A STEP THAT OPENS THE COPY is refused unless this process is launched as the server is over the copy (`RPH_DEMO_MODE=server`, `JPWB_DEMO_DB` the
@@ -38,7 +41,9 @@ import {
 import { copyStoreOf, D84_LAYOUT, D84_ROLES, readJson, recordApproval, roleFolderOf, takeLock, writeOnce, type D84Role } from './d84-files.js';
 import { callProbe, PROBE_NAME, prepareProbe, type ProbeExec, type ProbeHost } from './d84-probes.js';
 import { writeReport } from './d84-report.js';
-import { callRole, prepareRole, writeHypothesizerRequest, type D84Transports, type RoleAt } from './d84-roles.js';
+// ⭐ L17b7c (D101; Q6) — ~~`import { callRole, prepareRole, writeHypothesizerRequest, type D84Transports, type RoleAt } from './d84-roles.js';`~~: the one
+// request writer, taking the role, and the test of a role called on Pi.
+import { callRole, isPiRole, prepareRole, writeFullRequest, type D84Transports, type RoleAt } from './d84-roles.js';
 
 /** What a step needs of the world: the server's deps over the copy, the programs, the clock and the checkout. */
 export interface StepHost {
@@ -194,15 +199,18 @@ async function prepareStep({ host }: StepContext, deps: AssuranceStageDeps, role
 }
 
 /**
- * `call` — one role called; the Hypothesizer's full request then written for the sponsor to read. ⛔ r2 (7): not ok where that request could not be
+ * `call` — one role called; ~~the Hypothesizer's full request~~ ⭐ (L17b7c, design D101; the lead's §101 ruling Q6) the full request of a role called on
+ * Pi, the Hypothesizer's or the Unsticking Agent's, then written for the sponsor to read. ⛔ r2 (7): not ok where that request could not be
  * written — its call record stands, the refusal named, and the export step writes it.
  */
 async function callStep({ env, host }: StepContext, deps: AssuranceStageDeps, role: D84Role, at: RoleAt): Promise<StepOutcome> {
 	const called = await callRole(role, deps, at, host.transports, env);
 	if ('refusedBecause' in called) return refused(called.refusedBecause);
 	const said = [`the ${role} is called: ${JSON.stringify(called.called.outcome)}`];
-	if (role !== 'hypothesizer') return held(...said);
-	const written = await writeHypothesizerRequest(deps, at);
+	// ⭐ L17b7c (D101; Q6) — ~~`if (role !== 'hypothesizer') return held(...said);`~~ ~~`const written = await writeHypothesizerRequest(deps, at);`~~: each role
+	// called on Pi, by the one request writer taking the role.
+	if (!isPiRole(role)) return held(...said);
+	const written = await writeFullRequest(role, deps, at);
 	if ('written' in written) return held(...said, `its full request is written into ${D84_LAYOUT.after}/: sha256 ${written.written.sha256}`);
 	return {
 		ok: false,
@@ -210,9 +218,15 @@ async function callStep({ env, host }: StepContext, deps: AssuranceStageDeps, ro
 	};
 }
 
-/** `export` — r2 (7): the Hypothesizer's full request written into `after/` alone, no call made; refused before its call record, and where it is written. */
-async function exportStep(deps: AssuranceStageDeps, at: RoleAt): Promise<StepOutcome> {
-	const written = await writeHypothesizerRequest(deps, at);
+/**
+ * `export` — r2 (7): ~~the Hypothesizer's full request~~ ⭐ (L17b7c, design D101; the lead's §101 ruling Q6, §104 answer 5) the full request of the role
+ * `JPWB_D84_ROLE` names, the Hypothesizer or the Unsticking Agent, written into its `after/` alone, no call made; refused for a role not called on Pi, in
+ * the lead's words, before its call record, and where it is written.
+ */
+async function exportStep(deps: AssuranceStageDeps, role: D84Role, at: RoleAt): Promise<StepOutcome> {
+	// ⭐ L17b7c (Q6) — ~~`async function exportStep(deps: AssuranceStageDeps, at: RoleAt)`~~ and ~~`writeHypothesizerRequest(deps, at)`~~: the role named.
+	if (!isPiRole(role)) return refused(`the ${role} is not called on Pi: the export step writes the full request of the Hypothesizer or the Unsticking Agent alone (D84; D101)`);
+	const written = await writeFullRequest(role, deps, at);
 	return 'written' in written ? held(`its full request is written into ${D84_LAYOUT.after}/: sha256 ${written.written.sha256}`) : refused(written.refusedBecause);
 }
 
@@ -223,8 +237,9 @@ const WRITTEN_ONCE: Readonly<Record<string, { readonly file: string; readonly al
 };
 
 /**
- * The steps that open the copy, each given its deps once the open is checked: the case, the policy, a role's showing and call, and the Hypothesizer's
- * request's export. ⛔ A record written already is refused before the copy is opened.
+ * The steps that open the copy, each given its deps once the open is checked: the case, the policy, a role's showing and call, and ~~the Hypothesizer's
+ * request's export~~ ⭐ (L17b7c, D101; Q6) the export of a Pi role's request, the role named as for the others. ⛔ A record written already is refused
+ * before the copy is opened.
  */
 async function openedStep(step: string, ctx: StepContext & { readonly state: MeasurementState }): Promise<StepOutcome> {
 	const once = WRITTEN_ONCE[step];
@@ -236,9 +251,11 @@ async function openedStep(step: string, ctx: StepContext & { readonly state: Mea
 	if (typeof reading === 'string') return refused(reading);
 	if (step === 'policy') return policyStep(ctx, deps);
 	const at: RoleAt = { folder: ctx.folder, unitId: ctx.state.unitId, roundId: reading.roundId };
-	if (step === 'export') return exportStep(deps, at);
+	// ⭐ L17b7c (D101; the lead's §101 ruling Q6, §104 answer 5) — ~~`if (step === 'export') return exportStep(deps, at);`~~ before the role was read: the
+	// export step takes the role by `JPWB_D84_ROLE`, as the other steps do.
 	const named = roleOf(ctx.env);
 	if ('refusedBecause' in named) return refused(named.refusedBecause);
+	if (step === 'export') return exportStep(deps, named.role, at);
 	return step === 'prepare' ? prepareStep(ctx, deps, named.role, at) : callStep(ctx, deps, named.role, at);
 }
 

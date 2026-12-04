@@ -345,3 +345,30 @@ describe('⭐ D84 — the report’s mechanical part: what the folder records, e
 		expect(sha256Of('x'), 'arrangement: the sha256 is hex').toBe(sha256('x'));
 	});
 });
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7c — design D101 (`REG-D-211` (2), (3); the lead's rulings on L17b7c's Stage 0, `l17b4-facts.md` §101) — THE
+// REPORT COUNTS THE FOURTH ROLE: the Unsticking Agent, `unsticking` in `roles/4-unsticking` (Q4), is called on Pi as the Hypothesizer is, so its call is
+// an executor turn beside the Hypothesizer's; and, as every role's (r2, `D84R-A01`), an attempt of it with no call record is counted and named.
+describe('⭐⭐ L17b7c (D101) — the report counts the Unsticking Agent’s call as an executor turn', () => {
+	it('⛔ RED FIRST — L17b7c T14 (D101): the Unsticking Agent’s call, the fourth role’s, counted as an executor turn beside the Hypothesizer’s; an attempt of it with no call record counted and named', () => {
+		const state = { begunAt: 'now', checkoutHead: 'x', source: 's', unitId: 'u', earlierFolders: [] };
+		const folder = fresh('report-four');
+		writeOnce(join(folder, D84_LAYOUT.state), state);
+		for (const role of ['writer', 'hypothesizer', 'historian'] as const) writeOnce(join(roleFolderOf(folder, role), D84_LAYOUT.call), { role });
+		// ⭑ The fourth role's folder, as the lead's §101 ruling Q4 names it.
+		writeOnce(join(folder, D84_LAYOUT.roles, '4-unsticking', D84_LAYOUT.call), { role: 'unsticking' });
+		const report = gatherReport(folder);
+		expect(report.calls, 'the Unsticking Agent’s call is not counted as an executor turn, beside the Hypothesizer’s').toEqual({ reviewer: 2, executor: 2, probes: 0 });
+		expect.soft(report.unrecorded, 'a role with its call record is named among the calls with none').toEqual([]);
+		// ⭑ Its attempt, and no record of its call: a call that may have been made, and paid for.
+		const attempted = fresh('report-four-attempt');
+		writeOnce(join(attempted, D84_LAYOUT.state), state);
+		for (const role of ['writer', 'hypothesizer', 'historian'] as const) writeOnce(join(roleFolderOf(attempted, role), D84_LAYOUT.call), { role });
+		writeOnce(join(attempted, D84_LAYOUT.roles, '4-unsticking', 'attempt.json'), { manifestSha256: 'a'.repeat(64), at: 'then' });
+		const attemptedReport = gatherReport(attempted);
+		expect.soft([attemptedReport.calls, attemptedReport.unrecorded], 'the Unsticking Agent’s attempt with no call record is not counted and named').toEqual([
+			{ reviewer: 2, executor: 2, probes: 0 },
+			['unsticking']
+		]);
+	});
+});

@@ -11,7 +11,13 @@
 //     in one batch — the Historian's assessment refused before and admitted after; refused where an assessment is held under it;
 //   · the approval gate (T7) and the seam (T8): nothing is called without its approval, a byte changed after it, or a byte at the transport that
 //     differs, a seam's refusal recorded as the part failing (Q10);
-//   · the stop (T9): after the Historian, nothing more — no Unsticking Agent, no re-ask — though the same answer through the stage brings one;
+//   · the stop (T9): ~~after the Historian, nothing more — no Unsticking Agent, no re-ask — though the same answer through the stage brings one;~~ ⭐
+//     (L17b7c, design D101; `REG-D-211` (2), (3); the lead's §101 rulings Q4, Q5) after the Unsticking Agent's call, the fourth role, nothing more — no
+//     re-ask — and not before it;
+//   · ⭐ the fourth role (L17b7c, D101; its tests T9 to T12 and T15, at this file's end): the Unsticking Agent, `unsticking` in `roles/4-unsticking`,
+//     its input the stage's own, shown, approved and called once through the stage's own part, its opener checked at its seam as the Hypothesizer's,
+//     its full request written into its `after/` after its call (Q6); ⭐ and (L17b7c round 2; the lead's §104, answer 5; T16 and T17) the export step
+//     taking the role, a role not called on Pi refused;
 //   · the Hypothesizer's full request (T10; Q1, Q3): its sha256 recorded from the turn's result, its bytes in the copy's content store as every Pi
 //     try's are, nothing of them shown or recorded before the call, and written into `after/` only once the call record exists.
 // ⭑ THE ARRANGEMENT: the stage's route test's (`execution/assurance-stage.route.test.ts`), its seams byte for byte but two, each named where it is:
@@ -158,7 +164,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actions as undertakings } from '../../../routes/undertakings/+page.server.js';
 import { actions as unitPage } from '../../../routes/undertakings/[id]/+page.server.js';
 import { assuranceStageOffer, HISTORIAN_POLICY_ID, runAssuranceStage, type AssuranceStageDeps } from '../assurance/assurance-stage.js';
-import { STAGE_PART, stageRecordsIn } from '../assurance/assurance-stage-records.js';
+// ⭐ L17b7c (D101) — and the stage's recorder of a part, with which a case records the round's step-back before the fourth role is prepared (T10).
+import { recordStagePart, STAGE_PART, stageRecordsIn } from '../assurance/assurance-stage-records.js';
 import { HELPER_INVOKER } from '../assurance/assurance-stage-roles.js';
 import { noProgramsDirectory } from '../assurance/no-programs.testing.js';
 import { createFilesystemWorkspace } from '../execution/filesystem-workspace.js';
@@ -176,7 +183,9 @@ import { dispatch, dispatchBatch, getArtifactStore, getEngine, mintUiId, resetEn
 import { caseCheck, COMPARED_POLICY_FIELDS, POLICY_PREPARATION_RATIONALE, preparePolicy, seedPolicyForm } from './d84-case.js';
 import { copyStoreOf, D84_LAYOUT, readJson, roleFolderOf, writeOnce, type D84Role, type Manifest } from './d84-files.js';
 import { nodeMeasurementHost } from './d84-folder.js';
-import { callRole, D84_STOPPED, prepareRole, prepareRoleInto, seamedDeps, writeHypothesizerRequest, type CallRecord, type D84Transports, type SeamSeen } from './d84-roles.js';
+// ⭐ L17b7c round 3 (the lead's §106 answer 5: the wrapper removed) — ~~`import { callRole, D84_STOPPED, prepareRole, prepareRoleInto, seamedDeps,
+// writeHypothesizerRequest, type CallRecord, type D84Transports, type SeamSeen } from './d84-roles.js';`~~: the one request writer, taking the role.
+import { callRole, D84_STOPPED, prepareRole, prepareRoleInto, seamedDeps, writeFullRequest, type CallRecord, type D84Transports, type SeamSeen } from './d84-roles.js';
 import { runD84Step, type StepHost } from './d84-steps.js';
 
 const LIVE_BACKEND_VARIABLES = [
@@ -476,8 +485,11 @@ const STEP_BACK = JSON.stringify({
 	questions: [{ reconsider: 'the reader', question: 'What does the reader assume about its input that a pipe does not give?' }],
 	facts: [{ fact: 'The reader calls fstat before it reads.', source: 'src/reader.ts' }]
 });
-/** The Historian's answer, recording a recurrence of the round's failure: its RESHAPE recommended (the stage's route test's). */
-const recurringHistorian = (roundId: string): string =>
+/**
+ * The Historian's answer, recording a recurrence of the round's failure: its RESHAPE recommended (the stage's route test's). ⭐ L17b7c (D101) — and,
+ * where a case names them, more earlier records its recurrence cites after the round's verdict (`more`), so it names more units than the rejected one.
+ */
+const recurringHistorian = (roundId: string, ...more: readonly string[]): string =>
 	JSON.stringify({
 		findings: ['HC-01', 'HC-02', 'HC-03', 'HC-04', 'HC-05'].map((id) => ({
 			criterionId: id,
@@ -486,8 +498,18 @@ const recurringHistorian = (roundId: string): string =>
 		})),
 		recommendation: 'REJECTED',
 		residualUncertainty: [],
-		recurrence: { recurs: true, statement: 'The standard-input failure of the round comes back.', earlierRecords: [roundId] },
+		// ⭐ L17b7c — ~~`earlierRecords: [roundId]`~~ alone: and `more`, none where a case names none.
+		recurrence: { recurs: true, statement: 'The standard-input failure of the round comes back.', earlierRecords: [roundId, ...more] },
 		recommendedControlAction: { action: 'RESHAPE_PWU', reason: 'Build the reader in parts, each checked against a pipe.' }
+	});
+/** ⭐ L17b7c (D101) — the Historian's answer recording no recurrence: every criterion met, nothing recommended. */
+const quietHistorian = (): string =>
+	JSON.stringify({
+		findings: ['HC-01', 'HC-02', 'HC-03', 'HC-04', 'HC-05'].map((id) => ({ criterionId: id, failed: false, statement: 'met' })),
+		recommendation: 'SATISFIED',
+		residualUncertainty: [],
+		recurrence: null,
+		recommendedControlAction: null
 	});
 /** ⭐ D84 — the mark the fake Pi puts in its full request, the composite it assembles at its send: nowhere else in this file's answers. */
 const REQUEST_MARK = 'D84-FIXTURE-COMPOSITE: the system prompt, tools and history Pi assembles at its send';
@@ -895,7 +917,12 @@ describe('⭐⭐ D84 (T2, T13, T9, T10) — the driver’s steps over the ninth 
 		}
 	});
 
-	it('⛔ RED FIRST — T9: THE STOP — the Historian recording a recurrence, the driver records no step-back and opens no Unsticking Agent; nothing is shown or called after it; and the driver’s modules name neither the stage’s press nor its re-ask', async () => {
+	// ⭐ RESTATED (L17b7c — design D101; `REG-D-211` (2), (3); the lead's §101 rulings Q4 and Q5; `l17b4-facts.md` §100.5 and §100.6, its T13): D84
+	// measures four roles now. The driver stops after the Unsticking Agent's call, whatever its outcome, and not before it; the stop's words are the
+	// lead's (Q4); and its modules call the stage's step-back part, through which the fourth role is called, so the census below no longer names it.
+	// ~~'⛔ RED FIRST — T9: THE STOP — the Historian recording a recurrence, the driver records no step-back and opens no Unsticking Agent; nothing is
+	// shown or called after it; and the driver’s modules name neither the stage’s press nor its re-ask'~~
+	it('⛔ RED FIRST — T9: THE STOP (L17b7c, D101) — the Historian recording a recurrence, the driver does not stop there: the Unsticking Agent, its fourth role, is shown, approved and called, and after its call nothing more is shown or called; and the driver’s modules name neither the stage’s press nor its re-ask', async () => {
 		const c = await ninthRunCase();
 		const { deps } = driverDeps();
 		const folder = measurementFolderFor(c.ids.verification);
@@ -905,30 +932,51 @@ describe('⭐⭐ D84 (T2, T13, T9, T10) — the driver’s steps over the ninth 
 		for (const role of ['writer', 'hypothesizer', 'historian'] as const) await prepareApproveCall(step, folder, role);
 		const roundId = readJson<{ reading: { roundId: string } }>(join(folder, D84_LAYOUT.case))!.reading.roundId;
 		const recurrence = listByType(getEngine(), 'ASSURANCE_OBSERVATION').filter((o) => o.state.findingCode === 'KNOWN_FAILURE_RECURRENCE');
-		expect(recurrence.length, 'arrangement: the Historian’s recurrence is recorded open, as the stage would bring the Unsticking Agent on it').toBe(1);
+		// ⭐ L17b7c — ~~'arrangement: the Historian’s recurrence is recorded open, as the stage would bring the Unsticking Agent on it'~~
+		expect(recurrence.length, 'arrangement: the Historian’s recurrence is recorded open, which brings the Unsticking Agent').toBe(1);
+		// ⭐ L17b7c (D101: "the driver's stop moved after it"; Q5) — not before it: the Historian's call writes no stop.
+		expect.soft(existsSync(join(folder, D84_STOPPED)), 'the driver stopped after the Historian, before the Unsticking Agent').toBe(false);
+		await prepareApproveCall(step, folder, 'unsticking');
 
-		expect(stageRecordsIn(getEngine()).filter((r) => r.roundId === roundId).map((r) => r.part), 'the driver ran a part after the Historian').toEqual([
+		// ⭐ L17b7c — ~~`expect(stageRecordsIn(getEngine()).filter((r) => r.roundId === roundId).map((r) => r.part), 'the driver ran a part after the
+		// Historian').toEqual([STAGE_PART.CHAPTER, STAGE_PART.DIAGNOSIS, STAGE_PART.HISTORIAN]);`~~
+		expect(stageRecordsIn(getEngine()).filter((r) => r.roundId === roundId).map((r) => r.part), 'the driver ran a part after the Unsticking Agent, or not its step-back').toEqual([
 			STAGE_PART.CHAPTER,
 			STAGE_PART.DIAGNOSIS,
-			STAGE_PART.HISTORIAN
+			STAGE_PART.HISTORIAN,
+			STAGE_PART.STEP_BACK
 		]);
-		expect(listByType(getEngine(), 'MODEL_EXCHANGE').filter((x) => x.state.invokerId === HELPER_INVOKER.unsticking).length, 'the driver opened the Unsticking Agent').toBe(0);
-		expect(fake.sent.pi.length, 'Pi was turned after the Hypothesizer').toBe(1);
-		expect(existsSync(join(folder, D84_STOPPED)), 'the driver did not record that it stopped after the Historian').toBe(true);
+		// ⭐ L17b7c — ~~`… .length, 'the driver opened the Unsticking Agent').toBe(0);`~~
+		expect(listByType(getEngine(), 'MODEL_EXCHANGE').filter((x) => x.state.invokerId === HELPER_INVOKER.unsticking).length, 'the driver did not call the Unsticking Agent once').toBe(1);
+		// ⭐ L17b7c — ~~`expect(fake.sent.pi.length, 'Pi was turned after the Hypothesizer').toBe(1);`~~
+		expect(fake.sent.pi.length, 'Pi was not turned twice — the Hypothesizer, then the Unsticking Agent — or was turned after it').toBe(2);
+		// ⭐ L17b7c (Q4) — ~~`expect(existsSync(join(folder, D84_STOPPED)), 'the driver did not record that it stopped after the Historian').toBe(true);`~~
+		expect(readJson<{ readonly why?: unknown }>(join(folder, D84_STOPPED))?.why, 'the driver did not record that it stopped after the Unsticking Agent, in the lead’s words').toBe(
+			'D84 measures four roles: the driver stops after the Unsticking Agent (D101)'
+		);
 		const calls = fake.calls();
-		for (const role of ['writer', 'hypothesizer', 'historian'] as const) {
+		// ⭐ L17b7c (Q4) — ~~`for (const role of ['writer', 'hypothesizer', 'historian'] as const) {`~~ and ~~`….toEqual([false, 'the driver stopped after
+		// the Historian: nothing more is called on this copy (D84)']);`~~: the four roles, the stop's words restated, and each refused a showing too.
+		for (const role of ['writer', 'hypothesizer', 'historian', 'unsticking'] as const) {
 			const again = await step('call', { JPWB_D84_ROLE: role, JPWB_D84_PAID: '1' });
-			expect([again.ok, again.said[0]], `the ${role} could be called after the stop`).toEqual([false, 'the driver stopped after the Historian: nothing more is called on this copy (D84)']);
+			expect([again.ok, again.said[0]], `the ${role} could be called after the stop`).toEqual([
+				false,
+				'the driver stopped after the Unsticking Agent: nothing more is called on this copy (D84; D101)'
+			]);
+			const shown = await step('prepare', { JPWB_D84_ROLE: role });
+			expect([shown.ok, shown.said[0]], `the ${role} could be shown after the stop`).toEqual([
+				false,
+				'the driver stopped after the Unsticking Agent: nothing more is called on this copy (D84; D101)'
+			]);
 		}
 		expect(fake.calls(), 'a program ran after the stop').toBe(calls);
 		const sources = readdirSync(new URL('.', import.meta.url))
 			.filter((n) => n.endsWith('.ts') && !n.endsWith('.test.ts'))
 			.map((n) => [n, readFileSync(new URL(n, import.meta.url), 'utf8')] as const);
 		expect(sources.length, 'arrangement: the driver’s modules are read').toBeGreaterThanOrEqual(8);
-		expect(
-			sources.filter(([, text]) => /\b(runAssuranceStage|rerunHistorian|stepBackPart)\b/.test(text)).map(([n]) => n),
-			'a driver module names the stage’s press, its re-ask or its step-back'
-		).toEqual([]);
+		// ⭐ L17b7c (D101; §100.5, T13) — ~~`/\b(runAssuranceStage|rerunHistorian|stepBackPart)\b/`~~ and ~~'a driver module names the stage’s press, its
+		// re-ask or its step-back'~~: the fourth role is called through the stage's step-back part.
+		expect(sources.filter(([, text]) => /\b(runAssuranceStage|rerunHistorian)\b/.test(text)).map(([n]) => n), 'a driver module names the stage’s press or its re-ask').toEqual([]);
 	});
 
 	it('⛔ RED FIRST — T10: THE HYPOTHESIZER’S FULL REQUEST — its sha256 recorded from the turn’s result; its bytes in the copy’s content store as the stage stores them; nothing of them shown, or in any record, before the call; and written into after/ only once the call record exists, from the content store, its sha256 the one recorded', async () => {
@@ -946,7 +994,9 @@ describe('⭐⭐ D84 (T2, T13, T9, T10) — the driver’s steps over the ninth 
 			(await step('approve', { JPWB_D84_ROLE: 'hypothesizer', JPWB_D84_MANIFEST_SHA256: shownOf(folder, 'hypothesizer').sha256, JPWB_D84_WORDS: 'Approved as shown.' })).ok,
 			'arrangement: the Hypothesizer approved'
 		).toBe(true);
-		const before = await writeHypothesizerRequest(deps, at);
+		// ⭐ L17b7c round 3 (the lead's §106 answer 5) — ~~`const before = await writeHypothesizerRequest(deps, at);`~~: the one writer, naming the role, here
+		// and twice below.
+		const before = await writeFullRequest('hypothesizer', deps, at);
 		expect(before, 'its request could be written before its call').toEqual({
 			refusedBecause: 'the Hypothesizer has not been called (call.json): its full request is read after its call, never before'
 		});
@@ -963,7 +1013,8 @@ describe('⭐⭐ D84 (T2, T13, T9, T10) — the driver’s steps over the ninth 
 		expect(holding(folder, REQUEST_MARK), 'its full request was written into the measurement folder by its call, before the call record').toEqual([]);
 		expect(existsSync(join(roleFolderOf(folder, 'hypothesizer'), D84_LAYOUT.after)), 'its call wrote after/').toBe(false);
 
-		const written = await writeHypothesizerRequest(deps, at);
+		// ⭐ L17b7c round 3 (§106 answer 5) — ~~`const written = await writeHypothesizerRequest(deps, at);`~~
+		const written = await writeFullRequest('hypothesizer', deps, at);
 
 		expect(written, 'its full request was not written after its call, as the content store holds it').toEqual({ written: { sha256: sha256(request), bytes: Buffer.byteLength(request) } });
 		expect(holding(folder, REQUEST_MARK), 'its full request is anywhere but after/').toEqual(['roles/2-hypothesizer/after/request.json']);
@@ -972,7 +1023,8 @@ describe('⭐⭐ D84 (T2, T13, T9, T10) — the driver’s steps over the ninth 
 		// ⭑ Held to the sha256 its call recorded: a call record naming another refuses the request, and writes nothing.
 		const other = measurementFolderFor(c.ids.verification);
 		writeOnce(join(roleFolderOf(other, 'hypothesizer'), D84_LAYOUT.call), { ...called.called, requestSha256: 'f'.repeat(64) });
-		expect(await writeHypothesizerRequest(deps, { ...at, folder: other }), 'a request whose sha256 is not the one its call recorded was written').toEqual({
+		// ⭐ L17b7c round 3 (§106 answer 5) — ~~`expect(await writeHypothesizerRequest(deps, { ...at, folder: other }), …)`~~
+		expect(await writeFullRequest('hypothesizer', deps, { ...at, folder: other }), 'a request whose sha256 is not the one its call recorded was written').toEqual({
 			refusedBecause: `the request the copy holds has sha256 ${sha256(request)}, and the call recorded ${'f'.repeat(64)}: it is not the request sent`
 		});
 		expect(existsSync(join(roleFolderOf(other, 'hypothesizer'), D84_LAYOUT.after)), 'a refused request wrote after/').toBe(false);
@@ -1027,16 +1079,20 @@ describe('⭐⭐ D84 (r2, (7)) — the Hypothesizer’s full request, written in
 		]);
 		expect(called.said.join('\n'), 'the call step does not name why its request was not written').toContain('not in the content store');
 		expect(fake.sent.pi.length, 'arrangement: the Hypothesizer was turned once').toBe(1);
-		const exported = await step('export');
+		// ⭐ L17b7c (D101; the lead's §101 ruling Q6) — the export step takes the role by JPWB_D84_ROLE, as the other steps do, so its arrangement names
+		// the Hypothesizer, here and twice below: ~~`const exported = await step('export');`~~
+		const exported = await step('export', { JPWB_D84_ROLE: 'hypothesizer' });
 		expect([exported.ok, exported.said[0]?.startsWith('its full request is written into after/: sha256 ')], 'the export step did not write the request').toEqual([true, true]);
 		expect(readFileSync(after, 'utf8'), 'the export step did not write the request the call recorded').toBe(fake.sent.requests[0]);
 		// ⭑ Settled before it is expected: a step that throws (a second write refused by the file system) still reaches the check, naming it.
-		const twice = await step('export').catch((e: unknown) => ({ ok: false, said: [`the step threw: ${e instanceof Error ? e.message : String(e)}`] }));
+		// ⭐ L17b7c (Q6) — ~~`const twice = await step('export').catch(…);`~~
+		const twice = await step('export', { JPWB_D84_ROLE: 'hypothesizer' }).catch((e: unknown) => ({ ok: false, said: [`the step threw: ${e instanceof Error ? e.message : String(e)}`] }));
 		expect(twice, 'the request was written twice').toEqual({
 			ok: false,
 			said: ['the Hypothesizer’s full request is written already (after/request.json): it is written once']
 		});
-		expect(await otherStep('export'), 'a request was exported before any call').toEqual({
+		// ⭐ L17b7c (Q6) — ~~`expect(await otherStep('export'), …)`~~
+		expect(await otherStep('export', { JPWB_D84_ROLE: 'hypothesizer' }), 'a request was exported before any call').toEqual({
 			ok: false,
 			said: ['the Hypothesizer has not been called (call.json): its full request is read after its call, never before']
 		});
@@ -1561,5 +1617,405 @@ describe('⭐⭐ L17b6 (D94; the lead’s §39, Q6) — D84 shows the Historian�
 			/^the historian prepared again differs from what was approved, so it is not called: launch\.json: its bytes differ from what was approved/
 		);
 		expect.soft(fake.sent.historian.length, 'devin started though its launch differs from what was shown').toBe(0);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7c — design D101 (`REG-D-211` (2), (3); the lead's rulings on L17b7c's Stage 0, `l17b4-facts.md` §101) — D84'S
+// FOURTH ROLE, THE UNSTICKING AGENT, measured once before the tenth run: after the Historian, in the same copy, its input built by the stage's own code
+// (the stage's step-back part's input, one function the stage and the driver both call), shown, approved, called once through the stage's own part,
+// its Pi opener checked at its seam as the Hypothesizer's, its answer read and recorded as the stage records it; then the stop. Its role is
+// `unsticking`, `HELPER_INVOKER`'s own key, in `roles/4-unsticking` (Q4); the stop is written after its call alone, whatever its outcome (Q5); its full
+// request is written into its `after/` after its call, as the Hypothesizer's is (Q6); its executor and shared workspace are the Hypothesizer's input's,
+// as the press hands them (Q7). ⭑ The tests are §100.5's T9 to T12 and §101's T15; T13, D84's T9 restated, is in place above. ⭐ And §104's T16 and
+// T17 (round 2, answer 5), at its end: the export step taking the role.
+describe('⭐⭐ L17b7c (D101; REG-D-211 (2), (3)) — D84’s fourth role: the Unsticking Agent, shown, approved and called once, then the stop', () => {
+	const paid = { JPWB_D84_PAID: '1' };
+	/** The round the case step read, by its opening verdict. */
+	const roundIdOf = (folder: string): string => String(readJson<{ reading: { roundId: string } }>(join(folder, D84_LAYOUT.case))?.reading.roundId);
+	/** A unit's recorded conversation in a helper's copy, `.jpwb/record/<slug>--<unit id>.md`, its slug the title in lower case (this file's titles). */
+	const recordOf = (title: string, id: string): string => `.jpwb/record/${title.toLowerCase()}--${id}.md`;
+	/** The roles' folders a measurement folder holds: what has been shown. */
+	const rolesIn = (folder: string): string[] => (existsSync(join(folder, D84_LAYOUT.roles)) ? readdirSync(join(folder, D84_LAYOUT.roles)).sort() : []);
+	/** The open recurrences recorded over a unit, by their evidence. */
+	const recurrencesOver = (pwuId: string): unknown[] =>
+		listByType(getEngine(), 'ASSURANCE_OBSERVATION')
+			.filter((o) => o.state.findingCode === 'KNOWN_FAILURE_RECURRENCE' && o.state.disposition === 'OPEN')
+			.filter((o) => ((o.state.subjectObjectIds as string[] | undefined) ?? []).includes(pwuId))
+			.map((o) => o.state.evidenceIds);
+
+	it('⛔ RED FIRST — L17b7c T9 (D101): the fourth role, after the Historian records a recurrence — the Unsticking Agent shown in roles/4-unsticking (its task text, its executor, and its copy holding the recorded conversations of the rejected unit and of the units the recurrence names), approved and called once against the stand-in, its seam checked, its step-back recorded as the stage records it; then the stop', async () => {
+		const c = await ninthRunCase();
+		const { deps } = driverDeps();
+		const folder = measurementFolderFor(c.ids.verification);
+		// ⭑ The recurrence cites the round's verdict and Source by its bare id, each given: it names Verification and Source.
+		const fake = fakeTransports({ historian: () => recurringHistorian(roundIdOf(folder), c.ids.source), diagnosis: diagnosisNaming(c.ids.source) });
+		const step = stepper(folder, hostOver(deps, fake.transports));
+		expect((await step('case')).ok && (await step('policy')).ok, 'arrangement: the case and the policy').toBe(true);
+		for (const role of ['writer', 'hypothesizer', 'historian'] as const) await prepareApproveCall(step, folder, role);
+		const roundId = roundIdOf(folder);
+		expect(recurrencesOver(c.ids.verification), 'arrangement: the Historian’s recurrence is recorded open, citing the round’s verdict and Source').toEqual([[roundId, c.ids.source]]);
+
+		const shown = await step('prepare', { JPWB_D84_ROLE: 'unsticking' });
+
+		expect(shown.ok, `the Unsticking Agent is not shown — ${shown.said.join('\n')}`).toBe(true);
+		const at = roleFolderOf(folder, 'unsticking');
+		expect(relative(folder, at).split(sep).join('/'), 'the fourth role’s folder is not roles/4-unsticking (the lead’s §101 ruling Q4)').toBe('roles/4-unsticking');
+		const files = tree(join(at, D84_LAYOUT.shown));
+		expect([...files.keys()].filter((p) => !p.startsWith('copy/')).sort(), 'the Unsticking Agent is shown more, or less, than its copy, its task text and its executor').toEqual([
+			'executor.json',
+			'task.txt'
+		]);
+		expect(files.get('task.txt')?.toString('utf8').startsWith('You are the Unsticking Agent of the assurance stage'), 'its task text is not the Unsticking Agent’s prompt').toBe(true);
+		const executor = JSON.parse(files.get('executor.json')?.toString('utf8') ?? '{}') as { modelId?: unknown; session?: unknown };
+		expect([executor.modelId, String(executor.session).includes('durable')], 'its executor is not the model and the durable session the stage opens Pi with').toEqual([
+			'faux/model',
+			true
+		]);
+		expect(
+			[...files.keys()].filter((p) => p.startsWith('copy/.jpwb/record/')).sort(),
+			'its copy does not hold the recorded conversations of the rejected unit and of the units the recurrence names, and those alone'
+		).toEqual([`copy/${recordOf('Source', c.ids.source)}`, `copy/${recordOf('Verification', c.ids.verification)}`].sort());
+		expect(shownOf(folder, 'unsticking'), 'its manifest is not the sha256 of what it shows').toEqual(manifestOfTree(files));
+		// ⭐ L17b7c round 4 (the lead's §108.3, answer 1; `REG-D-212` (2)) — ~~`await approveCall(step, folder, 'unsticking');`~~: the fourth role's call is
+		// T9's subject, so it is approved by the step, an arrangement still, then called by the step, and the call step's outcome is held by a check of
+		// T9's own, its message the step's said lines, before T9's other checks of the call.
+		const approved = await step('approve', { JPWB_D84_ROLE: 'unsticking', JPWB_D84_MANIFEST_SHA256: shownOf(folder, 'unsticking').sha256, JPWB_D84_WORDS: 'Approved as shown.' });
+		expect(approved.ok, `arrangement: the unsticking is approved — ${approved.said.join('\n')}`).toBe(true);
+
+		const called = await step('call', { JPWB_D84_ROLE: 'unsticking', JPWB_D84_PAID: '1' });
+
+		expect(called.ok, `the Unsticking Agent’s call step is not ok — ${called.said.join('\n')}`).toBe(true);
+		expect([fake.sent.opens, fake.sent.pi.length], 'Pi was not opened and turned once for the Unsticking Agent, after the Hypothesizer').toEqual([2, 2]);
+		const sent = fake.sent.pi[1];
+		expect(sent?.text, 'its call did not send the task text it showed').toBe(files.get('task.txt')?.toString('utf8'));
+		expect(hexOf(sent?.copy ?? new Map()), 'its call did not open Pi in the copy it showed').toEqual(hexOf(under(files, 'copy/')));
+		const call = readJson<CallRecord>(join(at, D84_LAYOUT.call));
+		expect(
+			[call?.checkedAtSeam, call?.approvedManifestSha256, call?.outcome?.part, call?.outcome?.status],
+			'its call record does not say it was checked at its seam, approved as shown, and its step-back recorded'
+		).toEqual([true, shownOf(folder, 'unsticking').sha256, STAGE_PART.STEP_BACK, 'recorded']);
+		expect(
+			stageRecordsIn(getEngine())
+				.filter((r) => r.roundId === roundId && r.part === STAGE_PART.STEP_BACK)
+				.map((r) => [r.artifactId, r.status]),
+			'its step-back is not recorded in the round, once, as the stage records it'
+		).toEqual([[call?.outcome?.artifactId, 'recorded']]);
+		expect(
+			listByType(getEngine(), 'MODEL_EXCHANGE')
+				.filter((x) => x.state.invokerId === HELPER_INVOKER.unsticking)
+				.map((x) => x.state.subjectObjectId),
+			'its exchange is not recorded once, its subject the round'
+		).toEqual([roundId]);
+		expect(existsSync(join(folder, D84_STOPPED)), 'the driver did not stop after the Unsticking Agent').toBe(true);
+	});
+
+	// ⭑ Its own bound: two cases, each its own Undertaking and measurement folder.
+	it('⛔ RED FIRST — L17b7c T10 (D101): the Unsticking Agent refused, naming why, and nothing shown — before the Historian’s call; where the round holds its step-back already; and where the Historian recorded no open recurrence, no stop written then (Q5)', async () => {
+		// ── The ninth run's case, its Historian recording a recurrence: before the Historian's call; then with the round's step-back recorded.
+		const c = await ninthRunCase();
+		const { deps } = driverDeps();
+		const folder = measurementFolderFor(c.ids.verification);
+		const fake = fakeTransports({ historian: () => recurringHistorian(roundIdOf(folder)), diagnosis: diagnosisNaming(c.ids.source) });
+		const step = stepper(folder, hostOver(deps, fake.transports));
+		expect((await step('case')).ok && (await step('policy')).ok, 'arrangement: the case and the policy').toBe(true);
+		for (const role of ['writer', 'hypothesizer'] as const) await prepareApproveCall(step, folder, role);
+
+		const early = await step('prepare', { JPWB_D84_ROLE: 'unsticking' });
+
+		expect.soft([early.ok, early.said.join('\n')], 'the Unsticking Agent is not refused before the Historian’s call, naming why').toEqual([
+			false,
+			"the historian has not been called: each role is given the earlier roles' real answers, so the unsticking waits for it (REG-D-189 (1))"
+		]);
+		expect.soft(rolesIn(folder), 'a showing refused before the Historian’s call wrote something').toEqual(['1-writer', '2-hypothesizer']);
+		await prepareApproveCall(step, folder, 'historian');
+		const roundId = roundIdOf(folder);
+		expect(recurrencesOver(c.ids.verification).length, 'arrangement: the Historian’s recurrence is recorded open').toBe(1);
+		// ⭑ The round's step-back, recorded by the stage's own recorder of a part, as a press of the stage would have recorded it.
+		const held = await recordStagePart(deps, {
+			part: STAGE_PART.STEP_BACK,
+			roundId,
+			undertakingId: c.u.undertakingId,
+			unitId: c.ids.verification,
+			bytes: STEP_BACK,
+			status: 'recorded',
+			producedBy: { actorId: 'model:faux/model', actorType: 'AGENT', displayName: 'Unsticking Agent' },
+			limitations: []
+		});
+		expect('artifactId' in held ? 'recorded' : held.refusedBecause, 'arrangement: the round’s step-back is recorded').toBe('recorded');
+		const heldId = 'artifactId' in held ? held.artifactId : '(none)';
+
+		const heldBack = await step('prepare', { JPWB_D84_ROLE: 'unsticking' });
+
+		expect.soft([heldBack.ok, heldBack.said.join('\n')], 'the Unsticking Agent is not refused where the round holds its step-back already, in the stage’s words').toEqual([
+			false,
+			`the round has its step-back already (${heldId}, recorded): a round keeps its one step-back (design D73)`
+		]);
+		expect.soft(rolesIn(folder), 'a showing refused where the round holds its step-back wrote something').toEqual(['1-writer', '2-hypothesizer', '3-historian']);
+
+		// ── Another case, its Historian recording no recurrence.
+		const quiet = await ninthRunCase();
+		const quietFolder = measurementFolderFor(quiet.ids.verification);
+		const quietStep = stepper(quietFolder, hostOver(driverDeps().deps, fakeTransports({ historian: quietHistorian, diagnosis: diagnosisNaming(quiet.ids.source) }).transports));
+		expect((await quietStep('case')).ok && (await quietStep('policy')).ok, 'arrangement: the other case and the policy').toBe(true);
+		for (const role of ['writer', 'hypothesizer', 'historian'] as const) await prepareApproveCall(quietStep, quietFolder, role);
+		expect(recurrencesOver(quiet.ids.verification), 'arrangement: the other case’s Historian recorded a recurrence').toEqual([]);
+
+		const none = await quietStep('prepare', { JPWB_D84_ROLE: 'unsticking' });
+
+		expect.soft([none.ok, none.said.join('\n')], 'the Unsticking Agent is not refused where the Historian recorded no open recurrence, in the stage’s words').toEqual([
+			false,
+			'the round has no open KNOWN_FAILURE_RECURRENCE observation (design D75)'
+		]);
+		expect.soft(rolesIn(quietFolder), 'a showing refused where the round holds no recurrence wrote something').toEqual(['1-writer', '2-hypothesizer', '3-historian']);
+		expect.soft(existsSync(join(quietFolder, D84_STOPPED)), 'the driver wrote its stop though its fourth role was never called, refused by its input (the lead’s §101 ruling Q5)').toBe(false);
+	}, 120_000);
+
+	it('⛔ RED FIRST — L17b7c T11 (D101; the lead’s rulings r1, Q10, as T8’s): the Unsticking Agent’s seam — the shared workspace changed between its check and its opening: Pi is never opened for it, its part is recorded failing with the seam’s words, and its call record says so', async () => {
+		const c = await ninthRunCase();
+		const base = driverDeps();
+		const folder = measurementFolderFor(c.ids.verification);
+		const fake = fakeTransports({ historian: () => recurringHistorian(roundIdOf(folder)), diagnosis: diagnosisNaming(c.ids.source) });
+		// ⭑ The shared workspace as the fourth role's part asks for it once its call's attempt is reserved, every check passed: one of its files changed
+		// then, as a write between the two would change it. (T8's at its Hypothesizer counts the asks; this reads the attempt, so the change lands after
+		// the check whatever their count.)
+		let changed = 0;
+		const deps: AssuranceStageDeps = {
+			...base.deps,
+			sandboxOf: (undertakingId: string) => {
+				if (changed === 0 && existsSync(join(roleFolderOf(folder, 'unsticking'), D84_LAYOUT.attempt))) {
+					changed += 1;
+					writeFileSync(join(base.shared, 'src', 'reader.ts'), 'export const read = () => "between";\n');
+				}
+				return base.deps.sandboxOf(undertakingId);
+			}
+		};
+		const step = stepper(folder, hostOver(deps, fake.transports));
+		expect((await step('case')).ok && (await step('policy')).ok, 'arrangement: the case and the policy').toBe(true);
+		for (const role of ['writer', 'hypothesizer', 'historian'] as const) await prepareApproveCall(step, folder, role);
+		const shown = await step('prepare', { JPWB_D84_ROLE: 'unsticking' });
+		expect(shown.ok, `arrangement: the unsticking is shown — ${shown.said.join('\n')}`).toBe(true);
+		const approved = await step('approve', { JPWB_D84_ROLE: 'unsticking', JPWB_D84_MANIFEST_SHA256: shownOf(folder, 'unsticking').sha256, JPWB_D84_WORDS: 'Approved as shown.' });
+		expect(approved.ok, `arrangement: the unsticking is approved — ${approved.said.join('\n')}`).toBe(true);
+		const [opens, turns] = [fake.sent.opens, fake.sent.pi.length];
+
+		const called = await callRole('unsticking', deps, { folder, unitId: c.ids.verification, roundId: roundIdOf(folder) }, fake.transports, paid);
+
+		expect('called' in called ? 'called' : called.refusedBecause, 'arrangement: the call was refused before its part').toBe('called');
+		if (!('called' in called)) return;
+		expect(changed, 'arrangement: the shared workspace did not change after the check, as the part asked for it').toBe(1);
+		expect([fake.sent.opens - opens, fake.sent.pi.length - turns], 'Pi was opened, or turned, for the Unsticking Agent past the seam’s refusal').toEqual([0, 0]);
+		// ⭐ AMENDED (L17b7c round 2; the lead's §104, answer 4: the opener takes the role's name, the Hypothesizer's words byte for byte) — the seam's words
+		// are the Unsticking Agent's own, in the existing form (`seamRefusal`, its apostrophe ASCII as the code writes it), pinned at the start of its seam
+		// refusal and of the failure its part's record carries: ~~`expect([called.called.checkedAtSeam, called.called.seamRefusal?.startsWith('D84 refused
+		// the call at its transport (')], 'the call record does not say the seam refused').toEqual([false, true]);`~~
+		const seamWords = "D84 refused the call at its transport (the Unsticking Agent's copy): what it would send differs from what was approved — ";
+		expect(
+			[called.called.checkedAtSeam, called.called.seamRefusal?.slice(0, seamWords.length)],
+			'the call record does not say the seam refused, in the Unsticking Agent’s own words at its start'
+		).toEqual([false, seamWords]);
+		expect([called.called.outcome?.part, called.called.outcome?.status], 'its part was not recorded failing').toEqual([STAGE_PART.STEP_BACK, 'failing']);
+		// ⭐ AMENDED (L17b7c round 2; §104, answer 4) — ~~`expect(String(called.called.outcome?.why ?? ''), 'its part’s record does not carry the seam’s
+		// words').toContain('D84 refused the call at its transport');`~~: the part's record starts with the helper's failure (`runStageHelper`, `the
+		// <role> failed: `) and then the seam's words, the Unsticking Agent's own.
+		const failure = `the unsticking failed: ${seamWords}`;
+		expect(String(called.called.outcome?.why ?? '').slice(0, failure.length), 'its part’s record does not start with the seam’s words, the Unsticking Agent’s own').toBe(failure);
+	});
+
+	it('⛔ RED FIRST — L17b7c T12 (D101; the lead’s §101 ruling Q8): one definition — at the Unsticking Agent’s turn in a press of the stage itself, the driver’s preparation of the fourth role, made at that moment, is the bytes the stage sends there: its copy, its task text and its executor, its manifest the sha256 of what it shows', async () => {
+		const c = await ninthRunCase();
+		const offer = assuranceStageOffer(getEngine(), c.ids.verification);
+		if ('refusedBecause' in offer) throw new Error(`arrangement: the stage is offered — ${offer.refusedBecause}`);
+		const at = { unitId: c.ids.verification, roundId: offer.roundId };
+		const version = async () => VERSION;
+		let seen: { readonly prepared: Awaited<ReturnType<typeof prepareRoleInto>>; readonly shown: Map<string, Buffer>; readonly sent: PiSent } | undefined;
+		const pi = scriptedPi(diagnosisNaming(c.ids.source), [], []);
+		const deps: AssuranceStageDeps = driverDeps({
+			writerPrint: (prompt: string) =>
+				devinPrint(prompt, async (_file, args) => {
+					writeFileSync(flagOf(args, '--export'), JSON.stringify({ steps: [{ extra: { generation_model: 'fixture-assurance-model' } }] }));
+					return { stdout: chapterAnswering(readFileSync(flagOf(args, '--prompt-file'), 'utf8')) };
+				}),
+			// ⭑ The driver's preparation, at the moment the Unsticking Agent's turn is reached, over the very deps the stage is pressed with; a preparation
+			// that throws is kept as refused, its words with it.
+			openPi: async (context, modelId, place) => {
+				const session = await pi(context, modelId, place);
+				return {
+					...session,
+					turn: async (text: string) => {
+						if (text.includes('You are the Unsticking Agent')) {
+							const into = fresh('t12-unsticking');
+							const prepared = await prepareRoleInto('unsticking', deps, at, into, version).catch((e: unknown) => ({
+								refusedBecause: `its preparation threw: ${e instanceof Error ? e.message : String(e)}`
+							}));
+							seen = { prepared, shown: tree(into), sent: { copy: tree(context.workspace.directoryPath ?? ''), text, modelId, place: place.kind } };
+						}
+						return session.turn(text);
+					}
+				};
+			},
+			// ⭑ The Historian's recurrence cites the round's verdict and Source by its bare id: the Unsticking Agent's copy holds two conversations.
+			historianSpawn: (launch) => fakeAcp({ turn: [{ message: recurringHistorian(at.roundId, c.ids.source) }, { end: 'end_turn' }] }).spawn(launch),
+			historianVersionOf: version
+		}).deps;
+
+		const done = await runAssuranceStage(c.ids.verification, deps);
+
+		expect.soft('parts' in done && done.parts.map((p) => [p.part, p.status]), '⭑ CONTROL: the stage’s own press did not run its parts, the Unsticking Agent brought by the Historian’s recurrence last').toEqual([
+			[STAGE_PART.CHAPTER, 'recorded'],
+			[STAGE_PART.DIAGNOSIS, 'recorded'],
+			[STAGE_PART.HISTORIAN, 'recorded'],
+			[STAGE_PART.STEP_BACK, 'recorded']
+		]);
+		expect(seen, 'the stage never reached the Unsticking Agent’s turn').toBeDefined();
+		if (seen === undefined) return;
+		const refused = 'refusedBecause' in seen.prepared ? ` (its preparation refused: ${seen.prepared.refusedBecause})` : '';
+		expect(seen.shown.get('task.txt')?.toString('utf8'), `the Unsticking Agent’s shown task text is not the turn the stage sends${refused}`).toBe(seen.sent.text);
+		expect(hexOf(under(seen.shown, 'copy/')), 'the Unsticking Agent’s shown copy is not, byte for byte, the copy the stage opens Pi in').toEqual(hexOf(seen.sent.copy));
+		expect(
+			[...seen.sent.copy.keys()].filter((p) => p.startsWith('.jpwb/record/')).sort(),
+			'arrangement: the copy the stage opens Pi in does not hold the conversations of Verification and of Source, the units the recurrence names'
+		).toEqual([recordOf('Source', c.ids.source), recordOf('Verification', c.ids.verification)].sort());
+		const executor = JSON.parse(seen.shown.get('executor.json')?.toString('utf8') ?? '{}') as { modelId?: unknown; session?: unknown };
+		expect([executor.modelId, String(executor.session).includes('durable')], 'the Unsticking Agent’s shown executor is not the model and the place the stage opens Pi with').toEqual([
+			seen.sent.modelId,
+			seen.sent.place === 'DURABLE'
+		]);
+		expect([...seen.shown.keys()].filter((p) => !p.startsWith('copy/')).sort(), 'the Unsticking Agent is shown more, or less, than its copy, its task text and its executor').toEqual([
+			'executor.json',
+			'task.txt'
+		]);
+		expect('manifest' in seen.prepared ? seen.prepared.manifest : seen.prepared, 'the Unsticking Agent’s manifest is not the sha256 of what it shows').toEqual(manifestOfTree(seen.shown));
+	});
+
+	it('⛔ RED FIRST — L17b7c T15 (D101; the lead’s §101 ruling Q6): the Unsticking Agent’s full request, as the Hypothesizer’s — nothing of it in its folder before its call; after its call, written into its after/ by the call step, byte for byte the request Pi was sent at its turn, its sha256 the one its call recorded', async () => {
+		const c = await ninthRunCase();
+		const { deps } = driverDeps();
+		const folder = measurementFolderFor(c.ids.verification);
+		const fake = fakeTransports({ historian: () => recurringHistorian(roundIdOf(folder)), diagnosis: diagnosisNaming(c.ids.source) });
+		const step = stepper(folder, hostOver(deps, fake.transports));
+		expect((await step('case')).ok && (await step('policy')).ok, 'arrangement: the case and the policy').toBe(true);
+		for (const role of ['writer', 'hypothesizer', 'historian'] as const) await prepareApproveCall(step, folder, role);
+		const shown = await step('prepare', { JPWB_D84_ROLE: 'unsticking' });
+		expect(shown.ok, `arrangement: the unsticking is shown — ${shown.said.join('\n')}`).toBe(true);
+		const at = roleFolderOf(folder, 'unsticking');
+		const approved = await step('approve', { JPWB_D84_ROLE: 'unsticking', JPWB_D84_MANIFEST_SHA256: shownOf(folder, 'unsticking').sha256, JPWB_D84_WORDS: 'Approved as shown.' });
+		expect(approved.ok, `arrangement: the unsticking is approved — ${approved.said.join('\n')}`).toBe(true);
+		expect(existsSync(join(at, D84_LAYOUT.after)), 'its full request was written before its call').toBe(false);
+
+		const called = await step('call', { JPWB_D84_ROLE: 'unsticking', JPWB_D84_PAID: '1' });
+
+		const request = fake.sent.requests[1] ?? '(no request sent at the Unsticking Agent’s turn)';
+		expect(request, 'arrangement: the full request Pi was sent at the Unsticking Agent’s turn').toContain('You are the Unsticking Agent');
+		expect(called.ok, `the call step is not ok — ${called.said.join('\n')}`).toBe(true);
+		const written = join(at, D84_LAYOUT.after, 'request.json');
+		expect(existsSync(written) ? readFileSync(written, 'utf8') : '(not written)', 'its full request is not written into its after/, byte for byte the request Pi was sent').toBe(request);
+		expect(readJson<CallRecord>(join(at, D84_LAYOUT.call))?.requestSha256, 'its call record does not hold its full request’s sha256').toBe(sha256(request));
+		expect(called.said.join('\n'), 'the call step does not name the sha256 of the request it wrote').toContain(`sha256 ${sha256(request)}`);
+		expect(holding(folder, REQUEST_MARK).sort(), 'a full request is anywhere but its role’s after/').toEqual(['roles/2-hypothesizer/after/request.json', 'roles/4-unsticking/after/request.json']);
+	});
+
+	// ⭐⭐ L17b7c round 2 — the lead's §104, answer 5 (D101; the lead's §101 ruling Q6): THE EXPORT STEP TAKES THE ROLE by `JPWB_D84_ROLE`, as the other
+	// steps do, and writes the full request of a role called on Pi alone — the Hypothesizer's or the Unsticking Agent's — where its call step could not.
+	// T16: a role not called on Pi refused, in the lead's words, and nothing written. T17: the Unsticking Agent's request written into its own after/, the
+	// Hypothesizer's after/ untouched.
+	/**
+	 * ⭐ L17b7c round 2 (§104, answer 5) — the ninth run's case, its first three roles called, the Hypothesizer's call step unable to write its full
+	 * request: while a call step runs `losing`, the content store answers nothing for a key the call writes, as a store that lost them would (the arrangement
+	 * of the export step's test, `D84 (r2, (7))`, above). Its call record stands, and its request waits in the copy's content store for the export step.
+	 */
+	async function hypothesizersRequestWaiting() {
+		const c = await ninthRunCase();
+		const { deps } = driverDeps();
+		let armed = false;
+		const written = new Set<string>();
+		const store = new Proxy(deps.store, {
+			get: (target, property) => {
+				if (property === 'put')
+					return async (...a: Parameters<typeof target.put>) => {
+						const ref = await target.put(...a);
+						if (armed) written.add(ref.storageKey);
+						return ref;
+					};
+				if (property === 'get') return async (key: string) => (armed && written.has(key) ? undefined : target.get(key));
+				const value: unknown = Reflect.get(target, property, target);
+				return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+			}
+		});
+		const folder = measurementFolderFor(c.ids.verification);
+		const fake = fakeTransports({ historian: () => recurringHistorian(roundIdOf(folder)), diagnosis: diagnosisNaming(c.ids.source) });
+		const step = stepper(folder, hostOver({ ...deps, store }, fake.transports));
+		/** A role shown and approved, then its call step run with the content store losing what the call writes: the call step's outcome. */
+		const losing = async (role: D84Role) => {
+			const shown = await step('prepare', { JPWB_D84_ROLE: role });
+			expect(shown.ok, `arrangement: the ${role} is shown — ${shown.said.join('\n')}`).toBe(true);
+			const approved = await step('approve', { JPWB_D84_ROLE: role, JPWB_D84_MANIFEST_SHA256: shownOf(folder, role).sha256, JPWB_D84_WORDS: 'Approved as shown.' });
+			expect(approved.ok, `arrangement: the ${role} is approved — ${approved.said.join('\n')}`).toBe(true);
+			written.clear();
+			armed = true;
+			try {
+				return await step('call', { JPWB_D84_ROLE: role, JPWB_D84_PAID: '1' });
+			} finally {
+				armed = false;
+			}
+		};
+		expect((await step('case')).ok && (await step('policy')).ok, 'arrangement: the case and the policy').toBe(true);
+		await prepareApproveCall(step, folder, 'writer');
+		const hypothesizer = await losing('hypothesizer');
+		const its = roleFolderOf(folder, 'hypothesizer');
+		expect(
+			[hypothesizer.ok, existsSync(join(its, D84_LAYOUT.call)), existsSync(join(its, D84_LAYOUT.after)), hypothesizer.said.join('\n').includes('not in the content store')],
+			'arrangement: the Hypothesizer’s call step wrote its full request, its call record does not stand, or the step does not name why'
+		).toEqual([false, true, false, true]);
+		await prepareApproveCall(step, folder, 'historian');
+		return { c, folder, fake, step, losing };
+	}
+
+	it('⛔ RED FIRST — L17b7c T16 (D101; the lead’s §101 ruling Q6, §104 answer 5): the export step refuses a role not called on Pi — JPWB_D84_ROLE naming the writer, and the Historian — in the lead’s words, and writes nothing; ⭑ CONTROL: the export step naming the Hypothesizer writes its full request, which waited', async () => {
+		const s = await hypothesizersRequestWaiting();
+		const calls = s.fake.calls();
+		for (const role of ['writer', 'historian'] as const) {
+			const before = tree(s.folder);
+
+			const exported = await s.step('export', { JPWB_D84_ROLE: role });
+
+			expect([exported.ok, exported.said.join('\n')], `the export step did not refuse the ${role}, a role not called on Pi, in the lead’s words`).toEqual([
+				false,
+				`the ${role} is not called on Pi: the export step writes the full request of the Hypothesizer or the Unsticking Agent alone (D84; D101)`
+			]);
+			expect(hexOf(tree(s.folder)), `the export step naming the ${role} wrote something`).toEqual(hexOf(before));
+		}
+		expect(s.fake.calls(), 'the export step ran a program').toBe(calls);
+		const control = await s.step('export', { JPWB_D84_ROLE: 'hypothesizer' });
+		expect([control.ok, holding(s.folder, REQUEST_MARK)], '⭑ CONTROL: the export step naming the Hypothesizer did not write its full request, which waited').toEqual([
+			true,
+			['roles/2-hypothesizer/after/request.json']
+		]);
+	});
+
+	it('⛔ RED FIRST — L17b7c T17 (D101; the lead’s §101 ruling Q6, §104 answer 5): the export step naming the Unsticking Agent writes its full request alone into its after/, where its call step did not — byte for byte the request Pi was sent at its turn, its sha256 the one its call recorded — and does not touch the Hypothesizer’s after/', async () => {
+		const s = await hypothesizersRequestWaiting();
+		const called = await s.losing('unsticking');
+		const at = roleFolderOf(s.folder, 'unsticking');
+		expect(
+			[called.ok, existsSync(join(at, D84_LAYOUT.call)), existsSync(join(at, D84_LAYOUT.after)), called.said.join('\n').includes('not in the content store')],
+			'arrangement: the Unsticking Agent’s call step wrote its full request, its call record does not stand, or the step does not name why'
+		).toEqual([false, true, false, true]);
+		const request = s.fake.sent.requests[1] ?? '(no request sent at the Unsticking Agent’s turn)';
+		expect(request, 'arrangement: the full request Pi was sent at the Unsticking Agent’s turn').toContain('You are the Unsticking Agent');
+		expect(readJson<CallRecord>(join(at, D84_LAYOUT.call))?.requestSha256, 'arrangement: its call record does not hold its full request’s sha256').toBe(sha256(request));
+		const hypothesizer = tree(roleFolderOf(s.folder, 'hypothesizer'));
+		const calls = s.fake.calls();
+
+		const exported = await s.step('export', { JPWB_D84_ROLE: 'unsticking' });
+
+		expect([exported.ok, exported.said.join('\n')], 'the export step did not write the Unsticking Agent’s full request, naming its sha256').toEqual([
+			true,
+			`its full request is written into after/: sha256 ${sha256(request)}`
+		]);
+		const written = join(at, D84_LAYOUT.after, 'request.json');
+		expect(existsSync(written) ? readFileSync(written, 'utf8') : '(not written)', 'its full request is not written into its after/, byte for byte the request Pi was sent').toBe(request);
+		expect(hexOf(tree(roleFolderOf(s.folder, 'hypothesizer'))), 'the export step touched the Hypothesizer’s folder').toEqual(hexOf(hypothesizer));
+		expect(holding(s.folder, REQUEST_MARK), 'a full request is anywhere but the Unsticking Agent’s after/').toEqual(['roles/4-unsticking/after/request.json']);
+		expect(s.fake.calls(), 'the export step ran a program').toBe(calls);
 	});
 });

@@ -15,8 +15,11 @@
 // Unsticking Agent after it where its answer records a recurrence and the round has no step-back yet — the round held as a press holds it.
 // ⭑ ⭐⭐ ONE DEFINITION, FOR D84'S DRIVER (`REG-D-189`; design D84 as amended 2026-11-21): the round's context (`roundContextOf`), each role's input
 // (`chapterInputOf`, `hypothesizerInputOf`, `historianContextOf` with the Historian part's own `historianInputOf`) and the writer's and the
-// Hypothesizer's parts (`chapterPart`, `diagnosisPart`) are functions the press calls in its order and the driver calls one at a time. ⛔ The
-// Unsticking Agent's part stays this module's own (`stepBackPart`): the driver stops after the Historian.
+// Hypothesizer's parts (`chapterPart`, `diagnosisPart`) are functions the press calls in its order and the driver calls one at a time. ~~⛔ The
+// Unsticking Agent's part stays this module's own (`stepBackPart`): the driver stops after the Historian.~~ ⭐ (L17b7c, design D101; `REG-D-211` (2),
+// (3); the lead's §101 rulings Q4 and Q7) And the Unsticking Agent's, D84's fourth role: its context in a press (`stepBackContextOf`), its input
+// (`stepBackInputOf`, the reads its part made, moved whole in their order) and its part (`stepBackPart`), which the press, the re-ask and the driver
+// each call, the press's behaviour byte for byte; the driver stops after it.
 import type { ActorReference, RecordModelExchangePayload } from '@janumipwb/rph-contracts';
 import { listByType, listExecutionPlans, listPwus, type EngineHandle } from '@janumipwb/rph-engine';
 import { replacementCandidates } from '@janumipwb/rph-projections';
@@ -33,7 +36,9 @@ import { assuranceModel, devinPrint } from '../tools/devin-reviewer.js';
 import { isToolInvocationResult, type ToolInvocationResult } from '../tools/backing-tool.js';
 import { governedToolCallReport } from '../tools/observed-tool-calls.js';
 import { admittedViewRef, readDeliverableView } from '../execution/deliverable-view.js';
-import type { ExecutorSelection } from '../execution/executor-selection.js';
+// ⭐ L17b7c (D101) — ~~`import type { ExecutorSelection } from '../execution/executor-selection.js';`~~: and the runnable selection the step-back's input
+// carries once its executor is checked.
+import type { ExecutorSelection, RunnableExecutorSelection } from '../execution/executor-selection.js';
 import type { ExecutorSessionPlace, ProducerSession, ProducerSessionContext } from '../execution/producer-session.js';
 import { rejectingVerdictFindings } from '../execution/rejected-rerun.js';
 import { reachUnitsOf } from '../execution/send-back.js';
@@ -574,12 +579,25 @@ export function historianContextOf(round: RoundContext, input: HypothesizerInput
 }
 
 /**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b7c — design D101 (`REG-D-211` (2), (3); the lead's §101 ruling Q7; `l17b4-facts.md` §100.3) — THE UNSTICKING
+ * AGENT'S CONTEXT IN A PRESS, from its round and the Hypothesizer's reading: the round's values, and the executor and shared workspace the Hypothesizer's
+ * input read, as the press handed them to the step-back part before. The press and D84's driver both build it here, as `historianContextOf`; the re-ask
+ * builds its own, its executor and shared workspace its own, as before.
+ */
+export function stepBackContextOf(round: RoundContext, input: HypothesizerInput): StepBackContext {
+	const { deps, engine, store, pwuId, roundId, roundVersion, undertakingId, unit, parts, record, helperNotRun } = round;
+	return { deps, engine, store, pwuId, roundId, roundVersion, undertakingId, unit, executor: input.executor, shared: input.shared, parts, record, helperNotRun };
+}
+
+/**
  * One press's parts, in order, for the round its offer named (`runAssuranceStage`). ⭐ D84 — each part one function, which D84's driver runs alone, one
  * at a time, its order and its reads as they were here.
  */
 async function stageOfRound(pwuId: string, offer: AssuranceStageOffer, deps: AssuranceStageDeps): Promise<AssuranceStageOutcome> {
 	const round = roundContextOf(pwuId, offer.roundId, deps);
-	const { engine, store, undertakingId, unit, roundId, roundVersion, parts, record, helperNotRun } = round;
+	// ⭐ L17b7c (D101) — ~~`const { engine, store, undertakingId, unit, roundId, roundVersion, parts, record, helperNotRun } = round;`~~: the step-back's
+	// context is built from the round whole (`stepBackContextOf`).
+	const { roundId, parts } = round;
 
 	// ── 1. THE CHAPTER (D76): first, from the records since the last chapter (`chapterInputOf`, `chapterPart`).
 	await chapterPart(round, await chapterInputOf(round));
@@ -592,14 +610,21 @@ async function stageOfRound(pwuId: string, offer: AssuranceStageOffer, deps: Ass
 	// declared reviews and never folded into them; its recurrence, where it records one, brings the Unsticking Agent below.
 	parts.push(await historianPart(historianContextOf(round, helperInput)));
 
-	// ── 4. THE UNSTICKING AGENT (D75): ⭐ its block moved, its text whole, into `stepBackPart`, which the Historian's re-ask runs too (reading 6).
-	const { executor, shared } = helperInput;
-	await stepBackPart({ deps, engine, store, pwuId, roundId, roundVersion, undertakingId, unit, executor, shared, parts, record, helperNotRun });
+	// ── 4. THE UNSTICKING AGENT (D75): ⭐ its block moved, ~~its text whole, into `stepBackPart`~~ ⭐ (L17b7c, D101) its reads into `stepBackInputOf` and the
+	// rest into `stepBackPart`, which the Historian's re-ask runs too (reading 6).
+	// ⭐ L17b7c (design D101; the lead's §101 ruling Q7) — ~~`const { executor, shared } = helperInput;`~~ ~~`await stepBackPart({ deps, engine, store, pwuId,
+	// roundId, roundVersion, undertakingId, unit, executor, shared, parts, record, helperNotRun });`~~: its context from the round and the Hypothesizer's
+	// input, its executor and shared workspace as before (`stepBackContextOf`); its input read by the one function D84's driver calls too; then the part.
+	const stepBack = stepBackContextOf(round, helperInput);
+	await stepBackPart(stepBack, await stepBackInputOf(stepBack));
 	return { roundId, parts };
 }
 
-/** What the step-back part reads of its round (`stepBackPart`). */
-interface StepBackContext {
+/**
+ * What the step-back part reads of its round (`stepBackPart`). ⭐ L17b7c (D101) — exported: what its input reads too (`stepBackInputOf`), as the press,
+ * the re-ask and D84's driver each hand it in (`stepBackContextOf` for the press and the driver).
+ */
+export interface StepBackContext {
 	readonly deps: AssuranceStageDeps;
 	readonly engine: EngineHandle;
 	readonly store: ArtifactStore;
@@ -618,85 +643,130 @@ interface StepBackContext {
 /**
  * ⭐⭐ L17b2, after the independent re-review of the committed fix (Codex's L17B2F-A01; the lead's r28 (1)(a)) — THE ROUND'S STEP-BACK, one definition:
  * the round's first STEP_BACK stage record, of any status — recorded, failing, refused or not run each count, as the round's rule reads it
- * (`stepBackNotRecorded`). Read by `stepBackPart` before it runs anything, and by the re-ask's condition (paired guards share one definition).
+ * (`stepBackNotRecorded`). Read by ~~`stepBackPart`~~ ⭐ (L17b7c, D101) the step-back part's input (`stepBackInputOf`), first, before it runs anything, and
+ * by the re-ask's condition (paired guards share one definition).
  */
 function roundStepBackOf(engine: EngineHandle, roundId: string): StageRecord | undefined {
 	return stageRecordsIn(engine).find((r) => r.roundId === roundId && r.part === STAGE_PART.STEP_BACK);
 }
 
 /**
- * ⭐ L17b2 — THE UNSTICKING AGENT'S PART (D75), as the stage runs it fourth and the Historian's re-ask runs it after an answer whose recurrence brings it
- * (reading 6): L17b1's block, its text whole, its round's values read from `c`. ⭐⭐ r28 (1)(b) — and first, the round's one step-back (D73): the stage
- * admits its round again while the round holds no chapter record, so a stage pressed again after its chapter's record was refused reaches this part a
- * second time.
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b7c — design D101 (`REG-D-211` (2), (3); `l17b4-facts.md` §100.3; the lead's §101 rulings Q7 and Q8) — WHAT THE
+ * UNSTICKING AGENT IS GIVEN, OR WHY IT IS NOT RUN (`stepBackInputOf`): not run, and nothing recorded — the round holds its one step-back already, or no
+ * open recurrence; not run, and recorded so — no executor can run, or the shared workspace could not be had, the record's content and its why; or run —
+ * its executor and shared workspace, the round's open recurrences, the recorded conversations it is given and its prompt.
  */
-async function stepBackPart(c: StepBackContext): Promise<void> {
-	const { deps, engine, store, pwuId, roundId, roundVersion, undertakingId, unit, executor, shared, parts, record, helperNotRun } = c;
+export type StepBackInput =
+	| { readonly ran: false; readonly recorded: false; readonly why: string }
+	| { readonly ran: false; readonly recorded: true; readonly content: string; readonly why: string }
+	| {
+			readonly ran: true;
+			readonly executor: RunnableExecutorSelection;
+			readonly shared: UndertakingSandbox['workspace'];
+			readonly recurrence: ReturnType<typeof openRecurrencesOf>;
+			readonly records: Awaited<ReturnType<typeof recordFilesOf>>;
+			readonly prompt: string;
+	  };
+
+/**
+ * ⭐⭐ L17b7c — design D101 (`REG-D-211` (2); the lead's §101 ruling Q7) — THE UNSTICKING AGENT'S INPUT, ONE DEFINITION: the reads `stepBackPart` made
+ * before its helper's run, moved here whole and in their order — the round's one step-back, the round's open recurrences, the executor and the shared
+ * workspace its caller hands in, then the earlier rounds, the recorded conversations and the narrative, and its prompt built from them. The press, the
+ * re-ask and D84's driver each call this, so what the driver shows the sponsor is what the stage sends. ⛔ It records and calls nothing: where the
+ * Unsticking Agent is not run it says why, in the part's own words, and the part does what each outcome did before.
+ */
+export async function stepBackInputOf(c: Omit<StepBackContext, 'parts' | 'record' | 'helperNotRun'>): Promise<StepBackInput> {
+	const { deps, engine, store, pwuId, roundId, undertakingId, unit, executor, shared } = c;
 	// ── 0. ⭐ r28 (1)(b) — THE ROUND'S ONE STEP-BACK (D73): where the round holds it, of any status, the Unsticking Agent is not run and nothing is
 	// recorded — a second STEP_BACK record, of any status, would itself be a second step-back.
 	const held = roundStepBackOf(engine, roundId);
 	if (held !== undefined) {
-		parts.push({
-			part: STAGE_PART.STEP_BACK,
-			status: 'not-run',
-			why: `the round has its step-back already (${held.artifactId}, ${held.status}): a round keeps its one step-back (design D73)`
-		});
-		return;
+		// ⭐ L17b7c (D101) — ~~`parts.push({ part: STAGE_PART.STEP_BACK, status: 'not-run', why: `the round has its step-back already (…): …` });`~~ ~~`return;`~~:
+		// its why returned, its words as they were; the part pushes it, recording nothing, as before.
+		return { ran: false, recorded: false, why: `the round has its step-back already (${held.artifactId}, ${held.status}): a round keeps its one step-back (design D73)` };
 	}
 	// ── 3. THE UNSTICKING AGENT (D75): when, and only when, the round has an open recurrence.
+	// ⭐ L17b7c (D101) — ~~`if (recurrence.length === 0)
+	// parts.push({ part: STAGE_PART.STEP_BACK, status: 'not-run', why: '…' });`~~, ~~`else if (executor.kind === 'REFUSED') parts.push(await
+	// record(STAGE_PART.STEP_BACK, 'not-run', JSON.stringify({ notRun: executor.reason }), […]));`~~ and ~~`else if (!shared.ok) parts.push(await
+	// record(STAGE_PART.STEP_BACK, 'not-run', JSON.stringify({ notRun: shared.why }), [shared.why]));`~~: each outcome returned, its words and its record's
+	// content as they were; the part pushes it, or records it not run, as before. ⚠ The first struck line is wrapped after its condition, so that no
+	// ledger entry's find (`P6X-L17B1-M43`'s) anchors on these words, a comment, rather than on code.
 	const recurrence = openRecurrencesOf(engine, pwuId, roundId);
-	if (recurrence.length === 0) parts.push({ part: STAGE_PART.STEP_BACK, status: 'not-run', why: 'the round has no open KNOWN_FAILURE_RECURRENCE observation (design D75)' });
-	else if (executor.kind === 'REFUSED')
-		parts.push(await record(STAGE_PART.STEP_BACK, 'not-run', JSON.stringify({ notRun: executor.reason }), [`no executor can run: ${executor.reason}`]));
-	else if (!shared.ok) parts.push(await record(STAGE_PART.STEP_BACK, 'not-run', JSON.stringify({ notRun: shared.why }), [shared.why]));
+	if (recurrence.length === 0) return { ran: false, recorded: false, why: 'the round has no open KNOWN_FAILURE_RECURRENCE observation (design D75)' };
+	if (executor.kind === 'REFUSED') return { ran: false, recorded: true, content: JSON.stringify({ notRun: executor.reason }), why: `no executor can run: ${executor.reason}` };
+	if (!shared.ok) return { ran: false, recorded: true, content: JSON.stringify({ notRun: shared.why }), why: shared.why };
+	const earlier = await earlierRoundsOf(engine, store, undertakingId, roundId);
+	// ⭐ Package L17b3 (D89; `REG-D-173` (5)) — the recorded conversations of the rejected unit and of each unit the recurrence names (its subjects).
+	const unstickingRecords = await recordFilesOf(engine, store, deps.tenantPrefix, [pwuId, ...recurrenceSubjectsOf(engine, recurrence)]);
+	// ⭐ L17b7c (D101) — the prompt built here, beside the reads it is built from, as `hypothesizerInputOf` builds the Hypothesizer's: it was built in the
+	// helper's call's arguments, the narrative read there, after the conversations; it is built after them here too, and building it first changes nothing.
+	const prompt = unstickingPrompt({
+		rejectedUnit: { id: pwuId, title: str(unit.title) },
+		recurrence,
+		narrative: await chaptersOf(engine, store, undertakingId),
+		earlier,
+		recordFiles: unstickingRecords.named
+	});
+	return { ran: true, executor, shared: shared.workspace, recurrence, records: unstickingRecords, prompt };
+}
+
+/**
+ * ⭐ L17b2 — THE UNSTICKING AGENT'S PART (D75), as the stage runs it fourth and the Historian's re-ask runs it after an answer whose recurrence brings it
+ * (reading 6): ~~L17b1's block, its text whole, its round's values read from `c`.~~ ⭐⭐ r28 (1)(b) — and first, the round's one step-back (D73): the stage
+ * admits its round again while the round holds no chapter record, so a stage pressed again after its chapter's record was refused reaches this part a
+ * second time. ⭐ L17b7c (design D101; the lead's §101 rulings Q7 and Q8) — ~~`async function stepBackPart(c: StepBackContext): Promise<void>`~~: exported,
+ * and handed its input (`stepBackInputOf`), which holds L17b1's block's reads now, the round's one step-back first among them, as before — the press's,
+ * the re-ask's and D84's driver's alike. The part does what each outcome did here — not run with nothing recorded, recorded not run, or the helper run and
+ * its step-back read and recorded — its parts and records as before, its round's values read from `c`.
+ */
+export async function stepBackPart(c: StepBackContext, input: StepBackInput): Promise<void> {
+	const { deps, roundId, roundVersion, undertakingId, parts, record, helperNotRun } = c;
+	// ── 0. and 3. ⭐ L17b7c (D101) — where the input does not run, what each outcome did here: the round's step-back held, or no open recurrence — not run,
+	// and nothing recorded; no executor can run, or the shared workspace could not be had — recorded not run, its content and its why as before.
+	if (!input.ran) {
+		parts.push(input.recorded ? await record(STAGE_PART.STEP_BACK, 'not-run', input.content, [input.why]) : { part: STAGE_PART.STEP_BACK, status: 'not-run', why: input.why });
+		return;
+	}
+	const helper = await runStageHelper(
+		{
+			role: 'unsticking',
+			roundId,
+			roundVersion,
+			undertakingId,
+			shared: input.shared,
+			executor: input.executor,
+			// ⭐ L17b7c (D101) — ~~`prompt: unstickingPrompt({ rejectedUnit: …, recurrence, narrative: await chaptersOf(…), earlier, recordFiles: … }),`~~: the
+			// prompt its input built, from the same reads in the same order.
+			prompt: input.prompt,
+			recordFiles: input.records.files,
+			parse: (a) => {
+				const r = readStepBack(a);
+				return r.ok ? { outcome: 'PARSED', detail: 'read as a step-back' } : { outcome: 'JSON_PARSE_FAILED', detail: r.why };
+			}
+		},
+		deps
+	);
+	if (!helper.ran) parts.push(await helperNotRun(STAGE_PART.STEP_BACK, helper));
 	else {
-		const earlier = await earlierRoundsOf(engine, store, undertakingId, roundId);
-		// ⭐ Package L17b3 (D89; `REG-D-173` (5)) — the recorded conversations of the rejected unit and of each unit the recurrence names (its subjects).
-		const unstickingRecords = await recordFilesOf(engine, store, deps.tenantPrefix, [pwuId, ...recurrenceSubjectsOf(engine, recurrence)]);
-		const helper = await runStageHelper(
-			{
-				role: 'unsticking',
-				roundId,
-				roundVersion,
-				undertakingId,
-				shared: shared.workspace,
-				executor,
-				prompt: unstickingPrompt({
-					rejectedUnit: { id: pwuId, title: str(unit.title) },
-					recurrence,
-					narrative: await chaptersOf(engine, store, undertakingId),
-					earlier,
-					recordFiles: unstickingRecords.named
-				}),
-				recordFiles: unstickingRecords.files,
-				parse: (a) => {
-					const r = readStepBack(a);
-					return r.ok ? { outcome: 'PARSED', detail: 'read as a step-back' } : { outcome: 'JSON_PARSE_FAILED', detail: r.why };
-				}
-			},
-			deps
-		);
-		if (!helper.ran) parts.push(await helperNotRun(STAGE_PART.STEP_BACK, helper));
-		else {
-			const read = readStepBack(helper.answer);
-			const limitations = [...helper.limitations];
-			let status: StagePartStatus = 'recorded';
-			if (helper.sharedChanged.length > 0) {
-				status = 'refused';
-				limitations.push(`the shared workspace changed while it ran (${helper.sharedChanged.join(', ')}), so its step-back is refused (design D75)`);
-			}
-			if (!read.ok) {
-				status = status === 'refused' ? status : 'failing';
-				limitations.push(`its answer was not read: ${read.why}`);
-			}
-			parts.push(
-				await record(STAGE_PART.STEP_BACK, status, helper.answer || JSON.stringify({ noAnswer: true }), limitations, {
-					actorId: `model:${helper.producer.modelId}`,
-					actorType: 'AGENT',
-					displayName: 'Unsticking Agent'
-				})
-			);
+		const read = readStepBack(helper.answer);
+		const limitations = [...helper.limitations];
+		let status: StagePartStatus = 'recorded';
+		if (helper.sharedChanged.length > 0) {
+			status = 'refused';
+			limitations.push(`the shared workspace changed while it ran (${helper.sharedChanged.join(', ')}), so its step-back is refused (design D75)`);
 		}
+		if (!read.ok) {
+			status = status === 'refused' ? status : 'failing';
+			limitations.push(`its answer was not read: ${read.why}`);
+		}
+		parts.push(
+			await record(STAGE_PART.STEP_BACK, status, helper.answer || JSON.stringify({ noAnswer: true }), limitations, {
+				actorId: `model:${helper.producer.modelId}`,
+				actorType: 'AGENT',
+				displayName: 'Unsticking Agent'
+			})
+		);
 	}
 }
 
@@ -810,8 +880,13 @@ async function historianAgainOfRound(pwuId: string, roundId: string, deps: Assur
 	// ⭐ r28 (1)(a), (c) — ~~`stageRecordsIn(engine).some((r) => r.roundId === roundId && r.part === STAGE_PART.STEP_BACK)`~~: the one definition, the
 	// same reading; the re-ask calls no step-back part where the round has its step-back, and its parts are as before.
 	const steppedBack = roundStepBackOf(engine, roundId) !== undefined;
-	if (!steppedBack && openRecurrencesOf(engine, pwuId, roundId).length > 0)
-		await stepBackPart({ deps, engine, store, pwuId, roundId, roundVersion, undertakingId, unit, executor: deps.executor, shared, parts, record, helperNotRun });
+	if (!steppedBack && openRecurrencesOf(engine, pwuId, roundId).length > 0) {
+		// ⭐ L17b7c (design D101; the lead's §101 ruling Q7) — ~~`await stepBackPart({ deps, engine, store, pwuId, roundId, roundVersion, undertakingId, unit,
+		// executor: deps.executor, shared, parts, record, helperNotRun });`~~: its input read first by the one function the press and D84's driver call too,
+		// the executor and the shared workspace the re-ask's own, as before; then the part.
+		const stepBack: StepBackContext = { deps, engine, store, pwuId, roundId, roundVersion, undertakingId, unit, executor: deps.executor, shared, parts, record, helperNotRun };
+		await stepBackPart(stepBack, await stepBackInputOf(stepBack));
+	}
 	return { roundId, parts };
 }
 

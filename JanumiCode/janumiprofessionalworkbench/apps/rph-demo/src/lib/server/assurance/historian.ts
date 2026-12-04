@@ -8,8 +8,11 @@
 // NO-TOOLS preamble: the Historian has read-only tools (D86).
 // ⭑ ITS READER (`readHistorianAnswer`): ~~the declared review's parse first, unchanged — `extractJson`, then `coerceJudgement` —~~ ⭐ (L17b6, design D94;
 // `REG-D-204`; the lead's §39, Q1) the one JSON object in the Historian's last message (`theOneJsonObjectIn`), the words around it kept beside it, then
-// the declared parse's `coerceJudgement`, unchanged — and then the Historian's two fields (ruling 19): `recurrence` `{ recurs, statement, earlierRecords }`, read only where `recurs` is `true`, its earlier records held to the ids
-// the Historian was given — one outside them left out and named (ruling 10); and `recommendedControlAction` `{ action, reason } | null`, passed through
+// the declared parse's `coerceJudgement`, unchanged — and then the Historian's two fields (ruling 19): `recurrence` `{ recurs, statement, earlierRecords }`, read only where `recurs` is `true`, ~~its earlier records held to the ids
+// the Historian was given — one outside them left out and named (ruling 10)~~ ⭐ (L17b7c, design D100; `REG-D-211` (1); `REG-F-708`) each earlier record
+// read as its folder's index names it, through the map it is handed (`givenRecordIds`) — an id the Historian was given, or a name `records/INDEX.md`
+// lists, as written or under `records/` — and kept as the id it stands for, once; any other left out and named (ruling 10); and
+// `recommendedControlAction` `{ action, reason } | null`, passed through
 // as given — an action that is not a string as its JSON — so Gate B, not this reader, refuses an action outside the policy's list (ruling 22).
 // ⛔ THE VERDICT IS NOT THE READER'S: the stage records each criterion's result and computes the verdict from them, as every declared review's is, never
 // from the reviewer's recommendation (`REG-F-523`; `declaredVerdict`).
@@ -140,7 +143,10 @@ export function historianPrompt(h: HistorianPromptInput): string {
 export interface HistorianRecurrence {
 	readonly recurs: true;
 	readonly statement: string;
-	/** Only ids the Historian was given (ruling 10). */
+	/**
+	 * Only ids the Historian was given (ruling 10). ⭐ L17b7c (D100) — each the id a citation stands for, through the map the reader is handed: an id given,
+	 * or the id a name its index lists stands for, which its folder holds the record file of (`historianRecordsOf`).
+	 */
 	readonly earlierRecords: readonly string[];
 }
 
@@ -173,16 +179,25 @@ function asText(v: unknown): string {
 export const notGivenStatement = (id: string): string =>
 	`the recurrence cites ${id}, which is not among the records the Historian was given, so it is left out (design D73)`;
 
-/** ⭐ Ruling 19 — the recurrence, read only where `recurs` is `true`; its earlier records held to those given, each other one named in `findings`. */
-function recurrenceOf(v: unknown, given: ReadonlySet<string>, findings: string[]): HistorianRecurrence | null {
+/**
+ * ⭐ Ruling 19 — the recurrence, read only where `recurs` is `true`; ~~its earlier records held to those given~~ ⭐ (L17b7c, design D100; `REG-D-211` (1);
+ * `REG-F-708`; the lead's §101.2) each earlier record read through the map it is handed (`given`), as written or with `records/` before it read away —
+ * that folder alone, so a name under any other is not read as the record — and kept as the id it stands for, once; each other one named in `findings`,
+ * in today's words.
+ */
+function recurrenceOf(v: unknown, given: ReadonlyMap<string, string>, findings: string[]): HistorianRecurrence | null {
 	if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
 	const r = v as { recurs?: unknown; statement?: unknown; earlierRecords?: unknown };
 	if (r.recurs !== true) return null;
 	const kept: string[] = [];
-	for (const id of Array.isArray(r.earlierRecords) ? r.earlierRecords : []) {
-		if (typeof id === 'string' && given.has(id)) {
+	// ⭐ L17b7c (D100) — ~~`for (const id of Array.isArray(r.earlierRecords) ? r.earlierRecords : []) {`~~ ~~`if (typeof id === 'string' && given.has(id)) {`~~
+	// ~~`} else findings.push(notGivenStatement(asText(id)));`~~: each citation (`c`) through the map, as written or under `records/`; the id it stands
+	// for (`id`) kept, once; and a citation the map lacks named as it was written.
+	for (const c of Array.isArray(r.earlierRecords) ? r.earlierRecords : []) {
+		const id = typeof c === 'string' ? (given.get(c) ?? (c.startsWith('records/') ? given.get(c.slice('records/'.length)) : undefined)) : undefined;
+		if (id !== undefined) {
 			if (!kept.includes(id)) kept.push(id);
-		} else findings.push(notGivenStatement(asText(id)));
+		} else findings.push(notGivenStatement(asText(c)));
 	}
 	return { recurs: true, statement: typeof r.statement === 'string' ? r.statement : '', earlierRecords: kept };
 }
@@ -327,7 +342,11 @@ export function theOneJsonObjectIn(
  */
 export function readHistorianAnswer(
 	text: string,
-	given: { readonly criteria: readonly AssessmentCriterion[]; readonly givenRecordIds: ReadonlySet<string> }
+	// ⭐ L17b7c (design D100; `REG-D-211` (1); `REG-F-708`; the lead's §101 ruling Q1: the field's name kept, the map in the set's place) — `givenRecordIds`,
+	// ~~`ReadonlySet<string>`, the ids the Historian was given~~: each citation the Historian may make, to the id it stands for — each id it was given, to
+	// itself, and each name its folder's `records/INDEX.md` lists, a record file's to its id and a recorded conversation's to its unit's id
+	// (`historianRecordsOf`, `historian-part.ts`).
+	given: { readonly criteria: readonly AssessmentCriterion[]; readonly givenRecordIds: ReadonlyMap<string, string> }
 ):
 	| { readonly ok: true; readonly answer: HistorianAnswer; readonly answerText: string; readonly aroundAnswer: { readonly before: string; readonly after: string } }
 	| { readonly ok: false; readonly why: string } {

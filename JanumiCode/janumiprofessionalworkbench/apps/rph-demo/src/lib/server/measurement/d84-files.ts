@@ -18,8 +18,12 @@ export const D84_PAID_VARIABLE = 'JPWB_D84_PAID';
 /** ⭐ `REG-D-189` (3) — the most probe calls D84 may make. */
 export const D84_MAX_PROBES = 6;
 
-/** ⭐ D84 — the three roles, in the stage's order (`REG-D-189` (1)). */
-export const D84_ROLES = ['writer', 'hypothesizer', 'historian'] as const;
+/**
+ * ⭐ D84 — ~~the three roles~~ ⭐ (L17b7c, design D101; `REG-D-211` (2); the lead's §101 ruling Q4) the four roles, in the stage's order (`REG-D-189` (1)):
+ * ~~`['writer', 'hypothesizer', 'historian']`~~ and the Unsticking Agent, after the Historian, by its helper's own key (`HELPER_INVOKER.unsticking`), in
+ * `roles/4-unsticking`.
+ */
+export const D84_ROLES = ['writer', 'hypothesizer', 'historian', 'unsticking'] as const;
 export type D84Role = (typeof D84_ROLES)[number];
 
 /** ⭐ D84 — the measurement folder's layout (`d84/d84-facts.md` §3.3). */

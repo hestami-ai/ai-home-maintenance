@@ -33,6 +33,9 @@
 // case, the loop rule's own way back for a concluded answer that recommends nothing (`wayBackIfNoAction`), read in `historianInputOf`; and design D98
 // (`REG-D-207` (4); `REG-F-693`; the lead's §64 rulings 8 and 10) — THE IDS IT IS GIVEN are each record file's id, each observation an assessment's file
 // holds and each exchange a written conversation lists, each from the values its file is written from.
+// ⭑ ⭐ L17b7c — design D100 (`REG-D-211` (1); `REG-F-708`; the lead's §101 rulings Q1 and Q2) — AND WHAT EACH CITATION STANDS FOR, BY ONE DEFINITION WITH
+// THE INDEX: the reader is handed a map (`cited`), made beside the files `records/INDEX.md` is written from — each id given to itself, each record file's
+// name to its id, each recorded conversation's file name to its unit's id — so a recurrence citing its records as the index names them keeps their ids.
 import { reasoningReviewResultFromJudgement, type FloorCriterion } from '@janumipwb/rph-assurance';
 import type { ActorReference, AssessmentCriterion, RecordModelExchangePayload } from '@janumipwb/rph-contracts';
 import { driveAssessmentToAssessing, listByType, listPwus, type EngineHandle } from '@janumipwb/rph-engine';
@@ -254,13 +257,18 @@ function failedCriteriaOf(rows: readonly CriterionRow[]): { code: string; statem
 /** A record file's JSON text, two-space indented. */
 const json = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 
-/** ⭐ D86, ruling 9 — the Historian's `records/`: each file named by its record's id, with what it is; and the ids it is given. */
+/**
+ * ⭐ D86, ruling 9 — the Historian's `records/`: each file named by its record's id, with what it is; and the ids it is given. ⭐ L17b7c (D100) — and the
+ * map its reader is handed (`cited`): each id given, to itself, and each name the index lists, to the id it stands for.
+ */
 async function historianRecordsOf(
 	ctx: HistorianPartContext,
 	rejectingIds: ReadonlySet<string>
 ): Promise<{
 	readonly files: HistorianRecordFile[];
 	readonly givenIds: ReadonlySet<string>;
+	/** ⭐ L17b7c (D100; the lead's §101 ruling Q1) — each citation the reader keeps, to the id it stands for: returned beside the ids it is given. */
+	readonly cited: ReadonlyMap<string, string>;
 	readonly earlierRounds: readonly { readonly roundId: string; readonly failedCriteria: readonly { code: string; statement: string }[] }[];
 }> {
 	const { engine, store } = ctx.deps;
@@ -363,15 +371,26 @@ async function historianRecordsOf(
 	// ids the Historian is given — each record file's id, the `.json` files as before (a conversation file's name is not an id); each observation an
 	// assessment's file holds; and, below, each exchange a recorded conversation lists, where its file is written into the folder.
 	const givenIds = new Set([...files.map((f) => f.file.replace(/\.json$/, '')), ...observationIds]);
+	// ⭐⭐ L17b7c — design D100 (`REG-D-211` (1); `REG-F-708`; the lead's §101 rulings Q1 and Q2) — THE NAMES THE INDEX LISTS, EACH TO THE ID IT STANDS FOR:
+	// made beside `files`, which `records/INDEX.md` is written from (`indexOf`), so the map and the index are one list — each record file's name to its id,
+	// by the line above's own rule; and, below, each recorded conversation's file name to its unit's id.
+	const names = new Map(files.map((f) => [f.file, f.file.replace(/\.json$/, '')] as const));
 	// ⭐ D89 — the recorded conversations of the rejected unit and of each candidate: the Hypothesizer's very files, at their names.
 	for (const n of ctx.conversations.named) {
 		const text = ctx.conversations.files.find((f) => f.path === n.file)?.text;
 		if (text === undefined) continue;
+		// ⭐ L17b7c (D100) — the name the file is written at, one definition for its file and the map: ~~`file: n.file.slice(n.file.lastIndexOf('/') + 1),`~~
+		// in the push below, its value as it was.
+		const name = n.file.slice(n.file.lastIndexOf('/') + 1);
 		files.push({
-			file: n.file.slice(n.file.lastIndexOf('/') + 1),
+			file: name,
 			what: `the recorded conversation of "${n.title}" (${n.unitId}), as the Governed Stream recorded it`,
 			text
 		});
+		// ⭐ L17b7c (D100; the lead's §101 ruling Q2: no guard) — and the conversation's file name to its unit's id. Each conversation's unit has its record
+		// file in this folder: the conversations are the rejected unit's and its candidates' (`candidatesOf`, the Undertaking's own units), and every unit
+		// of the Undertaking has its file above (`listPwus`), so the id a conversation's name stands for is an id given.
+		names.set(name, n.unitId);
 		// ⭐ L17b7 (D98) — and each exchange the written file lists, carried beside it from the conversation it is rendered from (`recordFilesOf`).
 		// ⚠ EQUIVALENT (§71): no path names a conversation without its file's text — `recordFilesOf` builds the two together — so this line above the
 		// `continue` would give the same ids.
@@ -381,7 +400,10 @@ async function historianRecordsOf(
 	const rounds: string[] = [];
 	for (const r of allStage)
 		if (r.part === STAGE_PART.CHAPTER && r.undertakingId === ctx.undertakingId && r.roundId !== ctx.roundId && !rounds.includes(r.roundId)) rounds.push(r.roundId);
-	return { files, givenIds, earlierRounds: rounds.map((id) => ({ roundId: id, failedCriteria: failedCriteriaOf(rows.get(id) ?? []) })) };
+	// ⭐ L17b7c (D100) — ~~`return { files, givenIds, earlierRounds: … };`~~: and the map the reader is handed (`cited`) — each id given, to itself, then
+	// each name the index lists, to the id it stands for. No name is an id: a name ends `.json` or `.md`, and no id does.
+	const cited = new Map<string, string>([...[...givenIds].map((id) => [id, id] as const), ...names]);
+	return { files, givenIds, cited, earlierRounds: rounds.map((id) => ({ roundId: id, failedCriteria: failedCriteriaOf(rows.get(id) ?? []) })) };
 }
 
 /** One stage record as a record file: its part, round, unit and status, the host's findings on it, and its content read back against its hash. */
@@ -725,7 +747,9 @@ async function historianAsk(ctx: HistorianPartContext): Promise<HistorianPartOut
 		return ctx.record(STAGE_PART.HISTORIAN, 'not-run', JSON.stringify({ notRun: why }), [why, ...kept]);
 	}
 	// ⭐ L17b6 (D94; `REG-D-204`) — ~~`readHistorianAnswer(call.stdout, …)`~~: the answer is read from the last message, the text after the last tool call.
-	const read = call.failure === undefined ? readHistorianAnswer(call.lastMessage, { criteria: policy.criteria, givenRecordIds: records.givenIds }) : undefined;
+	// ⭐ L17b7c (design D100; `REG-F-708`; the lead's §101 ruling Q1) — ~~`givenRecordIds: records.givenIds`~~: the map of each citation to the id it stands
+	// for, made beside the files the index lists (`historianRecordsOf`).
+	const read = call.failure === undefined ? readHistorianAnswer(call.lastMessage, { criteria: policy.criteria, givenRecordIds: records.cited }) : undefined;
 	// ⭐ L17b6 — ~~`historianToolCallsOf(call.sessionExport, folder.folder)`~~: each call read from devin's notices; the export is not read.
 	// ⭐ L17b6 round 4 (the lead's §45.3) — ~~`historianToolCallsOf(call.session.notices, folder.folder)`~~: and the count of devin's lines that were not
 	// JSON objects, as the session's own calls are read (`sessionOf`), so the record's toolCalls and the session's calls agree.
