@@ -480,8 +480,8 @@ The split keeps the newest entries, and every new one, in `ledger.ts`; older ent
     and so were two CONTROLs that read the record's runs: the one that removes S1b's runs (predicted) and `engineDrift`'s,
     which needs a run under the pins to doctor (not predicted; the same cause). With the runs recorded, the four files
     passed, 170 of 170.
-  - *S1b's mutants of the tie* (in scratch at first, ~~: the ledger does not reach the test's helpers~~ a reason S1b's
-    review found wrong; they are in the ledger now, below), each run on a disposable
+  - *S1b's mutants of the tie* (in scratch~~: the ledger does not reach the test's helpers~~ at first, for a reason
+    S1b's review found wrong; they are in the ledger now, below), each run on a disposable
     worktree against exactly the tests named for it, after a baseline in which those tests passed; each was killed, every
     named test failing with an AssertionError first and nothing else running:
     - `s1b-tie-pinned-ignores-engine`: killed by 3 named test(s) alone
@@ -521,8 +521,9 @@ The split keeps the newest entries, and every new one, in `ledger.ts`; older ent
     - *The rule* (GOV-1, GOV-6, EV-2, and the skeptics' D-13 finding). The toolchain page gives the put-back's
       caveats (untested on Devin; the IDE's auto-update off first; no folder deleted or copied by hand; the check red
       until the IDE's next start; the sponsor's go-ahead between paid runs) and says that since T6 condition 7 judges
-      the SonarLint version alone. TOOLCUR's D-13 keeps its first line as written, and Appendix B is restated to
-      match. SONARCM's four statements of the 6.3.0 engine are struck in place or marked (GOV-11, EV-3, and the
+      the SonarLint version alone; after the sponsor's answers of 2026-12-04, also that a put-back holds only until
+      the IDE's next update check while its auto-update stays on. TOOLCUR's D-13 keeps its first line as written,
+      and Appendix B is restated to match. SONARCM's four statements of the 6.3.0 engine are struck in place or marked (GOV-11, EV-3, and the
       skeptics' `pinned` finding).
     - *The records.* The ruling's draft quotes the option and both questions word for word, names the departure and
       when it was named (GOV-2, GOV-3), says the dry run came after the ruling (GOV-4) and reads the baseline rulings
@@ -554,7 +555,7 @@ The split keeps the newest entries, and every new one, in `ledger.ts`; older ent
 - **Prohibited shortcuts.** Arithmetic across engine versions; calling `ledger.ts` clean, when it is recorded as not analysed until S7 (F-9, `docs/_working/DESIGN-sonar-configuration-management.md:286-287`, "most likely skipped for size"); a record without its configuration; a reused output folder.
 - **Exit criterion.** Gate and record controls pass; the first sweep, its skipped-file list and the baseline are committed with their register entry. Extra: `mutants:changed --run` on the tooling; e2e within the gate; the full sweep itself.
 - **Carried from S5 (2026-11-18).** The sweep judges each exception's `term.expiry` against the sweep's own date, and reports the findings of an expired exception as new. S5's check validates the term's form but judges no date, so that `gate:fast` never fails on a date.
-- **Carried from S1b (2026-12-03).** S4 merges the main line holding S1b, then re-measures its engine-bound parts under 6.4.0 before its first recorded sweep: `EXPECTATIONS_MEASURED_UNDER` (14.4.0.46458 at `f152e2c6`), its probes, and the test fixture paired with the matrix. Two merge points: `docs/operations/toolchain.md`, where S4's git-floor bullet meets S1b's corrected bullet (keep both); and JPWB's `.gitattributes`, which S4 writes first and which takes `docs/operations/sonar-engine/** -text -filter -ident -working-tree-encoding` for S1b's evidence record (S1b's review, GOV-14).
+- **Carried from S1b (2026-12-03).** S4 merges the main line holding S1b, then re-measures its engine-bound parts under 6.4.0 before its first recorded sweep: `EXPECTATIONS_MEASURED_UNDER` (14.4.0.46458 at `f152e2c6`), its probes, and the test fixture paired with the matrix. S4's merge meets three conflicts (a simulated merge against S4's worktree, 2026-12-04): `docs/operations/toolchain.md`, where S4's git-floor bullet meets S1b's corrected bullet (keep both), and this roadmap twice, §1's line on the designs' lengths (keep both notes) and this entry (keep S4's own entry, with this line). JPWB's `.gitattributes`, which S4 writes first, also takes `docs/operations/sonar-engine/** -text -filter -ident -working-tree-encoding` for S1b's evidence record (S1b's review, GOV-14).
 
 ### S3 · `sonar:changed`
 

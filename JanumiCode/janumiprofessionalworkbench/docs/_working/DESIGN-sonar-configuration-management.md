@@ -149,7 +149,7 @@ These inform the design and bind nothing:
   warned on 2026-08-20 that the tooling's "hardcoded machine paths ROT".
 - Only a per-user editor setting holds the engine at 6.3.0: Devin's `extensions.json` marks it `"pinned": true`, which
   VS Code-based editors use to stop auto-update (inference from VS Code's meaning of the flag; critic C4). The 6.3.0
-  folder was created on 2026-11-12, the day cycle 6 began (history reviewer). *(The inference failed: on 2026-12-02 the IDE's own extension auto-update installed 6.4.0 over the 6.3.0 marked pinned; `docs/operations/sonar-engine/6.4.0/README.md`, `JAN-SONARCM` S1b, 2026-12-03.)*
+  folder was created on 2026-11-12, the day cycle 6 began (history reviewer). *(The inference failed: on 2026-12-02 the IDE's own extension auto-update installed 6.4.0 beside the 6.3.0 marked pinned and marked 6.3.0 for removal; `docs/operations/sonar-engine/6.4.0/README.md`, `JAN-SONARCM` S1b, 2026-12-03.)*
 - Only 2 of the 29 Sonar commits record the analyzer version (`e31c2f8a`, `a318be36`; history reviewer).
 - Cycle 6's tooling is 40 scripts in a session scratch folder (CM-16). Cycle 1's scratch folders survive as 10 empty
   directories (CM-17).
