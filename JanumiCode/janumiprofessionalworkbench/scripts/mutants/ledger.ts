@@ -4104,236 +4104,6 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 		why: "A WALK THAT INSPECTS NOTHING FINDS NO VIOLATIONS, AND THAT IS THE FAILURE THIS PERIMETER WAS BUILT AGAINST. `REG-F-389` is exactly this shape one level up: `depcruise packages` reported no violations because it never scanned `apps/`, and the absence of a violation and the absence of a scan were the same observation. Blinding the source pattern drops the inspected count from 548 to 0, which must redden the INSPECTED_FLOOR while the boundary check stays green — because with no files walked there is genuinely nothing to violate. ⭑ That asymmetry is the proof: the floor is the only limb that can tell an empty perimeter from a clean one.",
 		source: 'JAN-CSAAEXT S2; REG-F-389'
 	},
-	// ── JAN-SONARCM S1b — V-9's case tie and its record's id checks; V-1's version checks (2026-12-04) ──────
-	// Written after S1b's independent review found that no CONTROL told a tie by case from a tie by record (F1),
-	// that V-1's fixture folders had kept the 6.3.0 names when the pins moved (F2, F3), and that the tie's first six
-	// mutants lived only in scratch on a false reason ("the ledger does not reach the test's helpers"; it does).
-	// Each was measured over the WHOLE victim file, before the fix and after it, as its why records.
-	{
-		id: 'SONARCM-S1B-01-tie-pinned-ignores-engine',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\tconst pinned = new Set(proof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
-		replace: "\tconst pinned = new Set(proof.runs.filter((r) => r.channel === 'engine').map((r) => r.id));\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a case of V-9's record holds only by an engine run under the engine and the Node the matrix pins. WHAT THE MUTATION DOES: every engine run counts as under the pins, whatever its engine or Node. PREDICTED RED: 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — a run that records no engine is not under the pins', 'CONTROL — a run that records no Node is not under the pins', 'CONTROL — the record without its runs under the pins names every one of its cases', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 6 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — the record without S1b's four 6.4.0 runs names each of its 14 cases'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-01-tie-pinned-ignores-engine ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: S1b's first six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-02-drift-ignores-node',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\tif (r.node !== pins.node) out.push(`${r.id}: Node ${r.node ?? '(none)'}, the matrix pins ${pins.node}`);\n",
-		replace: "",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a run on another Node is not under the pins: V-9's runs record their Node. WHAT THE MUTATION DOES: engineDrift stops comparing the Node. PREDICTED RED: 'CONTROL — a run on another Node is not under the pins', 'CONTROL — a run that records no Node is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 2 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'CONTROL — a run on another Node is not under the pins'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-02-drift-ignores-node ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: S1b's first six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-03-tie-every-not-some',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\t.filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
-		replace: "\t\t.filter((c) => !c.runs.every((id) => pinned.has(id)))\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: ONE run under the pins holds a case, so the earlier engines' runs stay in the record as what they did. WHAT THE MUTATION DOES: a case holds only when every run it cites is under the pins. PREDICTED RED: 'every case cites an engine run under the engine and Node the matrix pins: an engine change re-runs V-9', 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 3 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: the marker form is the engine's behaviour; prove it again under the new engine: expected [ …(14) ] to deeply equal []'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'every case cites an engine run under the engine and Node the matrix pins: an engine change re-runs V-9'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-03-tie-every-not-some ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: S1b's first six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-04-tie-lint-counts',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\tconst pinned = new Set(proof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
-		replace: "\tconst pinned = new Set(proof.runs.filter((r) => engineDrift([r], pins).length === 0).map((r) => r.id));\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a lint run is no engine run, so it holds no case. WHAT THE MUTATION DOES: any run engineDrift finds nothing in counts, and it finds nothing in a run that is not an engine run. PREDICTED RED: 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — a run whose channel is neither engine nor lint is no engine run', 'CONTROL — the record without its runs under the pins names every one of its cases', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 3 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — the record without S1b's four 6.4.0 runs names each of its 14 cases'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-04-tie-lint-counts ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: S1b's first six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-05-tie-finds-nothing',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\t.filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
-		replace: "\t\t.filter(() => false)\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: the tie reports the cases it finds. WHAT THE MUTATION DOES: it reports none. PREDICTED RED: 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — a run that records no engine is not under the pins', 'CONTROL — a run that records no Node is not under the pins', 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — a run whose channel is neither engine nor lint is no engine run', 'CONTROL — a case citing no run is reported, beside a run under the pins', 'CONTROL — the record without its runs under the pins names every one of its cases', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 9 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — the record without S1b's four 6.4.0 runs names each of its 14 cases'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-05-tie-finds-nothing ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: S1b's first six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-06-drift-ignores-sonarjs',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\tsonarjs: pins.sonarjs,\n",
-		replace: "",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: SonarJS is a part of the engine a run must match. WHAT THE MUTATION DOES: the SonarJS comparison is dropped. PREDICTED RED: 'CONTROL — a run under another SonarJS is reported', 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 4 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a run under another SonarJS is reported'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-06-drift-ignores-sonarjs ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: S1b's first six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-07-tie-record-level',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\t.filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
-		replace: "\t\t.filter(() => pinned.size === 0)\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: the tie is judged by case: each case must cite a run under the pins. WHAT THE MUTATION DOES: a case is reported only when the record holds no run under the pins at all, a tie by record (the review's F1). PREDICTED RED: 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 2 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-07-tie-record-level ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-08-tie-any-case-pinned',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\t.filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
-		replace: "\t\t.filter(() => !proof.cases.some((d) => d.runs.some((id) => pinned.has(id))))\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: the tie is judged by case. WHAT THE MUTATION DOES: the record passes whole when any one case holds (the review's F1). PREDICTED RED: 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-08-tie-any-case-pinned ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-09-tie-proof-runs-by-id',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\t.filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
-		replace: "\t\t.filter(() => !proof.runs.some((r) => pinned.has(r.id)))\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: the tie is judged by case. WHAT THE MUTATION DOES: the record's runs are read in place of the case's own citations (the review's F1). PREDICTED RED: 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 2 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-09-tie-proof-runs-by-id ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-10-drift-no-extension',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\textension: pins.extension,\n",
-		replace: "",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: the extension's comparison is dropped (the review's F4). PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: extension: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-10-drift-no-extension ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-11-drift-no-languageServer',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\tlanguageServer: pins.languageServer,\n",
-		replace: "",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: the language server's comparison is dropped (the review's F4). PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: languageServer: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-11-drift-no-languageServer ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-12-drift-no-jre',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\tsonarjs: pins.sonarjs,\n\t\tjre: pins.jre\n",
-		replace: "\t\tsonarjs: pins.sonarjs\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: the JRE's comparison is dropped (the review's F4). PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: jre: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-12-drift-no-jre ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-13-drift-sonarjs-only',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\textension: pins.extension,\n\t\tlanguageServer: pins.languageServer,\n\t\tsonarjs: pins.sonarjs,\n\t\tjre: pins.jre\n",
-		replace: "\t\tsonarjs: pins.sonarjs\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: SonarJS alone is compared, beside the Node (the review's F4). PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: extension: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-13-drift-sonarjs-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-14-drift-missing-engine-ok',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\t\tif (r.engine?.[k] !== v) out.push(",
-		replace: "\t\t\tif (r.engine !== undefined && r.engine[k] !== v) out.push(",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a run that records no engine is not under the pins: the comparison fails closed. WHAT THE MUTATION DOES: a missing engine compares as equal (the review's F4). PREDICTED RED: 'CONTROL — a run that records no engine is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-14-drift-missing-engine-ok ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-15-drift-missing-node-ok',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\tif (r.node !== pins.node) out.push(",
-		replace: "\t\tif (r.node !== undefined && r.node !== pins.node) out.push(",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a run that records no Node is not under the pins: the comparison fails closed. WHAT THE MUTATION DOES: a missing Node compares as equal (the review's F4). PREDICTED RED: 'CONTROL — a run that records no Node is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-15-drift-missing-node-ok ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-16-tie-channel-not-lint',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\tconst pinned = new Set(proof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
-		replace: "\tconst pinned = new Set(proof.runs.filter((r) => r.channel !== 'lint' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: only a run whose channel is engine counts; a misspelled channel is no engine run. WHAT THE MUTATION DOES: any channel but lint counts (the review's F4). PREDICTED RED: 'CONTROL — a run whose channel is neither engine nor lint is no engine run', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-16-tie-channel-not-lint ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-17-tie-skip-empty-case',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\t.filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
-		replace: "\t\t.filter((c) => c.runs.length > 0 && !c.runs.some((id) => pinned.has(id)))\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a case citing no run is reported. WHAT THE MUTATION DOES: cases citing nothing are skipped (the review's F4). PREDICTED RED: 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-17-tie-skip-empty-case ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-18-dup-none',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\t\tif (seen.has(r.id)) twice.add(r.id);\n",
-		replace: "",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a run id V-9's record holds twice is named: the case tie finds runs by id. WHAT THE MUTATION DOES: no id is ever collected as held twice (the review's F5). PREDICTED RED: 'CONTROL — a run id held twice is named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ 'x' ]'. Against the tests as committed at 6e9dee4c, before the fix: its helper did not exist. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-18-dup-none ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F5; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-19-dangling-none',
-		file: 'verif/sonar-exceptions.test.ts',
-		find: "\treturn proof.cases.flatMap((c) => c.runs.filter((r) => !ids.has(r)).map((r) => `${c.id}: ${r}`));\n",
-		replace: "\treturn proof.cases.flatMap((c) => c.runs.filter(() => false).map((r) => `${c.id}: ${r}`));\n",
-		expectRed: ['verif/sonar-exceptions.test.ts'],
-		why: "PROMISE: a case's citation of a run the record does not hold is named. WHAT THE MUTATION DOES: no citation is ever found dangling (the citation check's CONTROL, which it lacked). PREDICTED RED: 'CONTROL — a case citing a run the record does not hold is named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 99 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ 'c: ghost' ]'. Against the tests as committed at 6e9dee4c, before the fix: its helper did not exist. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-19-dangling-none ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: the review's checked list; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-20-ls-first-three-parts',
-		file: 'scripts/sonar/runner-core.cjs',
-		find: "\tif (ext.languageServer !== pins.languageServer) {\n",
-		replace: "\tif (ext.languageServer?.split('.').slice(0, 3).join('.') !== pins.languageServer.split('.').slice(0, 3).join('.')) {\n",
-		expectRed: ['verif/sonar-runner.test.ts'],
-		why: "PROMISE: the runner compares the bundled language server's version as whole text. WHAT THE MUTATION DOES: only its first three parts are compared, so another build of the pinned version passes (the review's F2). PREDICTED RED: 'PREDICTED RED (limb 2): another language server is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-20-ls-first-three-parts ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-21-sonarjs-first-three-parts',
-		file: 'scripts/sonar/runner-core.cjs',
-		find: "\tif (ext.sonarjs !== pins.sonarjs) problems.push(",
-		replace: "\tif (ext.sonarjs?.split('.').slice(0, 3).join('.') !== pins.sonarjs.split('.').slice(0, 3).join('.')) problems.push(",
-		expectRed: ['verif/sonar-runner.test.ts'],
-		why: "PROMISE: the runner compares the bundled SonarJS's version as whole text. WHAT THE MUTATION DOES: only its first three parts are compared. PREDICTED RED: 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-21-sonarjs-first-three-parts ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-22-jre-first-three-parts',
-		file: 'scripts/sonar/runner-core.cjs',
-		find: "\telse if (ext.jre !== pins.jre) problems.push(",
-		replace: "\telse if (ext.jre?.split('.').slice(0, 3).join('.') !== pins.jre.split('.').slice(0, 3).join('.')) problems.push(",
-		expectRed: ['verif/sonar-runner.test.ts'],
-		why: "PROMISE: the runner compares the bundled JRE's version as whole text (6.4.0's has three parts where 6.3.0's had four). WHAT THE MUTATION DOES: only its first three parts are compared (the review's missed nit). PREDICTED RED: 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-22-jre-first-three-parts ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: the review's missed nit; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-23-jre-from-folder-name',
-		file: 'scripts/sonar/runner-core.cjs',
-		find: "\t\tjre: jreDir === undefined ? undefined : javaVersionOf(path.join(jreDir, 'release')),\n",
-		replace: "\t\tjre: jreDir === undefined ? undefined : /^([\\d.]+)-/.exec(jreFolders[0] ?? '')?.[1],\n",
-		expectRed: ['verif/sonar-runner.test.ts'],
-		why: "PROMISE: the JRE's version is read from its release file. WHAT THE MUTATION DOES: it is read from its folder's name, which names the pin in the fixture as on the machine (the review's F3). PREDICTED RED: 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'PREDICTED RED (limb 2): another language server is refused, both versions named', 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', 'finds the pinned extension in the committed layout, with the files it starts the server from', 'takes the pinned extension, never the highest installed'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-23-jre-from-folder-name ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-24-pinned-by-folder-only',
-		file: 'scripts/sonar/runner-core.cjs',
-		find: "\tconst pinned = all.filter((e) => e.version === pins.extension);\n",
-		replace: "\tconst pinned = all.filter((e) => path.basename(e.dir).includes(`-${pins.extension}-`));\n",
-		expectRed: ['verif/sonar-runner.test.ts'],
-		why: "PROMISE: the extension's own package.json decides which extension is the pinned one. WHAT THE MUTATION DOES: its folder's name decides (the review's F3). PREDICTED RED: 'PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Against the tests as committed at 6e9dee4c, before the fix: it was killed by 'PREDICTED RED (limb 2): another language server is refused, both versions named', 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', 'finds the pinned extension in the committed layout, with the files it starts the server from', 'takes the pinned extension, never the highest installed'. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-24-pinned-by-folder-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
-	{
-		id: 'SONARCM-S1B-25-pinned-by-folder-or-manifest',
-		file: 'scripts/sonar/runner-core.cjs',
-		find: "\tconst pinned = all.filter((e) => e.version === pins.extension);\n",
-		replace: "\tconst pinned = all.filter((e) => e.version === pins.extension || path.basename(e.dir).includes(`-${pins.extension}-`));\n",
-		expectRed: ['verif/sonar-runner.test.ts'],
-		why: "PROMISE: the extension's own package.json decides which extension is the pinned one. WHAT THE MUTATION DOES: its package.json or its folder's name may decide (the review's F2). PREDICTED RED: 'PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, its review's fix; the toolchain session's scratch runner over the WHOLE victim file, on a disposable worktree holding the fix): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Against the tests as committed at 6e9dee4c, before the fix: it survived every test of the file. LEDGER RUN (2026-12-04T00:46:18Z, `bun run mutants -- SONARCM-S1B-` on the disposable worktree, the fix staged and the packages built: 'Running 25 declared mutant(s) under SOURCE resolution.', KILLED 25, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED SONARCM-S1B-25-pinned-by-folder-or-manifest ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
-		source: "JAN-SONARCM S1b (2026-12-03), after its independent review: F2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
-	},
 	// ── JAN-PFA S0.1 — the two halves of BLOCKING_SEVERITIES, which nothing asserted until 2026-09-12 ────────
 	// The pilot's PILOT-01 mutation (A below) survived the ENTIRE suite: 358 files, 3,614 tests, zero failures,
 	// in a file at 85.34% branch coverage. A and B redden DIFFERENT limbs of the same round-trip and were
@@ -52299,5 +52069,398 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 		expectRed: ["apps/rph-demo/src/lib/server/assurance/unsticking-agent.test.ts"],
 		why: "PROMISE (a null among a step-back's questions or facts is read as one with no words, never a throw (§90 ruling 2)). WHO RELIES: the stage, which records a helper that answered with its answer, its exchange and its commands, all three lost where the helper's parse throws (it is then recorded as the helper's failure); and the faulty unit's successor, whose turn reads by the same definition. WHAT THE MUTATION DOES: it is read as an object, which throws. PREDICTED RED: '⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a null among a step-back’s facts is read as a fact with no words and no source, the others as they are', at 'a null among the facts is not read as an empty one'. OBSERVED 2026-11-29 (JAN-EXEC Phase 7, package L17b7b round 3 — `bun run mutants -- <the lane's 15 ids>`, through l17b4/build/lanes/lane_run.sh, by their full ids, in lane b7br3a, a worktree at the snapshot 1f38756f (its tree e2c24d44) of the package worktree's index, the package's changes and this round's tests and ledger staged, each mutant applied and restored by the runner; 'Running 15 declared mutant(s) under SOURCE resolution.' 'KILLED 15', 'SURVIVED 0', 'UNANCHORED 0', 'NO_COMPILE 0', 'INCONCLUSIVE 0'): KILLED in lane b7br3a, the runner's verdict verbatim: 'KILLED         P6X-L17B7B-M18-a-null-question-or-fact-read-as-an-object ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'. THE TITLE PASS (l17b4/build/lanes/titles.ts, in lane b7br3a at the snapshot 1f38756f (its tree e2c24d44), before the runner): 1 of 7 run red, every named test among them; the first named one at 'AssertionError: a null among the facts is not read as an empty one: expected { Object (threw) } to deeply equal { ok: true, stepBack: { …(2) } }'.",
 		source: "JAN-EXEC Phase 7, package L17b7b round 3 — design D99 (docs/_working/DESIGN-data-flow-order-and-deliverable-review.md §12.53; REG-D-209 (1); REG-F-704) and REG-F-706 (the sponsor's ruling of 13:07:58Z, l17b4-facts.md §84), with the lead's rulings in l17b4-facts.md §86 and §90: a stage helper's answer, the Hypothesizer's diagnosis and the Unsticking Agent's step-back, read from inside the executor's envelope by one definition, at the stage and in a successor's turn; each field by one definition (diagnosisOf, stepBackOf); the earlier rounds shown whole; and the shape guards both readers stand on, tested by REG-F-691's rule"
+	},
+	// ── JAN-SONARCM S1b — V-9's case tie and its record's checks; V-1's version checks (2026-12-04) ──────────
+	// Written after S1b's two independent reviews: the first found no CONTROL told a tie by case from a tie by record
+	// (F1), V-1's fixture folders keeping the 6.3.0 names (F2, F3), and the tie's first six mutants in scratch on a
+	// false reason ("the ledger does not reach the test's helpers"; it does); the second, the restated CONTROL that
+	// could not fail (T1), narrow duplicate and Node CONTROLs (T2, T4), one-sided version checks (T3, and in its general
+	// form V-1's limb 1), and anchors that kept tabs they did not need (T6). Each entry was measured over the WHOLE victim
+	// file after the fixes; the first 25 before the first fix (23 had code then), the other 17 before the second fix (14
+	// had code then), as its why says. The block is appended at the array's end, so no line of the ledger as it stood at
+	// 0fff88d7 moves: inserted at line 4107 at first, it moved every later line, and seven of TOOLCUR's citations of
+	// ledger lines pointed at other entries (the second review's completeness check). Two of S1b's CONTROLs have no entry
+	// that turns them alone red (its tests skeptic): the SonarJS CONTROL, which -01, -03, -05 and -06 redden, and the lint
+	// CONTROL, which -04 and -05 redden, each with other tests of the file. On the record as it stands, the tie's main
+	// test and the restated CONTROL hold their properties too (a case holds by some cited run, not every one; a lint run
+	// proves nothing), so the ledger, judging the file whole, would not notice either CONTROL deleted. Each is kept as the
+	// one check of its property that reads no record.
+	{
+		id: 'SONARCM-S1B-01-tie-pinned-ignores-engine',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "const pinned = new Set(proof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
+		replace: "const pinned = new Set(proof.runs.filter((r) => r.channel === 'engine').map((r) => r.id));\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a case of V-9's record holds only by an engine run under the engine and the Node the matrix pins. WHAT THE MUTATION DOES: every engine run counts as under the pins, whatever its engine or Node. PREDICTED RED: 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — a run that records no engine is not under the pins', 'CONTROL — a run that records no Node is not under the pins', 'CONTROL — the record without its runs under the pins names every one of its cases', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 6 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — the record without S1b's four 6.4.0 runs names each of its 14 cases'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-01-tie-pinned-ignores-engine ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-02-drift-ignores-node',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (r.node !== pins.node) out.push(`${r.id}: Node ${r.node ?? '(none)'}, the matrix pins ${pins.node}`);\n",
+		replace: "",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run on another Node is not under the pins: V-9's runs record their Node. WHAT THE MUTATION DOES: engineDrift stops comparing the Node. PREDICTED RED: 'CONTROL — a run on another Node is not under the pins', 'CONTROL — a run that records no Node is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 2 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'CONTROL — a run on another Node is not under the pins'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-02-drift-ignores-node  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-03-tie-every-not-some',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
+		replace: ".filter((c) => !c.runs.every((id) => pinned.has(id)))\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: ONE run under the pins holds a case, so the earlier engines' runs stay in the record as what they did. WHAT THE MUTATION DOES: a case holds only when every run it cites is under the pins. PREDICTED RED: 'every case cites an engine run under the engine and Node the matrix pins: an engine change re-runs V-9', 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 3 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: the marker form is the engine's behaviour; prove it again under the new engine: expected [ …(14) ] to deeply equal []'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'every case cites an engine run under the engine and Node the matrix pins: an engine change re-runs V-9'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-03-tie-every-not-some  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-04-tie-lint-counts',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "const pinned = new Set(proof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
+		replace: "const pinned = new Set(proof.runs.filter((r) => engineDrift([r], pins).length === 0).map((r) => r.id));\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a lint run is no engine run, so it holds no case. WHAT THE MUTATION DOES: any run engineDrift finds nothing in counts, and it finds nothing in a run that is not an engine run. PREDICTED RED: 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — a run whose channel is neither engine nor lint is no engine run', 'CONTROL — the record without its runs under the pins names every one of its cases', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 3 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — the record without S1b's four 6.4.0 runs names each of its 14 cases'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-04-tie-lint-counts     ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-05-tie-finds-nothing',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
+		replace: ".filter(() => false)\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: the tie reports the cases it finds. WHAT THE MUTATION DOES: it reports none. PREDICTED RED: 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — a run that records no engine is not under the pins', 'CONTROL — a run that records no Node is not under the pins', 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — a run whose channel is neither engine nor lint is no engine run', 'CONTROL — a case citing no run is reported, beside a run under the pins', 'CONTROL — the record without its runs under the pins names every one of its cases', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 9 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a lint run is no engine run: a case citing only one is reported', 'CONTROL — a run on another Node is not under the pins', 'CONTROL — the record without S1b's four 6.4.0 runs names each of its 14 cases'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-05-tie-finds-nothing   ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-06-drift-ignores-sonarjs',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "sonarjs: pins.sonarjs,\n",
+		replace: "",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: SonarJS is a part of the engine a run must match. WHAT THE MUTATION DOES: the SonarJS comparison is dropped. PREDICTED RED: 'CONTROL — a run under another SonarJS is reported', 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — an earlier run relabelled under the pins is reported; one dated on the row's day, or under another engine, is not', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 5 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', 'CONTROL — a run under another SonarJS is reported'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-06-drift-ignores-sonarjs ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's six; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-07-tie-record-level',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
+		replace: ".filter(() => pinned.size === 0)\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: the tie is judged by case: each case must cite a run under the pins. WHAT THE MUTATION DOES: a case is reported only when the record holds no run under the pins at all, a tie by record. PREDICTED RED: 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 2 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-07-tie-record-level    ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-08-tie-any-case-pinned',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
+		replace: ".filter(() => !proof.cases.some((d) => d.runs.some((id) => pinned.has(id))))\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: the tie is judged by case. WHAT THE MUTATION DOES: the record passes whole when any one case holds. PREDICTED RED: 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-08-tie-any-case-pinned ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-09-tie-proof-runs-by-id',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
+		replace: ".filter(() => !proof.runs.some((r) => pinned.has(r.id)))\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: the tie is judged by case. WHAT THE MUTATION DOES: the record's runs are read in place of the case's own citations. PREDICTED RED: 'CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported', 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 2 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-09-tie-proof-runs-by-id ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-10-drift-no-extension',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "extension: pins.extension,\n",
+		replace: "",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: the extension's comparison is dropped. PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: extension: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-10-drift-no-extension  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-11-drift-no-languageServer',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "languageServer: pins.languageServer,\n",
+		replace: "",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: the language server's comparison is dropped. PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: languageServer: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-11-drift-no-languageServer ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-12-drift-no-jre',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "sonarjs: pins.sonarjs,\n\t\tjre: pins.jre\n",
+		replace: "sonarjs: pins.sonarjs\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: the JRE's comparison is dropped. PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: jre: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-12-drift-no-jre        ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-13-drift-sonarjs-only',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "extension: pins.extension,\n\t\tlanguageServer: pins.languageServer,\n\t\tsonarjs: pins.sonarjs,\n\t\tjre: pins.jre\n",
+		replace: "sonarjs: pins.sonarjs\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: each part of the engine is compared with its pin. WHAT THE MUTATION DOES: SonarJS alone is compared, beside the Node. PREDICTED RED: 'CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: extension: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-13-drift-sonarjs-only  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-14-drift-missing-engine-ok',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (r.engine?.[k] !== v) out.push(",
+		replace: "if (r.engine !== undefined && r.engine[k] !== v) out.push(",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run that records no engine is not under the pins: the comparison fails closed. WHAT THE MUTATION DOES: a missing engine compares as equal. PREDICTED RED: 'CONTROL — a run that records no engine is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-14-drift-missing-engine-ok ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-15-drift-missing-node-ok',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (r.node !== pins.node) out.push(",
+		replace: "if (r.node !== undefined && r.node !== pins.node) out.push(",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run that records no Node is not under the pins: the comparison fails closed. WHAT THE MUTATION DOES: a missing Node compares as equal. PREDICTED RED: 'CONTROL — a run that records no Node is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-15-drift-missing-node-ok ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-16-tie-channel-not-lint',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "const pinned = new Set(proof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
+		replace: "const pinned = new Set(proof.runs.filter((r) => r.channel !== 'lint' && engineDrift([r], pins).length === 0).map((r) => r.id));\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: only a run whose channel is engine counts; a misspelled channel is no engine run. WHAT THE MUTATION DOES: any channel but lint counts. PREDICTED RED: 'CONTROL — a run whose channel is neither engine nor lint is no engine run', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-16-tie-channel-not-lint ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-17-tie-skip-empty-case',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((c) => !c.runs.some((id) => pinned.has(id)))\n",
+		replace: ".filter((c) => c.runs.length > 0 && !c.runs.some((id) => pinned.has(id)))\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a case citing no run is reported. WHAT THE MUTATION DOES: cases citing nothing are skipped. PREDICTED RED: 'CONTROL — a case citing no run is reported, beside a run under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-17-tie-skip-empty-case ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-18-dup-none',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (seen.has(r.id)) twice.add(r.id);\n",
+		replace: "",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run id V-9's record holds twice is named: the case tie finds runs by id. WHAT THE MUTATION DOES: no id is ever collected as held twice. PREDICTED RED: 'CONTROL — a run id held twice is named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ 'x' ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: its code did not exist. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-18-dup-none            ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F5; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-19-dangling-none',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "return proof.cases.flatMap((c) => c.runs.filter((r) => !ids.has(r)).map((r) => `${c.id}: ${r}`));\n",
+		replace: "return proof.cases.flatMap((c) => c.runs.filter(() => false).map((r) => `${c.id}: ${r}`));\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a case's citation of a run the record does not hold is named. WHAT THE MUTATION DOES: no citation is ever found dangling. PREDICTED RED: 'CONTROL — a case citing a run the record does not hold is named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ 'c: ghost' ]'. Measured against the tests as committed at 6e9dee4c, before the first fix: its code did not exist. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-19-dangling-none       ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's checked list (the citation check had no CONTROL); docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-20-ls-first-three-parts',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "if (ext.languageServer !== pins.languageServer) {\n",
+		replace: "if (ext.languageServer?.split('.').slice(0, 3).join('.') !== pins.languageServer.split('.').slice(0, 3).join('.')) {\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner compares the bundled language server's version as whole text. WHAT THE MUTATION DOES: only its first three parts are compared. PREDICTED RED: 'PREDICTED RED (limb 2): another language server is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-20-ls-first-three-parts ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-21-sonarjs-first-three-parts',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "if (ext.sonarjs !== pins.sonarjs) problems.push(",
+		replace: "if (ext.sonarjs?.split('.').slice(0, 3).join('.') !== pins.sonarjs.split('.').slice(0, 3).join('.')) problems.push(",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner compares the bundled SonarJS's version as whole text. WHAT THE MUTATION DOES: only its first three parts are compared. PREDICTED RED: 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-21-sonarjs-first-three-parts ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-22-jre-first-three-parts',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "else if (ext.jre !== pins.jre) problems.push(",
+		replace: "else if (ext.jre?.split('.').slice(0, 3).join('.') !== pins.jre.split('.').slice(0, 3).join('.')) problems.push(",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner compares the bundled JRE's version as whole text (6.4.0's has three parts where 6.3.0's had four). WHAT THE MUTATION DOES: only its first three parts are compared. PREDICTED RED: 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-22-jre-first-three-parts ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's code skeptic; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-23-jre-from-folder-name',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "jre: jreDir === undefined ? undefined : javaVersionOf(path.join(jreDir, 'release')),\n",
+		replace: "jre: jreDir === undefined ? undefined : /^([\\d.]+)-/.exec(jreFolders[0] ?? '')?.[1],\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the JRE's version is read from its release file. WHAT THE MUTATION DOES: it is read from its folder's name, which names the pin in the fixture as on the machine. PREDICTED RED: 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'PREDICTED RED (limb 2): another language server is refused, both versions named', 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', 'finds the pinned extension in the committed layout, with the files it starts the server from', 'takes the pinned extension, never the highest installed'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-23-jre-from-folder-name ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-24-pinned-by-folder-only',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "const pinned = all.filter((e) => e.version === pins.extension);\n",
+		replace: "const pinned = all.filter((e) => path.basename(e.dir).includes(`-${pins.extension}-`));\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the extension's own package.json decides which extension is the pinned one. WHAT THE MUTATION DOES: its folder's name decides. PREDICTED RED: 'PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 6e9dee4c, before the first fix: it was killed by 'PREDICTED RED (limb 2): another language server is refused, both versions named', 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', 'finds the pinned extension in the committed layout, with the files it starts the server from', 'takes the pinned extension, never the highest installed'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-24-pinned-by-folder-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-25-pinned-by-folder-or-manifest',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "const pinned = all.filter((e) => e.version === pins.extension);\n",
+		replace: "const pinned = all.filter((e) => e.version === pins.extension || path.basename(e.dir).includes(`-${pins.extension}-`));\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the extension's own package.json decides which extension is the pinned one. WHAT THE MUTATION DOES: its package.json or its folder's name may decide. PREDICTED RED: 'PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 6e9dee4c, before the first fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-25-pinned-by-folder-or-manifest ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the first review's F2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-26-tie-first-report-only',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".map((c) => `${c.id}: no engine run it cites ran under SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) on Node ${pins.node}; it cites ${c.runs.join(', ')}`);\n",
+		replace: ".map((c) => `${c.id}: no engine run it cites ran under SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) on Node ${pins.node}; it cites ${c.runs.join(', ')}`).slice(0, 1);\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: the tie reports every case it finds. WHAT THE MUTATION DOES: it reports only the first. PREDICTED RED: 'CONTROL — the record without its runs under the pins names every one of its cases', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [ 'no-marker' ] to deeply equal [ 'no-marker', 'bare-marker', …(12) ]'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it was killed by 'CONTROL — the record without its runs under the pins names every one of its cases'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-26-tie-first-report-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T1 (the restated CONTROL's own mutant, its tests skeptic); docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-27-drift-node-major-minor',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (r.node !== pins.node) out.push(",
+		replace: "if (r.node?.split('.').slice(0, 2).join('.') !== pins.node.split('.').slice(0, 2).join('.')) out.push(",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run's Node is compared with the pin as whole text. WHAT THE MUTATION DOES: only its first two parts are compared. PREDICTED RED: 'CONTROL — a run on another Node is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-27-drift-node-major-minor ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T4; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-28-drift-node-only-when-missing',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (r.node !== pins.node) out.push(",
+		replace: "if (r.node === undefined) out.push(",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run on another Node is not under the pins. WHAT THE MUTATION DOES: only a run that records no Node counts as off them. PREDICTED RED: 'CONTROL — a run on another Node is not under the pins', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it was killed by 'CONTROL — a run on another Node is not under the pins'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-28-drift-node-only-when-missing ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's tests skeptic (the Node CONTROL's own mutant); docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-29-dup-engine-only',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "for (const r of proof.runs) {\n",
+		replace: "for (const r of proof.runs.filter((x) => x.channel === 'engine')) {\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run id held twice is named, whatever the runs' channels. WHAT THE MUTATION DOES: only engine runs are collected. PREDICTED RED: 'CONTROL — a run id held twice is named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ 'x' ]'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-29-dup-engine-only     ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-30-dup-per-channel',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (seen.has(r.id)) twice.add(r.id);\n\t\tseen.add(r.id);\n",
+		replace: "if (seen.has(r.channel + r.id)) twice.add(r.id);\n\t\tseen.add(r.channel + r.id);\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run id held twice is named, whatever the runs' channels. WHAT THE MUTATION DOES: ids are compared per channel. PREDICTED RED: 'CONTROL — a run id held twice is named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ 'x' ]'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-30-dup-per-channel     ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-31-dup-per-id-and-engine',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: "if (seen.has(r.id)) twice.add(r.id);\n\t\tseen.add(r.id);\n",
+		replace: "if (seen.has(r.id + JSON.stringify(r.engine))) twice.add(r.id);\n\t\tseen.add(r.id + JSON.stringify(r.engine));\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run id held twice is named, whatever the runs' engines. WHAT THE MUTATION DOES: ids are compared per engine. PREDICTED RED: 'CONTROL — a run id held twice is named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ 'x' ]'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-31-dup-per-id-and-engine ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T2; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-32-date-check-never',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0 && r.date < rowDate)\n",
+		replace: ".filter(() => false)\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: an earlier engine's run relabelled with the pinned engine's fields is reported, by its date. WHAT THE MUTATION DOES: no run is ever reported. PREDICTED RED: 'CONTROL — an earlier run relabelled under the pins is reported; one dated on the row's day, or under another engine, is not', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [] to deeply equal [ Array(1) ]'. Measured against the tests as committed at 7e3e567d, before the second review's fix: its code did not exist. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-32-date-check-never    ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-33-date-check-on-or-before',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0 && r.date < rowDate)\n",
+		replace: ".filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0 && r.date <= rowDate)\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: a run dated on the sonarlint row's own day is not reported: a moved row is dated by the day its value was first measured. WHAT THE MUTATION DOES: a run dated on that day is reported too. PREDICTED RED: 'no engine run under the pins is dated before the matrix's date for its SonarLint row: no earlier run is relabelled', 'CONTROL — an earlier run relabelled under the pins is reported; one dated on the row's day, or under another engine, is not', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 2 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [ …(4) ] to deeply equal []'. Measured against the tests as committed at 7e3e567d, before the second review's fix: its code did not exist. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-33-date-check-on-or-before ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-34-date-check-ignores-engine',
+		file: 'verif/sonar-exceptions.test.ts',
+		find: ".filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0 && r.date < rowDate)\n",
+		replace: ".filter((r) => r.channel === 'engine' && r.date < rowDate)\n",
+		expectRed: ['verif/sonar-exceptions.test.ts'],
+		why: "PROMISE: only runs under the pins are judged by the row's date. WHAT THE MUTATION DOES: every engine run is. PREDICTED RED: 'no engine run under the pins is dated before the matrix's date for its SonarLint row: no earlier run is relabelled', 'CONTROL — an earlier run relabelled under the pins is reported; one dated on the row's day, or under another engine, is not', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 2 of the 101 tests in verif/sonar-exceptions.test.ts, the first error 'AssertionError: expected [ …(4) ] to deeply equal []'. Measured against the tests as committed at 7e3e567d, before the second review's fix: its code did not exist. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-34-date-check-ignores-engine ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-35-ls-refuse-newer-only',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "if (ext.languageServer !== pins.languageServer) {\n",
+		replace: "if ((ext.languageServer ?? '').localeCompare(pins.languageServer, undefined, { numeric: true }) > 0) {\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner refuses a bundled language server other than the pin, older or newer. WHAT THE MUTATION DOES: it refuses only a newer one. PREDICTED RED: 'PREDICTED RED (limb 2): another language server is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-35-ls-refuse-newer-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-36-ls-refuse-older-only',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "if (ext.languageServer !== pins.languageServer) {\n",
+		replace: "if ((ext.languageServer ?? '').localeCompare(pins.languageServer, undefined, { numeric: true }) < 0) {\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner refuses a bundled language server other than the pin, older or newer. WHAT THE MUTATION DOES: it refuses only an older one. PREDICTED RED: 'PREDICTED RED (limb 2): another language server is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it was killed by 'PREDICTED RED (limb 2): another language server is refused, both versions named'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-36-ls-refuse-older-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-37-sonarjs-refuse-newer-only',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "if (ext.sonarjs !== pins.sonarjs) problems.push(",
+		replace: "if ((ext.sonarjs ?? '').localeCompare(pins.sonarjs, undefined, { numeric: true }) > 0) problems.push(",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner refuses a bundled SonarJS other than the pin, older or newer. WHAT THE MUTATION DOES: it refuses only a newer one. PREDICTED RED: 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-37-sonarjs-refuse-newer-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-38-sonarjs-refuse-older-only',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "if (ext.sonarjs !== pins.sonarjs) problems.push(",
+		replace: "if ((ext.sonarjs ?? '').localeCompare(pins.sonarjs, undefined, { numeric: true }) < 0) problems.push(",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner refuses a bundled SonarJS other than the pin, older or newer. WHAT THE MUTATION DOES: it refuses only an older one. PREDICTED RED: 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it was killed by 'PREDICTED RED (limb 3): another SonarJS is refused, both versions named'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-38-sonarjs-refuse-older-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-39-jre-refuse-newer-only',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "else if (ext.jre !== pins.jre) problems.push(",
+		replace: "else if ((ext.jre ?? '').localeCompare(pins.jre, undefined, { numeric: true }) > 0) problems.push(",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner refuses a bundled JRE other than the pin, older or newer. WHAT THE MUTATION DOES: it refuses only a newer one. PREDICTED RED: 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it survived every test of the file. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-39-jre-refuse-newer-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-40-jre-refuse-older-only',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "else if (ext.jre !== pins.jre) problems.push(",
+		replace: "else if ((ext.jre ?? '').localeCompare(pins.jre, undefined, { numeric: true }) < 0) problems.push(",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner refuses a bundled JRE other than the pin, older or newer. WHAT THE MUTATION DOES: it refuses only an older one. PREDICTED RED: 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 7e3e567d, before the second review's fix: it was killed by 'PREDICTED RED (limb 4): another bundled JRE is refused, both versions named'. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-40-jre-refuse-older-only ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-41-ext-pick-pin-or-older',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "const pinned = all.filter((e) => e.version === pins.extension);\n",
+		replace: "const pinned = all.filter((e) => e.version.localeCompare(pins.extension, undefined, { numeric: true }) <= 0);\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner takes only the extension whose package.json names the pinned version; one older or newer is refused. WHAT THE MUTATION DOES: it takes the pin or any older version. PREDICTED RED: 'PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named', and no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review, T3's general form; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted test(s) failed, 1 of the 39 tests in verif/sonar-runner.test.ts, the first error 'Error: expected a refusal, and the call returned'. Measured against the tests as committed at 7e3e567d, before the fix: it survived every test of the file (limb 1 tested only 9.9.9, a version above the pin). LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-41-ext-pick-pin-or-older ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3, in its general form on V-1's limb 1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
+	},
+	{
+		id: 'SONARCM-S1B-42-ext-pick-pin-or-newer',
+		file: 'scripts/sonar/runner-core.cjs',
+		find: "const pinned = all.filter((e) => e.version === pins.extension);\n",
+		replace: "const pinned = all.filter((e) => e.version.localeCompare(pins.extension, undefined, { numeric: true }) >= 0);\n",
+		expectRed: ['verif/sonar-runner.test.ts'],
+		why: "PROMISE: the runner takes only the extension whose package.json names the pinned version; one older or newer is refused. WHAT THE MUTATION DOES: it takes the pin or any newer version. PREDICTED RED: 'PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named', by refusalOf's designed message, and 'takes the pinned extension, never the highest installed', which calls findEngine outside refusalOf, by the mutated runner's own refusal, the pin and the higher fixture both taken (that first error predicted for that test alone, a departure from the block's rule named before the run); no other test of the file. OBSERVED 2026-12-04 (JAN-SONARCM S1b, after its second review, T3's general form; the toolchain session's scratch runner over the WHOLE victim file, on S1b's worktree with that review's fixes): exactly the predicted tests failed, 2 of the 39 tests in verif/sonar-runner.test.ts, the first errors 'Error: expected a refusal, and the call returned' and 'Refusal: SonarLint 6.4.0, the matrix's pin, is installed 2 times under %A%, %B%: found 7.0.0 (sonarsource.sonarlint-vscode-7.0.0-win32-x64), 6.4.0 (sonarsource.sonarlint-vscode-6.4.0-win32-x64)'. Measured against the tests as committed at 7e3e567d, before the fix: it was killed by the same two tests. LEDGER RUN (2026-12-04T03:11:08Z, `bun run mutants -- SONARCM-S1B-` on S1b's worktree, the second review's fixes staged and the packages built: 'Running 42 declared mutant(s) under SOURCE resolution.', KILLED 42, SURVIVED 0, UNANCHORED 0, NO_COMPILE 0, INCONCLUSIVE 0): the runner's line, verbatim: 'KILLED         SONARCM-S1B-42-ext-pick-pin-or-newer ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯'.",
+		source: "JAN-SONARCM S1b (2026-12-03), after its independent reviews: the second review's T3, in its general form on V-1's limb 1; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1b"
 	}
 ];

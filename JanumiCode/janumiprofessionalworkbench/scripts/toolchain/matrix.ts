@@ -6,8 +6,8 @@
  *   day-to-day Node, read from `.node-version`, and the e2e browser's facts (roadmap T6: the locked
  *   `@playwright/test` and the Chromium it bundles). Regenerating them is an ordinary re-baseline.
  * - OBSERVED from the machine: the Edge major, the SonarLint version and the host tools' versions, each with its
- *   date. When `toolchain:check` reports drift, whoever ran it records the new value; that is an ordinary re-baseline,
- *   except for the SonarLint version, which fixes the Sonar engine: its move is governed (JAN-SONARCM D-4; S1b).
+ *   date. When the monthly review reports drift, whoever ran it records the new value, an ordinary re-baseline. The
+ *   SonarLint version is the exception: `toolchain:check` judges it, and its move is the Sonar engine's, governed (S1b).
  * - HAND-WRITTEN judgments: coupling group, floor, pin style, blockers, the instruments a component moves, the
  *   runtime each gate step runs on, and the reason for each. `toolchain:check` enforces them, so they are gate
  *   configuration: weakening, rewriting or removing one is a separately authorized act (I7).

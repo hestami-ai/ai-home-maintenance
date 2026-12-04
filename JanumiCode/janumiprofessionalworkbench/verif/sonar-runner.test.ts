@@ -169,6 +169,8 @@ const at = (root: string) => ({ env: { JPWB_SONAR_FIXTURE: root }, home: root, p
 const literal = (v: string) => v.replaceAll('.', String.raw`\.`);
 /** Another build of a pinned version: its last part one more, every earlier part the pin's. */
 const nextBuild = (v: string) => v.replace(/\d+$/, (n) => String(Number(n) + 1));
+/** The build before a pinned version: its last part one less, every earlier part the pin's. */
+const prevBuild = (v: string) => v.replace(/\d+$/, (n) => String(Number(n) - 1));
 
 describe('the pinned engine (V-1)', () => {
 	it('reads its pins from the matrix rows the runner checks', () => {
@@ -192,34 +194,47 @@ describe('the pinned engine (V-1)', () => {
 	});
 
 	it("PREDICTED RED (limb 1): an extension whose package.json names another version is refused, both versions named", () => {
-		// The folder is named for the pin; its package.json names 9.9.9, and the package.json decides.
-		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ version: '9.9.9' }))))).toMatch(
-			new RegExp(
-				`^SonarLint ${literal(pins.extension)}, the matrix's pin, is not installed under %JPWB_SONAR_FIXTURE%: found 9\\.9\\.9 \\(sonarsource\\.sonarlint-vscode-${literal(pins.extension)}-win32-x64\\)$`
-			)
-		);
+		// The folder is named for the pin; its package.json names another version, and the package.json decides. A version
+		// above the pin and one below it, so a selection that refuses one side only fails here (S1b's second review, T3,
+		// whose general form reaches this limb too).
+		for (const other of ['9.9.9', `${Number(pins.extension.split('.')[0]) - 1}.0.0`]) {
+			expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ version: other })))), other).toMatch(
+				new RegExp(
+					`^SonarLint ${literal(pins.extension)}, the matrix's pin, is not installed under %JPWB_SONAR_FIXTURE%: found ${literal(other)} \\(sonarsource\\.sonarlint-vscode-${literal(pins.extension)}-win32-x64\\)$`
+				)
+			);
+		}
 	});
 
 	it('PREDICTED RED (limb 2): another language server is refused, both versions named', () => {
-		const other = nextBuild(pins.languageServer);
-		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ languageServer: other }))))).toMatch(
-			new RegExp(`bundles language server ${literal(other)}; the matrix pins ${literal(pins.languageServer)}$`)
-		);
+		// another build above the pin and one below it: a comparison that refuses one side only fails here (S1b's second
+		// review, T3)
+		for (const other of [nextBuild(pins.languageServer), prevBuild(pins.languageServer)]) {
+			expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ languageServer: other })))), other).toMatch(
+				new RegExp(`bundles language server ${literal(other)}; the matrix pins ${literal(pins.languageServer)}$`)
+			);
+		}
 	});
 
 	it('PREDICTED RED (limb 3): another SonarJS is refused, both versions named', () => {
-		const other = nextBuild(pins.sonarjs);
-		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ sonarjs: other }))))).toMatch(
-			new RegExp(`bundles SonarJS ${literal(other)}; the matrix pins ${literal(pins.sonarjs)}$`)
-		);
+		// another build above the pin and one below it: a comparison that refuses one side only fails here (S1b's second
+		// review, T3)
+		for (const other of [nextBuild(pins.sonarjs), prevBuild(pins.sonarjs)]) {
+			expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ sonarjs: other })))), other).toMatch(
+				new RegExp(`bundles SonarJS ${literal(other)}; the matrix pins ${literal(pins.sonarjs)}$`)
+			);
+		}
 	});
 
 	it('PREDICTED RED (limb 4): another bundled JRE is refused, both versions named', () => {
-		// Every part the pin has, and one more; the JRE's folder is named for the pin, its release file names this.
-		const other = `${pins.jre}.1`;
-		expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ jre: other }))))).toMatch(
-			new RegExp(`bundles JRE ${literal(other)}; the matrix pins ${literal(pins.jre)}$`)
-		);
+		// Every part the pin has and one more, so only the whole text tells them apart; and a build below the pin, so a
+		// comparison that refuses one side only fails here (S1b's second review, T3). The JRE's folder is named for the pin,
+		// its release file names the other version.
+		for (const other of [`${pins.jre}.1`, prevBuild(pins.jre)]) {
+			expect(refusalOf(() => core.findEngine(fixturePaths(), pins, at(extensionFixture({ jre: other })))), other).toMatch(
+				new RegExp(`bundles JRE ${literal(other)}; the matrix pins ${literal(pins.jre)}$`)
+			);
+		}
 	});
 
 	it('refuses the runner under Bun, or on a Node other than the matrix records', () => {

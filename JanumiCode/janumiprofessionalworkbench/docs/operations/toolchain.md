@@ -150,8 +150,9 @@ Every worktree on this machine shares one Node, one Edge and one SonarLint, ~~so
 `toolchain:check` on every branch that carries the check until its new value is recorded (D-13).~~ and since T6
 `toolchain:check` judges one machine row, the SonarLint version (condition 7). A SonarLint that updated itself fails
 the check on every branch that carries it (D-13), and it is never recorded by hand (below); the other machine rows
-are recorded, judged by no check, and the monthly review reports their drift. *(Corrected 2026-12-03, JAN-SONARCM
-S1b.)*
+are recorded: the engine's three (check `runner`) are checked by the Sonar runner at each run, and the rest are
+judged by no check, the monthly review reporting their drift. *(Corrected 2026-12-03, JAN-SONARCM S1b, and after
+its second review.)*
 
 - **Who records it on the main line.** For a recorded row (SonarLint's move is the package below), the session that
   first meets ~~the red~~ its drift records the new observed value and its date in `matrix.json` on a branch from the
@@ -166,15 +167,16 @@ S1b.)*
 - **SonarLint is the exception** (corrected 2026-12-03, JAN-SONARCM S1b, at the sponsor's answer of that day). Its
   version fixes the Sonar engine the extension bundles (its language server, SonarJS and JRE), so a SonarLint that
   updated itself is an engine move (JAN-SONARCM D-4), not a value to record. There are two ways back to green, and
-  each changes machine software every worktree shares, so each waits for the sponsor's go-ahead between paid runs:
+  each waits for the sponsor's go-ahead between paid runs: the package, as every toolchain landing does (`REG-D-180`),
+  and a put-back, which changes machine software every worktree shares:
   - **The sponsor rules on the new version**, and it lands as a package of its own, with V-9 run again and a full
     sweep under the new engine, as S1b moved 6.3.0 to 6.4.0 (`docs/operations/sonarqube.md` §6).
-  - **The pinned version goes back through the IDE**, which holds only while the IDE's extension auto-update is off.
-    The sponsor ruled on 2026-12-04 that it stays on, so today a put-back lasts only until the IDE's next update
-    check (at each start and about every 12 hours), and the package above is the way back. If that setting
-    changes: the put-back is untested on Devin; turn the auto-update off first, or it installs the new version again
-    (on 2026-12-02 it moved SonarLint though the extension was marked pinned); install the pinned version through the
-    IDE ("Install Specific Version"), and never delete or copy an extension folder by hand: the IDE deletes the
+  - **The pinned version goes back through the IDE.** The sponsor ruled on 2026-12-04 that the IDE's extension
+    auto-update stays on, so the package above is the way back: how long a put-back would hold is not known. The pin
+    held through 29 of the IDE's update checks that named SonarLint, over nine days, and the 30th installed 6.4.0,
+    for a reason its logs do not show. If that setting changes: the put-back is untested on Devin; turn the
+    auto-update off first, or it may install the new version again; install the pinned version through the IDE
+    ("Install Specific Version"), and never delete or copy an extension folder by hand: the IDE deletes the
     folders it has marked obsolete at its next start (its log of 2026-12-02), so deleting the newer folder by hand
     leaves the older one marked, and the next start leaves no SonarLint at all. `toolchain:check` reads the highest
     extension folder, marked obsolete or not, so after a put-back it stays red until the IDE's next start removes the
@@ -182,9 +184,9 @@ S1b.)*
 
   Until one of the two is done, `toolchain:check` fails on every branch that carries it. The IDE's extension
   auto-update is the sponsor's machine setting, and the sponsor ruled on 2026-12-04 that it stays on, so each SonarLint
-  release stops `gate:fast` on every such branch until its package lands. The sponsor expects these moves to be
-  regular and mostly wanted, part of the regular updates (2026-12-04): each is an upgrade package for the "Sonar
-  runner (machine)" group, by the procedure below.
+  release the IDE installs stops `gate:fast` on every such branch until its package lands. The sponsor expects the version
+  moves of SonarLint, SonarQube and the like to be regular and mostly wanted, part of the regular updates (2026-12-04):
+  each SonarLint move is an upgrade package for the "Sonar runner (machine)" group, by the procedure below.
 - ~~**Edge until T6.** Edge's majors arrive about every two weeks. T6 moves the e2e suite to Playwright's bundled
   Chromium, which the lock pins, and takes Edge out of this.~~ **Edge since T6.** No lane runs Edge: the three
   Playwright configs run Playwright's own Chromium, which the lock pins (the `e2eBrowser` row). Edge's row records its

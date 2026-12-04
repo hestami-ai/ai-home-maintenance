@@ -34,8 +34,7 @@ components (504 at its top level, 109 nested in them), each with the SHA-512 of 
 names no jar and no JRE, so it covers none of the four parts the runner checks.
 
 Every hash this record gives of a file here (the list, and the seeds below) is of the file's committed bytes, which
-have LF line ends; a checkout that converts line ends changes them, so compare the committed blob
-(`git cat-file -p HEAD:<path> | sha256sum`).
+have LF line ends; this folder's `.gitattributes` keeps a checkout from converting them.
 
 ## The rule set
 
@@ -115,14 +114,15 @@ equals the final tree's but two: `scripts/toolchain/matrix.ts`, whose comment wa
 ## The scan of the changed files
 
 S1b changes three files in the Sonar scope. Two are a comment each, `scripts/sonar/exceptions.ts` and
-`scripts/toolchain/matrix.ts`; on S1b's tree before its review (`4308e94f` with 8 uncommitted
-paths), after a throwaway run, the runner ran over the two under the same engine as the dry run's sweep of the base:
+`scripts/toolchain/matrix.ts`, whose comment its second review corrected again; on S1b's tree with that review's
+fixes (`7e3e567d` with 8 uncommitted paths, the two files' final bytes among them), after a throwaway run,
+the runner ran over the two under the same engine as the dry run's sweep of the base:
 - `scripts/sonar/exceptions.ts`: analysed (named in the server's program lines); 0 finding(s), as before the change (0).
 - `scripts/toolchain/matrix.ts`: analysed (named in the server's program lines); 0 finding(s), as before the change (0).
 
-The third is `scripts/mutants/ledger.ts`, to which S1b's review added its 25 mutants. The server does not analyse it:
+The third is `scripts/mutants/ledger.ts`, to which S1b's two reviews added its 42 mutants. The server does not analyse it:
 in every sweep this record gives, it said *"No file to analyze"* of it, the file being above the engine's 5 MiB limit, as it still
-is. The review changed no other file in the scope; its test files are outside it.
+is. The reviews changed no other file in the scope; their test files are outside it.
 
 No finding was introduced.
 
