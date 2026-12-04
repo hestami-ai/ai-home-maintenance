@@ -813,10 +813,54 @@ function engineDrift(runs: readonly ProofRun[], pins: ReturnType<Core['pinsFromM
 	return out;
 }
 
+/**
+ * The cases of V-9's record that cite no engine run under the engine and the Node the matrix pins (JAN-SONARCM S1b).
+ * A case holds under the pinned engine when ONE engine run it cites ran under it (`engineDrift` finds nothing in it), so
+ * an engine move still re-runs V-9, and the earlier engines' runs stay in the record as what those engines did. A lint
+ * run is no engine run: it proves nothing here.
+ */
+function casesWithoutPinnedRun(proof: Register['markerProof'], pins: ReturnType<Core['pinsFromMatrix']>): string[] {
+	const pinned = new Set(proof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));
+	return proof.cases
+		.filter((c) => !c.runs.some((id) => pinned.has(id)))
+		.map((c) => `${c.id}: no engine run it cites ran under SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) on Node ${pins.node}; it cites ${c.runs.join(', ')}`);
+}
+
+/** Each citation of a run V-9's record does not hold, as `case: run`. */
+function danglingCitations(proof: Register['markerProof']): string[] {
+	const ids = new Set(proof.runs.map((r) => r.id));
+	return proof.cases.flatMap((c) => c.runs.filter((r) => !ids.has(r)).map((r) => `${c.id}: ${r}`));
+}
+
+/** The run ids V-9's record holds more than once (JAN-SONARCM S1b, after its review): the case tie finds runs by id. */
+function duplicateRunIds(proof: Register['markerProof']): string[] {
+	const seen = new Set<string>();
+	const twice = new Set<string>();
+	for (const r of proof.runs) {
+		if (seen.has(r.id)) twice.add(r.id);
+		seen.add(r.id);
+	}
+	return [...twice];
+}
+
+/**
+ * The engine runs of V-9's record under the pins that are dated before `rowDate`, the matrix's date for its `sonarlint`
+ * row (JAN-SONARCM S1b, after its second review, T1). A moved row is dated by the day its new value was first measured
+ * (TOOLCUR D-11 step 1, the dry run), so no V-9 run under it is dated before it; an earlier engine's run relabelled
+ * with the pinned engine's fields is.
+ */
+function pinnedRunsBefore(proof: Register['markerProof'], pins: ReturnType<Core['pinsFromMatrix']>, rowDate: string): string[] {
+	return proof.runs
+		.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0 && r.date < rowDate)
+		.map((r) => `${r.id}: dated ${r.date}, before ${rowDate}, the matrix's date for SonarLint ${pins.extension}`);
+}
+
 describe("V-9's record and the shared names", () => {
 	const register = JSON.parse(read(REGISTER_FILE)) as Register;
 	const names = register.sharedNames.names;
 	const pins = core.pinsFromMatrix(JSON.parse(read('scripts/toolchain/matrix.json')) as unknown);
+	const sonarlintRowDate =
+		(JSON.parse(read('scripts/toolchain/matrix.json')) as { machine: { component: string; date: string }[] }).machine.find((r) => r.component === 'sonarlint')?.date ?? '';
 
 	it('lists the 15 names F-5 counted: 12 shared with ESLint core, 2 with typescript-eslint, 1 with both', () => {
 		expect(names).toHaveLength(15);
@@ -842,20 +886,145 @@ describe("V-9's record and the shared names", () => {
 	});
 
 	it('each case cites runs the record holds', () => {
-		const ids = new Set(register.markerProof.runs.map((r) => r.id));
-		const missing = register.markerProof.cases.flatMap((c) => c.runs.filter((r) => !ids.has(r)).map((r) => `${c.id}: ${r}`));
-		expect(missing).toEqual([]);
+		expect(danglingCitations(register.markerProof)).toEqual([]);
 	});
 
-	it('every engine run of the record ran under the engine the matrix pins: an engine change re-runs V-9', () => {
-		expect(engineDrift(register.markerProof.runs, pins), 'the marker form is the engine\'s behaviour; prove it again under the new engine').toEqual([]);
+	it('each run id is held once: the case tie finds runs by id', () => {
+		expect(duplicateRunIds(register.markerProof)).toEqual([]);
+	});
+
+	// ~~it('every engine run of the record ran under the engine the matrix pins: an engine change re-runs V-9')~~, with
+	// ~~expect(engineDrift(register.markerProof.runs, pins)).toEqual([])~~: the record could keep no earlier engine's runs.
+	// RESTATED by JAN-SONARCM S1b (2026-12-03), when the engine moved to SonarLint 6.4.0 under the sponsor's ruling of that
+	// day: the tie is judged by case. An engine move still turns it red, naming each case, until V-9 is run again under the
+	// new engine; the 6.3.0 runs stay as the records of what that engine did.
+	it('every case cites an engine run under the engine and Node the matrix pins: an engine change re-runs V-9', () => {
+		expect(casesWithoutPinnedRun(register.markerProof, pins), "the marker form is the engine's behaviour; prove it again under the new engine").toEqual([]);
 	});
 
 	it('CONTROL — a run under another SonarJS is reported', () => {
-		const run = register.markerProof.runs.find((r) => r.channel === 'engine');
+		const run = register.markerProof.runs.find((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0);
 		expect(run).toBeDefined();
 		const doctored = { ...run!, engine: { ...run!.engine, sonarjs: '14.5.0.1' } };
 		expect(engineDrift([doctored], pins)).toEqual([`${doctored.id}: sonarjs 14.5.0.1, the matrix pins ${pins.sonarjs}`]);
+	});
+
+	/** A record for the CONTROLs: it holds `runs`, and each case `[id, cites]` cites the runs `cites` names. */
+	const record = (cases: readonly (readonly [string, readonly string[]])[], runs: readonly ProofRun[]): Register['markerProof'] => ({
+		$comment: 'A fixture.',
+		runs,
+		cases: cases.map(([id, cites]) => ({ id, what: 'A fixture case.', marker: '', engine: 'Nothing reported.', lint: 'Not run.', runs: cites }))
+	});
+	/** A one-case record for the case tie's CONTROLs: the case cites `cites`, and the record holds `runs`. */
+	const oneCase = (cites: readonly string[], runs: readonly ProofRun[]): Register['markerProof'] => record([['c', cites]], runs);
+	/** A run of the given channel; an engine run is under the pinned engine and Node unless `over` says otherwise. */
+	const proofRun = (id: string, channel: 'engine' | 'lint', over: Partial<ProofRun> = {}): ProofRun => ({
+		id,
+		date: '2026-12-03',
+		package: 'S1b',
+		channel,
+		...(channel === 'engine'
+			? { engine: { extension: pins.extension, languageServer: pins.languageServer, sonarjs: pins.sonarjs, jre: pins.jre }, node: pins.node }
+			: {}),
+		files: 1,
+		...over
+	});
+	const tie = (cites: readonly string[], id = 'c') =>
+		`${id}: no engine run it cites ran under SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) on Node ${pins.node}; it cites ${cites.join(', ')}`;
+	/** A run as the record's JSON carries it: `over`'s fields set, and any it sets to undefined left out. */
+	const asRecorded = (run: ProofRun, over: Readonly<Record<string, unknown>>): ProofRun => JSON.parse(JSON.stringify({ ...run, ...over })) as ProofRun;
+
+	it('CONTROL — a run that differs from the pins in one part of the engine alone is reported, by that part alone', () => {
+		const run = proofRun('p', 'engine');
+		for (const k of ['extension', 'languageServer', 'sonarjs', 'jre'] as const) {
+			const v = `${pins[k]}.1`;
+			expect(engineDrift([{ ...run, engine: { ...run.engine, [k]: v } }], pins), k).toEqual([`p: ${k} ${v}, the matrix pins ${pins[k]}`]);
+		}
+	});
+
+	it('CONTROL — a case citing a run under the pins holds; one citing only a run under another SonarJS is reported', () => {
+		const other = proofRun('other', 'engine', { engine: { extension: pins.extension, languageServer: pins.languageServer, sonarjs: '14.5.0.1', jre: pins.jre } });
+		expect(casesWithoutPinnedRun(oneCase(['e'], [proofRun('e', 'engine')]), pins)).toEqual([]);
+		expect(casesWithoutPinnedRun(oneCase(['other'], [other]), pins)).toEqual([tie(['other'])]);
+		expect(casesWithoutPinnedRun(oneCase(['other', 'e'], [other, proofRun('e', 'engine')]), pins)).toEqual([]);
+	});
+
+	it("CONTROL — by case: in one record, a case citing a run under the pins holds and a case citing only another engine's run is reported", () => {
+		const other = proofRun('other', 'engine', { engine: { extension: pins.extension, languageServer: pins.languageServer, sonarjs: `${pins.sonarjs}.1`, jre: pins.jre } });
+		const both = record([['a', ['e']], ['b', ['other']]], [proofRun('e', 'engine'), other]);
+		expect(casesWithoutPinnedRun(both, pins)).toEqual([tie(['other'], 'b')]);
+	});
+
+	it('CONTROL — a run on another Node is not under the pins', () => {
+		expect(casesWithoutPinnedRun(oneCase(['n'], [proofRun('n', 'engine', { node: '24.15.0' })]), pins)).toEqual([tie(['n'])]);
+		// another build of the pinned Node: a comparison of its first two parts alone fails here (S1b's second review, T4)
+		const nextNode = pins.node.replace(/\d+$/, (n) => String(Number(n) + 1));
+		expect(casesWithoutPinnedRun(oneCase(['n'], [proofRun('n', 'engine', { node: nextNode })]), pins)).toEqual([tie(['n'])]);
+	});
+
+	it('CONTROL — a run that records no engine is not under the pins', () => {
+		expect(casesWithoutPinnedRun(oneCase(['x'], [asRecorded(proofRun('x', 'engine'), { engine: undefined })]), pins)).toEqual([tie(['x'])]);
+	});
+
+	it('CONTROL — a run that records no Node is not under the pins', () => {
+		expect(casesWithoutPinnedRun(oneCase(['x'], [asRecorded(proofRun('x', 'engine'), { node: undefined })]), pins)).toEqual([tie(['x'])]);
+	});
+
+	it('CONTROL — a lint run is no engine run: a case citing only one is reported', () => {
+		expect(casesWithoutPinnedRun(oneCase(['l'], [proofRun('l', 'lint')]), pins)).toEqual([tie(['l'])]);
+	});
+
+	it('CONTROL — a run whose channel is neither engine nor lint is no engine run', () => {
+		expect(casesWithoutPinnedRun(oneCase(['E'], [asRecorded(proofRun('E', 'engine'), { channel: 'Engine' })]), pins)).toEqual([tie(['E'])]);
+	});
+
+	it('CONTROL — a case citing no run is reported, beside a run under the pins', () => {
+		expect(casesWithoutPinnedRun(oneCase([], [proofRun('e', 'engine')]), pins)).toEqual([tie([])]);
+	});
+
+	// ~~it("CONTROL — the record without S1b's four 6.4.0 runs names each of its 14 cases")~~, with
+	// ~~expect([...s1b]).toEqual(['S1b-engine-ts', 'S1b-engine-js', 'S1b-engine-e2e', 'S1b-engine-v9f'])~~ and
+	// ~~expect(register.markerProof.cases).toHaveLength(14)~~: it would fail, the record right, once the next engine's runs
+	// were recorded. RESTATED by JAN-SONARCM S1b after its review (2026-12-03). It checks the tie's code, not the record:
+	// it drops the runs the tie counts as under the pins, so on any record every case must be reported (S1b's second
+	// review, T1), and a tie that reports only its first case fails it alone. That no earlier engine's run is relabelled
+	// under the pins is the record's own test, below.
+	it('CONTROL — the record without its runs under the pins names every one of its cases', () => {
+		const pinned = new Set(register.markerProof.runs.filter((r) => r.channel === 'engine' && engineDrift([r], pins).length === 0).map((r) => r.id));
+		expect(pinned.size).toBeGreaterThan(0);
+		const before: Register['markerProof'] = {
+			...register.markerProof,
+			runs: register.markerProof.runs.filter((r) => !pinned.has(r.id)),
+			cases: register.markerProof.cases.map((c) => ({ ...c, runs: c.runs.filter((id) => !pinned.has(id)) }))
+		};
+		expect(casesWithoutPinnedRun(before, pins).map((m) => m.slice(0, m.indexOf(':')))).toEqual(register.markerProof.cases.map((c) => c.id));
+	});
+
+	it('CONTROL — a case citing a run the record does not hold is named', () => {
+		expect(danglingCitations(oneCase(['e', 'ghost'], [proofRun('e', 'engine')]))).toEqual(['c: ghost']);
+	});
+
+	it('CONTROL — a run id held twice is named', () => {
+		const twice = [proofRun('x', 'engine'), proofRun('x', 'engine', { node: '24.15.0' }), proofRun('y', 'lint')];
+		expect(duplicateRunIds(oneCase(['x'], twice))).toEqual(['x']);
+		// an engine run and a lint run sharing an id, and runs under two engines sharing one (S1b's second review, T2)
+		expect(duplicateRunIds(oneCase(['x'], [proofRun('x', 'engine'), proofRun('x', 'lint')]))).toEqual(['x']);
+		const otherEngine = proofRun('x', 'engine', { engine: { extension: pins.extension, languageServer: pins.languageServer, sonarjs: `${pins.sonarjs}.1`, jre: pins.jre } });
+		expect(duplicateRunIds(oneCase(['x'], [proofRun('x', 'engine'), otherEngine]))).toEqual(['x']);
+	});
+
+	it("no engine run under the pins is dated before the matrix's date for its SonarLint row: no earlier run is relabelled", () => {
+		expect(sonarlintRowDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		expect(pinnedRunsBefore(register.markerProof, pins, sonarlintRowDate)).toEqual([]);
+	});
+
+	it("CONTROL — an earlier run relabelled under the pins is reported; one dated on the row's day, or under another engine, is not", () => {
+		const relabelled = proofRun('old', 'engine', { date: '2026-11-17' });
+		const sameDay = proofRun('same', 'engine', { date: sonarlintRowDate });
+		const otherEngine = proofRun('other', 'engine', { date: '2026-11-17', engine: { extension: pins.extension, languageServer: pins.languageServer, sonarjs: `${pins.sonarjs}.1`, jre: pins.jre } });
+		expect(pinnedRunsBefore(record([['c', ['old', 'same', 'other']]], [relabelled, sameDay, otherEngine]), pins, sonarlintRowDate)).toEqual([
+			`old: dated 2026-11-17, before ${sonarlintRowDate}, the matrix's date for SonarLint ${pins.extension}`
+		]);
 	});
 });
 

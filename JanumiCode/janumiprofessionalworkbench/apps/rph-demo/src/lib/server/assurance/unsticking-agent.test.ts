@@ -74,3 +74,61 @@ describe('⭐⭐ L17b1 (D75) — the Unsticking Agent’s prompt and answer', ()
 		expect(readStepBack('Try reading in chunks.'), 'prose was read as a step-back').toEqual({ ok: false, why: 'the answer does not parse as one JSON object' });
 	});
 });
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's rulings in `l17b4-facts.md` §86) — THE STEP-BACK READ
+// FROM INSIDE THE EXECUTOR'S ENVELOPE, as Pi gives every answer, by the same one definition as the Hypothesizer's diagnosis. No step-back has been
+// recorded in a measurement, so its envelope is the form's own (`STEP_BACK_FORM`) inside the executor's.
+describe('⭐⭐ L17b7b (D99) — the step-back read from inside the executor’s envelope', () => {
+	const STEP_BACK = {
+		questions: [{ reconsider: 'the reader', question: 'What does the reader assume about a pipe?' }],
+		facts: [{ fact: 'The reader calls fstat first.', source: 'src/reader.ts' }]
+	};
+	/** The executor's envelope around a work product, its rationale an account (`EXECUTION_CONTRACT_PROMPT`'s form). */
+	const envelope = (workProduct: unknown): string =>
+		JSON.stringify({ workProduct, rationale: { rationale: 'An account.', assumptions: [], limitations: [], residualUncertainty: [] } });
+
+	it('⛔ RED FIRST — L17b7b (D99): a step-back in the executor’s envelope is read, its questions and its facts, each fact with its source; one whose work product is not one JSON object is not read, the reason naming the work product', () => {
+		expect.soft(readStepBack(envelope(STEP_BACK)), 'the step-back is not read from inside its envelope').toEqual({ ok: true, stepBack: STEP_BACK });
+		expect
+			.soft(readStepBack(envelope('Try reading in chunks.')), 'a work product that does not parse was read, or its reason is not the work product’s')
+			.toEqual({ ok: false, why: 'the answer’s work product does not parse as one JSON object' });
+	});
+
+	it('⭑ CONTROL — L17b7b (D99): a step-back with no envelope reads as today, bare and fenced', () => {
+		expect.soft(readStepBack(JSON.stringify(STEP_BACK)), 'a bare step-back does not read as today').toEqual({ ok: true, stepBack: STEP_BACK });
+		expect
+			.soft(readStepBack(['```json', JSON.stringify(STEP_BACK), '```'].join('\n')), 'a fenced bare step-back does not read as today')
+			.toEqual({ ok: true, stepBack: STEP_BACK });
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — the lead's §90 ruling 2 (`REG-F-691`'s rule; `l17b4-facts.md` §89.4) — A STEP-BACK OF ANOTHER SHAPE IS READ,
+// NEVER A THROW: the two shape guards of the step-back's one definition (`stepBackOf`, one line), which both readers stand on. At the stage
+// (`readStepBack`) a throw would come inside the helper's parse, so the part would be recorded as the helper's failure, its answer, its exchange and its
+// commands lost; in a successor's turn it would throw out of the turn. Each read is settled first, a throw kept as its words.
+// ⭑ The code already holds each guard, so each test is green at the staged code, and its red is its mutant's, observed.
+describe('⭐⭐ L17b7b (the lead’s §90 ruling 2) — a step-back of another shape is read, never a throw', () => {
+	/** The executor's envelope around a work product, its rationale an account (`EXECUTION_CONTRACT_PROMPT`'s form). */
+	const envelope = (workProduct: unknown): string =>
+		JSON.stringify({ workProduct, rationale: { rationale: 'An account.', assumptions: [], limitations: [], residualUncertainty: [] } });
+	/** The reader's result, or its throw as words. */
+	const settled = (answer: string): unknown => {
+		try {
+			return readStepBack(answer);
+		} catch (e) {
+			return { threw: String(e) };
+		}
+	};
+	const FACT = { fact: 'The reader calls fstat first.', source: 'src/reader.ts' };
+
+	it('⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a step-back with no list of questions is read with none, its facts as they are', () => {
+		expect(settled(envelope({ facts: [FACT] })), 'a step-back with no questions is not read with none').toEqual({ ok: true, stepBack: { questions: [], facts: [FACT] } });
+	});
+
+	it('⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a null among a step-back’s facts is read as a fact with no words and no source, the others as they are', () => {
+		expect(settled(envelope({ questions: [], facts: [null, FACT] })), 'a null among the facts is not read as an empty one').toEqual({
+			ok: true,
+			stepBack: { questions: [], facts: [{ fact: '', source: '' }, FACT] }
+		});
+	});
+});

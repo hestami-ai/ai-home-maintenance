@@ -1,0 +1,8 @@
+// V-9 completion (g0): S6582, unmarked.
+export interface Box {
+	readonly inner?: { readonly value: number };
+}
+
+export function chain(box: Box | undefined): number | undefined {
+	return box && box.inner && box.inner.value;
+}

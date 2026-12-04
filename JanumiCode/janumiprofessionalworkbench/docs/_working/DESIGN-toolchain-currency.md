@@ -621,7 +621,7 @@ and the order of the first upgrades, as a preview for the roadmap.
   - **Observed**: versions read from the machine (the running Node and Bun, the Edge major, SonarLint, Java, the
     agent CLIs, the Ollama server) and from the platform and janumicode_v2, with what each component was tested on
     and its support window. When `toolchain:check` reports drift, whoever ran it records the new observed version
-    with its date.
+    with its date. Not the SonarLint version: its move is the Sonar engine's, governed *(amended 2026-12-03, `JAN-SONARCM` S1b: Appendix B)*.
   - **Hand-written**: the coupling group, the floor, the pin style, the blockers, the instruments it moves, and the
     reason for each. These are the judgments `toolchain:check` enforces; I7 says which changes to them need separate
     authority.
@@ -773,7 +773,7 @@ and the order of the first upgrades, as a preview for the roadmap.
   (F-3).
 - **Separate authority.** Step 4 always needs a sponsor ruling (I3). Step 8 needs separate authority when it weakens,
   rewrites or removes a hand-written matrix field that no existing ruling covers (I7). A routine upgrade that moves
-  only generated and observed fields needs neither.
+  only generated and observed fields needs neither; a move of the SonarLint version is not routine *(amended 2026-12-03, `JAN-SONARCM` S1b: Appendix B)*.
 - **Why (b).** A red after a batch upgrade cannot be traced to one change, and F-11's silent instruments are caught
   only by comparing before and after one change.
 
@@ -855,7 +855,7 @@ and the order of the first upgrades, as a preview for the roadmap.
     before its next gate run.
   - **A self-updated machine tool** (an Edge major; a SonarLint update) fails `toolchain:check` on every branch
     carrying T0 until its new observed version is recorded. Recording it is an ordinary re-baseline (I7), committed on
-    the main line and merged into live branches. T6 takes Edge out of this.
+    the main line and merged into live branches. T6 takes Edge out of this. A SonarLint update fails the check the same way but is not recorded: it moves the Sonar engine, which needs the sponsor's ruling and a package of its own, or the pinned version put back *(amended 2026-12-03, `JAN-SONARCM` S1b: Appendix B)*.
   - T4's re-anchors edit `scripts/mutants/ledger.ts`, to which the other session appends entries; T4 is timed between
     paid runs too.
 - **With `JAN-SONARCM`.**
@@ -889,7 +889,7 @@ and the order of the first upgrades, as a preview for the roadmap.
   attributed in a register entry, and processed at the authority grade of the behaviour it protects, today the
   sponsor's. Adding a row or a blocker is authorship, DOC-004's own non-example. Moving a value as an existing ruling
   directs (the day-to-day Node to the newest 24.x patch, D-1) applies that ruling. Generated and observed fields are
-  records of fact: they are regenerated or recorded in the same commit, as ordinary re-baselines.
+  records of fact: they are regenerated or recorded in the same commit, as ordinary re-baselines, the SonarLint version excepted *(amended 2026-12-03, `JAN-SONARCM` S1b: Appendix B)*.
 
 ---
 
@@ -989,7 +989,7 @@ check asserts its message, so that the red proves which condition failed.
    VS Code moves to Node 26 late, the floor must move under time pressure.
 5. **One machine serves every worktree.** Once T0 is on the main line, the machine's Node move and each Edge major
    fail `toolchain:check` on every live branch at once, the other session's included. D-13 contains this (the Node
-   move lands with T1a; a new observed version is recorded as an ordinary re-baseline), and T6 takes Edge out of it.
+   move lands with T1a; a new observed version is recorded as an ordinary re-baseline, a SonarLint version excepted), and T6 takes Edge out of it *(amended 2026-12-03, `JAN-SONARCM` S1b: Appendix B)*.
    If the friction still leads people to skip the check, it fails as a guard.
 6. **Bun 1.3.14 has no backport policy.** A Bun security issue could force 1.4 before T5 is evaluated. The monthly
    review must watch Bun's advisories, and QT2's answer would then be overtaken.
@@ -1075,3 +1075,54 @@ lead's measurements). "Proposed pin" applies D-8.
 | System Edge | e2e (machine) | `channel: 'msedge'` | 157.0.4341.42 (.46 staged) | observed; major checked | T6 |
 | SonarLint, SonarJS | Sonar runner (machine) | not in the repository | 6.3.0; 14.4.0.46458 | observed; checked | `JAN-SONARCM` |
 | VS Code | VS Code (new) | no extension yet | 1.145.0 on Node 24.22.0 (`.npmrc`); the installed 1.145.3 runs 24.22.1 (measured) | floor 1.123.0 | (F-5) |
+
+## Appendix B. Amendments
+
+### B1. A SonarLint update moves the Sonar engine: governed, not ordinary (2026-12-03)
+
+*Amended by the toolchain session in `JAN-SONARCM` package S1b, at the sponsor's answer of 2026-12-03, verbatim: "Yes
+to both: fix the rule in S1b, and run the review."* The question it answered was put that day at 22:23Z, and recalled
+at 22:46Z as "whether S1b may correct the self-update rule": "May S1b correct that rule (the page, the matching design
+lines and the matrix's note)? I lean yes." It asked again, for S1b, what the session had asked at 19:46Z for S4's Step
+17 about the page and the note. On 2026-12-04 the session asked once more whether the fix covers this design, saying
+wrongly that its questions had named only the page and the note; the sponsor answered "1 - agree", which confirms what
+the answer of 2026-12-03 gave (S1b's second review).
+
+The five amended lines keep their numbers, which the roadmap cites, and each ends with a marker pointing here: D-7
+(line 624), D-11 (776), D-13 (858), I7 (892) and §8's item 5 (992). D-13's first line (856), struck at first, stands
+as written: a SonarLint update does fail the check (S1b's review).
+
+D-7, D-11, D-13, I7 and §8's item 5 said a new SonarLint version is recorded as an ordinary re-baseline, like any
+observed value. But the SonarLint version fixes the engine the extension bundles (its language server, SonarJS and
+JRE), so recording it moves the engine, and `JAN-SONARCM` D-4 makes a re-baseline under a new engine version "a
+governed act, filed with a ruling" (`docs/_working/DESIGN-sonar-configuration-management.md:534-535`). The two rules
+met on 2026-12-02, when the IDE's own extension auto-update moved SonarLint from 6.3.0 to 6.4.0, though the extension
+was marked pinned, and `toolchain:check` failed on every branch carrying T0.
+
+The rule now: a SonarLint version that moved is not recorded by hand. Either the sponsor rules on the move, which then
+lands as a package of its own, with V-9 run again and a full sweep under the new engine (as S1b moved 6.3.0 to 6.4.0),
+or the pinned version is put back through the IDE. The sponsor ruled on 2026-12-04 that the IDE's extension
+auto-update stays on ("3 - should stay on"), so the package is the way back: how long a put-back would hold is not
+known, for the pin held through 29 of the IDE's update checks that named SonarLint, over nine days, and the 30th
+installed 6.4.0, for a reason the IDE's logs do not show. The put-back is untested on Devin. The IDE's extension
+auto-update must be off first, or it may move the version again. The version goes back through the IDE, never by
+deleting or copying an extension folder by hand: the IDE deletes the folders it has marked obsolete at its next start,
+so a hand deletion of the newer folder would leave the older one marked and, after that start, no SonarLint at all.
+And `toolchain:check` reads the highest extension folder, marked obsolete or not, so after a put-back it stays red
+until that start. A put-back changes machine software every worktree shares, so it waits for the sponsor's go-ahead
+between paid runs (`:849`); a package lands between paid runs with the sponsor's go-ahead, as every toolchain landing
+does (`REG-D-180`). Until one of the two is done, `toolchain:check` fails on every branch carrying T0: since T6 the
+SonarLint version is the one machine row condition 7 judges, the others being recorded with the check kind `none` or
+`runner`. The other observed values stay ordinary re-baselines: the Edge major, the host tools and the agent CLIs,
+recorded when the monthly review reports their drift, and the VS Code installs, which neither the check nor the review
+compares with the machine. D-9's note stands as written: SonarLint decides no `gate:fast` step's result, and condition
+7, which checks it, stops `gate:fast` when it moves.
+
+On 2026-12-04 the sponsor was asked, verbatim, "Should `toolchain:check` stop failing when SonarLint updates itself?",
+and answered, verbatim: "2 - version updates related to SolarLint, SolarQube, etc. will be regular and desired for the
+most part so that will just have to be part of our regular updates." So condition 7 stands, and the version moves of
+SonarLint, SonarQube and the like are regular updates. Today the matrix pins one of them, SonarLint, whose move is
+D-11's package for the "Sonar runner (machine)" coupling group, as S1b ran it, with `gate:fast` red on every branch
+carrying T0 from the IDE's update until the package lands; no SonarQube server is used (`JAN-SONARCM` D-8). Each engine
+move stays governed (`JAN-SONARCM` D-4) until the sponsor says otherwise: "for the most part" leaves room for a move
+the sponsor does not want.

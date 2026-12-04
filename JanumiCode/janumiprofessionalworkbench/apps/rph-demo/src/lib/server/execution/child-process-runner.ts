@@ -272,7 +272,7 @@ import {
  * output is under the control of whatever the model chose to run. ⚠ Deliberately NOT injectable — a cap a
  * caller can raise is a cap, and the guarantee here is that no run can be made unbounded from outside this file.
  */
-const CAPTURE_CAP_BYTES = 64 * 1024;
+export const CAPTURE_CAP_BYTES = 64 * 1024;
 
 /** Where a run's captures go in the output workspace. ⭐ Phase 8: exported for the REPLAYED runner's one layout. */
 export const CAPTURE_DIRECTORY = 'captures';
@@ -350,6 +350,22 @@ const INHERITED_ENVIRONMENT_NAMES = [
 	'LC_ALL',
 	'TZ'
 ];
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — design D97 (the lead's §64 ruling 6; §66 ruling 4) — THE CAP ABOVE, EXPORTED READ-ONLY (~~`const
+ * CAPTURE_CAP_BYTES`~~), so the Hypothesizer's task says the cut it makes: an importer holds a binding it cannot assign, so the cap is still set in
+ * this file alone and its guarantee stands. AND A BYTE COUNT IN WORDS: its digits, its thousands separated by a comma, built with no locale API, so the
+ * words are the same whatever locale the host runs under (65,536, never 65.536). ⛔ Only a whole count of bytes, none or more, no larger than the
+ * largest safe integer: anything else is refused (a `RangeError`), never written as digits it is not. ⚠ Placed after the environment list, not beside
+ * the cap: the list's first line is pinned (`scripts/phase7/runner-environment.ts`, `MIRRORED_FROM`), and a line added above it would move it.
+ */
+export function byteCountWords(bytes: number): string {
+	if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError(`a byte count is a whole number of bytes, none or more: ${String(bytes)} is not`);
+	const digits = String(bytes);
+	let words = '';
+	for (let i = 0; i < digits.length; i++) words += (i > 0 && (digits.length - i) % 3 === 0 ? ',' : '') + digits.charAt(i);
+	return words;
+}
 
 /** What a host must STATE to get a real runner. Every field is required — this seam's rule since Phase 1. */
 export interface ChildProcessRunnerInput {

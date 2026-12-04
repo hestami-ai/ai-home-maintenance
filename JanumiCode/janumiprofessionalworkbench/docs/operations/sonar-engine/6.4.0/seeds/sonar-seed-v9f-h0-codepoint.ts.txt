@@ -1,0 +1,4 @@
+// V-9 completion (h0): S7758, unmarked.
+export function first(s: string): number {
+	return s.charCodeAt(0);
+}

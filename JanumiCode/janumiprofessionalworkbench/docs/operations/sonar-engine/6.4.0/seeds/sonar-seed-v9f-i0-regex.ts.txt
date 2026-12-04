@@ -1,0 +1,4 @@
+// V-9 completion (i0): S6325, unmarked.
+export function matcher(): RegExp {
+	return new RegExp('abc');
+}

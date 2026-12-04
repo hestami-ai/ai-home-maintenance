@@ -23,6 +23,8 @@ import {
 	type DiagnosisForTurn,
 	type StepBackForTurn
 } from './successor-feedback.js';
+// ⭐ L17b7b (D99; the lead's §90 ruling 2) — the one reader of a round's diagnosis and step-back records, read back against their hash.
+import { stageAnswerOf } from '../assurance/assurance-stage-records.js';
 
 const CHAPTERS: readonly ChapterForTurn[] = [
 	{
@@ -83,7 +85,9 @@ describe('⭐⭐ L17b1 (D77, D87) — the faulty unit’s successor’s first tu
 				'The diagnosis (art_dx) — advice, not a verdict:',
 				'- Source’s reader treats a pipe as a file. (points to pwu_src)',
 				'- The verification’s harness may close standard input early.',
-				'It names pwu_src as the unit whose work most likely holds the fault.',
+				// ⭐ RESTATED (L17b7; the lead's §64 ruling 7; D97): ~~'It names pwu_src as the unit whose work most likely holds the fault.'~~ — the diagnosis now
+				// names the earliest unit whose work must change for the fault to go.
+				'It names pwu_src as the earliest unit whose work must change for the fault to go.',
 				'How sure it is: fairly sure: the reader fails alone, outside the harness',
 				'',
 				'Its guidance on how you might proceed — advice only, which changes nothing of this unit’s definition, its outputs or its criteria:',
@@ -97,6 +101,20 @@ describe('⭐⭐ L17b1 (D77, D87) — the faulty unit’s successor’s first tu
 			].join('\n')
 		);
 		expect(feedback?.crossUnit, 'the turn is not said to carry another unit’s findings (REG-D-170)').toBe(true);
+	});
+
+	// ⭐⭐ L17b7 (the lead's §64 ruling 7; D97) — THE DIAGNOSIS'S NULL BRANCH, held by no test before: a diagnosis that names no unit tells the successor it
+	// could not tell which unit's work must change for the fault to go.
+	it('⛔ RED FIRST — L17b7 (D97): a diagnosis that names no unit tells the faulty unit’s successor it could not tell which unit’s work must change for the fault to go', () => {
+		const feedback = successorFeedback({
+			for: { kind: 'FAULTY_SUCCESSOR', failedCriteria: CRITERIA, tacticRecordPath: PATH },
+			chapters: CHAPTERS,
+			diagnosis: { ...DIAGNOSIS, named: null },
+			stepBack: STEP_BACK
+		});
+		const lines = feedback?.text.split('\n') ?? [];
+		expect(lines, 'the successor is not told the diagnosis could not tell which unit’s work must change').toContain('It could not tell which unit’s work must change for the fault to go.');
+		expect.soft(lines, 'the old words are still there').not.toContain('It could not tell which unit’s work holds the fault.');
 	});
 
 	it('⛔ RED FIRST — the two parts package L17b2 fills are rendered only when handed in, after the step-back and before the request; absent, nothing', () => {
@@ -414,5 +432,34 @@ describe('⭐⭐ L17b1 (D77, option D) — the tactic record: read, recorded and
 		const files = deliverableFiles(baseline, await takeManifest(workspace));
 
 		expect(files.map((f) => f.path), 'a view lists a tactic record').toEqual(['src/reader.ts']);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 and the lead's §90 ruling 2 (`REG-F-691`'s rule; `l17b4-facts.md` §89.4) — A ROUND'S RECORD READ
+// BACK AGAINST ITS HASH, BY THE ONE READING (`stageAnswerOf`), as the successor's turn reads the round's diagnosis and step-back: its bytes gone, or no
+// longer hashing to the record, it reads as none and its part is left out, never a throw out of each successor's feedback of the round. Over the real
+// content store; each read settled first, a throw kept as its words. ⭑ The code already holds the guard, so the test is green at the staged code,
+// and its red is its mutant's, observed.
+describe('⭐⭐ L17b7b (D99; the lead’s §90 ruling 2) — a round’s record read back against its hash, by the one reading', () => {
+	it('⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a record whose bytes are gone, or no longer hash to it, reads as none, never a throw; read back whole, it is read from inside its envelope', async () => {
+		const store = createInMemoryArtifactStore();
+		const put = (bytes: string) => store.put({ tenantPrefix: 'tnt-test', bytes, mediaType: 'application/json', purgeability: 'RETAINED_BY_PARTICIPATION' });
+		const held = await put(JSON.stringify({ workProduct: { named: 'pwu_src', guidance: 'Build the reader in parts.' }, rationale: 'An account.' }));
+		const other = await put(JSON.stringify({ workProduct: { named: 'pwu_ver' }, rationale: 'Another account.' }));
+		const settled = (rec: { readonly storageKey: string; readonly contentHash: string }) =>
+			stageAnswerOf(store, rec).then(
+				(value) => ({ value }),
+				(e: unknown) => ({ threw: String(e) })
+			);
+
+		expect
+			.soft(await settled(held), 'arrangement: a record read back whole is not read from inside its envelope')
+			.toEqual({ value: { named: 'pwu_src', guidance: 'Build the reader in parts.' } });
+		expect
+			.soft(await settled({ storageKey: `${held.storageKey}-gone`, contentHash: held.contentHash }), 'a record whose bytes are gone does not read as none')
+			.toStrictEqual({ value: undefined });
+		expect
+			.soft(await settled({ storageKey: other.storageKey, contentHash: held.contentHash }), 'a record whose bytes no longer hash to it does not read as none')
+			.toStrictEqual({ value: undefined });
 	});
 });

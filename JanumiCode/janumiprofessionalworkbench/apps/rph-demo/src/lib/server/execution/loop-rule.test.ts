@@ -11,7 +11,8 @@
 //     re-run in place (D71); naming an earlier candidate, the work sent back to that unit alone (D72); naming none, or a diagnosis refused,
 //     failing or not run, the person's choice — the re-run beside every candidate.
 import { describe, expect, it } from 'vitest';
-import { wayBackChoice, type RoundReading } from './loop-rule.js';
+// ⭐ L17b7 (D96) — ~~`import { wayBackChoice, type RoundReading } from './loop-rule.js';`~~: and the way back on no action, and its case's words.
+import { noActionCaseWords, wayBackChoice, wayBackIfNoAction, type RoundReading } from './loop-rule.js';
 
 const SOURCE = { id: 'pwu_source', title: 'Source Construction' };
 const TESTS = { id: 'pwu_tests', title: 'Unit Test Suite' };
@@ -149,5 +150,67 @@ describe('⭐⭐ L17b2 (D82, D75; the lead’s r26 (1), r26a) — no way back be
 			because: 'NOT_CONCLUDED_TWICE'
 		});
 		expect.soft(wayBackChoice(round({ stageRunning: false, stepBackNotRecorded: false }))).toEqual({ kind: 'SEND_BACK', candidate: SOURCE });
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — design D96 (`REG-D-205` (1); `REG-F-692`; the lead's §64 rulings 1 and 2) — THE WAY BACK A CONCLUDED ANSWER
+// THAT RECOMMENDS NOTHING GIVES THE ROUND, by the rule's own choice over the round's reading as read (the hold released, the step-back's gate passed and
+// that answer appended as the latest ask), and THE CASE'S WORDS the Historian's prompt states, the lead's: four forms, the person's choice split by what
+// the round offers (`offersRerunInPlace`, `sendBackCandidatesOf`).
+describe('⭐⭐ L17b7 (D96) — the way back a concluded answer recommending nothing gives, and its words', () => {
+	const REQUESTED = { concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: 'a person must decide' } } as const;
+	const UNCONCLUDED = { concluded: false, recommendedControlAction: null } as const;
+	const AS_THE_STAGE_READS = { stageRunning: true, stepBackNotRecorded: true, historianAsks: [] };
+
+	it('⛔ RED FIRST — L17b7 (D96): a concluded answer recommending nothing gives the rule’s own way back by the diagnosis — the re-run in place, the send-back to the named unit, or a person’s choice — the hold, a pending step-back and the earlier asks aside; and RUN_STAGE where the round has no chapter part', () => {
+		expect(wayBackIfNoAction(round({ ...AS_THE_STAGE_READS, diagnosis: { status: 'recorded', named: 'pwu_verification' } })), 'the rejected unit named').toEqual({ kind: 'RERUN_IN_PLACE' });
+		expect.soft(wayBackIfNoAction(round({ ...AS_THE_STAGE_READS, historianAsks: [REQUESTED] })), 'an earlier unit named, after an ask for the sponsor').toEqual({ kind: 'SEND_BACK', candidate: SOURCE });
+		expect.soft(wayBackIfNoAction(round({ ...AS_THE_STAGE_READS, historianAsks: [UNCONCLUDED, UNCONCLUDED], diagnosis: { status: 'recorded', named: null } })), 'none named, after two unconcluded asks').toEqual({
+			kind: 'PERSON_CHOOSES',
+			rerunInPlace: true,
+			candidates: [SOURCE, TESTS]
+		});
+		expect.soft(wayBackIfNoAction(round({ ...AS_THE_STAGE_READS, diagnosis: { status: 'failing', named: SOURCE.id } })), 'a diagnosis failing').toEqual({
+			kind: 'PERSON_CHOOSES',
+			rerunInPlace: true,
+			candidates: [SOURCE, TESTS]
+		});
+		expect.soft(wayBackIfNoAction(round({ ...AS_THE_STAGE_READS, stageRan: false })), 'the function’s other kind: a round with no chapter part').toEqual({ kind: 'RUN_STAGE' });
+	});
+
+	// ⭐ The lead's §64, found besides 2, and question 3's case — A PERSON'S CHOICE CAN OFFER NOTHING: a rejected unit no model does the work of (no re-run
+	// in place) whose work used no other unit's (no candidate) gives the person's choice with no way back in it, whether the diagnosis names none or the
+	// rejected unit itself; and the rejected unit named where no re-run in place is offered gives the person's choice among the candidates.
+	it('⛔ RED FIRST — L17b7 (D96): a person’s choice can offer nothing — with no re-run in place and no candidate, a concluded answer recommending nothing gives the person’s choice with no way back in it, the diagnosis naming none or the rejected unit itself; and the rejected unit named where no re-run in place is offered gives the person’s choice among the candidates', () => {
+		const NOTHING_OFFERED = { ...AS_THE_STAGE_READS, rerunInPlaceOffered: false, candidates: [] };
+		for (const named of [null, 'pwu_verification'])
+			expect.soft(wayBackIfNoAction(round({ ...NOTHING_OFFERED, diagnosis: { status: 'recorded', named } })), `nothing offered, the diagnosis naming ${String(named)}`).toEqual({
+				kind: 'PERSON_CHOOSES',
+				rerunInPlace: false,
+				candidates: []
+			});
+		expect.soft(
+			wayBackIfNoAction(round({ ...AS_THE_STAGE_READS, rerunInPlaceOffered: false, diagnosis: { status: 'recorded', named: 'pwu_verification' } })),
+			'the rejected unit named, no re-run in place offered'
+		).toEqual({ kind: 'PERSON_CHOOSES', rerunInPlace: false, candidates: [SOURCE, TESTS] });
+	});
+
+	it('⛔ RED FIRST — L17b7 (D96): the case’s words, the lead’s, in four forms — the re-run in place, the send-back naming its unit, a person’s choice with a way back offered, and a person’s choice with none offered', () => {
+		expect(noActionCaseWords({ kind: 'RERUN_IN_PLACE' }), 'the re-run in place').toBe(
+			'the way back that follows from the diagnosis is then offered — the rejected unit’s own work re-run in place, with its reviews’ findings — and the loop goes on'
+		);
+		expect.soft(noActionCaseWords({ kind: 'SEND_BACK', candidate: SOURCE }), 'the send-back').toBe(
+			'the way back that follows from the diagnosis is then offered — the work of "Source Construction" (pwu_source), and of every started unit its work reached, redone by replacement — and the loop goes on'
+		);
+		for (const offered of [
+			{ rerunInPlace: true, candidates: [] },
+			{ rerunInPlace: false, candidates: [SOURCE] }
+		])
+			expect.soft(noActionCaseWords({ kind: 'PERSON_CHOOSES', ...offered }), `a person’s choice, a way back offered: ${JSON.stringify(offered)}`).toBe(
+				'no way back follows from the diagnosis, so a person then chooses the way back from what the round offers'
+			);
+		expect.soft(noActionCaseWords({ kind: 'PERSON_CHOOSES', rerunInPlace: false, candidates: [] }), 'a person’s choice, none offered').toBe(
+			'no way back follows from the diagnosis and the round offers none, so a person then decides what happens next'
+		);
 	});
 });

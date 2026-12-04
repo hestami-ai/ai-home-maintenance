@@ -24,6 +24,11 @@
 // producer answering as Pi's adapter does, with the stops of the messages its answer was gathered from, where a case gives them (`seam.gatheredFrom`),
 // or as a result with no such field — the fail-safe's case (the lead's ruling 2 on Stage 1's writing); and a content-store key a case makes unreadable
 // (`seam.unreadable`, `getArtifactStore`). A helper's copy is listed at its turn (`onPi`'s `recordFiles`).
+// ⭐ PACKAGE L17b7b (design D99; `REG-F-704`; `REG-F-706`) — THE STAND-IN PI ANSWERS IN THE EXECUTOR'S ENVELOPE, as the real one does (`inEnvelope`), each
+// helper's answer its work product; a case that says `asGiven` gives its answers as they are — a bare form, a fenced one, or a recorded answer already in
+// its envelope; and `runs`, the commands the Hypothesizer's turn reports through the host's real observer. The recorded answer is `case9-7`'s, the
+// fixture `verif/fixtures/assurance-stage/case9-7/` (its source and its masking in `assurance/hypothesizer.test.ts`'s header), its three unit ids
+// written as this file's.
 // ⛔ HERMETIC: devin's exec seam starts nothing; no process is started; PATH finds no program; the decision model is the product's double.
 import { vi } from 'vitest';
 
@@ -122,12 +127,26 @@ const seam = vi.hoisted(() => ({
 	openThrows: undefined as undefined | { readonly value: unknown },
 	/**
 	 * ⭐ L17b2 (D73, D86) — what devin answers as the Historian, given its prompt: its answer's text, the session export it writes, or a failure of the
-	 * call; undefined, a clean answer — every criterion met, nothing recurring, nothing recommended — and an export with no step.
+	 * call; undefined, a clean answer — every criterion met, nothing recurring, nothing recommended — and an export with no step. ⭐ L17b4 (D93) — or the
+	 * very value its program is to throw (`rejects`), an error in execFile's shape, where a case needs the failure's code, signal and words.
 	 */
+	// ⭐ L17b6 round 5 (the lead's §47.7, items 9 and 10) — ~~`readonly rejects?: unknown }),`~~ last: and `script`, the fake's other options for the case
+	// (`assurance/devin-acp-fake.testing.ts`), its turn aside; absent, every option at its default, as before.
 	historian: undefined as
 		| undefined
-		| ((call: { readonly prompt: string }) => { readonly stdout?: string; readonly export?: string; readonly fails?: string }),
-	/** ⭐ L17b2 (D86) — each call devin was given as the Historian: its argv, its working folder and its bound, and what its folder and its user configuration held at the call. */
+		| ((call: { readonly prompt: string }) => {
+				readonly stdout?: string;
+				readonly toolCalls?: readonly Record<string, unknown>[];
+				readonly turn?: readonly unknown[];
+				readonly fails?: string;
+				readonly rejects?: unknown;
+				readonly script?: Readonly<Record<string, unknown>>;
+		  }),
+	/**
+	 * ⭐ L17b2 (D86) — each call devin was given as the Historian: its argv, its working folder and its bound, and what its folder ~~and its user configuration~~
+	 * held at the call. ⭐ L17b4 (design D93; `REG-D-197`; `L4C-B03`) — no user configuration is passed, so `userConfig` reads none: the argv names no
+	 * `--config`, and it is '' whatever the call.
+	 */
 	historianCalls: [] as {
 		readonly args: readonly string[];
 		readonly cwd: string;
@@ -137,8 +156,10 @@ const seam = vi.hoisted(() => ({
 	}[],
 	/** ⭐ L17b2 (ruling 2 (A)) — what `devin --version` answers the Historian's check: the version whose tools were measured, unless a case says another. */
 	historianVersion: 'devin 3000.11.234 (92c83011d113)',
-	/** ⭐ L17b2 (ruling 6) — set, the Historian's call is given the seams the stage handed it (`historianExec`), not this file's program. */
+	/** ⭐ L17b2 (ruling 6) — set, the Historian's call is given the seams the stage handed it (~~`historianExec`~~ ⭐ `historianSpawn`, L17b6), not this file's program. */
 	historianPassThrough: false,
+	/** ⭐ L17b6 round 5 (the lead's §47.7, item 10) — set, the waits after the Historian's bound the call is given (its seam's `waits`); unset, the named ones. */
+	historianWaits: undefined as undefined | { readonly cancelGraceMs?: number; readonly deleteWaitMs?: number; readonly stopWaitMs?: number },
 	/** ⭐ L17b2 addendum (the lead's §27, item 7) — set, the records the Historian part's clash check is given, from those the part hands it: the REAL
 	 *  check (`recordNameClash`) runs on what this returns. */
 	historianRecordsChecked: undefined as undefined | ((records: readonly { readonly file: string; readonly what: string; readonly text: string }[]) => readonly { readonly file: string; readonly what: string; readonly text: string }[]),
@@ -490,13 +511,16 @@ vi.mock('../tools/devin-reviewer.js', async (importOriginal) => {
 
 // ⭐⭐ L17b2 (D86; the lead's rulings 2, 6, 8 and 16) — THE HISTORIAN'S REAL CALL, ITS PROGRAM REPLACED AT THE SEAM, as the floor's devin is above:
 // `devin --version` answered by the case (`seam.historianVersion`), and the session by the case's answer (`seam.historian`), its export written where
-// the argv names it; what the folder and the user configuration held at the call kept (`seam.historianCalls`). Where a case hands the stage a seam of
-// its own (`historianExec`, ruling 6), the call is given that seam (`seam.historianPassThrough`). ⚠ The module is package L17b2's: until it exists
+// the argv names it; what the folder ~~and the user configuration~~ held at the call kept (`seam.historianCalls`; ⭐ L17b4, D93, `L4C-B03`: no user
+// configuration is passed, so none is held). Where a case hands the stage a seam of
+// its own (~~`historianExec`~~ ⭐ `historianSpawn`, L17b6; ruling 6), the call is given that seam (`seam.historianPassThrough`). ⚠ The module is package L17b2's: until it exists
 // nothing imports it, so this factory never runs (vitest gives a mock of an absent module its unresolved id).
 vi.mock('../tools/devin-historian.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../tools/devin-historian.js')>();
 	const fs = await import('node:fs');
 	const path = await import('node:path');
+	// ⭐ L17b6 (D94) — the fake of devin’s ACP server, the Historian’s program now.
+	const acpFake = await import('../assurance/devin-acp-fake.testing.js');
 	/** Every file under `root`, by its path relative to it, `/`-separated, with its text. */
 	const tree = (root: string): Record<string, string> => {
 		const out: Record<string, string> = {};
@@ -531,19 +555,22 @@ vi.mock('../tools/devin-historian.js', async (importOriginal) => {
 					? actual.devinHistorianCall(call, given)
 					: actual.devinHistorianCall(call, {
 							versionOf: async () => seam.historianVersion,
-							exec: async (_file: string, args: readonly string[], options: { readonly cwd: string; readonly timeout: number }) => {
-								const after = (flag: string): string => args[args.indexOf(flag) + 1] ?? '';
-								seam.historianCalls.push({
-									args: [...args],
-									cwd: options.cwd,
-									timeout: options.timeout,
-									files: tree(options.cwd),
-									userConfig: fs.existsSync(after('--config')) ? fs.readFileSync(after('--config'), 'utf8') : ''
-								});
-								const answered = seam.historian?.({ prompt: fs.readFileSync(after('--prompt-file'), 'utf8') }) ?? {};
-								if (answered.fails !== undefined) throw new Error(answered.fails);
-								fs.writeFileSync(after('--export'), answered.export ?? JSON.stringify({ schema_version: 'ATIF-v1.7', steps: [] }));
-								return { stdout: answered.stdout ?? clean };
+							// ⭐ L17b6 round 5 (§47.7, item 10) — and the waits after the bound, where the case sets them.
+							...(seam.historianWaits === undefined ? {} : { waits: seam.historianWaits }),
+							// ⭐ L17b6 (D94) — ~~`exec: async (_file, args, options) => { … the argv’s prompt file read, the call kept, its export written, `{ stdout }` … }`~~:
+							// devin’s ACP server, the fake (`assurance/devin-acp-fake.testing.ts`): the call kept from its launch; the case’s whole turn where it gives
+							// one, else its tool-call notices, then its answer as the last message, then `end_turn`; a case that fails, an exit before its answer; a
+							// case’s rejection thrown by the spawn as it is.
+							spawn: (launch: import('../tools/devin-historian.js').HistorianLaunch) => {
+								seam.historianCalls.push({ args: [...launch.args], cwd: launch.cwd, timeout: launch.boundMs, files: tree(launch.cwd), userConfig: '' });
+								const answered = seam.historian?.({ prompt: fs.readFileSync(path.join(launch.cwd, 'prompt.txt'), 'utf8') }) ?? {};
+								if (answered.rejects !== undefined) throw answered.rejects;
+								const notices = (answered.toolCalls ?? []).map((notice) => ({ notice }));
+								const ending = answered.fails === undefined ? [{ message: answered.stdout ?? clean }, { end: 'end_turn' }] : [{ exit: 1 }];
+								const turn = (answered.turn ?? [...notices, ...ending]) as import('../assurance/devin-acp-fake.testing.js').FakeAcpEvent[];
+								// ⭐ L17b6 round 5 (§47.7, items 9 and 10) — ~~`acpFake.fakeAcp({ turn })`~~ alone: and the case's other options, where it gives any.
+								const options = (answered.script ?? {}) as Omit<import('../assurance/devin-acp-fake.testing.js').FakeAcpScript, 'turn'>;
+								return acpFake.fakeAcp({ ...options, turn }).spawn(launch);
 							}
 						})
 		)
@@ -579,11 +606,14 @@ vi.mock('../assurance/decision-model.js', async (importOriginal) => {
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+// ⭐ L17b6 (D94) — ~~`import { dirname, join } from 'node:path';`~~: no export path is read now, so its folder is not either.
 import { join } from 'node:path';
 import type { RecordModelExchangePayload } from '@janumipwb/rph-contracts';
 import { getObject, listByType, listPwus } from '@janumipwb/rph-engine';
 import { createInMemoryWorkspace, type Workspace } from '@janumipwb/rph-ports';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+// ⭐ L17b6 (D94) — the fake of devin’s ACP server, for the case that hands the stage its own Historian seam.
+import { fakeAcp } from '../assurance/devin-acp-fake.testing.js';
 import { actions as undertakings } from '../../../routes/undertakings/+page.server.js';
 import { actions as unitPage, load as unitLoad } from '../../../routes/undertakings/[id]/+page.server.js';
 import { noProgramsDirectory } from '../assurance/no-programs.testing.js';
@@ -598,6 +628,9 @@ import { createProcessRunObserver } from '../tools/process-run-observer.js';
 import { admittedViewRef, readDeliverableView } from './deliverable-view.js';
 // ⭐ L17b3 (D89) — ~~`predecessorWithoutSessionNameOf`~~: the fork's note goes with the fork; its name is restated where the case says nothing is noted.
 import { CARRIED_FINDINGS_LINE, FEEDBACK_HEADING } from './executor-session.js';
+// ⭐ L17b7 (the lead's §66) — D71's offer and D72's, read where a case asserts the arrangement `caseOfPage` needs.
+import { rejectedRerunOffer } from './rejected-rerun.js';
+import { sendBackOffer } from './send-back.js';
 import { createFilesystemWorkspace } from './filesystem-workspace.js';
 import type { ProducerSession, ProducerSessionContext } from './producer-session.js';
 import {
@@ -1013,7 +1046,19 @@ let tmpCase = 0;
  */
 // ⭐ L17b2, after the independent review of the committed code (Codex's L17B2C-A01; the lead's r26 (1)) — and, where a case gives it, the Unsticking Agent's
 // turn held until `stepBackHeld` settles (its answer then given as before): the round's step-back pending, its Historian's record already made.
-function onPi(answers: { readonly diagnosis: string; readonly stepBack: string; readonly stepBackHeld?: Promise<void> }) {
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`; the lead's §86 rulings 5 and 6) — EACH ANSWER IN THE EXECUTOR'S
+// ENVELOPE (`inEnvelope`), as Pi has every model it runs answer: ~~each answer as the case gives it, the form the helper's task asks for~~, which no real Pi
+// gives (`REG-F-704`: the stand-in answered the bare form, so no test met the envelope). Where a case says `asGiven`, its answers as it gives them: a
+// bare form (D99's control), a fenced one, or a recorded answer that is the envelope already. And `runs`: the commands the Hypothesizer's turn reports
+// through the host's real observer, as the scripted producer reports a unit's (`seam.runs`), each exiting 0 — the fixture holds the commands alone.
+function onPi(answers: {
+	readonly diagnosis: string;
+	readonly stepBack: string;
+	readonly stepBackHeld?: Promise<void>;
+	readonly asGiven?: boolean;
+	readonly runs?: readonly (readonly string[])[];
+}) {
+	const given = (text: string): string => (answers.asGiven === true ? text : inEnvelope(text));
 	const dir = join(TMP, `case-${++tmpCase}`, 'demo.sqlite.workspaces', 'und-0123456789abcdef');
 	mkdirSync(join(dir, 'src'), { recursive: true });
 	writeFileSync(join(dir, 'src', 'reader.ts'), 'export const read = () => "";\n');
@@ -1038,28 +1083,75 @@ function onPi(answers: { readonly diagnosis: string; readonly stepBack: string; 
 		executor: { kind: 'PI', modelId: 'faux/model' } as const,
 		sandboxOf: () => ({ workspace: shared }) as never,
 		sessionsRoot: join(TMP, `case-${tmpCase}`, 'demo.sqlite.sessions'),
-		openPi: async (context: ProducerSessionContext): Promise<ProducerSession> => ({
-			retainsHistory: true,
-			mintedToolNames: [], // ⭐ L17b3 (D89) — arrangement: the session says the tools it minted (none), as every `ProducerSession` now does.
-			turn: async (prompt: string) => {
-				const records = join(context.workspace.directoryPath ?? '', '.jpwb', 'record');
-				const recordFiles = existsSync(records) ? readdirSync(records).sort() : [];
-				asked.push({
-					dir: context.workspace.directoryPath,
-					prompt,
-					recordFiles,
-					recordTexts: Object.fromEntries(recordFiles.map((f) => [f, readFileSync(join(records, f), 'utf8')]))
-				});
-				if (prompt.includes('You are the Hypothesizer')) return answers.diagnosis;
-				if (answers.stepBackHeld !== undefined) await answers.stepBackHeld;
-				return answers.stepBack;
-			},
-			lastTurnObservation: () => ({ canObserve: false, reason: 'a scripted fixture observes no tool calls' }),
-			processRuns: () => createProcessRunObserver().observed(),
-			dispose: () => undefined
-		})
+		// ⭐ L17b7b (D99) — ~~`openPi: async (context: ProducerSessionContext): Promise<ProducerSession> => ({`~~: a block, so each session has the host's
+		// observer its `runs` are reported through; ~~`processRuns: () => createProcessRunObserver().observed(),`~~, its observer's, empty where no run is given.
+		openPi: async (context: ProducerSessionContext): Promise<ProducerSession> => {
+			const observer = createProcessRunObserver();
+			return {
+				retainsHistory: true,
+				mintedToolNames: [], // ⭐ L17b3 (D89) — arrangement: the session says the tools it minted (none), as every `ProducerSession` now does.
+				turn: async (prompt: string) => {
+					const records = join(context.workspace.directoryPath ?? '', '.jpwb', 'record');
+					const recordFiles = existsSync(records) ? readdirSync(records).sort() : [];
+					asked.push({
+						dir: context.workspace.directoryPath,
+						prompt,
+						recordFiles,
+						recordTexts: Object.fromEntries(recordFiles.map((f) => [f, readFileSync(join(records, f), 'utf8')]))
+					});
+					// ⭐ L17b7b (D99) — ~~`if (prompt.includes('You are the Hypothesizer')) return answers.diagnosis;`~~: its commands reported first, then its answer,
+					// in the envelope unless the case gives it as it is.
+					if (prompt.includes('You are the Hypothesizer')) {
+						for (const argv of answers.runs ?? [])
+							observer.ran({
+								argv: [...argv],
+								exitCode: 0,
+								timedOut: false,
+								durationMs: 7,
+								outputComplete: true,
+								omittedRegions: [],
+								retention: {
+									retained: true,
+									workspaceOwnerId: 'und_l17b7b',
+									purgeability: 'PURGEABLE_AT_EXPIRY',
+									stdoutPath: 'captures/l17b7b/stdout.txt',
+									stderrPath: 'captures/l17b7b/stderr.txt',
+									omittedRegions: [],
+									omissionsPath: 'captures/l17b7b/omissions.json'
+								},
+								stdout: '',
+								stderr: ''
+							});
+						return given(answers.diagnosis);
+					}
+					if (answers.stepBackHeld !== undefined) await answers.stepBackHeld;
+					// ⭐ L17b7b (D99) — ~~`return answers.stepBack;`~~
+					return given(answers.stepBack);
+				},
+				lastTurnObservation: () => ({ canObserve: false, reason: 'a scripted fixture observes no tool calls' }),
+				processRuns: () => observer.observed(),
+				dispose: () => undefined
+			};
+		}
 	};
 	return { dir, asked, deps };
+}
+/** ⭐ L17b7b (D99) — the rationale of the stand-in's envelope: the scripted producer's (above). */
+const RATIONALE = { rationale: 'An account.', assumptions: [], limitations: [], residualUncertainty: [] };
+/**
+ * ⭐⭐ L17b7b (D99; `REG-F-704`; the lead's §86 ruling 6) — AN ANSWER IN THE EXECUTOR'S ENVELOPE, as Pi has every model it runs give one
+ * (`EXECUTION_CONTRACT_PROMPT`): its JSON object as the work product where the answer is one, else the answer itself, a string work product (prose, or a
+ * fence around JSON); and the rationale above.
+ */
+function inEnvelope(text: string): string {
+	let workProduct: unknown = text;
+	try {
+		const parsed: unknown = JSON.parse(text);
+		if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) workProduct = parsed;
+	} catch {
+		// ⭑ Not JSON: the answer itself is the work product.
+	}
+	return JSON.stringify({ workProduct, rationale: RATIONALE });
 }
 const DIAGNOSIS = JSON.stringify({
 	hypotheses: [
@@ -1235,7 +1327,10 @@ describe('⭐⭐ L17b1 (D76, D74, D75) — one press: the chapter first, then th
 			['its check ["node","bin/wf.js","-"] is not among the commands the host captured it running (design D74)']
 		]);
 		const artifact = getObject(getEngine(), String((diagnosis[0]!.state.contentReference as { artifactId: string }).artifactId)) ?? {};
-		expect(JSON.parse((await getArtifactStore().get(String(artifact.storageKey))) ?? '{}').guidance, 'the guidance is not recorded').toBe(
+		// ⭐ RESTATED (L17b7b, design D99; `REG-F-704`; the lead's §86): ~~`expect(JSON.parse((await getArtifactStore().get(String(artifact.storageKey))) ??
+		// '{}').guidance, 'the guidance is not recorded')`~~ — the stand-in answers in the executor's envelope, as Pi does, and what is stored is the
+		// helper's whole answer, as before: the guidance is its work product's.
+		expect(JSON.parse((await getArtifactStore().get(String(artifact.storageKey))) ?? '{}').workProduct?.guidance, 'the guidance is not recorded').toBe(
 			'Build the reader in parts and check each against a pipe before the whole.'
 		);
 		const helper = listByType(getEngine(), 'MODEL_EXCHANGE').filter((x) => x.state.invokerId === HELPER_INVOKER.hypothesizer);
@@ -1345,7 +1440,9 @@ describe('⭐⭐ L17b1 (D76, D74, D75) — one press: the chapter first, then th
 		for (const part of [
 			`The diagnosis (${diagnosisId}) — advice, not a verdict:`,
 			`- Source’s reader treats a pipe as a file. (points to ${r.ids.source})`,
-			`It names ${r.ids.source} as the unit whose work most likely holds the fault.`,
+			// ⭐ RESTATED (L17b7; the lead's §64 ruling 7; D97): ~~`It names ${r.ids.source} as the unit whose work most likely holds the fault.`~~ — the
+			// diagnosis now names the earliest unit whose work must change for the fault to go.
+			`It names ${r.ids.source} as the earliest unit whose work must change for the fault to go.`,
 			'Its guidance on how you might proceed — advice only, which changes nothing of this unit’s definition, its outputs or its criteria:\nBuild the reader in parts and check each against a pipe before the whole.',
 			`The step-back (${stepBackId}) — questions and facts to help you reconsider, never what to do:`,
 			'- Fact: The reader calls fstat before it reads. (source: src/reader.ts)',
@@ -1680,7 +1777,8 @@ describe('⭐⭐ L17b1 (D76, D74, D75) — one press: the chapter first, then th
 		});
 		expect(recurrence.status, `arrangement: the recurrence — ${recurrence.error?.message ?? ''}`).toBe('ACCEPTED');
 		const fenced = (json: string) => ['```json', json, '```'].join('\n');
-		const pi = onPi({ diagnosis: fenced(DIAGNOSIS.replaceAll('SOURCE', r.ids.source)), stepBack: fenced(STEP_BACK) });
+		// ⭐ L17b7b (D99) — `asGiven`: the fenced bare answers as they are, so each stored record still starts with its fence, the case this test is about.
+		const pi = onPi({ diagnosis: fenced(DIAGNOSIS.replaceAll('SOURCE', r.ids.source)), stepBack: fenced(STEP_BACK), asGiven: true });
 		const done = await runAssuranceStage(r.ids.verification, pi.deps);
 		// ⭐ L17b2 (D73; ruling 5) — RESTATED: ~~`expect(` … `['recorded', 'recorded', 'recorded']`~~ the Historian third, not run here (its time bound
 		// unset); soft, the control after it holding the arrangement as it was.
@@ -4162,14 +4260,29 @@ const DIAGNOSIS_NONE = JSON.stringify({ hypotheses: [], named: null, confidence:
 async function pressWithHistorian(
 	r: Awaited<ReturnType<typeof verificationRejected>>,
 	named: string | null,
-	historian?: (call: { readonly prompt: string }) => { readonly stdout?: string; readonly export?: string; readonly fails?: string },
+	// ⭐ L17b4 (D93) — and `rejects`, a case's own rejection, thrown as it is (the seam above). ⭐ L17b6 round 5 (§47.7) — and `script`, the fake's other
+	// options (the seam above).
+	historian?: (call: { readonly prompt: string }) => {
+		readonly stdout?: string;
+		readonly toolCalls?: readonly Record<string, unknown>[];
+		readonly turn?: readonly unknown[];
+		readonly fails?: string;
+		readonly rejects?: unknown;
+		readonly script?: Readonly<Record<string, unknown>>;
+	},
 	/** ⭐ L17b2 (item 4) — a diagnosis of the case's own, in place of the one naming `named`. */
-	diagnosis?: string
+	diagnosis?: string,
+	/** ⭐ L17b6 round 5 (the lead's §47.7, item 10) — the Historian's time bound, in place of the set one, where a case holds the call to it. */
+	boundMs?: string,
+	/** ⭐ L17b7b (D99) — the stand-in's answers as given, and the commands its Hypothesizer reports, where a case sets them (`onPi`). */
+	stand: { readonly asGiven?: boolean; readonly runs?: readonly (readonly string[])[] } = {}
 ) {
 	historianBoundSet();
+	if (boundMs !== undefined) vi.stubEnv('JPWB_HISTORIAN_CALL_MS', boundMs);
 	seam.review = chapterAnswering;
 	seam.historian = historian;
-	const pi = onPi({ diagnosis: diagnosis ?? (named === null ? DIAGNOSIS_NONE : DIAGNOSIS.replaceAll('SOURCE', named)), stepBack: STEP_BACK });
+	// ⭐ L17b7b (D99) — ~~`const pi = onPi({ diagnosis: …, stepBack: STEP_BACK });`~~: and the case's `stand`.
+	const pi = onPi({ diagnosis: diagnosis ?? (named === null ? DIAGNOSIS_NONE : DIAGNOSIS.replaceAll('SOURCE', named)), stepBack: STEP_BACK, ...stand });
 	const done = await runAssuranceStage(r.ids.verification, pi.deps);
 	return { done, pi };
 }
@@ -4257,7 +4370,17 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 		expect.soft(pi.asked[1]?.prompt ?? '', 'the Unsticking Agent was not shown the Historian’s recurrence').toContain(`- [${recurrences[0]?.id ?? '(none)'}] ${statement}`);
 	});
 
-	it('⛔ RED FIRST — its call: devin in a fresh folder of copies — the prompt (the rubric in the policy’s words, this sign-off’s failed criteria, the narrative so far, the folder’s layout, its index first), its project configuration, `records/` named by their ids with `INDEX.md` (each rejecting verdict, the chapter, the diagnosis, each candidate, and the recorded conversations — the Hypothesizer’s very bytes), and `workspace/`, a copy of the shared workspace; its user configuration beside it, outside what it may read; the selected reviewer’s model, the time bound set; both folders removed after the call', async () => {
+	// ⭐ RESTATED (L17b4, design D93; §11's rule for titles; ⭐ the whole old title kept, `L4C-B01`, where ~~'… and `workspace/`, …'~~ kept its end alone):
+	// ~~'⛔ RED FIRST — its call: devin in a fresh folder of copies — the prompt (the rubric in the policy’s words, this sign-off’s failed criteria, the
+	// narrative so far, the folder’s layout, its index first), its project configuration, `records/` named by their ids with `INDEX.md` (each rejecting
+	// verdict, the chapter, the diagnosis, each candidate, and the recorded conversations — the Hypothesizer’s very bytes), and `workspace/`, a copy of the
+	// shared workspace; its user configuration beside it, outside what it may read; the selected reviewer’s model, the time bound set; both folders removed
+	// after the call'~~ — no user configuration is
+	// passed (REG-D-197): the host folder beside it holds the export alone, and devin is named no `--config`.
+	// ⭐ RESTATED (L17b6, design D94; the lead's §39): ~~'… and `workspace/`, a copy of the shared workspace; its export beside it, outside what it may read,
+	// and no --config; the selected reviewer’s model, the time bound set; both folders removed after the call'~~ (the whole old title as it stood above, its
+	// head unchanged) — devin acp writes no export: its session is deleted after its turn.
+	it('⛔ RED FIRST — its call: devin in a fresh folder of copies — the prompt (the rubric in the policy’s words, this sign-off’s failed criteria, the narrative so far, the folder’s layout, its index first), its project configuration, `records/` named by their ids with `INDEX.md` (each rejecting verdict, the chapter, the diagnosis, each candidate, and the recorded conversations — the Hypothesizer’s very bytes), and `workspace/`, a copy of the shared workspace; no export, and no --config; the selected reviewer’s model, the time bound set; its session deleted; both folders removed after the call', async () => {
 		const r = await verificationRejected();
 		const roundId = r.verdicts[0]!.assessmentId;
 		const { pi } = await pressWithHistorian(r, r.ids.source);
@@ -4292,23 +4415,32 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 		expect.soft(call.files['workspace/src/reader.ts'], 'its workspace is not a copy of the shared workspace').toBe('export const read = () => "";\n');
 		const tool = await import('../tools/devin-historian.js');
 		expect.soft(call.files['.devin/config.json'], 'its project configuration is not its own').toBe(tool.HISTORIAN_PROJECT_CONFIG);
-		expect.soft(call.userConfig, 'its user configuration is not its own').toBe(tool.HISTORIAN_USER_CONFIG);
-		const configPath = call.args[call.args.indexOf('--config') + 1] ?? '';
-		expect.soft(configPath !== '' && !configPath.startsWith(`${call.cwd}/`) && !configPath.startsWith(`${call.cwd}\\`), 'its user configuration is inside what it may read').toBe(true);
+		// ⭐ L17b4 (D93; REG-D-197) — ~~`expect.soft(call.userConfig, 'its user configuration is not its own').toBe(tool.HISTORIAN_USER_CONFIG);`~~
+		// ~~`const configPath = call.args[call.args.indexOf('--config') + 1] ?? '';`~~
+		// ~~`expect.soft(configPath !== '' && !configPath.startsWith(`${call.cwd}/`) && !configPath.startsWith(`${call.cwd}\\`), 'its user configuration is inside what it may read').toBe(true);`~~
+		expect.soft(call.args, 'it is named a --config file').not.toContain('--config');
+		// ⭐ L17b6 (D94) — ~~`const exportPath = call.args[call.args.indexOf('--export') + 1] ?? '';`~~ ~~`expect.soft(exportPath !== '' && … , 'its export is
+		// inside what it may read').toBe(true);`~~: no export is named, written or read; and `devin acp` is the program's first word.
+		expect.soft([call.args[0], call.args.includes('--export')], 'it is not devin acp, or it names an export').toEqual(['acp', false]);
 		expect.soft(call.args[call.args.indexOf('--model') + 1], 'it is not called with the selected reviewer’s model').toBe('fixture-assurance-model');
 		expect.soft(call.timeout, 'it is not called with the time bound set').toBe(600_000);
-		expect.soft([existsSync(call.cwd), existsSync(configPath)], 'its folder, or its host folder, was kept after the call').toEqual([false, false]);
+		// ⭐ L17b4 — ~~`expect.soft([existsSync(call.cwd), existsSync(configPath)], 'its folder, or its host folder, was kept after the call').toEqual([false, false]);`~~
+		// ⭐ L17b6 — ~~`existsSync(dirname(exportPath))`~~: the host folder by its name beside the folder.
+		expect.soft([existsSync(call.cwd), existsSync(`${call.cwd}.host`)], 'its folder, or its host folder, was kept after the call').toEqual([false, false]);
 	});
 
-	it('⛔ RED FIRST — its exchange: its role’s own, on the ASSURANCE plane under pol_historical_consistency over the round, one the recording leaves out as the stage’s; its tool observation says it could not watch the session and points at where its tool calls and its export are kept; and its stage record holds its answer, its tool calls with their paths, its exchange and its assessment (ruling 11)', async () => {
+	// ⭐ RESTATED (L17b6, design D94; the lead's §39, Q3, Q11): ~~'⛔ RED FIRST — its exchange: its role’s own, on the ASSURANCE plane under
+	// pol_historical_consistency over the round, one the recording leaves out as the stage’s; its tool observation says it could not watch the session and
+	// points at where its tool calls and its export are kept; and its stage record holds its answer, its tool calls with their paths, its exchange and its
+	// assessment (ruling 11)'~~ — the adapter reads each call from devin's own notices now, and nothing is stored in the export's place.
+	it('⛔ RED FIRST — its exchange: its role’s own, on the ASSURANCE plane under pol_historical_consistency over the round, one the recording leaves out as the stage’s; its tool observation says it reads the calls from devin’s own notices and where they are kept, and points at no export; and its stage record holds its answer, its tool calls with their kinds and paths, its exchange and its assessment (ruling 11; D94)', async () => {
 		const r = await verificationRejected();
 		const roundId = r.verdicts[0]!.assessmentId;
 		const answer = historianAnswer();
-		const exported = JSON.stringify({
-			schema_version: 'ATIF-v1.7',
-			steps: [{ step_id: 1, source: 'agent', tool_calls: [{ tool_call_id: 'call_0', function_name: 'read', arguments: { file_path: 'records/INDEX.md' } }] }]
-		});
-		await pressWithHistorian(r, r.ids.source, () => ({ stdout: answer, export: exported }));
+		// ⭐ L17b6 — ~~`const exported = JSON.stringify({ … tool_calls: [{ tool_call_id: 'call_0', function_name: 'read', arguments: { file_path:
+		// 'records/INDEX.md' } }] … });`~~: the call's notice, as acp-06 line 30 gives one.
+		const read = { sessionUpdate: 'tool_call', toolCallId: 'call_0', title: 'Read file', kind: 'read', rawInput: { file_path: 'records/INDEX.md' }, _meta: { 'cognition.ai/inferenceToolName': 'read' } };
+		await pressWithHistorian(r, r.ids.source, () => ({ stdout: answer, toolCalls: [read] }));
 		const exchanges = historianExchanges();
 		expect(exchanges.length, 'the Historian’s exchange is not recorded under its role').toBe(1);
 		const x = exchanges[0]!;
@@ -4319,14 +4451,18 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 		expect.soft(isAssuranceStageExchange(x.state), 'the recording would not leave its exchange out as the stage’s').toBe(true);
 		const reason = String((x.state.observedToolCalls as { reason?: unknown } | undefined)?.reason ?? '');
 		expect.soft(reason, 'its tool observation does not say where its tool calls are kept').toContain(`${HISTORIAN_PART} record of the round`);
-		expect.soft(reason, 'its tool observation does not point at its export').toContain("The backing tool's own export of this session");
+		// ⭐ L17b6 (D94; §39, Q11) — ~~`expect.soft(reason, 'its tool observation does not point at its export').toContain("The backing tool's own export of
+		// this session");`~~: it says the calls are read from devin's notices, and it points at no export, since nothing is stored in the export's place.
+		expect.soft(reason, 'its tool observation does not say the calls are read from devin’s own notices').toContain('reads each tool call from devin’s own notices');
+		expect.soft(reason, 'its tool observation points at an export').not.toContain("The backing tool's own export of this session");
 		const rec = stageEvidenceOf(HISTORIAN_PART);
 		expect.soft(rec.length, 'its stage record is not recorded once').toBe(1);
 		const artifact = getObject(getEngine(), String((rec[0]?.state.contentReference as { artifactId?: string } | undefined)?.artifactId ?? '')) ?? {};
 		const held = JSON.parse((await getArtifactStore().get(String(artifact.storageKey ?? ''))) ?? '{}') as Record<string, unknown>;
 		expect.soft(held.answer, 'its stage record does not hold its answer').toBe(answer);
+		// ⭐ L17b6 — ~~`{ name: 'read', paths: ['records/INDEX.md'], inside: true, allowed: true }`~~: and its toolCallId and its kind.
 		expect.soft(held.toolCalls, 'its stage record does not hold its tool calls with their paths').toEqual([
-			{ name: 'read', paths: ['records/INDEX.md'], inside: true, allowed: true }
+			{ toolCallId: 'call_0', name: 'read', kind: 'read', paths: ['records/INDEX.md'], inside: true, allowed: true }
 		]);
 		expect.soft([held.exchangeId, held.assessmentId], 'its stage record does not name its exchange and its assessment').toEqual([
 			x.id,
@@ -4334,27 +4470,138 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 		]);
 	});
 
-	it('⛔ RED FIRST — a read outside its folder, and a tool not allowed, are each a MATERIAL finding on its assessment, naming the path or the tool, and lower its verdict; an export whose calls cannot be read is a finding too, never a clean bill (rulings 2 (B), 17)', async () => {
+	// ⭐⭐ L17b6 (D94; REG-D-204; the lead's §39, Q3) — T12: THE RECORD OF THE CALL, THROUGH THE STAGE.
+	it('⛔ RED FIRST — L17b6 (D94): through the stage, the Historian’s record holds each call by its name, its kind, its paths and whether each is inside, each request the workbench refused, the words around its answer and its working remarks; a refused call of another kind is a MATERIAL finding on its assessment', async () => {
+		const r = await verificationRejected();
+		const answer = historianAnswer();
+		const LEAD_IN = 'I have read the records. Here is my judgment.\n';
+		const exec = { sessionUpdate: 'tool_call', toolCallId: 'call_x', title: 'Ran ls', kind: 'execute', rawInput: { command: 'ls' }, _meta: { 'cognition.ai/inferenceToolName': 'exec' } };
+		await pressWithHistorian(r, r.ids.source, () => ({
+			turn: [{ message: 'I’ll read the index first.' }, { notice: exec }, { ask: { toolCallId: 'call_x' } }, { message: LEAD_IN }, { message: answer }, { end: 'end_turn' }]
+		}));
+		const rec = stageEvidenceOf(HISTORIAN_PART);
+		const artifact = getObject(getEngine(), String((rec[0]?.state.contentReference as { artifactId?: string } | undefined)?.artifactId ?? '')) ?? {};
+		const held = JSON.parse((await getArtifactStore().get(String(artifact.storageKey ?? ''))) ?? '{}') as Record<string, unknown>;
+		expect(held.toolCalls, 'its stage record does not hold each call by its kind').toEqual([
+			{ toolCallId: 'call_x', name: 'exec', kind: 'execute', paths: [], inside: true, allowed: false }
+		]);
+		expect.soft(held.requests, 'its stage record does not hold each request the workbench refused').toEqual([{ toolCallId: 'call_x', name: 'exec', kind: 'execute', answer: 'reject_once' }]);
+		expect.soft([held.answer, held.aroundAnswer], 'its stage record does not hold its answer and the words around it').toEqual([answer, { before: LEAD_IN, after: '' }]);
+		expect.soft(held.workingRemarks, 'its stage record does not hold its working remarks').toEqual(['I’ll read the index first.']);
+		expect.soft((held.session as { deleted?: unknown } | undefined)?.deleted, 'its stage record does not say its session was deleted').toBe(true);
+		const made = historianAssessmentsOf(r.ids.verification)[0];
+		const findings = listByType(getEngine(), 'ASSURANCE_OBSERVATION').filter((o) => made !== undefined && o.state.assessmentId === made.id);
+		expect.soft(findings.map((o) => [o.state.findingCode, o.state.severity]), 'a refused call of another kind is not a MATERIAL finding on its assessment').toEqual([
+			['HISTORIAN_TOOL_NOT_ALLOWED', 'MATERIAL']
+		]);
+		// ⭑ CONTROL (§39, item 10) — no raw devin message is stored: its initialize named a path under the home folder.
+		expect.soft(JSON.stringify(held), '⭑ CONTROL — the record holds devin’s initialize’s home-folder path').not.toContain('mcp_config.json');
+	});
+
+	// ⭐⭐ L17b6 round 4 — the lead's §45.3 — A LINE THAT IS NOT JSON, THROUGH THE STAGE: the record's audit is given the session's count, by the audit's one
+	// definition (`historianToolCallsOf`), so the record's toolCalls agree with the session's calls, and the assessment carries the finding.
+	it('⛔ RED FIRST — L17b6 round 4 (the lead’s §45.3): through the stage, a Historian session whose output held a line that is not JSON gives its assessment ONE HISTORIAN_TOOL_CALLS_UNREADABLE finding (MATERIAL), naming the count, and its record no tool call', async () => {
+		const r = await verificationRejected();
+		const read = { sessionUpdate: 'tool_call', toolCallId: 'call_u', title: 'Read file', kind: 'read', rawInput: { file_path: 'records/INDEX.md' }, _meta: { 'cognition.ai/inferenceToolName': 'read' } };
+		await pressWithHistorian(r, r.ids.source, () => ({ turn: [{ notice: read }, { line: 'not json at all' }, { message: historianAnswer() }, { end: 'end_turn' }] }));
+		const rec = stageEvidenceOf(HISTORIAN_PART);
+		const artifact = getObject(getEngine(), String((rec[0]?.state.contentReference as { artifactId?: string } | undefined)?.artifactId ?? '')) ?? {};
+		const held = JSON.parse((await getArtifactStore().get(String(artifact.storageKey ?? ''))) ?? '{}') as Record<string, unknown>;
+		const made = historianAssessmentsOf(r.ids.verification)[0];
+		const findings = listByType(getEngine(), 'ASSURANCE_OBSERVATION').filter((o) => made !== undefined && o.state.assessmentId === made.id);
+		expect(findings.map((o) => [o.state.findingCode, o.state.severity]), 'a line that is not JSON is not one MATERIAL finding on its assessment').toEqual([
+			['HISTORIAN_TOOL_CALLS_UNREADABLE', 'MATERIAL']
+		]);
+		expect.soft(String(findings[0]?.state.statement ?? ''), 'the finding does not name the count').toContain('devin wrote 1 line that could not be read as a message');
+		expect.soft([held.toolCalls, (held.session as { unreadLines?: unknown } | undefined)?.unreadLines], 'its record holds a tool call, or does not count the line').toEqual([[], 1]);
+	});
+
+	// ⭐⭐ L17b6 round 5 — the lead's §47.7, items 8 to 10 — RULED BEHAVIOURS NO STAGE TEST REACHED, through the stage. The code already holds each, so each
+	// test is green at the staged code, and its red is its mutant's, observed.
+	/** The Historian's stage record a press makes: the one its part records that the press finds not there before it. */
+	const historianRecordOf = async (press: () => Promise<unknown>): Promise<Record<string, unknown>> => {
+		const before = new Set(stageEvidenceOf(HISTORIAN_PART).map((e) => e.id));
+		await press();
+		const rec = stageEvidenceOf(HISTORIAN_PART).filter((e) => !before.has(e.id));
+		expect(rec.length, 'arrangement: the press made not one Historian record').toBe(1);
+		const artifact = getObject(getEngine(), String((rec[0]?.state.contentReference as { artifactId?: string } | undefined)?.artifactId ?? '')) ?? {};
+		return JSON.parse((await getArtifactStore().get(String(artifact.storageKey ?? ''))) ?? '{}') as Record<string, unknown>;
+	};
+
+	// Item 8 (§39, Q2's named departure; `exchange-capture.ts` `spanOf`, `historian-part.ts` `spanInReply`) — THE HISTORIAN'S EXCHANGE KEEPS ITS ANSWER, THE
+	// ONE OBJECT, AS ITS ANSWER SPAN, and its working remarks and the words around the answer as its volunteered reasoning. Here its remarks hold braces,
+	// where `splitAnswerSpan` alone (the first `{` to the last `}`) would take them into the answer.
+	it('⛔ RED FIRST — L17b6 round 5 (the lead’s §47.7, item 8; §39, Q2): through the stage, the Historian’s exchange keeps its answer, the one object, as its answer span, and its working remarks and the words around its answer as its volunteered reasoning — braces in its remarks, where splitAnswerSpan alone would split otherwise', async () => {
+		const r = await verificationRejected();
+		const answer = historianAnswer();
+		const REMARKS = 'I’ll read {records/INDEX.md} first, then {prompt.txt}.';
+		const LEAD_IN = 'I have read the records. Here is my judgment.\n';
+		const read = { sessionUpdate: 'tool_call', toolCallId: 'call_s', title: 'Read file', kind: 'read', rawInput: { file_path: 'records/INDEX.md' }, _meta: { 'cognition.ai/inferenceToolName': 'read' } };
+		await pressWithHistorian(r, r.ids.source, () => ({ turn: [{ message: REMARKS }, { notice: read }, { message: LEAD_IN }, { message: answer }, { end: 'end_turn' }] }));
+		const x = historianExchanges().find((e) => e.state.subjectObjectId === r.verdicts[0]!.assessmentId);
+		const bytesOf = async (ref: unknown): Promise<string | undefined> =>
+			(await getArtifactStore().get(String((ref as { storageKey?: unknown } | undefined)?.storageKey ?? ''))) ?? undefined;
+		expect(await bytesOf(x?.state.answerSpanRef), 'its answer span is not its answer, the one object').toBe(answer);
+		expect.soft(await bytesOf(x?.state.volunteeredReasoningRef), 'its volunteered reasoning is not its working remarks and the words around its answer').toBe(REMARKS + LEAD_IN);
+	});
+
+	// Item 9 (§39, Q12; `historian-part.ts`'s model) — THE ASSESSMENT, ITS EXCHANGE AND ITS EVALUATOR NAME THE LABEL devin RAN THE TURN UNDER (the fake's
+	// `agent_stopped`, as acp-06's names `SWE-2 Max`), AND THE SELECTED REVIEWER'S MODEL WHERE devin GIVES NONE (constructed: every log gives one).
+	it('⛔ RED FIRST — L17b6 round 5 (the lead’s §47.7, item 9; §39, Q12): through the stage, the Historian’s assessment, its exchange and its evaluator name the label devin ran the turn under, SWE-2 Max — and the selected reviewer’s model where devin gives no label', async () => {
+		const named = async (script: Readonly<Record<string, unknown>>): Promise<unknown[]> => {
+			const r = await verificationRejected();
+			await pressWithHistorian(r, r.ids.source, () => ({ stdout: historianAnswer(), script }));
+			const made = historianAssessmentsOf(r.ids.verification)[0];
+			const evaluator = made?.state.evaluator as { modelId?: unknown; displayName?: unknown } | undefined;
+			const x = historianExchanges().find((e) => e.state.subjectObjectId === r.verdicts[0]!.assessmentId);
+			return [evaluator?.modelId, evaluator?.displayName, (x?.state.resolvedModel as { value?: unknown } | undefined)?.value];
+		};
+		expect(await named({}), 'its assessment’s evaluator, or its exchange, does not name the label devin ran the turn under').toEqual(['SWE-2 Max', 'devin (SWE-2 Max)', 'SWE-2 Max']);
+		expect.soft(await named({ modelLabel: null }), 'where devin gives no label, they do not name the selected reviewer’s model').toEqual([
+			'fixture-assurance-model',
+			'devin (fixture-assurance-model)',
+			'fixture-assurance-model'
+		]);
+	});
+
+	// Item 10 (§39, Q3, Q4; `historian-part.ts`'s session facts) — A HISTORIAN CALL HELD TO ITS BOUND, THROUGH THE STAGE: its record holds the cancel, and
+	// whether its turn ended after it — ended, as devin ends it at the cancel, and not, where devin ignores the cancel (the waits after the bound a few
+	// milliseconds, through the seam).
+	it('⛔ RED FIRST — L17b6 round 5 (the lead’s §47.7, item 10; §39, Q3, Q4): through the stage, a Historian call held to its bound fails, its record holding the cancel and whether its turn ended after it — it did, where devin ends the turn at the cancel, and it did not, where devin ignores the cancel', async () => {
+		seam.historianWaits = { cancelGraceMs: 50, deleteWaitMs: 50, stopWaitMs: 20 };
+		const heldTo = async (script: Readonly<Record<string, unknown>>): Promise<unknown[]> => {
+			const r = await verificationRejected();
+			const held = await historianRecordOf(() => pressWithHistorian(r, r.ids.source, () => ({ turn: [{ message: 'Reading.' }, { hold: true }], script }), undefined, '300'));
+			const s = held.session as { cancelled?: unknown; turnEndedAfterCancel?: unknown } | undefined;
+			return [String(held.failed ?? '').includes('at its time bound of 300 ms'), s?.cancelled, s?.turnEndedAfterCancel];
+		};
+		expect(await heldTo({}), 'its record does not hold the cancel, and that its turn ended after it').toEqual([true, true, true]);
+		expect.soft(await heldTo({ onCancel: 'ignore' }), 'its record does not hold the cancel, and that its turn did not end after it').toEqual([true, true, false]);
+	});
+
+	// ⭐ RESTATED (L17b6, design D94; the lead's §39, Q9): ~~'⛔ RED FIRST — a read outside its folder, and a tool not allowed, are each a MATERIAL finding on
+	// its assessment, naming the path or the tool, and lower its verdict; an export whose calls cannot be read is a finding too, never a clean bill (rulings
+	// 2 (B), 17)'~~ — read from the session's notices: a call of a kind other than read or search, and a notice whose call cannot be read.
+	it('⛔ RED FIRST — a read outside its folder, and a call of a kind other than read or search, are each a MATERIAL finding on its assessment, naming the path or the call, and lower its verdict; a notice whose call cannot be read is a finding too, never a clean bill (rulings 2 (B), 17; D94)', async () => {
 		const seen: { codes: unknown[]; statements: string; verdict: unknown }[] = [];
-		for (const exported of [
-			JSON.stringify({
-				schema_version: 'ATIF-v1.7',
-				steps: [
-					{
-						step_id: 1,
-						source: 'agent',
-						tool_calls: [
-							{ tool_call_id: 'c0', function_name: 'read', arguments: { file_path: 'records/INDEX.md' } },
-							{ tool_call_id: 'c1', function_name: 'read', arguments: { file_path: '../outside.txt' } },
-							{ tool_call_id: 'c2', function_name: 'exec', arguments: { command: 'ls' } }
-						]
-					}
-				]
-			}),
-			'not json'
+		const notice = (toolCallId: string, name: string, kind: string, rawInput: Record<string, unknown>) => ({
+			sessionUpdate: 'tool_call',
+			toolCallId,
+			kind,
+			rawInput,
+			_meta: { 'cognition.ai/inferenceToolName': name }
+		});
+		// ⭐ L17b6 — ~~`for (const exported of [JSON.stringify({ … tool_calls: [c0 read records/INDEX.md, c1 read ../outside.txt, c2 exec ls] … }), 'not json'])`~~
+		for (const toolCalls of [
+			[
+				notice('c0', 'read', 'read', { file_path: 'records/INDEX.md' }),
+				notice('c1', 'read', 'read', { file_path: '../outside.txt' }),
+				notice('c2', 'exec', 'execute', { command: 'ls' })
+			],
+			[{ sessionUpdate: 'tool_call', toolCallId: 'c9', kind: 'read' }]
 		]) {
 			const r = await verificationRejected();
-			await pressWithHistorian(r, r.ids.source, () => ({ stdout: historianAnswer(), export: exported }));
+			await pressWithHistorian(r, r.ids.source, () => ({ stdout: historianAnswer(), toolCalls }));
 			const made = historianAssessmentsOf(r.ids.verification)[0];
 			const findings = listByType(getEngine(), 'ASSURANCE_OBSERVATION').filter((o) => made !== undefined && o.state.assessmentId === made.id);
 			seen.push({
@@ -4375,7 +4622,8 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 		]);
 		expect.soft(seen[0]?.statements ?? '', 'the read outside its folder does not name its path').toContain('../outside.txt');
 		expect.soft(seen[0]?.statements ?? '', 'the tool not allowed is not named').toContain('exec');
-		expect.soft(seen[1]?.statements ?? '', 'an unreadable export is not said').toContain('its tool calls could not be read from its export');
+		// ⭐ L17b6 — ~~`'its tool calls could not be read from its export'`~~
+		expect.soft(seen[1]?.statements ?? '', 'an unreadable export is not said').toContain('its tool calls could not be read from its notices');
 		expect.soft(seen.map((s) => s.verdict), 'a finding did not lower its verdict, every criterion met').toEqual(['CONDITIONALLY_SATISFIED', 'CONDITIONALLY_SATISFIED']);
 	});
 
@@ -4452,10 +4700,10 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 			vi.stubEnv('JPWB_ASSURANCE_MODEL', 'fixture-assurance-model');
 			historianBoundSet();
 		};
-		const historianExec = async (_file: string, args: readonly string[]) => {
-			writeFileSync(args[args.indexOf('--export') + 1] ?? join(TMP, 'stray-export.json'), JSON.stringify({ schema_version: 'ATIF-v1.7', steps: [] }));
-			return { stdout: historianAnswer() };
-		};
+		// ⭐ L17b6 (D94) — ~~`const historianExec = async (_file, args) => { writeFileSync(args[args.indexOf('--export') + 1] ?? …); return { stdout:
+		// historianAnswer() }; };`~~: the case’s own seam is a spawn of devin’s ACP server, the fake, answering it.
+		const historianSpawn = (launch: import('../tools/devin-historian.js').HistorianLaunch) =>
+			fakeAcp({ turn: [{ message: historianAnswer() }, { end: 'end_turn' }] }).spawn(launch);
 		const GIVEN = 'the stand-in, a Historian given';
 		// ⭐ §7 (Q1) — the shared workspace in memory, holding two files, for the three cases that read one: whole; a file it lists but cannot read; a
 		// listing that fails.
@@ -4510,7 +4758,7 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 				// ⭐ §7 (Q1) — ~~`name === 'no directory to copy' ? { sandboxOf: () => ({ workspace: createInMemoryWorkspace(…) }) } : {}`~~ the case's shared
 				// workspace in memory, where it reads one.
 				...(inMemory === undefined ? {} : { sandboxOf: () => ({ workspace: inMemory }) as never }),
-				...(name === GIVEN ? { historianExec, historianVersionOf: async () => 'devin 3000.11.234 (92c83011d113)' } : {})
+				...(name === GIVEN ? { historianSpawn, historianVersionOf: async () => 'devin 3000.11.234 (92c83011d113)' } : {})
 			});
 			const part = partOf(done, HISTORIAN_PART);
 			seen.push([name, part?.status, why === '' || (part?.why ?? '').includes(why)]);
@@ -5004,6 +5252,10 @@ describe('⭐⭐ L17b2 (D82, D75, D86; the lead’s r26 (1), (2)) — no way bac
 		expect(partOf(done, HISTORIAN_PART)?.status, 'arrangement: the Historian’s ask recorded').toBe('recorded');
 		expect(partOf(done, 'step-back')?.why ?? '', 'arrangement: the step-back’s record refused').toContain('its record was refused');
 		expect(stageEvidenceOf('step-back'), 'arrangement: no step-back record').toEqual([]);
+		// ⭐ L17b7 round 4 (the lead's §75 ruling 1; the review's L7R-01) — this round is the case the proviso names: the Historian's answer concluded and was
+		// recorded, but the step-back it brought was not, so no way back is offered and the sponsor decides. Its prompt's null line said so.
+		const nullLine = (seam.historianCalls.at(-1)?.files['prompt.txt'] ?? '').split('\n').find((l) => l.startsWith(NULL_LINE_HEAD)) ?? '';
+		expect.soft(nullLine.slice(-NULL_LINE_PROVISO.length), 'the Historian’s prompt did not end its null line with the proviso').toBe(NULL_LINE_PROVISO);
 		const historian = historianAssessmentsOf(r.ids.verification)[0]?.id ?? '(none)';
 		const recurrence = listByType(getEngine(), 'ASSURANCE_OBSERVATION').find((o) => o.state.assessmentId === historian && o.state.findingCode === 'KNOWN_FAILURE_RECURRENCE');
 		expect(recurrence?.state.disposition, 'arrangement: the Historian’s recurrence is open').toBe('OPEN');
@@ -5153,14 +5405,27 @@ describe('⭐⭐ L17b2 (D73, D75, D86; the lead’s r28 (1), (2)) — one step-b
 		const roundId = r.verdicts[0]!.assessmentId;
 		historianBoundSet();
 		seam.review = chapterAnswering;
-		seam.historian = recurringOf(roundId);
+		// ⭐ RESTATED (L17b7; the lead's §68 ruling 4) — ~~`seam.historian = recurringOf(roundId);`~~ before the first press, whose recurrence brought its
+		// step-back: a round with no chapter part runs no Historian (D96; §68 ruling 1). So the recurrence is recorded on the round before the press, as the
+		// later chapter's test records one; the first press's Historian is not run, which the arrangement asserts; and the Historian's answer is set for the
+		// second press, as it was.
+		const recurrence = dispatch('RecordAssuranceObservation', 'ASSURANCE_OBSERVATION', mintUiId('obs'), {
+			assessmentId: roundId,
+			observationType: 'FINDING',
+			findingCode: 'KNOWN_FAILURE_RECURRENCE',
+			severity: 'INFORMATIONAL',
+			statement: RECURRING
+		});
+		expect(recurrence.status, `arrangement: the recurrence — ${recurrence.error?.message ?? ''}`).toBe('ACCEPTED');
 		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
 		const first = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: refusingChapter });
 		expect(partOf(first, 'narrative-chapter')?.why ?? '', 'arrangement: the chapter’s record refused').toContain('its record was refused');
+		expect(partOf(first, HISTORIAN_PART)?.status, 'arrangement: the first press’s Historian not run, its round holding no chapter part').toBe('not-run');
 		expect(partOf(first, 'step-back')?.status, 'arrangement: the round’s step-back recorded').toBe('recorded');
 		const held = stepBacksOf(roundId);
 		expect(held.length, 'arrangement: one step-back record in the round').toBe(1);
 		const id = String((held[0]!.state.contentReference as { artifactId: string }).artifactId);
+		seam.historian = recurringOf(roundId);
 		const turns = unstickingTurns(pi);
 		const again = await runAssuranceStage(r.ids.verification, pi.deps);
 		expect('parts' in again ? '' : again.refusedBecause, 'arrangement: the stage does not admit its round again, no chapter recorded').toBe('');
@@ -5176,14 +5441,25 @@ describe('⭐⭐ L17b2 (D73, D75, D86; the lead’s r28 (1), (2)) — one step-b
 		const roundId = r.verdicts[0]!.assessmentId;
 		historianBoundSet();
 		seam.review = chapterAnswering;
-		seam.historian = recurringOf(roundId);
+		// ⭐ RESTATED (L17b7; the lead's §68 ruling 4) — ~~`seam.historian = recurringOf(roundId);`~~ before the first press: as the test above, the
+		// recurrence recorded on the round before the press, the first press's Historian not run, and the Historian's answer set for the second press.
+		const recurrence = dispatch('RecordAssuranceObservation', 'ASSURANCE_OBSERVATION', mintUiId('obs'), {
+			assessmentId: roundId,
+			observationType: 'FINDING',
+			findingCode: 'KNOWN_FAILURE_RECURRENCE',
+			severity: 'INFORMATIONAL',
+			statement: RECURRING
+		});
+		expect(recurrence.status, `arrangement: the recurrence — ${recurrence.error?.message ?? ''}`).toBe('ACCEPTED');
 		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: 'not a step-back' });
 		const first = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: refusingChapter });
 		expect(partOf(first, 'narrative-chapter')?.why ?? '', 'arrangement: the chapter’s record refused').toContain('its record was refused');
+		expect(partOf(first, HISTORIAN_PART)?.status, 'arrangement: the first press’s Historian not run, its round holding no chapter part').toBe('not-run');
 		expect(partOf(first, 'step-back')?.status, 'arrangement: the round’s step-back recorded failing').toBe('failing');
 		const held = stepBacksOf(roundId);
 		expect(held.length, 'arrangement: one step-back record in the round').toBe(1);
 		const id = String((held[0]!.state.contentReference as { artifactId: string }).artifactId);
+		seam.historian = recurringOf(roundId);
 		const turns = unstickingTurns(pi);
 		const again = await runAssuranceStage(r.ids.verification, pi.deps);
 		expect('parts' in again ? '' : again.refusedBecause, 'arrangement: the stage does not admit its round again, no chapter recorded').toBe('');
@@ -5195,7 +5471,9 @@ describe('⭐⭐ L17b2 (D73, D75, D86; the lead’s r28 (1), (2)) — one step-b
 	});
 
 	// ⭑ CONTROL — what is not the round's step-back: a part not run and not recorded (no recurrence), and a step-back of another round, recorded first.
-	it('⭑ CONTROL — a step-back part not run and not recorded is no step-back of the round, nor is another round’s: the first stage’s chapter refused, its Historian recording no recurrence; pressed again, its Historian recording one, the step-back runs once and is recorded', async () => {
+	// ⭐ RESTATED (L17b7; the lead's §68 ruling 5): ~~'… the first stage’s chapter refused, its Historian recording no recurrence; pressed again, …'~~ (its
+	// title's head and tail as they stand) — a round with no chapter part runs no Historian (D96; §68 ruling 1), so the first stage's Historian is not run.
+	it('⭑ CONTROL — a step-back part not run and not recorded is no step-back of the round, nor is another round’s: the first stage’s chapter refused, its Historian not run; pressed again, its Historian recording one, the step-back runs once and is recorded', async () => {
 		const other = await verificationRejected();
 		historianBoundSet();
 		seam.review = chapterAnswering;
@@ -5204,10 +5482,12 @@ describe('⭐⭐ L17b2 (D73, D75, D86; the lead’s r28 (1), (2)) — one step-b
 		expect(partOf(await runAssuranceStage(other.ids.verification, otherPi.deps), 'step-back')?.status, 'arrangement: another round’s step-back recorded').toBe('recorded');
 		const r = await verificationRejected();
 		const roundId = r.verdicts[0]!.assessmentId;
-		seam.historian = () => ({ stdout: historianAnswer({ failed: ['HC-02'] }) });
+		// ⭐ L17b7 (§68 ruling 5) — ~~`seam.historian = () => ({ stdout: historianAnswer({ failed: ['HC-02'] }) });`~~ before the first stage: its Historian
+		// is not run, which the arrangement asserts.
 		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
 		const first = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: refusingChapter });
 		expect(partOf(first, 'narrative-chapter')?.why ?? '', 'arrangement: the chapter’s record refused').toContain('its record was refused');
+		expect(partOf(first, HISTORIAN_PART)?.status, 'arrangement: the first stage’s Historian not run, its round holding no chapter part').toBe('not-run');
 		expect([partOf(first, 'step-back')?.status, stepBacksOf(roundId).length], 'arrangement: the first stage’s step-back not run, and not recorded').toEqual(['not-run', 0]);
 		seam.historian = recurringOf(roundId);
 		const turns = unstickingTurns(pi);
@@ -5296,6 +5576,770 @@ function shortNameOpens(long: string, short: string): { readonly made: boolean; 
 	}
 }
 
+// ⭐⭐ L17b4 — design D93 (`REG-F-685`, `REG-F-686`; the lead's L4-Q9) — THROUGH THE STAGE: a failed devin call is recorded by its kind alone in each
+// record the stage keeps of it — from a fake devin whose error holds a command line under a home folder and devin's login banner — and the writer's
+// exchange is timed around its call, as the helpers' and the Historian's are.
+describe('⭐⭐ L17b4 (D93; REG-F-685, REG-F-686) — through the stage: a failed devin call recorded by its kind alone; the writer’s exchange timed around its call', () => {
+	/** A home folder named `fixture`, its parts joined here, so that no line of this file holds an absolute path. */
+	const home = ['C:', 'Users', 'fixture'].join('\\');
+	const email = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+	const stderr = ' ✓ Logged in as fixture@example.invalid.\n ✓ Organization: Your Organization\nError: the session ended\n';
+	/** execFile's rejection of a devin call that exited 1: its command line, under the home folder, and devin's stderr, its banner first, in its message. */
+	const rejection = (folderName: string): Error => {
+		const folder = [home, 'AppData', 'Local', 'Temp', folderName].join('\\');
+		return Object.assign(
+			new Error(`Command failed: devin --print --model fixture-assurance-model --prompt-file ${folder}\\prompt.txt --export ${folder}\\export.json\n${stderr}`),
+			{ code: 1, killed: false, signal: null, stdout: '', stderr }
+		);
+	};
+	/** What `devinPrint` and the Historian's call record of that failure: its kind alone, in the lead's words. */
+	const RECORD =
+		"devin invocation failed (exited with code 1). Its diagnostic is not recorded (PER-12): execFile's message holds devin's command line, which names " +
+		"the call's folder, and devin's stderr, which holds its login banner (REG-F-685).";
+	/** ⭐ L17b6 (D94; §39, Q10) — what the Historian's call records of that failure, thrown by its spawn: the ACP call's own record, its kind alone. */
+	const HISTORIAN_RECORD =
+		'devin acp failed (its program could not be started: exited with code 1). Its words are not recorded (PER-12): devin’s messages name its ' +
+		'configuration’s path under the home folder, and its errors may hold its login banner (REG-F-685); its standard error is never read (REG-Q-066).';
+	/** Each text holds the failure's kind, and none of the three. ⭐ L17b6 (D94) — ~~`(texts)`~~: and the record it is to hold, the writer's by
+	 * default; the Historian's is the ACP call's own (§39, Q10). */
+	const holdsTheKindAlone = (texts: readonly (readonly [string, string])[], record: string = RECORD): void => {
+		for (const [what, text] of texts) {
+			expect.soft(text, `${what} does not hold the failure’s kind`).toContain(record);
+			expect.soft(text, `${what} holds execFile’s words`).not.toContain('Command failed');
+			expect.soft(text, `${what} holds the home folder`).not.toContain(home);
+			expect.soft(text, `${what} holds an e-mail address`).not.toMatch(email);
+		}
+	};
+	/** The writer's exchange's span, in milliseconds, on a stage clock its writer advances by `takesMs` as it answers. */
+	const writerSpanOver = async (r: Awaited<ReturnType<typeof verificationRejected>>, takesMs: number): Promise<number> => {
+		let ms = Date.parse('2026-11-16T12:00:00.000Z');
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+		const done = await runAssuranceStage(r.ids.verification, {
+			...pi.deps,
+			now: () => new Date(ms).toISOString(),
+			writerPrint: async (prompt: string) => {
+				ms += takesMs;
+				return chapterAnswering(prompt) ?? '';
+			}
+		});
+		expect('parts' in done, `arrangement: the stage ran — ${'refusedBecause' in done ? done.refusedBecause : ''}`).toBe(true);
+		const writer = listByType(getEngine(), 'MODEL_EXCHANGE').filter((x) => x.state.invokerId === NARRATIVE_WRITER_INVOKER);
+		expect(writer.length, 'arrangement: the writer’s exchange is recorded, once').toBe(1);
+		return Date.parse(String(writer[0]!.state.respondedAt)) - Date.parse(String(writer[0]!.state.requestedAt));
+	};
+
+	it('⛔ RED FIRST — L17b4 (D93; REG-F-685; the lead’s L4-Q9): the writer’s devin fails, its error holding a command line under a home folder and a login banner: the chapter’s outcome, its exchange’s parse detail and its evidence’s limitations hold its kind, and no Command failed, no home folder and no e-mail address', async () => {
+		const r = await verificationRejected();
+		const thrown = rejection('jpwb-devin-fixture');
+		expect([thrown.message.includes('Command failed'), thrown.message.includes(home), email.test(thrown.message)], 'arrangement: the error holds all three').toEqual([true, true, true]);
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+		// ⭑ The writer's call is the stage's only devin call through `devinPrint`: its program throws the rejection.
+		seam.review = () => {
+			throw thrown;
+		};
+
+		const done = await runAssuranceStage(r.ids.verification, pi.deps);
+
+		const chapter = 'parts' in done ? done.parts.find((p) => p.part === 'narrative-chapter') : undefined;
+		expect(chapter?.status, 'arrangement: the chapter is recorded failing').toBe('failing');
+		const writer = listByType(getEngine(), 'MODEL_EXCHANGE').filter((x) => x.state.invokerId === NARRATIVE_WRITER_INVOKER);
+		expect(writer.length, 'arrangement: the writer’s exchange is recorded, once').toBe(1);
+		const evidence = stageEvidenceOf('narrative-chapter');
+		holdsTheKindAlone([
+			['the chapter’s outcome', chapter?.why ?? ''],
+			['its exchange’s parse detail', String((writer[0]?.state.parseOutcome as { detail?: unknown } | undefined)?.detail ?? '')],
+			['its evidence’s limitations', ((evidence[0]?.state.limitations ?? []) as string[]).join(' | ')]
+		]);
+	});
+
+	it('⛔ RED FIRST — L17b4 (D93; REG-F-685; the lead’s L4-Q9): the Historian’s devin fails, its error holding a command line under a home folder and a login banner: its record’s bytes, its outcome’s why, its evidence’s limitations and its exchange’s parse detail hold its kind, and no Command failed, no home folder and no e-mail address', async () => {
+		const r = await verificationRejected();
+		const thrown = rejection('jpwb-historian-fixture');
+		expect([thrown.message.includes('Command failed'), thrown.message.includes(home), email.test(thrown.message)], 'arrangement: the error holds all three').toEqual([true, true, true]);
+
+		const { done } = await pressWithHistorian(r, r.ids.source, () => ({ rejects: thrown }));
+
+		const part = 'parts' in done ? done.parts.find((p) => p.part === HISTORIAN_PART) : undefined;
+		expect(part?.status, 'arrangement: the Historian’s part is recorded failing').toBe('failing');
+		const evidence = stageEvidenceOf(HISTORIAN_PART);
+		expect(evidence.length, 'arrangement: its stage record is recorded, once').toBe(1);
+		const artifact = getObject(getEngine(), String((evidence[0]?.state.contentReference as { artifactId?: string } | undefined)?.artifactId ?? '')) ?? {};
+		const held = JSON.parse((await getArtifactStore().get(String(artifact.storageKey ?? ''))) ?? '{}') as { failed?: unknown };
+		const exchanges = historianExchanges();
+		expect(exchanges.length, 'arrangement: its exchange is recorded, once').toBe(1);
+		holdsTheKindAlone([
+			['its record’s bytes', String(held.failed ?? '')],
+			['its outcome’s why', part?.why ?? ''],
+			['its evidence’s limitations', ((evidence[0]?.state.limitations ?? []) as string[]).join(' | ')],
+			['its exchange’s parse detail', String((exchanges[0]?.state.parseOutcome as { detail?: unknown } | undefined)?.detail ?? '')]
+			// ⭐ L17b6 (D94; §39, Q10) — ~~`]);`~~ against the writer's `RECORD`: the Historian's failure is the ACP call's own record, the error thrown by its
+			// spawn named by its kind alone.
+		], HISTORIAN_RECORD);
+	});
+
+	it('⛔ RED FIRST — L17b4 (D93; REG-F-686): the writer’s exchange is timed around its call — its respondedAt follows its requestedAt by the time the writer took, on the stage’s clock', async () => {
+		const r = await verificationRejected();
+		expect(await writerSpanOver(r, 69_600), 'the writer’s exchange is not timed around its call').toBe(69_600);
+	});
+
+	it('⭑ CONTROL — L17b4 (D93; REG-F-686): a writer that takes no time shows 0 ms between its request and its response', async () => {
+		const r = await verificationRejected();
+		expect(await writerSpanOver(r, 0), 'the writer’s exchange shows a time the writer did not take').toBe(0);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — designs D96 and D98 (`REG-D-205` (1), `REG-F-692`; `REG-D-207` (4), `REG-F-693`) with the lead's §64 rulings 1,
+// 2, 8, 9 and 10 — THROUGH THE STAGE: the Historian's prompt says what recommending no control action does, in the round's case, and that case is the way
+// back the page then offers; the records it is given are each record file's id, each exchange a recorded conversation in its folder lists and each
+// observation an assessment's file there holds — what its folder's files list, end to end; and a recurrence citing another unit's exchange, or an
+// observation of a verdict over another unit, gives the Unsticking Agent that unit's conversation (Q11). ⛔ No model and no devin: the Historian's program
+// is the case's (`seam.historian`), behind the real call, as above.
+
+type Rejected = Awaited<ReturnType<typeof verificationRejected>>;
+/** ⭐ L17b7 (D96) — the null line's head, the lead's (§64 ruling 2): the case's words follow it, with no final stop. */
+const NULL_LINE_HEAD = '  - null, no action: ';
+/** ⭐ L17b7 round 4 (the lead's §75 ruling 1; the review's L7R-01) — the null line's proviso, the lead's words, after the case's words. */
+const NULL_LINE_PROVISO = ', if your answer concludes and is recorded, with any step-back it brings';
+/** ⭐ L17b7 (D96) — the case's words, the lead's, in its four forms (§64 ruling 2), byte for byte. */
+const NO_ACTION_CASE = {
+	rerun: 'the way back that follows from the diagnosis is then offered — the rejected unit’s own work re-run in place, with its reviews’ findings — and the loop goes on',
+	sendBack: (c: { readonly id: string; readonly title: string }): string =>
+		`the way back that follows from the diagnosis is then offered — the work of "${c.title}" (${c.id}), and of every started unit its work reached, redone by replacement — and the loop goes on`,
+	choice: 'no way back follows from the diagnosis, so a person then chooses the way back from what the round offers',
+	none: 'no way back follows from the diagnosis and the round offers none, so a person then decides what happens next'
+} as const;
+/** ⭐ L17b7 (D96) — the case each null line of the Historian's latest prompt names, its head taken off, in order. */
+const noActionCasesNamed = (): string[] =>
+	(seam.historianCalls.at(-1)?.files['prompt.txt'] ?? '')
+		.split('\n')
+		.filter((l) => l.startsWith(NULL_LINE_HEAD))
+		// ⭐ RESTATED (round 4; §75 ruling 1) — ~~`.map((l) => l.slice(NULL_LINE_HEAD.length));`~~ alone: and the proviso taken off its end; a line that does
+		// not end with it is read with a mark, so a case's test sees it.
+		.map((l) => l.slice(NULL_LINE_HEAD.length))
+		.map((l) => (l.endsWith(NULL_LINE_PROVISO) ? l.slice(0, -NULL_LINE_PROVISO.length) : `${l} (no proviso)`));
+/**
+ * ⭐ L17b7 (D96) — the way back the page offers a unit, in the case's words, read from its offers alone: the re-run alone, its form; the send-back alone,
+ * to one unit, its form naming that unit; anything else offered, a person's choice; nothing, a person's choice with none; and the Historian asked again,
+ * or the sponsor deciding, said as such, since no way back follows there.
+ * ⚠ WHAT IT CANNOT TELL APART (the lead's §66): the re-run in place from a person's choice that offers the re-run alone, and a send-back from a person's
+ * choice that offers one candidate alone — the page offers the same in each pair. A case that reads it holds the arrangement that avoids both: a rejected
+ * unit a model does the work of (so a person's choice offers its re-run), whose work used other units' (so it offers candidates).
+ */
+const caseOfPage = (o: ReturnType<typeof wayBackOffersOf>): string => {
+	if (o.historianAgain !== undefined || o.sponsorDecides !== undefined) return '(the page offers no way back: the Historian asked again, or the sponsor deciding)';
+	const to = o.sendBack?.candidates ?? [];
+	if (o.rerun !== undefined && to.length === 0) return NO_ACTION_CASE.rerun;
+	if (o.rerun === undefined && to.length === 1) return NO_ACTION_CASE.sendBack(to[0]!);
+	return o.rerun !== undefined || to.length > 0 ? NO_ACTION_CASE.choice : NO_ACTION_CASE.none;
+};
+/** ⭐ L17b7 — a unit's own executor exchanges, by id, in the order recorded: the EXECUTION plane's, its subject the unit, the stage's left out. */
+const executorExchangesOf = (pwuId: string): string[] =>
+	listByType(getEngine(), 'MODEL_EXCHANGE')
+		.filter((x) => x.state.plane === 'EXECUTION' && x.state.subjectObjectId === pwuId && !isAssuranceStageExchange(x.state))
+		.map((x) => x.id);
+/** ⭐ L17b7 — the observations recorded on an assessment, by id, in the order recorded. */
+const observationsOn = (assessmentId: string): string[] =>
+	listByType(getEngine(), 'ASSURANCE_OBSERVATION')
+		.filter((o) => o.state.assessmentId === assessmentId)
+		.map((o) => o.id);
+/** ⭐ L17b7 — a unit's recorded conversation's file, by its name (`<slug>--<unit id>.md`). */
+const conversationFileOf = (title: string, id: string): string => `${title.toLowerCase()}--${id}.md`;
+/** ⭐ L17b7 — what the Historian's one assessment of a unit holds: each recurrence's cited records, and each record named not given, with its severity. */
+function historianObservationsOf(pwuId: string): { readonly cited: readonly unknown[]; readonly notGiven: readonly unknown[] } {
+	const made = historianAssessmentsOf(pwuId);
+	expect(made.length, 'arrangement: the Historian made one assessment of the rejected unit').toBe(1);
+	const on = listByType(getEngine(), 'ASSURANCE_OBSERVATION').filter((o) => o.state.assessmentId === made[0]!.id);
+	return {
+		cited: on.filter((o) => o.state.findingCode === 'KNOWN_FAILURE_RECURRENCE').map((o) => o.state.evidenceIds),
+		notGiven: on.filter((o) => o.state.findingCode === 'HISTORIAN_RECORD_NOT_GIVEN').map((o) => [o.state.severity, o.state.statement])
+	};
+}
+/** ⭐ L17b7 — the finding a cited record not given is named in (ruling 10's words, as the test of it above holds them). */
+const notGivenFinding = (id: string): readonly [string, string] => [
+	'MATERIAL',
+	`the recurrence cites ${id}, which is not among the records the Historian was given, so it is left out (design D73)`
+];
+/** ⭐ L17b7 — the Historian's answer: a recurrence citing `earlierRecords`, every criterion met, no control action recommended. */
+const recurrenceCiting = (earlierRecords: readonly string[]) => () => ({
+	stdout: historianAnswer({ recurrence: { recurs: true, statement: 'The standard-input failure of the round comes back.', earlierRecords } })
+});
+/**
+ * ⭐ L17b7 (D98; the lead's §64 ruling 8) — the ids the Historian's folder's files list, read from their text alone, in the folder's order: each record
+ * file's id (`records/<id>.json`); each exchange a recorded conversation lists (`records/<slug>--<unit id>.md`, its list's lines, `- <id> — step <n>, try
+ * <n>: part <n>`); and each observation an assessment's file holds (its `observations[].observationId`).
+ */
+function idsTheFolderLists(files: Readonly<Record<string, string>>): { readonly records: string[]; readonly exchanges: string[]; readonly observations: string[] } {
+	const records: string[] = [];
+	const exchanges: string[] = [];
+	const observations: string[] = [];
+	for (const path of Object.keys(files).sort((a, b) => a.localeCompare(b))) {
+		const name = /^records\/([^/]+)$/.exec(path)?.[1];
+		const text = files[path] ?? '';
+		if (name === undefined || name === 'INDEX.md') continue;
+		if (name.endsWith('.md')) for (const m of text.matchAll(/^- (\S+) — step \d+, try \d+: part \d+$/gm)) exchanges.push(m[1]!);
+		if (!name.endsWith('.json')) continue;
+		records.push(name.slice(0, -'.json'.length));
+		let held: { assessmentId?: unknown; observations?: unknown } = {};
+		try {
+			held = JSON.parse(text) as typeof held;
+		} catch {
+			// ⭑ A file that is not JSON holds no observation.
+		}
+		if (typeof held.assessmentId === 'string' && Array.isArray(held.observations))
+			for (const o of held.observations as { observationId?: unknown }[]) if (typeof o.observationId === 'string') observations.push(o.observationId);
+	}
+	return { records, exchanges, observations };
+}
+/**
+ * ⭐ L17b7 (the lead's §68 ruling 3) — the stage's batch with the chapter's record refused for the case, as L17b2's r28 tests refuse it (`refusingChapter`,
+ * inside their describe): the store refuses that one record, and the stage records its other parts and goes on.
+ */
+const chapterRecordRefused = (steps: Parameters<typeof runStepsHere>[0]) =>
+	steps.some((s) => s[0] === 'RecordArtifact' && (s[3] as { artifactType?: unknown }).artifactType === 'narrative-chapter')
+		? 'the store refuses the chapter’s record, for the case'
+		: runStepsHere(steps);
+/**
+ * ⭐ L17b7 (Q11) — `verificationRejected`'s arrangement, Docs given Verification's two declared reviews and REJECTED by them at its sign-off before
+ * Verification runs: a rejecting verdict over another unit, which the Historian's folder holds as an earlier rejecting verdict, its observation in its
+ * file. Docs is the branch the fault did not reach, so Verification's candidates are as before.
+ */
+async function verificationRejectedBesideDocs(): Promise<Rejected> {
+	const u = await instantiated(TYPES().map((t) => (t.name === 'Docs' ? { ...t, policies: [COVERAGE, INTENT], kind: 'REQUIREMENT_DEFINITION' } : t)));
+	await acceptAll(u, ['Specification', 'Source', 'Tests', 'Lint', 'Build']);
+	const cov = policyOf(COVERAGE).criteria.map((c) => c.id);
+	const intent = policyOf(INTENT).criteria.map((c) => c.id);
+	for (const title of ['Docs', 'Verification']) {
+		const pwuId = u.unitOf(title).id;
+		expect((await press(u, 'beginExecute', { pwuId })).error, `arrangement: ${title} ran`).toBeUndefined();
+		seam.answer = (policyId) =>
+			policyId === COVERAGE
+				? answerOf(COVERAGE, { 0: ['NOT_MET', 'The standard-input mode exits 1: the reader Source wrote cannot read a pipe.'] }, cov[0])
+				: answerOf(INTENT, { 0: ['NOT_MET', 'A documented usage does not work.'] }, intent[0]);
+		const signed = await press(u, 'recordAssurance', { pwuId });
+		expect(signed.error ?? '', `arrangement: the declared reviews rejected ${title}`).toContain("Assurance recorded, and the declared review did not conclude in this PWU's favour");
+		expect(axesOf(pwuId), `arrangement: ${title} rejected at its sign-off`).toEqual(['UNDER_ASSURANCE', 'SUCCEEDED', 'REJECTED']);
+		seam.answer = (policyId) => answerOf(policyId);
+	}
+	const unit = (title: string) => u.unitOf(title).id;
+	return {
+		u,
+		ids: {
+			product: unit('Product'),
+			spec: unit('Specification'),
+			build: unit('Build'),
+			source: unit('Source'),
+			tests: unit('Tests'),
+			lint: unit('Lint'),
+			verification: unit('Verification'),
+			docs: unit('Docs')
+		},
+		verdicts: verdictsOf(unit('Verification'), [COVERAGE, INTENT])
+	};
+}
+
+describe('⭐⭐ L17b7 (D96, D98; the lead’s §64) — through the stage: what recommending no control action does, the records the Historian is given, and the conversations a recurrence names', () => {
+	// ⭑ Its own bound: four Undertakings rejected, one per case.
+	it('⛔ RED FIRST — L17b7 (D96): through the stage, the Historian’s prompt says what recommending no control action does, in the round’s case — the rejected unit’s own work re-run in place where the diagnosis names it, the named unit’s work redone by replacement where it names an earlier unit, and a person’s choice where it names none or is not read', async () => {
+		const cases: readonly { readonly name: string; readonly diagnosis: (r: Rejected) => string; readonly read: boolean; readonly words: (r: Rejected) => string }[] = [
+			{ name: 'the rejected unit named', diagnosis: (r) => DIAGNOSIS.replaceAll('SOURCE', r.ids.verification), read: true, words: () => NO_ACTION_CASE.rerun },
+			{
+				name: 'an earlier unit named',
+				diagnosis: (r) => DIAGNOSIS.replaceAll('SOURCE', r.ids.source),
+				read: true,
+				words: (r) => NO_ACTION_CASE.sendBack({ id: r.ids.source, title: 'Source' })
+			},
+			{ name: 'none named', diagnosis: () => DIAGNOSIS_NONE, read: true, words: () => NO_ACTION_CASE.choice },
+			{ name: 'a diagnosis not read', diagnosis: () => 'The reader is at fault, I think.', read: false, words: () => NO_ACTION_CASE.choice }
+		];
+		const seen: (readonly [string, boolean, readonly string[]])[] = [];
+		const wanted: (readonly [string, boolean, readonly string[]])[] = [];
+		for (const c of cases) {
+			const r = await verificationRejected();
+			const calls = seam.historianCalls.length;
+			const { done } = await pressWithHistorian(r, null, undefined, c.diagnosis(r));
+			seen.push([c.name, partOf(done, 'fault-diagnosis')?.status === 'recorded', seam.historianCalls.length === calls + 1 ? noActionCasesNamed() : ['(the Historian was not called, once)']]);
+			wanted.push([c.name, c.read, [c.words(r)]]);
+		}
+		expect(seen, 'the Historian’s prompt does not say what no action does, in the round’s case').toEqual(wanted);
+	}, 120_000);
+
+	// ⭑ Its own bound: three Undertakings rejected, one per case.
+	it('⛔ RED FIRST — L17b7 (D96): the case the Historian’s prompt names is the way back the page then offers, the Historian concluding with no control action', async () => {
+		const seen: (readonly [string, readonly string[]])[] = [];
+		const page: (readonly [string, readonly string[]])[] = [];
+		for (const [name, named] of [
+			['the rejected unit named', 'verification'],
+			['an earlier unit named', 'source'],
+			['none named', null]
+		] as const) {
+			const r = await verificationRejected();
+			await pressWithHistorian(r, named === null ? null : r.ids[named]);
+			// ⭐ The lead's §66 — the arrangement that lets the page's offers tell each case apart (`caseOfPage`): Verification a model's unit, its re-run
+			// offered, and its work used other units', so it has candidates.
+			const sendBack = sendBackOffer(getEngine(), r.ids.verification);
+			expect(
+				[!('refusedBecause' in rejectedRerunOffer(getEngine(), r.ids.verification)), 'candidates' in sendBack ? sendBack.candidates.length > 0 : false],
+				`arrangement (${name}): Verification is not a model’s unit with candidates, so the page’s offers cannot tell the cases apart`
+			).toEqual([true, true]);
+			seen.push([name, noActionCasesNamed()]);
+			page.push([name, [caseOfPage(wayBackOffersOf(r.u, r.ids.verification))]]);
+		}
+		expect(seen, 'the prompt names no case, or a case the page does not then offer').toEqual(page);
+	}, 120_000);
+
+	it('⛔ RED FIRST — L17b7 (D98): through the stage, a recurrence citing an exchange a recorded conversation in the Historian’s folder lists, or an observation an assessment’s file there holds, keeps it with no finding; an id no file holds is still left out and named', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const exchangeId = executorExchangesOf(r.ids.verification)[0] ?? '(no exchange)';
+		const observationId = observationsOn(roundId)[0] ?? '(no observation)';
+		await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, exchangeId, observationId, 'asm_never_given']));
+		const files = seam.historianCalls.at(-1)?.files ?? {};
+		expect(files[`records/${conversationFileOf('Verification', r.ids.verification)}`] ?? '', 'arrangement: the rejected unit’s recorded conversation in the folder lists the exchange').toContain(
+			`- ${exchangeId} — `
+		);
+		expect(files[`records/${roundId}.json`] ?? '', 'arrangement: the round’s opening verdict’s file holds the observation').toContain(`"observationId": "${observationId}"`);
+		const { cited, notGiven } = historianObservationsOf(r.ids.verification);
+		expect.soft(cited, 'its recurrence does not keep the exchange and the observation its folder holds').toEqual([[roundId, exchangeId, observationId]]);
+		expect.soft(notGiven, 'a record its folder holds is named not given, or the one no file holds is not named').toEqual([notGivenFinding('asm_never_given')]);
+	});
+
+	// ⭐ RESTATED (L17b7c, design D100; `REG-D-211` (1); `REG-F-708`; the lead's §101; `l17b4-facts.md` §100.6) — ~~⭑ CONTROL — D98's headline (the
+	// lead's §64 ruling 10): a record file counts by its id, the `.json` files as today; a recorded conversation's file name, `<slug>--<unit id>.md`, is
+	// not an id. Green at HEAD and after.~~ ⭐ D100 reverses its second half: a record file counts by its id, as today, and a recorded conversation's file
+	// name, `<slug>--<unit id>.md`, as `records/INDEX.md` lists it, stands for its unit's id. Red at `0fff88d7`. Its CONTROL now, a name no record file of
+	// the folder has, still left out and named, is L17b7c's (the describe below).
+	// ~~'⭑ CONTROL — L17b7 (D98): a recurrence citing a record file keeps it by its id, as today, with no finding; a recorded conversation’s file name,
+	// which is not an id, is left out and named'~~
+	it('⛔ RED FIRST — L17b7c (D100; D98’s CONTROL restated): a recurrence citing a record file keeps it by its id, as today, with no finding; a recorded conversation’s file name is kept as its unit’s id, with no finding', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const conversation = conversationFileOf('Verification', r.ids.verification);
+		await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, r.ids.lint, conversation]));
+		expect(Object.keys(seam.historianCalls.at(-1)?.files ?? {}), 'arrangement: the folder holds the conversation’s file').toContain(`records/${conversation}`);
+		const { cited, notGiven } = historianObservationsOf(r.ids.verification);
+		// ⭐ RESTATED (L17b7c, D100) — ~~`expect(cited, 'a record file is not kept by its id, as today').toEqual([[roundId, r.ids.lint]]);`~~: and the
+		// conversation's file name kept as its unit's id, after them.
+		expect(cited, 'a record file is not kept by its id, as today, or a recorded conversation’s file name is not kept as its unit’s id').toEqual([
+			[roundId, r.ids.lint, r.ids.verification]
+		]);
+		// ⭐ RESTATED (L17b7c, D100) — ~~`expect.soft(notGiven, 'a conversation file’s name is kept as an id').toEqual([notGivenFinding(conversation)]);`~~
+		expect.soft(notGiven, 'a recorded conversation’s file name is named not given').toEqual([]);
+	});
+
+	it('⛔ RED FIRST — L17b7 (D98): end to end, the records the Historian is given are what its folder’s files list — each record file’s id, each exchange each recorded conversation lists, each observation each assessment’s file holds — and nothing else', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		// ⭐ RESTATED (L17b7 round 3b; the lead's §72 ruling 1) — the stronger question, for each of the three kinds: beside the ids its folder lists and
+		// one id from nowhere, the recurrence cites one REAL id of each kind that the engine holds and no file of the folder lists, each left out and named.
+		// A test that checks only an id from nowhere cannot see over-giving (§72). The three: Source's acceptance verdict, a record not in records/ (it is
+		// SATISFIED); the round's narrative writer's own exchange, which no conversation file lists; and an observation recorded on Source's acceptance
+		// verdict before the press, which no assessment file holds.
+		const realRecord = (listByType(getEngine(), 'ASSURANCE_ASSESSMENT').find((a) => ((a.state.subjectObjectIds as string[] | undefined) ?? []).includes(r.ids.source))
+			?.id ?? '(no verdict over Source)') as string;
+		const realObservation = mintUiId('obs');
+		const recorded = dispatch('RecordAssuranceObservation', 'ASSURANCE_OBSERVATION', realObservation, {
+			assessmentId: realRecord,
+			observationType: 'FINDING',
+			findingCode: 'L17B7_NOT_IN_THE_FOLDER',
+			severity: 'INFORMATIONAL',
+			statement: 'An observation on an assessment the Historian’s folder does not hold.'
+		});
+		expect(recorded.status, `arrangement: an observation on Source’s acceptance verdict — ${recorded.error?.message ?? ''}`).toBe('ACCEPTED');
+		let listed: { readonly records: string[]; readonly exchanges: string[]; readonly observations: string[] } = { records: [], exchanges: [], observations: [] };
+		let realExchange = '(no writer’s exchange)';
+		await pressWithHistorian(r, r.ids.source, () => {
+			listed = idsTheFolderLists(seam.historianCalls.at(-1)?.files ?? {});
+			realExchange =
+				listByType(getEngine(), 'MODEL_EXCHANGE').find((x) => x.state.invokerId === NARRATIVE_WRITER_INVOKER && x.state.subjectObjectId === roundId)?.id ??
+				realExchange;
+			// ~~`return recurrenceCiting([...listed.records, ...listed.exchanges, ...listed.observations, 'asm_never_given'])();`~~ — and the three real ids.
+			return recurrenceCiting([...listed.records, ...listed.exchanges, ...listed.observations, realRecord, realExchange, realObservation, 'asm_never_given'])();
+		});
+		expect([listed.records.length > 0, listed.exchanges.length > 0, listed.observations.length > 0], 'arrangement: its folder lists records, exchanges and observations').toEqual([
+			true,
+			true,
+			true
+		]);
+		// ⭐ §72 ruling 1 — the arrangement: each of the three is real, of its kind, and no file of the folder lists it.
+		const all = [...listed.records, ...listed.exchanges, ...listed.observations];
+		expect(
+			[
+				[getObject(getEngine(), realRecord)?.objectType, getObject(getEngine(), realRecord)?.assessmentState, all.includes(realRecord)],
+				[getObject(getEngine(), realExchange)?.objectType, isAssuranceStageExchange(getObject(getEngine(), realExchange) ?? {}), all.includes(realExchange)],
+				[getObject(getEngine(), realObservation)?.objectType, getObject(getEngine(), realObservation)?.assessmentId === realRecord, all.includes(realObservation)]
+			],
+			'arrangement: the three are not each real, of its kind, and listed by no file of the folder'
+		).toEqual([
+			['ASSURANCE_ASSESSMENT', 'SATISFIED', false],
+			['MODEL_EXCHANGE', true, false],
+			['ASSURANCE_OBSERVATION', true, false]
+		]);
+		const { cited, notGiven } = historianObservationsOf(r.ids.verification);
+		expect.soft(cited, 'the records it is given are not what its folder’s files list').toEqual([[...new Set(all)]]);
+		// ~~`.toEqual([notGivenFinding('asm_never_given')])`~~ — and each of the three real ids, left out and named, in the order cited.
+		expect.soft(notGiven, 'an id its folder lists is named not given, or one no file lists is not named').toEqual([
+			notGivenFinding(realRecord),
+			notGivenFinding(realExchange),
+			notGivenFinding(realObservation),
+			notGivenFinding('asm_never_given')
+		]);
+	});
+
+	// ⭐ The lead's §68 (rulings 1 to 3) — THE PATH THAT REACHES THE REFUSAL: a press whose chapter's record the store refuses. The round then holds no
+	// chapter part, so the Historian is not run and not called, its record saying why in the lead's words, and the page offers the round's stage again.
+	// ⭑ At HEAD the Historian is called there.
+	it('⛔ RED FIRST — L17b7 (D96; the lead’s §68): a press whose chapter’s record the store refuses runs no Historian — not called, its record not run, in the lead’s words — and the page then offers the round’s stage again', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = () => ({ stdout: historianAnswer() });
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+		const calls = seam.historianCalls.length;
+		const done = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: chapterRecordRefused });
+		expect(partOf(done, 'narrative-chapter')?.why ?? '', 'arrangement: the chapter’s record refused').toContain('its record was refused');
+		expect.soft(seam.historianCalls.length - calls, 'the Historian was called in a round that holds no chapter part').toBe(0);
+		expect.soft([partOf(done, HISTORIAN_PART)?.status, partOf(done, HISTORIAN_PART)?.why], 'its record is not the Historian not run, in the lead’s words').toEqual([
+			'not-run',
+			'this round holds no chapter part, so the page offers its stage again whatever the Historian would answer: the Historian is not run (design D96)'
+		]);
+		expect.soft(historianAssessmentsOf(r.ids.verification).length, 'the Historian recorded an assessment of the round').toBe(0);
+		expect.soft(stageOffers(r.u)?.[r.ids.verification], 'the page does not offer the round’s stage again').toEqual({ roundId });
+	});
+
+	it('⛔ RED FIRST — L17b7 (the lead’s §64 ruling 9, Q11): through the stage, a recurrence citing another unit’s exchange, or an observation of a verdict over another unit, gives the Unsticking Agent that unit’s conversation', async () => {
+		const r = await verificationRejectedBesideDocs();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const docsVerdict = verdictsOf(r.ids.docs, [COVERAGE])[0]!.assessmentId;
+		const exchangeId = executorExchangesOf(r.ids.source)[0] ?? '(no exchange)';
+		const observationId = observationsOn(docsVerdict)[0] ?? '(no observation)';
+		const { pi } = await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, exchangeId, observationId]));
+		const files = seam.historianCalls.at(-1)?.files ?? {};
+		expect(files[`records/${conversationFileOf('Source', r.ids.source)}`] ?? '', 'arrangement: Source’s recorded conversation in the folder lists its exchange').toContain(`- ${exchangeId} — `);
+		expect(files[`records/${docsVerdict}.json`] ?? '', 'arrangement: Docs’s rejecting verdict’s file holds its observation').toContain(`"observationId": "${observationId}"`);
+		const given = pi.asked[1]?.recordFiles ?? [];
+		expect.soft(given, 'the Unsticking Agent is not given the conversation of the unit whose exchange the recurrence cites').toContain(conversationFileOf('Source', r.ids.source));
+		expect.soft(given, 'the Unsticking Agent is not given the conversation of the unit a cited observation’s verdict is over').toContain(conversationFileOf('Docs', r.ids.docs));
+		expect(given, 'the Unsticking Agent is not given exactly the conversations of the rejected unit and of the units the cited records name').toEqual(
+			[conversationFileOf('Verification', r.ids.verification), conversationFileOf('Source', r.ids.source), conversationFileOf('Docs', r.ids.docs)].sort()
+		);
+	});
+
+	// ⭐⭐ The lead's §72 ruling 2 (§64 ruling 9: a cited observation names its assessment's subjects) — AN OBSERVATION RECORDED ON A UNIT NAMES NO UNIT. The
+	// kernel records an observation on any object that loads (§71.1), so an operator's recorded recurrence can cite one recorded on a unit, not on an
+	// assessment. Such an observation has no assessment, so it names no unit: the Unsticking Agent is given no conversation of that unit, only the
+	// rejected unit's. The Historian is not run here (its bound unset): the operator's recurrence alone brings the step-back.
+	it('⛔ RED FIRST — L17b7 (the lead’s §72 ruling 2; §64 ruling 9): through the stage, an operator’s recurrence citing an observation recorded on a unit, not on an assessment, names no unit: the Unsticking Agent is given no conversation of that unit', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		seam.review = chapterAnswering;
+		const onUnit = mintUiId('obs');
+		const recorded = dispatch('RecordAssuranceObservation', 'ASSURANCE_OBSERVATION', onUnit, {
+			assessmentId: r.ids.docs,
+			observationType: 'FINDING',
+			findingCode: 'L17B7_ON_A_UNIT',
+			severity: 'INFORMATIONAL',
+			statement: 'An observation recorded on a unit, not on an assessment.'
+		});
+		expect(recorded.status, `arrangement: the kernel records an observation on a unit — ${recorded.error?.message ?? ''}`).toBe('ACCEPTED');
+		expect([getObject(getEngine(), onUnit)?.assessmentId, getObject(getEngine(), r.ids.docs)?.objectType], 'arrangement: the observation is recorded on Docs, a unit').toEqual([
+			r.ids.docs,
+			'PROFESSIONAL_WORK_UNIT'
+		]);
+		const recurrence = dispatch('RecordAssuranceObservation', 'ASSURANCE_OBSERVATION', mintUiId('obs'), {
+			assessmentId: roundId,
+			observationType: 'FINDING',
+			findingCode: 'KNOWN_FAILURE_RECURRENCE',
+			severity: 'INFORMATIONAL',
+			statement: RECURRING,
+			evidenceIds: [onUnit]
+		});
+		expect(recurrence.status, `arrangement: the operator’s recurrence — ${recurrence.error?.message ?? ''}`).toBe('ACCEPTED');
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+		const done = await runAssuranceStage(r.ids.verification, pi.deps);
+		expect(partOf(done, 'step-back')?.status, 'arrangement: the Unsticking Agent ran on the operator’s recurrence').toBe('recorded');
+		expect(executorExchangesOf(r.ids.docs).length, 'arrangement: Docs left an executor exchange, so it has a conversation to give').toBeGreaterThan(0);
+		expect(pi.asked[1]?.recordFiles, 'an observation recorded on a unit named that unit: the Unsticking Agent is given its conversation').toEqual([
+			conversationFileOf('Verification', r.ids.verification)
+		]);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7c — design D100 (`REG-D-211` (1); `REG-F-708`; the lead's rulings on L17b7c's Stage 0, `l17b4-facts.md` §101) —
+// THROUGH THE STAGE: THE HISTORIAN'S CITATIONS READ AS ITS FOLDER'S INDEX NAMES THEM, by one definition with the index. A recurrence citing the files
+// `records/INDEX.md` lists, as the index names them or with `records/` before each, keeps each as the id it stands for — a record file's id, a recorded
+// conversation as its unit's — once, with no `HISTORIAN_RECORD_NOT_GIVEN`; and so a unit a recurrence names by its conversation's file reaches the
+// Unsticking Agent (D75). ⭑ CONTROL: a name no record file of the folder has, and a workspace file's path, still left out and named, in today's words.
+// ⛔ No model and no devin: the Historian's program is the case's (`seam.historian`), behind the real call, as above.
+describe('⭐⭐ L17b7c (D100; REG-F-708) — through the stage: the Historian’s citations read as its folder’s index names them', () => {
+	/** The heading `records/INDEX.md` lists its record files under (`tools/devin-historian.ts`, `indexOf`), restated. */
+	const LISTED_UNDER = 'Each file under records/, by the id of the record it holds, and what it is:';
+	/**
+	 * ⭐ L17b7c (D100) — the names `records/INDEX.md` lists under its heading, each with the id it stands for, read from the index's lines alone, in its
+	 * order (`- <name> — <what>`): a record file's name, `<id>.json`, its id; a recorded conversation's, the unit its line names (`the recorded
+	 * conversation of "<title>" (<unit id>), as the Governed Stream recorded it`).
+	 */
+	const indexedNames = (index: string): { readonly name: string; readonly id: string }[] => {
+		const lines = index.split('\n');
+		const from = lines.indexOf(LISTED_UNDER) + 1;
+		const to = lines.indexOf('', from);
+		const out: { name: string; id: string }[] = [];
+		for (const line of from === 0 ? [] : lines.slice(from, to === -1 ? undefined : to)) {
+			const m = /^- (\S+) — (.*)$/.exec(line);
+			if (m === null) continue;
+			const name = m[1]!;
+			out.push({
+				name,
+				id: name.endsWith('.json') ? name.slice(0, -'.json'.length) : (/\((\S+)\), as the Governed Stream recorded it$/.exec(m[2]!)?.[1] ?? `(no unit named: ${name})`)
+			});
+		}
+		return out;
+	};
+
+	// ⭑ Its own bound: two Undertakings rejected, one per form of citation.
+	it('⛔ RED FIRST — L17b7c (D100; REG-F-708): through the stage, a recurrence citing every file its folder’s INDEX.md lists, as the index names it, keeps each as the id it stands for — each record file’s id, each recorded conversation as its unit’s — once, with no HISTORIAN_RECORD_NOT_GIVEN; and the same with records/ before each', async () => {
+		for (const [how, before] of [
+			['as the index names it', ''],
+			['under records/', 'records/']
+		] as const) {
+			const r = await verificationRejected();
+			let files: Readonly<Record<string, string>> = {};
+			let listed: readonly { readonly name: string; readonly id: string }[] = [];
+			await pressWithHistorian(r, r.ids.source, () => {
+				files = seam.historianCalls.at(-1)?.files ?? {};
+				listed = indexedNames(files['records/INDEX.md'] ?? '');
+				return recurrenceCiting(listed.map((l) => `${before}${l.name}`))();
+			});
+			const names = listed.map((l) => l.name);
+			const conversations = listed.filter((l) => l.name.endsWith('.md'));
+			expect(
+				[
+					names.some((n) => n.endsWith('.json')),
+					conversations.length > 0,
+					names.filter((n) => files[`records/${n}`] === undefined),
+					conversations.filter((l) => !l.name.endsWith(`--${l.id}.md`) || !names.includes(`${l.id}.json`)).map((l) => l.name)
+				],
+				`arrangement (${how}): the index does not list record files and recorded conversations, each a file of the folder, each conversation’s unit its file’s and with its record file`
+			).toEqual([true, true, [], []]);
+			const { cited, notGiven } = historianObservationsOf(r.ids.verification);
+			expect.soft(cited, `${how}: the recurrence does not keep each file the index lists as the id it stands for, once`).toEqual([[...new Set(listed.map((l) => l.id))]]);
+			expect.soft(notGiven, `${how}: a file the index lists is named not given`).toEqual([]);
+		}
+	}, 120_000);
+
+	it('⛔ RED FIRST — L17b7c (D100): through the stage, a recurrence citing Source’s recorded conversation by its file’s name, beside the round’s verdict, gives the Unsticking Agent Source’s conversation', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const source = conversationFileOf('Source', r.ids.source);
+		const { done, pi } = await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, source]));
+		expect(seam.historianCalls.at(-1)?.files[`records/${source}`], 'arrangement: the Historian’s folder holds Source’s recorded conversation').toBeDefined();
+		expect(partOf(done, 'step-back')?.status, 'arrangement: the Unsticking Agent ran on the recurrence').toBe('recorded');
+		expect(pi.asked[1]?.recordFiles, 'the Unsticking Agent is not given the conversation of the unit the recurrence cites by its recorded conversation’s file name').toEqual(
+			[conversationFileOf('Verification', r.ids.verification), source].sort()
+		);
+	});
+
+	// ⭑ CONTROL — D100's (§100.5, T8): green at `0fff88d7` and after.
+	it('⭑ CONTROL — L17b7c (D100): a bare id given is kept, as today; a name no record file of the folder has — a record file’s name, of a real record the folder does not hold, and a recorded conversation’s file name, of a real unit whose conversation it does not hold — and a workspace file’s path are each left out and named, in today’s words', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		// ⭑ Source's acceptance verdict, SATISFIED, which records/ does not hold (as D98's test above reads it); Docs' conversation, Docs being no candidate.
+		const sourceVerdict = (listByType(getEngine(), 'ASSURANCE_ASSESSMENT').find((a) => ((a.state.subjectObjectIds as string[] | undefined) ?? []).includes(r.ids.source))
+			?.id ?? '(no verdict over Source)') as string;
+		const outside = [`${sourceVerdict}.json`, conversationFileOf('Docs', r.ids.docs), 'workspace/src/reader.ts'];
+		await pressWithHistorian(r, r.ids.source, recurrenceCiting([roundId, ...outside]));
+		const files = Object.keys(seam.historianCalls.at(-1)?.files ?? {});
+		expect(
+			[
+				getObject(getEngine(), sourceVerdict)?.objectType,
+				executorExchangesOf(r.ids.docs).length > 0,
+				files.includes(`records/${outside[0]}`),
+				files.includes(`records/${outside[1]}`),
+				files.includes(outside[2]!)
+			],
+			'arrangement: the two names are not of a real record and a real unit’s conversation, the folder holds a record file of either, or not the workspace file'
+		).toEqual(['ASSURANCE_ASSESSMENT', true, false, false, true]);
+		const { cited, notGiven } = historianObservationsOf(r.ids.verification);
+		expect(cited, '⭑ CONTROL — a bare id given is not kept, as today, or a name no record file of the folder has is kept').toEqual([[roundId]]);
+		expect.soft(notGiven, '⭑ CONTROL — a name no record file of the folder has, or a workspace file’s path, is not left out and named, in today’s words').toEqual(
+			outside.map((c) => notGivenFinding(c))
+		);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7b — design D99 (`REG-D-209` (1); `REG-F-704`) and `REG-F-706` (the sponsor's ruling of 13:07:58Z, `l17b4-facts.md`
+// §84; the lead's rulings in §86) — THROUGH THE STAGE, ITS STAND-IN PI ANSWERING AS THE REAL ONE DOES: `case9-7`'s recorded answer, the executor's
+// envelope, read from inside it — its record naming the unit it names, the loop rule's way back the send-back to that unit, the Historian's null line
+// stating it, and that unit's successor told it; the stand-in answering bare, read as before (the control); the successor told the named unit as the
+// stage read it, by one reading of each field; and the Unsticking Agent shown each earlier round's diagnosis and tactic record whole, as design D75 says.
+describe('⭐⭐ L17b7b (D99; REG-F-706) — through the stage: a stage helper’s answer read from inside the executor’s envelope, and the earlier rounds shown whole', () => {
+	const fixture = (name: string): string =>
+		readFileSync(new URL(`../../../../../../verif/fixtures/assurance-stage/case9-7/${name}`, import.meta.url), 'utf8');
+	/** `case9-7`'s recorded answer, masked, and the 14 commands its host captured (the fixture: `assurance/hypothesizer.test.ts`'s header). */
+	const CASE_ANSWER = fixture('hypothesizer-answer.masked.json');
+	const CASE_CAPTURED = JSON.parse(fixture('hypothesizer-captured-argv.masked.json')) as readonly (readonly string[])[];
+	/** Its three unit ids: the Technical Design it names, Source Construction and the E2E Test Suite — each `pwu_` and 26 characters, as this file's. */
+	const CASE_UNITS = ['pwu_01M7ET0M852055C8BPZF2ZC0Z9', 'pwu_01M7ET0M852055C8BPZF2ZC0ZC', 'pwu_01M7ET0M852055C8BPZF2ZC0ZF'] as const;
+	/** The answer with its three unit ids written as `named`, `second` and `third`, each of the same length, so every position in it stays. */
+	const caseAnswerNaming = (named: string, second: string, third: string): string => {
+		for (const id of [named, second, third]) expect(id.length, `arrangement: ${id} is not of the case’s ids’ length`).toBe(CASE_UNITS[0].length);
+		return CASE_ANSWER.replaceAll(CASE_UNITS[0], named).replaceAll(CASE_UNITS[1], second).replaceAll(CASE_UNITS[2], third);
+	};
+	/** An answer's work product, read by `JSON.parse` alone: what the reader must give. */
+	const workOf = (answer: string) =>
+		(
+			JSON.parse(answer) as {
+				readonly workProduct: { readonly hypotheses: readonly { readonly candidate: string; readonly statement: string }[]; readonly guidance: string };
+			}
+		).workProduct;
+	/** The one stage record of a part: its evidence's `stage`, and its limitations. */
+	const recordOf = (part: string) => {
+		const evidence = stageEvidenceOf(part);
+		expect(evidence.length, `arrangement: one ${part} record`).toBe(1);
+		return {
+			stage: ((evidence[0]!.state.contentReference ?? {}) as { stage?: Record<string, unknown> }).stage ?? ({} as Record<string, unknown>),
+			limitations: evidence[0]!.state.limitations
+		};
+	};
+	/** The new Source's first turn, once the work is sent back to Source. */
+	const sourceTurnAfterTheSendBack = async (r: Rejected): Promise<string> => {
+		expect((await sendBackToSource(r)).error, 'arrangement: the work sent back to Source').toBeUndefined();
+		const turns = seam.turns.length;
+		expect((await press(r.u, 'beginExecute', { pwuId: currentOf(r.u, 'Source').id })).error, 'arrangement: the new Source ran').toBeUndefined();
+		return seam.turns[turns] ?? '';
+	};
+	/** The guidance's heading, as a successor's turn gives it (`successorFeedback`). */
+	const GUIDANCE_HEADING = 'Its guidance on how you might proceed — advice only, which changes nothing of this unit’s definition, its outputs or its criteria:';
+
+	it('⛔ RED FIRST — L17b7b (D99): through the stage, case9-7’s recorded answer as its stand-in Pi gives it: the diagnosis’s record names the unit it names, its claimed checks held to the commands captured; the way back offered is the send-back to that unit alone, and the Historian’s null line states it; and that unit’s successor is told the unit, its hypotheses and its guidance', async () => {
+		const r = await verificationRejected();
+		// ⭑ The Technical Design it names written as Source's id; Source Construction as Tests', the E2E Test Suite as Lint's: each a candidate.
+		const answer = caseAnswerNaming(r.ids.source, r.ids.tests, r.ids.lint);
+		const work = workOf(answer);
+		const { done } = await pressWithHistorian(r, null, undefined, answer, undefined, { asGiven: true, runs: CASE_CAPTURED });
+		expect(partOf(done, HISTORIAN_PART)?.status, 'arrangement: the Historian’s part recorded').toBe('recorded');
+		const diagnosis = recordOf('fault-diagnosis');
+		expect
+			.soft(
+				[partOf(done, 'fault-diagnosis')?.status, diagnosis.stage.named, diagnosis.limitations],
+				'the diagnosis’s record does not name the unit its answer names, or a claimed check is not among the commands captured'
+			)
+			.toEqual(['recorded', r.ids.source, []]);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect
+			.soft([offers.sendBack?.candidates.map((c) => c.title), offers.rerun !== undefined], 'the way back offered is not the send-back to the unit the answer names, alone')
+			.toEqual([['Source'], false]);
+		expect.soft(noActionCasesNamed(), 'the Historian’s null line does not state the send-back to the unit the answer names').toEqual([
+			NO_ACTION_CASE.sendBack({ id: r.ids.source, title: 'Source' })
+		]);
+		const turn = await sourceTurnAfterTheSendBack(r);
+		for (const part of [
+			`It names ${r.ids.source} as the earliest unit whose work must change for the fault to go.`,
+			...work.hypotheses.map((h) => `- ${h.statement} (points to ${h.candidate})`),
+			`${GUIDANCE_HEADING}\n${work.guidance}`
+		])
+			expect.soft(turn, `the successor’s turn does not carry: ${part.slice(0, 100)}`).toContain(part);
+	});
+
+	it('⭑ CONTROL — L17b7b (D99): the stand-in answering bare, as before the package: the diagnosis’s record names the unit, the send-back to it alone is offered, and its successor is told it', async () => {
+		const r = await verificationRejected();
+		const { done } = await pressWithHistorian(r, r.ids.source, undefined, undefined, undefined, { asGiven: true });
+		const diagnosis = recordOf('fault-diagnosis');
+		expect
+			.soft(
+				[partOf(done, 'fault-diagnosis')?.status, diagnosis.stage.named, diagnosis.limitations],
+				'a bare answer’s record does not name the unit it names, its one uncaptured check a finding, as before'
+			)
+			.toEqual(['recorded', r.ids.source, ['its check ["node","bin/wf.js","-"] is not among the commands the host captured it running (design D74)']]);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect
+			.soft([offers.sendBack?.candidates.map((c) => c.title), offers.rerun !== undefined], 'a bare answer’s way back is not the send-back to the unit it names, alone')
+			.toEqual([['Source'], false]);
+		const turn = await sourceTurnAfterTheSendBack(r);
+		for (const part of [
+			`It names ${r.ids.source} as the earliest unit whose work must change for the fault to go.`,
+			`- Source’s reader treats a pipe as a file. (points to ${r.ids.source})`,
+			`${GUIDANCE_HEADING}\nBuild the reader in parts and check each against a pipe before the whole.`
+		])
+			expect.soft(turn, `the successor of a bare answer’s named unit is not told: ${part.slice(0, 100)}`).toContain(part);
+	});
+
+	it('⛔ RED FIRST — L17b7b (D99): the faulty unit’s successor is told the named unit as the stage read it, trimmed: one reading of each field', async () => {
+		const r = await verificationRejected();
+		const bare = DIAGNOSIS.replaceAll('SOURCE', r.ids.source);
+		const padded = bare.replace(`"named":"${r.ids.source}"`, `"named":" ${r.ids.source} "`);
+		expect(padded, 'arrangement: the named unit is not written with a space on each side').not.toBe(bare);
+		await pressWithHistorian(r, null, undefined, padded, undefined, { asGiven: true });
+		expect(recordOf('fault-diagnosis').stage.named, 'arrangement: the stage did not read the named unit trimmed, as before').toBe(r.ids.source);
+		expect(
+			wayBackOffersOf(r.u, r.ids.verification).sendBack?.candidates.map((c) => c.title),
+			'arrangement: the send-back to Source is not offered alone'
+		).toEqual(['Source']);
+		const turn = await sourceTurnAfterTheSendBack(r);
+		expect(turn, 'the successor is not told the named unit as the stage read it, trimmed').toContain(
+			`It names ${r.ids.source} as the earliest unit whose work must change for the fault to go.`
+		);
+	});
+
+	it('⛔ RED FIRST — L17b7b (REG-F-706; the sponsor’s ruling of 13:07:58Z): the Unsticking Agent is shown each earlier round’s diagnosis and tactic record whole: case9-7’s recorded diagnosis, its named unit and its guidance with it, and a tactic record past 2,000 characters, to its end', async () => {
+		const r = await verificationRejected();
+		const round1 = r.verdicts[0]!.assessmentId;
+		// ── Round 1, on Pi: the recorded answer as given, the unit it names written as Verification's id — the rejected unit, so D71's re-run is offered.
+		const answer = caseAnswerNaming(r.ids.verification, r.ids.tests, r.ids.lint);
+		const first = await pressWithHistorian(r, null, undefined, answer, undefined, { asGiven: true });
+		expect(partOf(first.done, 'fault-diagnosis')?.status, 'arrangement: round 1’s diagnosis recorded').toBe('recorded');
+		const diagnosisRef = stageEvidenceOf('fault-diagnosis')[0]!.state.contentReference as { artifactId: string; storageKey: string };
+		const stored = (await getArtifactStore().get(diagnosisRef.storageKey)) ?? '';
+		expect(stored, 'arrangement: round 1’s diagnosis is not the answer as given').toBe(answer);
+		expect(JSON.stringify(JSON.parse(stored)).length, 'arrangement: round 1’s diagnosis is not past 2,000 characters').toBeGreaterThan(2000);
+		// ── D71's re-run, its producer writing a tactic record past 2,000 characters, a marker at its end; its sign-off rejected again: round 2.
+		const tactic = JSON.stringify({
+			priorTactic: 'read the whole input as a file',
+			whatItProduced: `a reader that cannot read a pipe ${'R'.repeat(2400)}`,
+			whyChange: 'the verification ran the tool on a pipe',
+			newTactic: 'read standard input as a stream, in chunks',
+			expectedImprovement: 'PAST-THE-CUT'
+		});
+		seam.onTurn = async (text: string) => {
+			const path = askedTacticPath(text);
+			if (path !== undefined) await workspaceOf(r.u).writeFile(path, tactic);
+		};
+		expect((await press(r.u, 'rerunRejectedWork', { pwuId: r.ids.verification, rationale: 'Re-run it with the findings.' })).error, 'arrangement: D71’s re-run').toBeUndefined();
+		seam.onTurn = undefined;
+		const taken = stageEvidenceOf('tactic-record');
+		expect(
+			taken.map((e) => (e.state.contentReference as { stage?: { round?: unknown } }).stage?.round),
+			'arrangement: the re-run’s tactic record is not taken, once, in round 1'
+		).toEqual([round1]);
+		const tacticId = String((taken[0]!.state.contentReference as { artifactId: string }).artifactId);
+		const cov = policyOf(COVERAGE).criteria.map((c) => c.id);
+		seam.answer = (policyId) =>
+			policyId === COVERAGE ? answerOf(COVERAGE, { 0: ['NOT_MET', 'The standard-input mode still exits 1.'] }, cov[0]) : answerOf(policyId);
+		await press(r.u, 'recordAssurance', { pwuId: r.ids.verification });
+		seam.answer = (policyId) => answerOf(policyId);
+		expect(axesOf(r.ids.verification), 'arrangement: the re-run rejected again at its sign-off').toEqual(['UNDER_ASSURANCE', 'SUCCEEDED', 'REJECTED']);
+		const round2 = verdictsOf(r.ids.verification, [COVERAGE])[0]!.assessmentId;
+		expect(round2, 'arrangement: no second round').not.toBe(round1);
+		// ── A recurrence open on round 2, so its stage brings the Unsticking Agent; then the stage, on Pi again.
+		const recurrence = dispatch('RecordAssuranceObservation', 'ASSURANCE_OBSERVATION', mintUiId('obs'), {
+			assessmentId: round2,
+			observationType: 'FINDING',
+			findingCode: 'KNOWN_FAILURE_RECURRENCE',
+			severity: 'INFORMATIONAL',
+			statement: 'The standard-input mode fails again, as it did in the round before.'
+		});
+		expect(recurrence.status, `arrangement: the recurrence — ${recurrence.error?.message ?? ''}`).toBe('ACCEPTED');
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+		const done = await runAssuranceStage(r.ids.verification, pi.deps);
+		expect(partOf(done, 'step-back')?.status, 'arrangement: round 2’s Unsticking Agent did not run').toBe('recorded');
+		const prompt = pi.asked.find((a) => a.prompt.startsWith('You are the Unsticking Agent'))?.prompt ?? '';
+		expect.soft(prompt, 'round 1’s diagnosis is not shown whole').toContain(`- [${diagnosisRef.artifactId}] fault-diagnosis: ${JSON.stringify(JSON.parse(stored))}`);
+		expect.soft(prompt, 'round 1’s tactic record is not shown whole').toContain(`- [${tacticId}] tactic-record: ${JSON.stringify(JSON.parse(tactic))}`);
+		expect.soft(prompt, 'round 1’s diagnosis’s named unit is not shown').toContain(`"named":"${r.ids.verification}"`);
+		expect.soft(prompt, 'round 1’s diagnosis’s guidance is not shown').toContain(workOf(answer).guidance);
+	});
+});
+
 beforeEach(() => {
 	resetEngine('reference');
 	seam.prompts.length = 0;
@@ -5343,6 +6387,8 @@ beforeEach(() => {
 	seam.historianCalls.length = 0;
 	seam.historianVersion = 'devin 3000.11.234 (92c83011d113)';
 	seam.historianPassThrough = false;
+	// ⭐ L17b6 round 5 (§47.7, item 10) — the waits after the bound, the named ones again.
+	seam.historianWaits = undefined;
 	seam.historianRecordsChecked = undefined;
 	seam.sharedOnDisk = false;
 	seam.answer = (policyId) => answerOf(policyId);

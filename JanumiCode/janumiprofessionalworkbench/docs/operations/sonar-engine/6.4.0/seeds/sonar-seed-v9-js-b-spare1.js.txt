@@ -1,0 +1,6 @@
+// V-9, S1's cases, re-created by S1b (S1's own seeds are lost): the same, under a marker naming ESLint core's no-unused-vars.
+export function keep(x) {
+	// eslint-disable-next-line no-unused-vars
+	const spare = x + 1;
+	return x;
+}

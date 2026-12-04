@@ -1,0 +1,5 @@
+// V-9 completion (h1): S7758 under a marker naming unicorn's rule.
+export function first(s: string): number {
+	// eslint-disable-next-line unicorn/prefer-code-point -- EXC-003 V-9 completion: a unicorn name
+	return s.charCodeAt(0);
+}

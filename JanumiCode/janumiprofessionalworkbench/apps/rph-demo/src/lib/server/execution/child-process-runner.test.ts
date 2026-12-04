@@ -36,7 +36,9 @@ import {
 	type Workspace,
 	type WorkspaceWriteOutcome
 } from '@janumipwb/rph-ports';
-import { createChildProcessRunner, observeChildRun } from './child-process-runner.js';
+// ⭐ L17b7 (D97; the lead's §66 ruling 4) — ~~`import { createChildProcessRunner, observeChildRun } from './child-process-runner.js';`~~: and a byte
+// count's words.
+import { byteCountWords, createChildProcessRunner, observeChildRun } from './child-process-runner.js';
 import { createFilesystemWorkspace } from './filesystem-workspace.js';
 
 /** The cap `child-process-runner.ts` declares. ⚠ RESTATED, NOT IMPORTED — see the truncation case. */
@@ -1259,5 +1261,45 @@ describe('⭐⭐ REG-Q-066 / R7 — the retention disposition, driven on the REA
 			existsSync(join(outputDirectory, 'captures')),
 			'and no capture directory was ever made'
 		).toBe(false);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b7 — design D97 with the lead's §64 ruling 6 and §66 ruling 4 — A BYTE COUNT'S WORDS: one pure function, using no
+// locale API, its thousands separated by a comma whatever the locale would write. The Hypothesizer's task says the cap in them (`hypothesizer.test.ts`).
+describe('⭐⭐ L17b7 (D97) — a byte count’s words', () => {
+	/** The digits of a whole number grouped by threes with a full stop, as a locale that writes 1.024 would: the test's own, not the function's. */
+	const dotted = (n: number): string => {
+		const digits = String(n);
+		let out = '';
+		for (let i = 0; i < digits.length; i++) out += (i > 0 && (digits.length - i) % 3 === 0 ? '.' : '') + digits[i];
+		return out;
+	};
+
+	it('⛔ RED FIRST — L17b7 (D97; the lead’s §66 ruling 4): a byte count’s words separate its thousands with a comma, whatever the locale’s formatters would write', () => {
+		const toLocale = vi.spyOn(Number.prototype, 'toLocaleString').mockImplementation(function (this: number) {
+			return dotted(Number(this));
+		});
+		const formatter = vi.spyOn(Intl, 'NumberFormat').mockImplementation(function () {
+			return { format: (n: number | bigint) => dotted(Number(n)) } as unknown as Intl.NumberFormat;
+		} as unknown as typeof Intl.NumberFormat);
+		let arranged: readonly string[] = [];
+		let words: readonly string[] = [];
+		try {
+			arranged = [(1024).toLocaleString(), new Intl.NumberFormat().format(1024)];
+			words = [byteCountWords(1024), byteCountWords(1_048_576)];
+		} finally {
+			toLocale.mockRestore();
+			formatter.mockRestore();
+		}
+		expect(arranged, 'arrangement: the locale’s formatters answer another separator').toEqual(['1.024', '1.024']);
+		expect(words, 'a byte count’s words follow the locale, or do not separate its thousands with a comma').toEqual(['1,024', '1,048,576']);
+		expect([(1024).toLocaleString('en-US'), new Intl.NumberFormat('en-US').format(1024)], 'arrangement: the formatters restored after').toEqual(['1,024', '1,024']);
+	});
+
+	// ⭑ The function's domain: a byte count is a whole number of bytes, none or more; anything else is refused, never written as digits it is not.
+	it('⛔ RED FIRST — L17b7 (D97): a byte count’s words below a thousand carry no separator, and a number that is not a whole count of bytes is refused', () => {
+		expect([byteCountWords(0), byteCountWords(999), byteCountWords(1000)], 'the words at the edges of a group').toEqual(['0', '999', '1,000']);
+		for (const n of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])
+			expect(() => byteCountWords(n), `${String(n)} is not refused`).toThrow(RangeError);
 	});
 });
