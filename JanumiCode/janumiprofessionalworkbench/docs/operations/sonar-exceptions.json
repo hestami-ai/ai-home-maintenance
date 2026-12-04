@@ -230,7 +230,7 @@
 		]
 	},
 	"markerProof": {
-		"$comment": "V-9 (DESIGN-sonar-configuration-management.md V-9): one directive serves both channels. S1 ran it with the bare directive (2026-11-17); S5 completed it with the full marker form for each family of rule name the 23 refusal sites use, and measured V-10's NOSONAR rule (2026-11-18). Each case's messages are the channels' own, copied from the runs' outputs; the seeds and outputs stay outside the repository, as S1's one-off proofs did. S1b ran the four engine runs again under SonarLint 6.4.0 (2026-12-03), when the engine moved under the sponsor's ruling of that day, each seed set under 6.3.0 too as its control: every case's engine result held, word for word, and the 6.3.0 runs stay as the records of what that engine did. S1's seeds were lost, so S1b keeps its own, with their hashes, in docs/operations/sonar-engine/6.4.0/.",
+		"$comment": "V-9 (DESIGN-sonar-configuration-management.md V-9): one directive serves both channels. S1 ran it with the bare directive (2026-11-17); S5 completed it with the full marker form for each family of rule name the 23 refusal sites use, and measured V-10's NOSONAR rule (2026-11-18). Each case's messages are the channels' own, copied from the runs' outputs; S1's and S5's seeds and outputs stayed outside the repository. S1b ran the four engine runs again under SonarLint 6.4.0 (2026-12-03), when the engine moved under the sponsor's ruling of that day, each seed set under 6.3.0 too as its control: every case's engine result held, word for word, and the 6.3.0 runs stay as the records of what that engine did. S1's seeds were lost, so S1b keeps its own, with their hashes, in docs/operations/sonar-engine/6.4.0/.",
 		"runs": [
 			{
 				"id": "S1-engine-ts",
@@ -386,7 +386,7 @@
 				"date": "2026-12-03",
 				"package": "S1b",
 				"channel": "engine",
-				"tree": "0fff88d72d22f68d0aa4b74392c2386bdfd2ed8b, with 21 uncommitted paths (the 19 seeds of S1b's four runs, the census and the matrix's 6.4.0 rows); this run read S5's eleven seeds",
+				"tree": "0fff88d72d22f68d0aa4b74392c2386bdfd2ed8b, with 21 uncommitted paths (the 19 seeds of S1b's four runs, the census and the matrix's 6.4.0 rows); this run read S5's eleven seeds, ten byte for byte and b-full re-created under its case's marker (its first line rewritten, since S5's is not recorded)",
 				"engine": {
 					"extension": "6.4.0",
 					"languageServer": "6.4.0.80007",

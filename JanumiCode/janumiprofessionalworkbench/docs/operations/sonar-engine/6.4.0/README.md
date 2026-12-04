@@ -13,13 +13,15 @@ because S1's were lost with the scratch folder they were kept in.
 | SonarJS | 14.4.0.46458 | 14.5.0.46527 |
 | Its bundled JRE | 21.0.12.1 | 21.0.13 |
 
-Each value was read twice: from the extension's `package.json` and its `jarDependencies`, and from the jars' own
-manifests; the JRE's from its `release` file. Every 6.4.0 run below also logged the server's own line, *"Plugin
-version: [14.5.0.46527]"* (the 6.3.0 control runs, *"[14.4.0.46458]"*).
+Each value was read from two places: the extension's version from its `package.json` and its folder's name; the
+language server's and SonarJS's from the `jarDependencies` in that `package.json` and from the jars' own manifests;
+the JRE's from its `release` file and its folder's name. Every 6.4.0 run below also logged the server's own line,
+*"Plugin version: [14.5.0.46527]"* (the 6.3.0 control runs, *"[14.4.0.46458]"*).
 
-On 2026-12-02, at 14:46-14:48Z, the Devin IDE's own extension auto-update installed 6.4.0 beside 6.3.0 and marked
-6.3.0 obsolete, though the extension's metadata said `"pinned": true`. From then on `toolchain:check`'s condition 7
-failed on this machine in every checkout. The sponsor ruled the move on 2026-12-03: *"Update to 6.4.0 now."*
+On 2026-12-02 the Devin IDE's own extension auto-update installed 6.4.0 beside 6.3.0, from 14:46:37Z (its folder
+in place at 14:48:54Z), and marked 6.3.0 removed at 14:48:55Z (the IDE's shared-process log), though the
+extension's metadata said `"pinned": true`. From then on `toolchain:check`'s condition 7 failed on this machine in
+every checkout carrying T0. The sponsor ruled the move on 2026-12-03: *"Update to 6.4.0 now."*
 
 ## Its files
 
@@ -27,8 +29,13 @@ failed on this machine in every checkout. The sponsor ruled the move on 2026-12-
 its size and its sha256, read on 2026-12-03 before S1b's proofs and again after them, unchanged (the list's own sha256
 is `ef2d13581da3a5063e4489a1c580c3cbc503de56475ab6eab876810ba6728c96`). It fingerprints the engine measured here, so that a re-installed 6.4.0 can be compared with it. It is
 not the publisher's: the IDE installed the extension from its gallery, and no hash the gallery publishes was checked.
-The bundle's own SBOM (`sonarlint-vscode-6.4.0.sbom-cyclonedx.json`, CycloneDX 1.6) lists 504 npm libraries with the
-SHA-512 of their packages; it names no jar and no JRE, so it covers none of the four parts the runner checks.
+The bundle's own SBOM (`sonarlint-vscode-6.4.0.sbom-cyclonedx.json`, CycloneDX 1.6) lists 613 npm library
+components (504 at its top level, 109 nested in them), each with the SHA-512 of its package; it
+names no jar and no JRE, so it covers none of the four parts the runner checks.
+
+Every hash this record gives of a file here (the list, and the seeds below) is of the file's committed bytes, which
+have LF line ends; a checkout that converts line ends changes them, so compare the committed blob
+(`git cat-file -p HEAD:<path> | sha256sum`).
 
 ## The rule set
 
@@ -83,11 +90,13 @@ nothing; the committed rule set reports S3776 on the same seed.
 
 It ran on S1b's tree before the comment in `scripts/toolchain/matrix.ts` was corrected (the next section scans that
 file), under SonarLint 6.4.0 (language server 6.4.0.80007, SonarJS 14.5.0.46527, JRE 21.0.13), Node 24.22.3, the
-committed rule set and the census, from 2026-12-03T22:40:53.667Z to 2026-12-03T23:06:54.261Z. It began at `32bbef20` with 7 uncommitted paths.
+committed rule set (sha256 `652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020`) and the census (sha256
+`abdf6bb880e18aa7dbba11865909645641552302dcb63ca6e12d48e1243b7b36`), from 2026-12-03T22:40:53.667Z to 2026-12-03T23:06:54.261Z. It began at `32bbef20` with 7 uncommitted paths.
 While it ran, S1b's second documents commit was made and the toolchain page's prose and the matrix's `sonarlint` note
 changed, none of them a file the engine reads; the runner records the tree when it writes its record, so its
-`run.json` names the end, `4308e94f` with 7 uncommitted paths. Of the 509 files' bytes it recorded, every one but
-`scripts/toolchain/matrix.ts` equals the final tree's.
+`run.json` names the end, `4308e94f` with 7 uncommitted paths. Of the 509 files' bytes it recorded, every one
+equals the final tree's but two: `scripts/toolchain/matrix.ts`, whose comment was corrected after it, and
+`scripts/mutants/ledger.ts`, to which S1b's review added its mutants, and which the server does not analyse (below).
 - 509 files listed. The server analysed 506, each named in its own program lines
   (411 *"Cache HIT"*, 95 *"Cache MISS"*), and did not analyse these 3:
   - `apps/rph-demo/src/app.d.ts`: *"0 files indexed"*
@@ -105,11 +114,15 @@ changed, none of them a file the engine reads; the runner records the tree when 
 
 ## The scan of the changed files
 
-S1b changes two files the engine reads, a comment in each: `scripts/sonar/exceptions.ts` and
-`scripts/toolchain/matrix.ts`. On S1b's final tree (`4308e94f` with 8 uncommitted paths), after
-a throwaway run, the runner ran over the two under the same engine as the dry run's sweep of the base:
+S1b changes three files in the Sonar scope. Two are a comment each, `scripts/sonar/exceptions.ts` and
+`scripts/toolchain/matrix.ts`; on S1b's tree before its review (`4308e94f` with 8 uncommitted
+paths), after a throwaway run, the runner ran over the two under the same engine as the dry run's sweep of the base:
 - `scripts/sonar/exceptions.ts`: analysed (named in the server's program lines); 0 finding(s), as before the change (0).
 - `scripts/toolchain/matrix.ts`: analysed (named in the server's program lines); 0 finding(s), as before the change (0).
+
+The third is `scripts/mutants/ledger.ts`, to which S1b's review added its 25 mutants. The server does not analyse it:
+in every sweep this record gives, it said *"No file to analyze"* of it, the file being above the engine's 5 MiB limit, as it still
+is. The review changed no other file in the scope; its test files are outside it.
 
 No finding was introduced.
 
@@ -117,8 +130,9 @@ No finding was introduced.
 
 Before any change, two full sweeps of the base tree (`0fff88d7`), under 6.3.0 and then 6.4.0, wrote byte-identical
 findings (348 in 120 files over 37 rules), and in each the server
-analysed 506 of the 509 files and dropped the same three. That is evidence for the sponsor's
-ruling, not counts compared across engines (J3), and `sonar:compare` refuses the pair. One run was refused there:
+analysed 506 of the 509 files and dropped the same three. They ran after the sponsor's ruling,
+from 20:34Z to 21:31Z (the ruling came at 20:15Z), so they were not before the sponsor: they are an observation of
+this tree, not counts compared across engines (J3), and `sonar:compare` refuses the pair. One run was refused there:
 the first 6.3.0 run after a 6.4.0 run, *"the server refused to list its rules"*, while the server reloaded on-demand
 plugins it had just downloaded into the shared `~/.sonarlint` folder; the retry passed. So every recorded run here
 follows a throwaway run of the same engine.
@@ -129,3 +143,8 @@ follows a throwaway run of the same engine.
   and the integrity list above shows only that nothing changed during the measurements.
 - The lint channel of V-9: its versions did not move, so S1's and S5's lint runs stand.
 - A floor lane: no Node moved.
+- `bun run gate:fast` and `mutants:changed` on S1b's final tree: they run after this record is written, and a commit
+  cannot hold its own gate's result, so the adoption entry the JAN-EXEC lead files at landing carries them.
+- The currency report (TOOLCUR D-11 step 8): `bun run toolchain:review` writes the current month's file, so a run now
+  would be December's monthly review, which `REG-D-186` leaves to an agent the sponsor will name. Until it runs, the
+  committed report (`docs/operations/toolchain-reviews/2026-11.md`) shows SonarLint 6.3.0.

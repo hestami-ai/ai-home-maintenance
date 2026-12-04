@@ -22,13 +22,15 @@ design governs.
   same command rewrites the table below; running it twice gives the same bytes, and `--check` says whether the
   committed files are current.
 - **Observed** from the machine, each with its date: the Edge major, the SonarLint version, the host tools and the VS
-  Code installs. When `toolchain:check` reports drift, whoever ran it records the new value and its date. That is an
-  ordinary re-baseline too, for every observed value but the SonarLint version. The engine the SonarLint extension
-  bundles, its language server, SonarJS and JRE, is observed as well, with the check kind `runner` (JAN-SONARCM S1):
-  the Sonar runner refuses any other version at each run (`docs/operations/sonarqube.md` §7), and its move is a
-  governed re-baseline (JAN-SONARCM D-4), not an ordinary one. The SonarLint version fixes that engine, so its move
-  is the engine's, governed the same way (corrected 2026-12-03 by JAN-SONARCM S1b, at the sponsor's answer of that day;
-  this page had called it ordinary: "Machine tools that update themselves", below).
+  Code installs. ~~When `toolchain:check` reports drift, whoever ran it records the new value and its date. That is an
+  ordinary re-baseline too.~~ When the monthly review reports a recorded value's drift (`MACHINE DRIFT`), whoever ran
+  it records the new value and its date, an ordinary re-baseline too. The SonarLint version is the exception: since T6
+  it is the one machine row `toolchain:check` judges (condition 7), and it is never recorded by hand. The engine the
+  SonarLint extension bundles, its language server, SonarJS and JRE, is observed as well, with the check kind
+  `runner` (JAN-SONARCM S1): the Sonar runner refuses any other version at each run (`docs/operations/sonarqube.md`
+  §7), and its move is a governed re-baseline (JAN-SONARCM D-4), not an ordinary one. The SonarLint version fixes
+  that engine, so its move is the engine's, governed the same way (corrected 2026-12-03 by JAN-SONARCM S1b, at the
+  sponsor's answer of that day; this page had called it ordinary here and under "When it fails", below).
 - **Hand-written** judgments: coupling group, floor, pin style, blockers, the instruments a component moves, the runtime
   each gate step runs on, and the reason for each. `toolchain:check` enforces them, so they are gate configuration.
   Weakening, rewriting or removing one (lowering a floor, loosening a pin style, deleting a blocker whose condition has
@@ -132,34 +134,55 @@ lane runs from T1a on, which raised the floor from `>=22` (which the code alread
 
 - A runtime or package that moved by itself: put the machine or the tree back (for a package, `bun install
   --frozen-lockfile`), or, if the move is wanted, make it as an upgrade (below).
-- A machine tool that updated itself: record its new observed value and date in the matrix (an ordinary re-baseline),
-  run `bun run scripts/toolchain/generate.ts`, and commit both. **Not SonarLint** (corrected 2026-12-03, JAN-SONARCM
-  S1b): its version fixes the Sonar engine, so do not record it by hand. Put the pinned version back in the IDE, or
-  ask the sponsor to rule on the new one, which then moves as a package of its own (below).
+- A machine tool that updated itself: ~~record its new observed value and date in the matrix (an ordinary
+  re-baseline), run `bun run scripts/toolchain/generate.ts`, and commit both.~~ since T6 the one condition 7 judges is
+  SonarLint, and its version fixes the Sonar engine, so it is never recorded by hand: "SonarLint is the exception",
+  below, gives the two ways back to green (corrected 2026-12-03, JAN-SONARCM S1b). A recorded row whose drift the
+  monthly review reports is recorded as before: its new observed value and date in the matrix, an ordinary
+  re-baseline, then `bun run scripts/toolchain/generate.ts`, and both committed.
 
 **Its authority.** Like the rest of `gate:fast`, it runs on the operator's machine: under DOC-004 §7.6, developer
 convenience, valuable and never the guarantee. It is filed in the register as an interim carrier when T0 lands.
 
 ## Machine tools that update themselves, and the main line
 
-Every worktree on this machine shares one Node, one Edge and one SonarLint, so a self-updated tool fails
-`toolchain:check` on every branch that carries the check until its new value is recorded (D-13).
+Every worktree on this machine shares one Node, one Edge and one SonarLint, ~~so a self-updated tool fails
+`toolchain:check` on every branch that carries the check until its new value is recorded (D-13).~~ and since T6
+`toolchain:check` judges one machine row, the SonarLint version (condition 7). A SonarLint that updated itself fails
+the check on every branch that carries it (D-13), and it is never recorded by hand (below); the other machine rows
+are recorded, judged by no check, and the monthly review reports their drift. *(Corrected 2026-12-03, JAN-SONARCM
+S1b.)*
 
-- **Who records it on the main line.** The session that first meets the red records the new observed value and its
-  date in `matrix.json` on a branch from the main-line tip, runs the gate, and asks the sponsor to land it between paid
+- **Who records it on the main line.** For a recorded row (SonarLint's move is the package below), the session that
+  first meets ~~the red~~ its drift records the new observed value and its date in `matrix.json` on a branch from the
+  main-line tip, runs the gate, and asks the sponsor to land it between paid
   runs, as for any other change to the main line. ~~Under the sponsor's ruling of 2026-11-16 the toolchain session makes
   any merge this needs; where its merges and the main line's landings race, the sponsor may ask the JAN-EXEC session to
   hold its landings for the hour a merge and its gate take.~~ Since the sponsor's ruling of 2026-11-17 (`REG-D-180`),
   when the main line has moved past the branch's base, the JAN-EXEC lead merges the branch onto it at landing.
 - **How live branches take it.** Each live branch merges the main line (or takes the one-line change) before its next
-  gate run.
+  gate run. An engine move is taken only by the merge: S1b's four rows alone turned 8 tests red, the ones its package
+  restates (2026-12-03, JAN-SONARCM S1b).
 - **SonarLint is the exception** (corrected 2026-12-03, JAN-SONARCM S1b, at the sponsor's answer of that day). Its
   version fixes the Sonar engine the extension bundles (its language server, SonarJS and JRE), so a SonarLint that
-  updated itself is an engine move (JAN-SONARCM D-4), not a value to record. Either the pinned version goes back in
-  the IDE, or the sponsor rules on the new one and it lands as a package of its own, with V-9 run again and a full
-  sweep under the new engine, as S1b moved 6.3.0 to 6.4.0 (`docs/operations/sonarqube.md` §6). Until one of the two
-  is done, `toolchain:check` fails on every branch. The IDE's own extension auto-update moved SonarLint on
-  2026-12-02, though the extension was marked pinned; turning that update off is the sponsor's machine setting.
+  updated itself is an engine move (JAN-SONARCM D-4), not a value to record. There are two ways back to green, and
+  each changes machine software every worktree shares, so each waits for the sponsor's go-ahead between paid runs:
+  - **The sponsor rules on the new version**, and it lands as a package of its own, with V-9 run again and a full
+    sweep under the new engine, as S1b moved 6.3.0 to 6.4.0 (`docs/operations/sonarqube.md` §6).
+  - **The pinned version goes back through the IDE**, which holds only while the IDE's extension auto-update is off.
+    The sponsor ruled on 2026-12-04 that it stays on, so today a put-back lasts only until the IDE's next update
+    check (at each start and about every 12 hours), and the package above is the way back. If that setting
+    changes: the put-back is untested on Devin; turn the auto-update off first, or it installs the new version again
+    (on 2026-12-02 it moved SonarLint though the extension was marked pinned); install the pinned version through the
+    IDE ("Install Specific Version"), and never delete or copy an extension folder by hand: the IDE deletes the
+    folders it has marked obsolete at its next start (its log of 2026-12-02), so deleting the newer folder by hand
+    leaves the older one marked, and the next start leaves no SonarLint at all. `toolchain:check` reads the highest
+    extension folder, marked obsolete or not, so after a put-back it stays red until the IDE's next start removes the
+    newer folder.
+
+  Until one of the two is done, `toolchain:check` fails on every branch that carries it. The IDE's extension
+  auto-update is the sponsor's machine setting, and the sponsor ruled on 2026-12-04 that it stays on, so each SonarLint
+  release stops `gate:fast` on every such branch until its package lands.
 - ~~**Edge until T6.** Edge's majors arrive about every two weeks. T6 moves the e2e suite to Playwright's bundled
   Chromium, which the lock pins, and takes Edge out of this.~~ **Edge since T6.** No lane runs Edge: the three
   Playwright configs run Playwright's own Chromium, which the lock pins (the `e2eBrowser` row). Edge's row records its
