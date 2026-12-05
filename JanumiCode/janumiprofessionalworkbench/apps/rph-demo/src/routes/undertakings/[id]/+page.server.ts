@@ -246,6 +246,8 @@ import type { ObservedProcessRun } from '$lib/server/tools/process-run-observer'
 // comes from the executor SELECTION, the one read that also opened the executor.
 import {
 	acceptedWorkFile,
+	// ⭐⭐ L17b8b (D103; `REG-F-713`) — the Intent in force, read when the page proposes a unit (`resolveIntentId`).
+	effectiveIntentOf,
 	resolveInvocationSubject,
 	resolvePwuTypeFacts,
 	resolveUndertakingStatement,
@@ -874,14 +876,21 @@ export const load: PageServerLoad = ({ params }) => {
 };
 
 /** Resolve the Undertaking's originating Intent: from any existing PWU (they carry intentId), else the id
- *  remembered at creation for a still-empty Undertaking. */
+ *  remembered at creation for a still-empty Undertaking.
+ *  ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended 2026-12-05 (`REG-F-713`; `REG-D-218` (2)): and then the Intent IN FORCE
+ *  for the Intent it finds, by the one definition (`effectiveIntentOf`), so after a supersession a unit is proposed under the Intent that
+ *  superseded it, not refused by `ProposePwu`; a walk that fails is a refusal, saying why. Where it finds its Intent is unchanged (`REG-F-220`).
+ *  ~~`): string | undefined {`~~ — its result is now that verdict. */
 function resolveIntentId(
 	engine: ReturnType<typeof getEngine>,
 	undertakingId: string
-): string | undefined {
+): { readonly intentId: string } | { readonly refusedBecause: string } | undefined {
 	const pwus = listPwus(engine, undertakingId);
-	if (pwus.length) return String(pwus[0].state.intentId as string);
-	return getRegisteredIntent(undertakingId);
+	const found = pwus.length ? String(pwus[0].state.intentId as string) : getRegisteredIntent(undertakingId);
+	if (!found) return undefined;
+	const inForce = effectiveIntentOf(found, (id) => engine.loadObject(id));
+	if (!inForce.ok) return { refusedBecause: `the Intent in force for this Undertaking’s Intent ${found} cannot be read: ${inForce.reason}` };
+	return { intentId: inForce.intentId };
 }
 
 const PWU = 'PROFESSIONAL_WORK_UNIT';
@@ -3567,9 +3576,12 @@ export const actions: Actions = {
 		if (!risk.ok) return fail(400, { error: risk.error });
 		const type = getObject(engine, pwuTypeId);
 		if (!type) return fail(400, { error: 'Unknown PWU Type.' });
-		const intentId = resolveIntentId(engine, params.id);
-		if (!intentId)
+		const intent = resolveIntentId(engine, params.id);
+		if (!intent)
 			return fail(400, { error: 'This Undertaking has no originating intent to bind the PWU to.' });
+		// ⭐⭐ L17b8b (D103; `REG-F-713`) — the Intent in force, or why it cannot be read.
+		if ('refusedBecause' in intent) return fail(400, { error: `Proposing a unit refused: ${intent.refusedBecause}.` });
+		const { intentId } = intent;
 		const pwuId = mintUiId('pwu');
 		const r = dispatch('ProposePwu', 'PROFESSIONAL_WORK_UNIT', pwuId, {
 			pwuId,

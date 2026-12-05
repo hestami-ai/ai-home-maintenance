@@ -340,6 +340,7 @@
 				"approveIntent",
 				"beginIntentDiscovery",
 				"captureIntent",
+				"effectiveIntentOf",
 				"formalizeIntent",
 				"provisionIntent",
 				"reviseIntent",
@@ -349,12 +350,13 @@
 				"approveIntent",
 				"beginIntentDiscovery",
 				"captureIntent",
+				"effectiveIntentOf",
 				"formalizeIntent",
 				"provisionIntent",
 				"reviseIntent",
 				"supersedeIntent"
 			],
-			"unattributedMutants": 0
+			"unattributedMutants": 2
 		},
 		"packages/rph-application/src/handlers/kit.ts": {
 			"consumedExports": [
@@ -505,7 +507,7 @@
 				"supersedePwu",
 				"unblockPwu"
 			],
-			"unattributedMutants": 7
+			"unattributedMutants": 11
 		},
 		"packages/rph-application/src/handlers/registry.ts": {
 			"consumedExports": [
@@ -567,7 +569,7 @@
 			"guardedExports": [
 				"resolveSupersession"
 			],
-			"unattributedMutants": 12
+			"unattributedMutants": 18
 		},
 		"packages/rph-application/src/handlers/validator-registry.ts": {
 			"consumedExports": [

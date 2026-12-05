@@ -199,7 +199,7 @@
       ],
       "direction": "successor (new revision/replacement) -> predecessor (superseded)",
       "inverse": "superseded-by",
-      "note": "INFERRED but strongly grounded. Every object carries a SUPERSEDED status; Intent has supersedesIntentId (§6.1). THIS is the correction relation: history is append-oriented (§2.7), evidence corrections create a NEW version (§16.2), baseline changes create a successor (§24.2), and trace links cannot be silently rewritten (§25.1). Corrections emit a new object + SUPERSEDES link, never mutate in place.",
+      "note": "INFERRED but strongly grounded. Every object carries a SUPERSEDED status; ~~Intent has supersedesIntentId (§6.1).~~ RESTATED 2026-12-05 (JAN-EXEC Phase 7, package L17b8b; design D103; REG-D-218 (2); REG-F-212): Intent declares supersedesIntentId (§6.1), a pointer from the successor back to the Intent it replaces, which nothing writes; the link the engine writes is supersedingIntentId, in the superseded Intent's state, by SupersedeIntent, the inverse direction (superseded-by), as a unit's supersedingWorkUnitId is written by SupersedePwu. THIS is the correction relation: history is append-oriented (§2.7), evidence corrections create a NEW version (§16.2), baseline changes create a successor (§24.2), and trace links cannot be silently rewritten (§25.1). Corrections emit a new object + SUPERSEDES link, never mutate in place.",
       "sourceSection": "§25.1; §2.7; §16.2; §24.2; §6.1"
     },
     {

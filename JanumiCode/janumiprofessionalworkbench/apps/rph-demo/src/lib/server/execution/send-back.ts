@@ -21,7 +21,8 @@ import {
 	successorLinkOf,
 	type ReachUnit
 } from '@janumipwb/rph-projections';
-import { acceptedWorkFile } from '@janumipwb/rph-application';
+// ⭐⭐ L17b8b (D103) — and the Intent in force, the one definition the kernel's check of each successor reads too.
+import { acceptedWorkFile, effectiveIntentOf } from '@janumipwb/rph-application';
 import { ProfessionalWorkUnitSchema, type ProposePwuPayload } from '@janumipwb/rph-contracts';
 import { governingDeclaredPolicies, latestDeclaredVerdicts, type LatestDeclaredVerdict } from '../assurance/declared-policy-signoff.js';
 // ⭐ L17b2 (D72; §16 (3)) — the round's stage records, which join the send-back's Decision's subjects.
@@ -153,6 +154,7 @@ export interface ReplacementPlan {
  * its expected output's id minted afresh, as every production site mints it (`out_<pwuId>`; the builder's reading, ruled); and for each new unit
  * with children, its decomposition over its current children — the new ones and any kept one, which follows through the link — with the
  * sibling dependencies `unitDependencies` would name. ⚠ The caller has checked that `targetId` is a candidate (`sendBackOffer`).
+ * ⭐⭐ L17b8b (D103): and its Intent, not copied, is the Intent in force for the old one's (`effectiveIntentOf`).
  */
 export function replacementPlan(
 	engine: EngineHandle,
@@ -179,6 +181,13 @@ export function replacementPlan(
 		const parsed = ProfessionalWorkUnitSchema.safeParse(engine.loadObject(oldId)?.state);
 		if (!parsed.success) return { refusedBecause: `the record of ${oldId} does not parse as a work unit, so its shape cannot be copied` };
 		const old = parsed.data;
+		// ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, "D95's act reads it" (`REG-D-218` (2); `REG-F-711`): the successor is proposed under
+		// the Intent IN FORCE for its old unit's Intent — ~~`intentId: old.intentId,`~~ — by the one definition the kernel's check reads
+		// (`effectiveIntentOf`); with no supersession that is the old unit's own, so D72's replacement with no amendment is unchanged. A walk that
+		// fails refuses the act, saying why.
+		const inForce = effectiveIntentOf(old.intentId, (id) => engine.loadObject(id));
+		if (!inForce.ok)
+			return { refusedBecause: `the Intent in force for ${oldId}'s Intent ${old.intentId} cannot be read: ${inForce.reason}` };
 		const unit = byId.get(oldId)!;
 		const newId = newIdOf.get(oldId)!;
 		replaced.push({ oldId, newId, title: old.title, oldState: old.workLifecycleState });
@@ -187,7 +196,7 @@ export function replacementPlan(
 			pwuKind: old.pwuKind,
 			title: old.title,
 			description: old.description,
-			intentId: old.intentId,
+			intentId: inForce.intentId,
 			...(unit.parentId === undefined ? {} : { parentWorkUnitId: mapped(unit.parentId) }),
 			boundaries: old.boundaries,
 			obligationIds: old.obligationIds,

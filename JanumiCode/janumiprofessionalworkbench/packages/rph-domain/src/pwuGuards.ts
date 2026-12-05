@@ -113,8 +113,19 @@ export interface PwuReadinessFacts {
 	readonly hasRiskProfile: boolean;
 	/** DOC-002 §6.3 L472 applies to a ROOT PWU: one with no `parentWorkUnitId` (DOC-002 §7.1). */
 	readonly isRoot: boolean;
-	/** The `intentStatus` of the referenced Intent (DOC-002 §6.1). */
+	/**
+	 * ~~The `intentStatus` of the referenced Intent (DOC-002 §6.1).~~ ⭐⭐ RESTATED 2026-12-05 (`JAN-EXEC` Phase 7, package L17b8b; design D103,
+	 * as amended; `REG-F-713`): the `intentStatus` (DOC-002 §6.1) of the Intent IN FORCE for the referenced Intent — the end of its supersession
+	 * links, read by the caller (`effectiveIntentOf`, rph-application), the referenced Intent itself where nothing superseded it; '' where the
+	 * caller could read none. JPWB-DOC-003 §5 STA-6: a unit an amendment does not reach is governed by the Intent that supersedes its own.
+	 */
 	readonly intentStatus: string;
+	/**
+	 * ⭐⭐ D103 (package L17b8b) — why the caller could not read the Intent in force for the referenced Intent, when a supersession link from it
+	 * fails (it names nothing stored, or no INTENT, or the links come back to an Intent they passed); absent when it was read. A ROOT PWU
+	 * with this set fails §6.3 L472's limb, its reason named, fail closed.
+	 */
+	readonly intentInForceRefusal?: string;
 }
 
 export interface ReadinessCheck {
@@ -147,7 +158,13 @@ export function checkPwuShapeReadiness(facts: PwuReadinessFacts): ReadinessCheck
 	}
 	if (facts.expectedOutputs.length === 0) unmet.push('expected output (DOC-002 §9.1)');
 	if (!facts.hasRiskProfile) unmet.push('declared risk profile (DOC-002 §9.1)');
-	if (facts.isRoot && !INTENT_AT_LEAST_PROVISIONAL.has(facts.intentStatus)) {
+	// ⭐⭐ D103 (package L17b8b) — §6.3 L472's limb has a second way to fail: the Intent in force for the root's Intent cannot be read. Its
+	// reason is named in place of a status no one could read; the status limb below, its words unchanged, judges an Intent in force read.
+	if (facts.isRoot && facts.intentInForceRefusal !== undefined) {
+		unmet.push(
+			`root PWU intent in force cannot be read: ${facts.intentInForceRefusal} (DOC-002 §6.3 L472; JPWB-DOC-003 §5 STA-6)`
+		);
+	} else if (facts.isRoot && !INTENT_AT_LEAST_PROVISIONAL.has(facts.intentStatus)) {
 		unmet.push(
 			`root PWU intent must be at least PROVISIONAL, is ${facts.intentStatus} (DOC-002 §6.3 L472)`
 		);

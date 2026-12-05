@@ -148,8 +148,9 @@ describe('W-3b — the invariant enforcement census', () => {
 	});
 
 	// ── THE LIMB SPLIT ──────────────────────────────────────────────────────────────────────────────────────
-	// 307 is what THIS rule produces. A different reasonable rule produces a different number — the trial run's
-	// gave 316 — and REG-F-113 records why neither is wrong: *"prose about a status is not a status"*, two
+	// ~~307~~ ⭐ 309 is what THIS rule produces (⭐ restated 2026-12-05, package L17b8b, the lead's ruling: this present tense
+	// still said 307 after package L17b8a moved the pin below to 309). A different reasonable rule produces a different
+	// number — the trial run's gave 316 — and REG-F-113 records why neither is wrong: *"prose about a status is not a status"*, two
 	// regexes over one file at one moment returning 22 and 50. The rule is the artifact; the count is pinned so
 	// that changing the rule is a visible act rather than a silent re-partition under standing verdicts.
 	// ⭐ 307 -> 309 (2026-12-04, package L17b8a), AND THE RULE DID NOT MOVE — CANON DID. D95's sentences 3 and 2,
@@ -184,8 +185,10 @@ describe('W-3b — the invariant enforcement census', () => {
 	// ⚠ AND TOTALITY HERE MEANS EXACTLY ONE THING: EVERY LIMB CARRIES A VERDICT. It does NOT mean every verdict
 	// is right — ~~113~~ ⭐ 128 of these rows were OVERTURNED by a refuter, and ~~30 remain~~ ⭐ 2 are UNREFUTED and
 	// are labelled as hypotheses in the data. It does NOT mean canon is enforced — ~~50 rows are live divergences
-	// with no filing~~ ⭐ 49 rows are live divergences, every one of them filed, and ~~62~~ ⭐ 69 are admissions the
-	// engine was DRIVEN into accepting. A complete census of a partly-unenforced system is a complete census, not
+	// with no filing~~ ⭐ 49 rows are live divergences, every one of them filed, and ~~62~~ ~~⭐ 69~~ ⭐⭐ 68 are admissions the
+	// engine was DRIVEN into accepting (⭐⭐ 69 -> 68 on 2026-12-05, package L17b8b: `limb:STA-6:4` left the admissions for
+	// ENFORCED_DRIVEN when the kernel's check of a successor's Intent was built; the other counts here did not move). A
+	// complete census of a partly-unenforced system is a complete census, not
 	// a clean bill. Every one of those distinctions is pinned below, so no later reader can collapse ~~"307/307"~~
 	// ⭐ "309/309" into "done".
 	// ⭐ THE COUNTS RESTATED 2026-12-04, each counted from the committed rows at this tree: `refutation`; `verdict`
@@ -263,7 +266,12 @@ describe('W-3b — the invariant enforcement census', () => {
 		const dist: Record<string, number> = {};
 		for (const v of verdicts) dist[String(v.verdict)] = (dist[String(v.verdict)] ?? 0) + 1;
 		expect(dist).toEqual({
-			ENFORCED_DRIVEN: 29,
+			// ⭐⭐ ~~29~~ -> 30 (2026-12-05, package L17b8b; design D103, `REG-D-218` (2)): `limb:STA-6:4` moved from
+			// UNENFORCED_OBSERVED_ADMISSION, and it moved because the kernel's check was BUILT, not by an overturn: `SupersedePwu`
+			// refuses a successor proposed under any Intent but the one in force for its predecessor's (`intentRefusal`,
+			// `supersession-authorization.ts`). DRIVEN: package L17b8a's two admitted arrangements, a successor under a third Intent and
+			// one under the superseded Intent, each REFUSED; the CONTROL, under the Intent in force, ACCEPTED (facts §142).
+			ENFORCED_DRIVEN: 30,
 			ENFORCED_BY_CONSTRUCTION: 43,
 			ENFORCED_MULTI_SITE: 20,
 			ENFORCED_AT_SURFACE_ONLY: 2,
@@ -295,7 +303,9 @@ describe('W-3b — the invariant enforcement census', () => {
 			// `SupersedePwu` as its predecessor's successor, while `ProposePwu` refuses the sibling piece's arrangement
 			// (STA-6:3, a unit under the superseded Intent) — the arm's own evidence rule. Filed against `REG-F-711`
 			// and `REG-D-208` (facts §125.3).
-			UNENFORCED_OBSERVED_ADMISSION: 69,
+			// ⭐⭐ ~~69~~ -> 68 (2026-12-05, package L17b8b): `limb:STA-6:4` left this arm for ENFORCED_DRIVEN (above), its
+			// `superseded_verdict` naming this arm and its `merge_note` the reason; still FILED against `REG-F-711`.
+			UNENFORCED_OBSERVED_ADMISSION: 68,
 			UNENFORCED_DEAD_PREDICATE: 8,
 			// ⭐ 20 -> 21 (2026-12-04, package L17b8a): `limb:STA-7:4`, canon's other new piece (D95's sentence 2).
 			// No command amends an Undertaking's objective and no field records an amendment — driven: the command
@@ -516,7 +526,12 @@ describe('W-3b — the invariant enforcement census', () => {
 		// ⭑ AND THE ROW'S OWN NARRATIVE WAS RE-AUTHORED RATHER THAN STAMPED — `owed`, `missing_shape` and
 		// `owed_for_verdict` all move to the new arm with the superseded text kept beneath a rule, so the
 		// unreconciled-owed debt below stays at 46 instead of rising to 47.
-		expect(changed.length, 'rows whose lane-authored narrative outlived the arm it argued').toBe(85);
+		// ⭐⭐ ~~85~~ -> 86 (2026-12-05, package L17b8b): `limb:STA-6:4`, and for ASR-11:3's reason: the code caught up with
+		// canon. Package L17b8a's census drove its admission; D103's limb now refuses it, so `superseded_verdict` names
+		// UNENFORCED_OBSERVED_ADMISSION, `refutation` stays UNREFUTED, and the reason is in `merge_note`. Its `evidence`,
+		// `observed`, `sibling_control` and `owed` are re-authored for the new arm, the superseded text kept, struck, beneath a
+		// rule, and `owed_for_verdict` moves with them, so the unreconciled-owed debt below stays at 46.
+		expect(changed.length, 'rows whose lane-authored narrative outlived the arm it argued').toBe(86);
 	});
 
 	// ── ⚠ GATE THE PROVENANCE, BECAUSE THE PROSE CANNOT BE GATED ───────────────────────────────────────────
@@ -1396,7 +1411,10 @@ describe('W-3b — the invariant enforcement census', () => {
 		// ⭐ TWO ROWS OCCUPY IT FROM 2026-12-04, THE HONEST FUTURE THIS LINE KEPT ROOM FOR: `limb:STA-6:4` and
 		// `limb:STA-7:4`, the pieces D95's canon text adds, verdicted as the code stands in package L17b8a with no
 		// refuter run (`REG-D-216`; facts §126, Q8). They are hypotheses, said IN THE DATA, until a refuter faces
-		// them; package L17b8's tests verdict them again, and this tally moves with them.
+		// them; package L17b8's tests verdict them again, ~~and this tally moves with them~~.
+		// ⭐⭐ 2026-12-05, package L17b8b: `limb:STA-6:4` is verdicted again, ENFORCED_DRIVEN by its tests and a drive, and
+		// still no refuter has faced it, so it stays UNREFUTED (the lead's ruling, facts §137.3) and the tally holds at 2;
+		// a re-verdict is not a refutation. It moves when a refuter faces either row.
 		expect(tally).toEqual({ HELD: 179, OVERTURNED: 128, UNREFUTED: 2 });
 	});
 
@@ -1420,6 +1438,8 @@ describe('W-3b — the invariant enforcement census', () => {
 		expect(new Set(limbs.map((l) => String(l.rule)))).toEqual(new Set(['w3b-limb-split/1.0.0']));
 		// ⭐ ELEVEN LANES from 2026-12-04: `w3b-lane:l17b8a` verdicted the two pieces D95's canon text adds
 		// (`limb:STA-6:4`, `limb:STA-7:4`), each driven through `Engine.dispatch` (facts §125.3; `REG-D-216`).
+		// ⭐⭐ TWELVE from 2026-12-05: `w3b-lane:l17b8b` verdicted `limb:STA-6:4` again once D103's limb was built (facts §142);
+		// `w3b-lane:l17b8a` keeps `limb:STA-7:4`.
 		expect(new Set(verdicts.map((v) => String(v.method)))).toEqual(
 			new Set([
 				'w3b-lane:v0-trial',
@@ -1432,7 +1452,8 @@ describe('W-3b — the invariant enforcement census', () => {
 				'w3b-lane:v2-a',
 				'w3b-lane:v2-b',
 				'w3b-lane:v2-c',
-				'w3b-lane:l17b8a'
+				'w3b-lane:l17b8a',
+				'w3b-lane:l17b8b'
 			])
 		);
 	});

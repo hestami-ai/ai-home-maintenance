@@ -29,10 +29,13 @@
 // The corpus does not treat the two alike either: Supersede has SIX in-arrows ("any active"), Withdraw only
 // THREE ("permitted only from these three early states").
 import { testDirectory } from '@janumipwb/rph-ports/testing';
+import type { StoredObject } from '@janumipwb/rph-ports';
 import { SqliteStorageAdapter } from '@janumipwb/rph-persistence';
 import { getMachine } from '@janumipwb/rph-domain';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Engine } from '../index.js';
+// ⭐⭐ Package L17b8b (D103) — the package's exports read as a namespace, so a test of `effectiveIntentOf` fails for its absence, by name.
+import * as application from '../index.js';
 
 const TS = '2026-08-13T00:00:00.000Z';
 const human = { actorId: 'arch', actorType: 'HUMAN' as const, displayName: 'Architect' };
@@ -339,5 +342,466 @@ describe('STA-6 (d) — a superseded intent cannot authorize new PWUs', () => {
 		const r = send('WithdrawIntent', { rationale: 'x' }, INTENT_ID, 'INTENT');
 		expect(r.status, 'an unregistered command must refuse, not silently no-op').not.toBe('ACCEPTED');
 		expect((store.loadObject(INTENT_ID)?.state as { intentStatus?: string }).intentStatus).toBe('RAW');
+	});
+
+	// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended 2026-12-05 (`DESIGN-data-flow-order-and-deliverable-review.md`
+	// §12.57; `REG-D-218` (2); `REG-F-711`; `REG-F-713`; `REG-F-212`, its remedy for the Intent) — THE INTENT IN FORCE ─────────────────────
+	//
+	// ⛔ WHAT WAS WRONG. `SupersedeIntent` writes its successor on its event alone, into no Intent's state (`REG-F-212`), and accepts a
+	// successor already SUPERSEDED, so two Intents could each be recorded as the other's successor and no Intent be in force. Nothing reads
+	// the Intent in force: the kernel's readiness check reads a root's RECORDED Intent, so after a supersession the Undertaking's root can
+	// never be marked ready (`REG-F-713`, driven).
+	// ⭑ WHAT MUST HOLD (the lead's, D103): the link written into the superseded Intent's state with the move (`supersedingIntentId`); a
+	// successor already SUPERSEDED refused, naming it; one definition of the Intent in force, `effectiveIntentOf`, exported from the
+	// package's index — from an Intent's id, along the links in state, to the first Intent that records none; a verdict, its id and its
+	// stored object or the reason the walk failed, never a throw; and `MarkPwuReady` reading a root's Intent in force through it.
+	// ⭑ THE ARRANGEMENT: this suite's own — a fresh store per test, `INTENT_ID` captured RAW — with the Intents each test needs. A link the
+	// engine can never write (a loop, a link to nothing, a link to a work unit) is written into the store by hand (`writeIntentByHand`), the
+	// state a supersession leaves, as `seedIntentStatus` seeds a status no command can reach.
+	const SUCCESSOR_A = 'int_01ARZ3NDEKTSV4RRFFQ69G5FC1';
+	const SUCCESSOR_B = 'int_01ARZ3NDEKTSV4RRFFQ69G5FC2';
+	/** An id no object is stored under. */
+	const NOWHERE = 'int_01ARZ3NDEKTSV4RRFFQ69G5FCZ';
+	const ROOT_PWU = 'pwu_01ARZ3NDEKTSV4RRFFQ69G5FD1';
+
+	/** A further Intent, captured RAW as `INTENT_ID` is. */
+	const captureAnother = (intentId: string) =>
+		expect(
+			send(
+				'CaptureIntent',
+				{ intentId, originatingExpression: `the objective of ${intentId}`, ontologyId: 'o', ontologyVersion: '1' },
+				intentId,
+				'INTENT'
+			).status,
+			`arrangement: ${intentId} captured`
+		).toBe('ACCEPTED');
+
+	/** A further Intent APPROVED by the five commands an Undertaking's creation drives (`routes/undertakings/+page.server.ts`). */
+	const approveAnother = (intentId: string) => {
+		captureAnother(intentId);
+		for (const [commandType, payload] of [
+			['BeginIntentDiscovery', {}],
+			['ProvisionIntent', { ambiguityIds: [] }],
+			[
+				'FormalizeIntent',
+				{
+					formalizedObjective: `the objective of ${intentId}`,
+					desiredOutcomes: [{ description: 'the outcome the objective names' }],
+					successConditions: [{ statement: 'the objective is met' }],
+					nonGoals: [],
+					ambiguityIds: [],
+					constraintIds: [],
+					stakeholderIds: []
+				}
+			],
+			['ApproveIntent', { decisionId: 'dec_01ARZ3NDEKTSV4RRFFQ69G5FD9', approvedSemanticVersion: 1, approvalScope: 'full' }]
+		] as const)
+			expect(send(commandType, payload, intentId, 'INTENT').status, `arrangement: ${commandType} on ${intentId}`).toBe('ACCEPTED');
+	};
+
+	const supersedeIntent = (intentId: string, successorId: string) =>
+		send('SupersedeIntent', { supersedingIntentId: successorId }, intentId, 'INTENT');
+
+	/** `fields` written over an Intent's stored state by hand — a state no command writes, past the command path. */
+	const writeIntentByHand = (intentId: string, fields: Readonly<Record<string, unknown>>) => {
+		const stored = store.loadObject(intentId);
+		expect(stored, `arrangement: ${intentId} is stored`).toBeDefined();
+		seq += 1;
+		const r = store.commit({
+			aggregateType: 'INTENT',
+			aggregateId: intentId,
+			objectType: 'INTENT',
+			expectedRevision: stored!.revision,
+			newRevision: stored!.revision + 1,
+			newSemanticVersion: stored!.semanticVersion,
+			currentState: { ...(stored!.state as Record<string, unknown>), ...fields },
+			events: [],
+			receipt: {
+				commandId: `fixture-d103-${seq}`,
+				idempotencyKey: `fixture-d103-${seq}`,
+				commandType: 'FixtureSeedIntentSupersessionLink',
+				targetAggregateId: intentId,
+				status: 'ACCEPTED',
+				producedEventIds: []
+			}
+		});
+		expect(r.ok, `arrangement: ${intentId} written by hand`).toBe(true);
+	};
+
+	/** The state a supersession leaves on `intentId`, its link naming `successorId`, written by hand. */
+	const linkByHand = (intentId: string, successorId: string) =>
+		writeIntentByHand(intentId, {
+			lifecycleStatus: 'SUPERSEDED',
+			intentStatus: 'SUPERSEDED',
+			supersedingIntentId: successorId
+		});
+
+	describe('⭐⭐ L17b8b (D103) — SupersedeIntent writes its successor into the superseded Intent’s state, and refuses a successor already superseded', () => {
+		it('⛔ RED FIRST — after SupersedeIntent the superseded Intent’s state names its successor (supersedingIntentId); the successor’s state and the event as before', () => {
+			captureAnother(SUCCESSOR_A);
+			const successorBefore = store.loadObject(SUCCESSOR_A);
+
+			expect(supersedeIntent(INTENT_ID, SUCCESSOR_A).status, 'arrangement: the supersession').toBe('ACCEPTED');
+
+			const superseded = store.loadObject(INTENT_ID)?.state as { intentStatus?: string; supersedingIntentId?: string };
+			expect(
+				[superseded.intentStatus, superseded.supersedingIntentId],
+				'the superseded Intent’s state does not name its successor: the link is on the event alone (REG-F-212)'
+			).toEqual(['SUPERSEDED', SUCCESSOR_A]);
+			expect(store.loadObject(SUCCESSOR_A), 'the successor’s state moved: the link points one way, from the old Intent to the new').toEqual(
+				successorBefore
+			);
+			const events = store
+				.readAllEvents()
+				.filter((e) => String(e.aggregateId) === INTENT_ID && String(e.eventType) === 'IntentSuperseded');
+			expect(
+				events.map((e) => e.payload),
+				'the event changed'
+			).toEqual([{ supersedingIntentId: SUCCESSOR_A, intentStatus: 'SUPERSEDED' }]);
+		});
+
+		it('⛔ RED FIRST — a successor already SUPERSEDED is refused, naming it, and the Intent it would supersede is left as it was', () => {
+			captureAnother(SUCCESSOR_A);
+			captureAnother(SUCCESSOR_B);
+			expect(supersedeIntent(SUCCESSOR_A, SUCCESSOR_B).status, 'arrangement: the successor superseded first').toBe('ACCEPTED');
+			const before = store.loadObject(INTENT_ID);
+
+			const r = supersedeIntent(INTENT_ID, SUCCESSOR_A);
+
+			expect(
+				[r.status, r.error?.code],
+				'a successor already SUPERSEDED was admitted: the supersession would strand the Intent, and the links could close a loop'
+			).toEqual(['REJECTED', 'RPH_VALIDATION_SEMANTIC_FAILED']);
+			expect(r.error?.message ?? '', 'the refusal does not name the superseded successor').toContain(SUCCESSOR_A);
+			expect(store.loadObject(INTENT_ID), 'the Intent it would supersede moved').toEqual(before);
+		});
+	});
+
+	describe('⭐⭐ L17b8b (D103) — effectiveIntentOf, the one definition of the Intent in force: a verdict, never a throw', () => {
+		/** Its verdict, as the lead ruled it: the Intent in force, its id and its stored object; or the reason the walk failed. */
+		type EffectiveIntent =
+			| { readonly ok: true; readonly intentId: string; readonly stored: StoredObject }
+			| { readonly ok: false; readonly reason: string };
+		type EffectiveIntentOf = (intentId: string, load: (id: string) => StoredObject | undefined) => EffectiveIntent;
+
+		/** The definition, read from the package's exports — so a test fails, naming it, while it is not exported. */
+		const effectiveIntentOf = (): EffectiveIntentOf => {
+			const exported = (application as unknown as Readonly<Record<string, unknown>>).effectiveIntentOf;
+			expect(typeof exported, 'effectiveIntentOf is not exported by @janumipwb/rph-application (its index)').toBe('function');
+			return exported as EffectiveIntentOf;
+		};
+		/** The by-id load the caller passes: here, the store's own. */
+		const load = (id: string) => store.loadObject(id);
+
+		it('⛔ RED FIRST — the end of two links: from the first Intent, the Intent in force is the last, its id and its stored object', () => {
+			const walk = effectiveIntentOf();
+			captureAnother(SUCCESSOR_A);
+			captureAnother(SUCCESSOR_B);
+			expect(supersedeIntent(INTENT_ID, SUCCESSOR_A).status, 'arrangement: the first link').toBe('ACCEPTED');
+			expect(supersedeIntent(SUCCESSOR_A, SUCCESSOR_B).status, 'arrangement: the second link').toBe('ACCEPTED');
+
+			expect(walk(INTENT_ID, load), 'the Intent in force is not the end of the two links').toEqual({
+				ok: true,
+				intentId: SUCCESSOR_B,
+				stored: store.loadObject(SUCCESSOR_B)
+			});
+		});
+
+		it('⛔ RED FIRST — with no link the Intent in force is the Intent itself', () => {
+			const walk = effectiveIntentOf();
+
+			expect(walk(INTENT_ID, load), 'an Intent never superseded is not its own Intent in force').toEqual({
+				ok: true,
+				intentId: INTENT_ID,
+				stored: store.loadObject(INTENT_ID)
+			});
+		});
+
+		it('⛔ RED FIRST — a loop written by hand into the store fails closed, naming the Intent met twice', () => {
+			const walk = effectiveIntentOf();
+			captureAnother(SUCCESSOR_A);
+			captureAnother(SUCCESSOR_B);
+			// INTENT_ID -> A -> B -> A: the walk from INTENT_ID meets A twice. No command can write it (D103's refusal of a superseded successor).
+			linkByHand(INTENT_ID, SUCCESSOR_A);
+			linkByHand(SUCCESSOR_A, SUCCESSOR_B);
+			linkByHand(SUCCESSOR_B, SUCCESSOR_A);
+
+			expect(walk(INTENT_ID, load), 'a loop did not fail closed, naming the Intent met twice').toEqual({
+				ok: false,
+				reason: expect.stringContaining(SUCCESSOR_A)
+			});
+		});
+
+		it('⛔ RED FIRST — a link to nothing fails closed, naming the id the link names', () => {
+			const walk = effectiveIntentOf();
+			linkByHand(INTENT_ID, NOWHERE);
+			expect(store.loadObject(NOWHERE), 'arrangement: the link names nothing stored').toBeUndefined();
+
+			expect(walk(INTENT_ID, load), 'a link to nothing did not fail closed, naming it').toEqual({
+				ok: false,
+				reason: expect.stringContaining(NOWHERE)
+			});
+		});
+
+		it('⛔ RED FIRST — a link to a work unit fails closed, naming it and what it is', () => {
+			const walk = effectiveIntentOf();
+			const pwuId = 'pwu_01ARZ3NDEKTSV4RRFFQ69G5FD2';
+			expect(proposePwu(pwuId).status, 'arrangement: a work unit').toBe('ACCEPTED');
+			linkByHand(INTENT_ID, pwuId);
+
+			const verdict = walk(INTENT_ID, load);
+
+			expect(verdict, 'a link to a work unit did not fail closed, naming it').toEqual({
+				ok: false,
+				reason: expect.stringContaining(pwuId)
+			});
+			expect(verdict.ok ? '' : verdict.reason, 'the reason does not say what the link names').toContain('PROFESSIONAL_WORK_UNIT');
+		});
+
+		// ⭑ ROUND 2's FIRST TESTS (the lead's ruling on round 1's Q8, `l17b4/l17b4-facts.md` §141.3): the walk's START, not a link, names nothing
+		// stored or no INTENT (D103: "where an id names nothing stored or no INTENT").
+		it('⛔ RED FIRST — a walk from an id that names nothing stored fails closed, naming that id', () => {
+			const walk = effectiveIntentOf();
+			expect(store.loadObject(NOWHERE), 'arrangement: the start names nothing stored').toBeUndefined();
+
+			expect(walk(NOWHERE, load), 'a start that names nothing stored did not fail closed, naming it').toEqual({
+				ok: false,
+				reason: expect.stringContaining(NOWHERE)
+			});
+		});
+
+		it('⛔ RED FIRST — a walk from an id that is not an INTENT fails closed, naming that id and what it names', () => {
+			const walk = effectiveIntentOf();
+			const pwuId = 'pwu_01ARZ3NDEKTSV4RRFFQ69G5FD3';
+			expect(proposePwu(pwuId).status, 'arrangement: a work unit').toBe('ACCEPTED');
+
+			const verdict = walk(pwuId, load);
+
+			expect(verdict, 'a start that is a work unit did not fail closed, naming it').toEqual({
+				ok: false,
+				reason: expect.stringContaining(pwuId)
+			});
+			expect(verdict.ok ? '' : verdict.reason, 'the reason does not say what the start names').toContain('PROFESSIONAL_WORK_UNIT');
+		});
+
+		// ⭑ ROUND 3's TEST (the lead's ruling on round 2's Q6, `l17b4/l17b4-facts.md` §143.2): the EMPTY link, a state no command writes (the writer
+		// never writes an empty link), read fail closed — the Intent in force cannot be read from it — and never as no link, as the units' resolver
+		// reads an empty link (`successorLinkOf`, rph-projections). Green at round 2's code; its red is shown by its mutant, the empty link read as none.
+		it('⛔ an Intent whose link is the empty string, written by hand, fails closed, naming the Intent whose link it is', () => {
+			const walk = effectiveIntentOf();
+			linkByHand(INTENT_ID, '');
+			expect(
+				(store.loadObject(INTENT_ID)?.state as { supersedingIntentId?: unknown }).supersedingIntentId,
+				'arrangement: the link is the empty string'
+			).toBe('');
+
+			expect(walk(INTENT_ID, load), 'an empty link was not refused, naming the Intent whose link it is').toEqual({
+				ok: false,
+				reason: expect.stringContaining(INTENT_ID)
+			});
+		});
+	});
+
+	describe('⭐⭐ L17b8b (D103, as amended; REG-F-713) — MarkPwuReady reads a root’s Intent in force', () => {
+		/** A root unit (no parent) under `intentId`, its shape meeting every other limb of the readiness contract (DOC-002 §9.1). */
+		const proposeRoot = (intentId: string) =>
+			expect(
+				send(
+					'ProposePwu',
+					{
+						pwuId: ROOT_PWU,
+						pwuKind: 'ARCHITECTURE',
+						title: 'Architecture Definition',
+						description: 'the root of the work',
+						intentId,
+						boundaries: { inScope: ['the architecture'], outOfScope: ['not yet known'], permittedChanges: [], prohibitedChanges: [] },
+						obligationIds: [],
+						constraintIds: [],
+						assumptionIds: [],
+						expectedOutputs: [{ outputId: `out_${ROOT_PWU}`, kind: 'DOCUMENT' }],
+						assurancePolicyIds: [],
+						riskProfile: {
+							consequence: 'HIGH',
+							uncertainty: 'MEDIUM',
+							irreversibility: 'MEDIUM',
+							securitySensitivity: 'HIGH',
+							regulatoryExposure: 'LOW'
+						}
+					},
+					ROOT_PWU,
+					'PROFESSIONAL_WORK_UNIT'
+				).status,
+				`arrangement: the root, recorded under ${intentId}`
+			).toBe('ACCEPTED');
+		/** The root shaped, then `MarkPwuReady` dispatched: its result. */
+		const markRootReady = () => {
+			expect(send('BeginPwuShaping', {}, ROOT_PWU, 'PROFESSIONAL_WORK_UNIT').status, 'arrangement: the root shaped').toBe('ACCEPTED');
+			return send(
+				'MarkPwuReady',
+				{ shapeReadinessAssessmentId: 'assess_shape', expectedSemanticVersion: 1 },
+				ROOT_PWU,
+				'PROFESSIONAL_WORK_UNIT'
+			);
+		};
+		const rootState = () => store.loadObject(ROOT_PWU)?.state as { workLifecycleState?: string; intentId?: string };
+		/** The readiness contract's Intent limb, in `checkPwuShapeReadiness`'s words (rph-domain, unchanged by D103). */
+		const INTENT_LIMB = 'root PWU intent must be at least PROVISIONAL';
+
+		it('⛔ RED FIRST — a root recorded under a superseded Intent is marked READY, its Intent in force APPROVED, its record kept', () => {
+			proposeRoot(INTENT_ID);
+			approveAnother(SUCCESSOR_A);
+			expect(supersedeIntent(INTENT_ID, SUCCESSOR_A).status, 'arrangement: the root’s Intent superseded').toBe('ACCEPTED');
+			expect(
+				(store.loadObject(SUCCESSOR_A)?.state as { intentStatus?: string }).intentStatus,
+				'arrangement: the Intent in force is APPROVED'
+			).toBe('APPROVED');
+
+			const r = markRootReady();
+
+			expect(r.status, `the root, its Intent in force APPROVED, was refused readiness: ${r.error?.message ?? ''}`).toBe('ACCEPTED');
+			expect([rootState().workLifecycleState, rootState().intentId], 'the root is not READY under its recorded Intent').toEqual([
+				'READY',
+				INTENT_ID
+			]);
+		});
+
+		it('⭑ CONTROL — a root under an Intent never superseded is marked READY, as before', () => {
+			for (const [commandType, payload] of [
+				['BeginIntentDiscovery', {}],
+				['ProvisionIntent', { ambiguityIds: [] }]
+			] as const)
+				expect(send(commandType, payload, INTENT_ID, 'INTENT').status, `arrangement: ${commandType}`).toBe('ACCEPTED');
+			proposeRoot(INTENT_ID);
+
+			const r = markRootReady();
+
+			expect(r.status, `a root under a PROVISIONAL Intent never superseded was refused: ${r.error?.message ?? ''}`).toBe('ACCEPTED');
+			expect(rootState().workLifecycleState).toBe('READY');
+		});
+
+		it('⭑ CONTROL — a root under an Intent never superseded and not yet PROVISIONAL is refused, naming its status, as before', () => {
+			proposeRoot(INTENT_ID);
+
+			const r = markRootReady();
+
+			expect([r.status, r.error?.code], 'a root under a RAW Intent was not refused at readiness').toEqual([
+				'REJECTED',
+				'RPH_VALIDATION_SEMANTIC_FAILED'
+			]);
+			expect(r.error?.message ?? '', 'the refusal is not the readiness contract’s Intent limb').toContain(INTENT_LIMB);
+			expect(r.error?.message ?? '', 'the refusal does not name the Intent’s status').toContain('RAW');
+			expect(rootState().workLifecycleState, 'the root moved').toBe('SHAPING');
+		});
+
+		// ⭑ THE BUILDER'S ADDITION, NAMED FOR THE LEAD: the brief's second CONTROL, read where the Intent in force is the root's own (above), is
+		// green at HEAD; read where the root's Intent is superseded, its refusal names SUPERSEDED at HEAD, so that half is a test of its own, red
+		// first. It is the case that tells reading the Intent in force from admitting any superseded root.
+		it('⛔ RED FIRST — a root recorded under a superseded Intent whose Intent in force is not yet PROVISIONAL is refused, naming the status of the Intent in force', () => {
+			proposeRoot(INTENT_ID);
+			captureAnother(SUCCESSOR_A);
+			expect(supersedeIntent(INTENT_ID, SUCCESSOR_A).status, 'arrangement: the root’s Intent superseded by a RAW one').toBe('ACCEPTED');
+
+			const r = markRootReady();
+
+			expect([r.status, r.error?.code], 'the root, its Intent in force RAW, was not refused at readiness').toEqual([
+				'REJECTED',
+				'RPH_VALIDATION_SEMANTIC_FAILED'
+			]);
+			expect(r.error?.message ?? '', 'the refusal is not the readiness contract’s Intent limb').toContain(INTENT_LIMB);
+			expect(r.error?.message ?? '', 'the refusal does not name the status of the Intent in force').toContain('RAW');
+			expect(rootState().workLifecycleState, 'the root moved').toBe('SHAPING');
+		});
+
+		it('⛔ RED FIRST — a root whose Intent’s link leads to nothing is refused readiness, naming the walk’s reason', () => {
+			proposeRoot(INTENT_ID);
+			linkByHand(INTENT_ID, NOWHERE);
+
+			const r = markRootReady();
+
+			expect([r.status, r.error?.code], 'a root whose walk fails was not refused at readiness').toEqual([
+				'REJECTED',
+				'RPH_VALIDATION_SEMANTIC_FAILED'
+			]);
+			expect(r.error?.message ?? '', 'the refusal does not name the walk’s reason: the id the link names').toContain(NOWHERE);
+			expect(rootState().workLifecycleState, 'the root moved').toBe('SHAPING');
+		});
+
+		// ⭑ ROUND 4's TEST (the lead's ruling on round 3's Q2, `l17b4/l17b4-facts.md` §144.5): THE ROOT LIMB'S SCOPE. The readiness check reads the
+		// Intent in force for every unit, and §6.3 L472's limb judges a root alone, by its second way to fail too (`pwuGuards.ts`); `REG-Q-054` keeps
+		// that scope open, so a widening must redden a test. A unit WITH a parent, under the root's own Intent and its link to nothing, is judged by
+		// the other limbs alone and marked READY; the root under that Intent, read first, is refused by the root limb (in either of its words, so no
+		// mutant of the walk or of the root limb's reason reddens this test). The Intent is PROVISIONAL before the units are proposed, so the
+		// creation gate admits them under any of its readings. Green at round 3's code; its red is shown by its mutant, the domain branch's
+		// `facts.isRoot &&` dropped.
+		it('⛔ a unit with a parent, whose Intent’s link names nothing, written by hand, is still marked READY, while the root under that Intent is refused: the root limb judges a root alone', () => {
+			const CHILD_PWU = 'pwu_01ARZ3NDEKTSV4RRFFQ69G5FD4';
+			/** The root limb, in either of its words (`checkPwuShapeReadiness`): its status's, or its second way to fail's. */
+			const ROOT_LIMB = 'root PWU intent';
+			for (const [commandType, payload] of [
+				['BeginIntentDiscovery', {}],
+				['ProvisionIntent', { ambiguityIds: [] }]
+			] as const)
+				expect(send(commandType, payload, INTENT_ID, 'INTENT').status, `arrangement: ${commandType}`).toBe('ACCEPTED');
+			proposeRoot(INTENT_ID);
+			expect(
+				send(
+					'ProposePwu',
+					{
+						pwuId: CHILD_PWU,
+						pwuKind: 'ARCHITECTURE',
+						title: 'Architecture Definition, a part',
+						description: 'a part of the work, under the root',
+						intentId: INTENT_ID,
+						parentWorkUnitId: ROOT_PWU,
+						boundaries: { inScope: ['a part of the architecture'], outOfScope: ['not yet known'], permittedChanges: [], prohibitedChanges: [] },
+						obligationIds: [],
+						constraintIds: [],
+						assumptionIds: [],
+						expectedOutputs: [{ outputId: `out_${CHILD_PWU}`, kind: 'DOCUMENT' }],
+						assurancePolicyIds: [],
+						riskProfile: {
+							consequence: 'HIGH',
+							uncertainty: 'MEDIUM',
+							irreversibility: 'MEDIUM',
+							securitySensitivity: 'HIGH',
+							regulatoryExposure: 'LOW'
+						}
+					},
+					CHILD_PWU,
+					'PROFESSIONAL_WORK_UNIT'
+				).status,
+				'arrangement: a unit with a parent, the root, under the same Intent'
+			).toBe('ACCEPTED');
+			linkByHand(INTENT_ID, NOWHERE);
+			expect(store.loadObject(NOWHERE), 'arrangement: the link names nothing stored').toBeUndefined();
+			const childState = () =>
+				store.loadObject(CHILD_PWU)?.state as { workLifecycleState?: string; intentId?: string; parentWorkUnitId?: string };
+			expect([childState().intentId, childState().parentWorkUnitId], 'arrangement: the unit records the Intent and its parent').toEqual([
+				INTENT_ID,
+				ROOT_PWU
+			]);
+			const rootRefused = markRootReady();
+			expect(rootRefused.status, 'arrangement: the root under that Intent was not refused at readiness').toBe('REJECTED');
+			expect(rootRefused.error?.message ?? '', 'arrangement: the root was not refused by the root limb').toContain(ROOT_LIMB);
+			expect(send('BeginPwuShaping', {}, CHILD_PWU, 'PROFESSIONAL_WORK_UNIT').status, 'arrangement: the unit with a parent shaped').toBe(
+				'ACCEPTED'
+			);
+
+			const r = send(
+				'MarkPwuReady',
+				{ shapeReadinessAssessmentId: 'assess_shape', expectedSemanticVersion: 1 },
+				CHILD_PWU,
+				'PROFESSIONAL_WORK_UNIT'
+			);
+
+			expect(
+				r.status,
+				`a unit with a parent was refused readiness for its Intent: the root limb judged a unit that is not a root: ${r.error?.message ?? ''}`
+			).toBe('ACCEPTED');
+			expect(
+				[childState().workLifecycleState, childState().intentId, childState().parentWorkUnitId],
+				'the unit with a parent is not READY under its recorded Intent and parent'
+			).toEqual(['READY', INTENT_ID, ROOT_PWU]);
+		});
 	});
 });

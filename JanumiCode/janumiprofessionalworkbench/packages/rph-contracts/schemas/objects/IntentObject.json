@@ -296,6 +296,9 @@
     "supersedesIntentId": {
       "type": "string"
     },
+    "supersedingIntentId": {
+      "type": "string"
+    },
     "intentStatus": {
       "type": "string",
       "enum": [

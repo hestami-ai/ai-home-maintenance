@@ -60,6 +60,12 @@
 					"required": false
 				},
 				{
+					"field": "supersedingIntentId",
+					"type": "string",
+					"required": false,
+					"note": "AUTHORED 2026-12-05 (JAN-EXEC Phase 7, package L17b8b; design D103, REG-D-218 (2); REG-F-212, its remedy for the Intent): the Intent that superseded this one, written to its state by the move SupersedeIntent makes and by nothing else, as a unit's supersedingWorkUnitId is written by SupersedePwu's; the field of the same name on IntentSuperseded, its event. The link points one way, from the old Intent to the new: supersedesIntentId, the declared pointer back, stays unwritten. Absent on an Intent no supersession reached."
+				},
+				{
 					"field": "intentStatus",
 					"type": "IntentStatus",
 					"required": true,

@@ -31,6 +31,10 @@ export { validatorNamedBy } from './handlers/assurance.js';
 // The Historian's validator id — ONE definition, shared by the kernel's index, which leaves its assessments out, and by the app's
 // Historian, which records it (`JAN-EXEC` Phase 7, package L17b2; the lead's ruling 18).
 export { HISTORIAN_VALIDATOR_ID } from './handlers/assessment-index.js';
+// ⭐⭐ The Intent in force — ONE definition, shared by the kernel's check of a successor and its readiness check, and by the app's replacement and
+// its proposal of a unit (`JAN-EXEC` Phase 7, package L17b8b; design D103; `REG-D-218` (2)).
+export { effectiveIntentOf } from './handlers/intent.js';
+export type { EffectiveIntent } from './handlers/intent.js';
 export type { OwnedLifecycleTarget } from './handlers/pwu.js';
 export type { CommandHandler, HandlerContext } from './handlers/kit.js';
 export { verifyExchangeContent, readAnswerSpan } from './exchange-resolution.js';

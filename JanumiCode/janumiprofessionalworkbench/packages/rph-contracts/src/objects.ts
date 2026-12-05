@@ -535,6 +535,7 @@ export const IntentObjectSchema = z.strictObject({
 	stakeholderIds: z.array(z.string()),
 	parentIntentId: z.string().optional(),
 	supersedesIntentId: z.string().optional(),
+	supersedingIntentId: z.string().optional(),
 	intentStatus: IntentStatusSchema
 });
 export type IntentObject = z.infer<typeof IntentObjectSchema>;

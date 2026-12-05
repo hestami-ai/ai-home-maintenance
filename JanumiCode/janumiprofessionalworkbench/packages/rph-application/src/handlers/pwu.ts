@@ -96,6 +96,8 @@ import { resolveWaiverAuthorization } from './waiver-authorization.js';
 import { resolveReworkAuthorization } from './rework-authorization.js';
 // ⭐⭐ `JAN-EXEC` Phase 7, package L17a — design D72 (`REG-D-166` (1); `REG-F-212`) — what a supersession may name as its successor, and what authorizes it.
 import { resolveSupersession } from './supersession-authorization.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended (`REG-D-218` (2); `REG-F-713`) — the Intent in force, read at the readiness check.
+import { effectiveIntentOf } from './intent.js';
 
 const PWU = 'PROFESSIONAL_WORK_UNIT';
 
@@ -785,13 +787,13 @@ export const beginPwuShaping: CommandHandler = (ctx, command) =>
 /** Reads the §9.1 / §6.3 readiness facts off the stored PWU (and its Intent). The Intent load is the reason
  * this lives at the call site and not in the pure kernel: rph-domain does no I/O. A root PWU whose Intent row
  * is missing entirely yields intentStatus '' — which satisfies no branch of INTENT_AT_LEAST_PROVISIONAL, so
- * the guard fails closed rather than assuming maturity it cannot read. */
+ * the guard fails closed rather than assuming maturity it cannot read.
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended 2026-12-05 (`REG-F-713`; `REG-D-218` (2)): and the status read is that
+ * of the Intent IN FORCE for the recorded one (`intentInForceFacts`), so a root an amendment does not reach is governed at readiness by the
+ * Intent that supersedes its own (STA-6). The check's scope, a root alone, and its admitted set are unchanged (`REG-Q-054` stays open). */
 function readinessFactsOf(ctx: HandlerContext, state: Record<string, unknown>): PwuReadinessFacts {
 	const boundaries = (state.boundaries ?? {}) as { inScope?: string[]; outOfScope?: string[] };
 	const intentId = typeof state.intentId === 'string' ? state.intentId : '';
-	const intentState = intentId
-		? (ctx.store.loadObject(intentId)?.state as { intentStatus?: string } | undefined)
-		: undefined;
 	return {
 		intentId,
 		title: typeof state.title === 'string' ? state.title : '',
@@ -802,8 +804,32 @@ function readinessFactsOf(ctx: HandlerContext, state: Record<string, unknown>): 
 		hasRiskProfile: state.riskProfile !== undefined && state.riskProfile !== null,
 		// DOC-002 §7.1: `parentWorkUnitId?` — its absence IS rootness.
 		isRoot: typeof state.parentWorkUnitId !== 'string' || state.parentWorkUnitId === '',
-		intentStatus: intentState?.intentStatus ?? ''
+		...intentInForceFacts(ctx, intentId)
 	};
+}
+
+/**
+ * ⭐⭐ D103, as amended (`REG-F-713`) — WHAT THE READINESS CHECK READS OF A UNIT'S INTENT: the status of the Intent IN FORCE for its recorded
+ * Intent, by the one definition (`effectiveIntentOf`); where a link from it fails, no status and the walk's reason, which the readiness
+ * contract names for a root (`checkPwuShapeReadiness`), fail closed. ⚠ A recorded reference that is itself unreadable — nothing stored by it,
+ * or no INTENT — is read as before (its status, '' where it has none), so that refusal's words stay byte for byte
+ * (`pwu-nothing-inferred.test.ts`, which pins the whole message).
+ */
+function intentInForceFacts(
+	ctx: HandlerContext,
+	intentId: string
+): Pick<PwuReadinessFacts, 'intentStatus' | 'intentInForceRefusal'> {
+	const load = (id: string) => ctx.store.loadObject(id);
+	const recorded = intentId ? load(intentId) : undefined;
+	if (recorded?.objectType !== 'INTENT') return { intentStatus: intentStatusOf(recorded) };
+	const inForce = effectiveIntentOf(intentId, load);
+	if (!inForce.ok) return { intentStatus: '', intentInForceRefusal: inForce.reason };
+	return { intentStatus: intentStatusOf(inForce.stored) };
+}
+
+/** A stored object's `intentStatus`, '' where it has none or there is none — one reading for the recorded Intent and the Intent in force. */
+function intentStatusOf(stored: ReturnType<HandlerContext['store']['loadObject']>): string {
+	return (stored?.state as { intentStatus?: string } | undefined)?.intentStatus ?? '';
 }
 
 /** MarkPwuReady — SHAPING -> READY. Emits the semantic `PwuMarkedReady`.
@@ -1044,6 +1070,8 @@ export const invalidatePwu: CommandHandler = (ctx, command) => {
  * move: the successor this unit itself, not recorded, not a work unit, of another Undertaking or type, not PROPOSED, or the successor of another
  * unit already; or no EFFECTIVE `REPLAN` Decision naming this unit cited (`resolveSupersession`). The unit's own state is then the lifecycle's
  * to judge, as before: BASELINED is still refused as an undeclared arrow (`advancePwuLifecycle`).
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended (`REG-D-218` (2); `REG-F-711`): and the successor proposed under any Intent
+ * but the one in force for this unit's, or this unit's Intent in force unreadable (its Intent unrecorded, or its walk failing).
  */
 function rejectUnauthorizedSupersession(
 	ctx: HandlerContext,
@@ -1061,11 +1089,15 @@ function rejectUnauthorizedSupersession(
 		decisionId: p.supersessionDecisionId
 	});
 	if (verdict.ok) return undefined;
+	// ⭐⭐ L17b8b (D103; the lead's) — the fixed sentence states a replacement's Intent clause too. Its words before: ~~"A replacement supersedes a
+	// unit with a new PROPOSED unit of its type and Undertaking that succeeds no other, under a person's EFFECTIVE REPLAN Decision naming the
+	// unit (design D72; REG-D-166 (1); REG-F-212)."~~
 	return reject(
 		command,
 		verdict.code,
-		`SupersedePwu ${id}: ${verdict.reason}. A replacement supersedes a unit with a new PROPOSED unit of its type and Undertaking that ` +
-			`succeeds no other, under a person's EFFECTIVE REPLAN Decision naming the unit (design D72; REG-D-166 (1); REG-F-212).`,
+		`SupersedePwu ${id}: ${verdict.reason}. A replacement supersedes a unit with a new PROPOSED unit of its type and Undertaking, proposed ` +
+			`under the Intent in force for the unit's Intent, that succeeds no other, under a person's EFFECTIVE REPLAN Decision naming the unit ` +
+			`(design D72, D103; REG-D-166 (1); REG-D-218 (2); REG-F-212).`,
 		[id, p.supersedingWorkUnitId, p.supersessionDecisionId]
 	);
 }

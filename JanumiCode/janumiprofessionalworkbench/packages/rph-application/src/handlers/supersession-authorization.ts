@@ -10,8 +10,12 @@
 // not PROPOSED or already succeeds another unit, or that cites no EFFECTIVE `REPLAN` Decision naming the old unit. ⭑ DERIVE-ON-READ, as
 // `abandon-authorization.ts`: the caller names WHICH successor and WHICH Decision; this reads both from the record, and asserts neither.
 // ⚠ AN EXISTENCE-ONLY RESOLVE IS NOT ENOUGH, as `REG-F-212` records of `supersedeIntent`'s copy: the successor's object type is checked with it.
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended (`REG-D-218` (2); `REG-F-711`): and the kernel refuses a successor proposed under
+// any Intent but the one in force for the old unit's — the end of the supersession links from the old unit's recorded Intent, read by the one
+// definition (`effectiveIntentOf`) — and an old unit whose Intent in force cannot be read, its own Intent unrecorded or its walk failing.
 import { DecisionObjectSchema } from '@janumipwb/rph-contracts';
 import { withScanContext } from '@janumipwb/rph-ports';
+import { effectiveIntentOf } from './intent.js';
 import type { HandlerContext } from './kit.js';
 
 const PWU = 'PROFESSIONAL_WORK_UNIT';
@@ -53,19 +57,43 @@ function predecessorOf(ctx: HandlerContext, successorId: string, pwuId: string):
 	);
 }
 
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended (`REG-D-218` (2); `REG-F-711`) — why a successor recorded under
+ * `successorIntentId` is not proposed under the Intent in force for `query.pwuId`'s own, or null when it is. Canon's STA-6: a unit an amendment
+ * does not reach is governed by the Intent that supersedes its own, *"and a successor later made for it is proposed under that Intent"*. The
+ * Intent in force is read by the one definition (`effectiveIntentOf`), from the unit's recorded Intent. ⛔ FAIL CLOSED: a unit that records no
+ * Intent (the key absent or the empty string), and a walk that fails, are refused, saying why.
+ */
+function intentRefusal(ctx: HandlerContext, query: SupersessionQuery, successorIntentId: unknown): string | null {
+	const recorded = query.pwuState.intentId;
+	if (typeof recorded !== 'string' || recorded === '')
+		return 'this unit records no Intent, so the Intent in force its successor must be proposed under cannot be read';
+	const inForce = effectiveIntentOf(recorded, (id) => ctx.store.loadObject(id));
+	if (!inForce.ok) return `the Intent in force for this unit's Intent ${recorded} cannot be read: ${inForce.reason}`;
+	if (successorIntentId !== inForce.intentId)
+		return (
+			`its successor ${query.successorId} is proposed under Intent ${String(successorIntentId)}, not under ${inForce.intentId}, ` +
+			`the Intent in force for this unit's Intent ${recorded} (JPWB-DOC-003 §5 STA-6)`
+		);
+	return null;
+}
+
 /** Why `query.successorId` cannot succeed `query.pwuId`, or null when it can — the successor's limbs, the most fundamental first. */
 function successorRefusal(ctx: HandlerContext, query: SupersessionQuery): string | null {
 	if (query.successorId === query.pwuId) return 'it names the unit itself as its successor';
 	const stored = ctx.store.loadObject(query.successorId);
 	if (!stored) return `it names ${query.successorId} as its successor, and nothing by that id is recorded`;
 	if (stored.objectType !== PWU) return `it names ${query.successorId} as its successor, a ${stored.objectType}, not a work unit`;
-	const successor = stored.state as { undertakingId?: unknown; pwuTypeId?: unknown; workLifecycleState?: unknown };
+	const successor = stored.state as { undertakingId?: unknown; pwuTypeId?: unknown; workLifecycleState?: unknown; intentId?: unknown };
 	if (successor.undertakingId !== query.pwuState.undertakingId)
 		return `its successor ${query.successorId} is a unit of Undertaking ${String(successor.undertakingId)}, not of this unit's ${String(query.pwuState.undertakingId)}`;
 	if (successor.pwuTypeId !== query.pwuState.pwuTypeId)
 		return `its successor ${query.successorId} is of type ${String(successor.pwuTypeId)}, not of this unit's ${String(query.pwuState.pwuTypeId)}`;
 	if (successor.workLifecycleState !== 'PROPOSED')
 		return `its successor ${query.successorId} is ${String(successor.workLifecycleState)}, not PROPOSED: a successor is a new unit, not one already at work`;
+	// ⭐⭐ D103 — its Intent: the Intent in force for this unit's (`intentRefusal`), after its state and before another predecessor.
+	const intent = intentRefusal(ctx, query, successor.intentId);
+	if (intent !== null) return intent;
 	const other = predecessorOf(ctx, query.successorId, query.pwuId);
 	if (other !== undefined) return `its successor ${query.successorId} already succeeds ${other}`;
 	return null;
@@ -96,7 +124,8 @@ function decisionRefusal(ctx: HandlerContext, query: SupersessionQuery): string 
 /**
  * ⭐⭐ D72 — MAY `query.pwuId` BE SUPERSEDED BY `query.successorId`, UNDER `query.decisionId`? ⛔ FAIL CLOSED, the successor first, then the
  * authority: a successor that is not this unit, recorded, a work unit of its Undertaking and of its type, PROPOSED, and the successor of no
- * other unit; and a person's EFFECTIVE `REPLAN` Decision naming the unit, pinned at its version.
+ * other unit; and a person's EFFECTIVE `REPLAN` Decision naming the unit, pinned at its version. ⭐⭐ L17b8b (D103): and, between PROPOSED and
+ * the successor of no other unit, a successor proposed under the Intent in force for this unit's (`intentRefusal`).
  */
 export function resolveSupersession(ctx: HandlerContext, query: SupersessionQuery): SupersessionVerdict {
 	const successor = successorRefusal(ctx, query);
