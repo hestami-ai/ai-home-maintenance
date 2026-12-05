@@ -6,12 +6,24 @@
  * real inputs pass. The runs of the real engine are one-off proofs saved with the server's echo, not tests here.
  */
 
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { join, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import {
+	fieldKind,
+	guardProblems,
+	recordJson,
+	redact,
+	redactedReadmeBytes,
+	redactRecordFile,
+	scopeSettingsHash,
+	SWEEP_SCHEMA,
+	type RedactionContext
+} from '../scripts/sonar/baseline.js';
 import { trackedFiles } from '../scripts/sonar/census.js';
 import { CENSUS_FILE, censusDrift, censusOf, PROPERTIES_FILE, sonarPattern, type Census } from '../scripts/sonar/scope.js';
 
@@ -24,6 +36,8 @@ const core = load('../scripts/sonar/runner-core.cjs') as Core;
 const cli = load('../scripts/sonar/batch-runner.cjs') as RunnerCli;
 
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+/** A backslash, built, so that no sample path here is written as a machine path. */
+const BACKSLASH = String.fromCodePoint(92);
 const committedCensus = JSON.parse(read(CENSUS_FILE)) as Census;
 const properties = read(PROPERTIES_FILE);
 const matrix = JSON.parse(read('scripts/toolchain/matrix.json')) as unknown;
@@ -39,6 +53,15 @@ function tempDir(label: string): string {
 afterAll(() => {
 	for (const d of scratch) rmSync(d, { recursive: true, force: true });
 });
+
+/**
+ * The global configuration the tests' own fixture git reads here (treeFixture's), never the runner's: an empty file in
+ * this file's scratch folder, with no system configuration (GIT_CONFIG_NOSYSTEM), so that a key the user's global or
+ * system file sets (core.hooksPath to a hook that refuses every commit, measured: ROUTES every field was red under it)
+ * reaches no fixture. The runner's own calls read the user's configuration (F:L897).
+ */
+const OWN_GIT_CONFIG = join(tempDir('gitconfig'), 'empty.gitconfig');
+writeFileSync(OWN_GIT_CONFIG, '');
 
 /** The refusal message a call throws; fails the test when it throws nothing or something else. */
 function refusalOf(fn: () => unknown): string {
@@ -415,10 +438,15 @@ describe('the output folder (V-20, J4)', () => {
 	});
 
 	it('PREDICTED RED: a resumed file whose bytes changed gets no earlier result', () => {
-		const earlier = { 'a.ts': { status: 'ok', sha256: core.sha256('old'), findings: [{ rule: 'typescript:S1' }] }, 'b.ts': { status: 'timeout', sha256: core.sha256('b') } };
+		const earlier = { 'a.ts': { status: 'ok', judged: true, sha256: core.sha256('old'), findings: [{ rule: 'typescript:S1' }] }, 'b.ts': { status: 'timeout', sha256: core.sha256('b') } };
 		expect(core.reusableResult(earlier, 'a.ts', core.sha256('old'))).toBe(earlier['a.ts']);
 		expect(core.reusableResult(earlier, 'a.ts', core.sha256('new'))).toBeUndefined();
 		expect(core.reusableResult(earlier, 'b.ts', core.sha256('b'))).toBeUndefined();
+	});
+
+	it('PREDICTED RED (F-4) — a resumed "ok" that was never judged is analysed again: a run wrote it before its lines were read', () => {
+		const unjudged = { 'a.ts': { status: 'ok', sha256: core.sha256('old'), findings: [] } };
+		expect(core.reusableResult(unjudged, 'a.ts', core.sha256('old'))).toBeUndefined();
 	});
 
 	it('refuses to resume under another engine, rule set or census', () => {
@@ -432,16 +460,296 @@ describe('the output folder (V-20, J4)', () => {
 		]);
 	});
 
-	it('PREDICTED RED (S4) — refuses to resume a run recorded before S4, whose "ok" did not prove a file analysed', () => {
-		const now = { engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } };
-		expect(core.RUN_SCHEMA).toBe('jpwb-sonar-run/2');
-		expect(core.resumeProblems({ schema: 'jpwb-sonar-run/1', engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } }, now)).toEqual([
-			'the earlier run\'s record is "jpwb-sonar-run/1", not jpwb-sonar-run/2: its "ok" did not prove a file analysed (S4)'
-		]);
-	});
+	for (const schema of ['jpwb-sonar-run/1', 'jpwb-sonar-run/2', 'jpwb-sonar-run/3', 'jpwb-sonar-run/4']) {
+		it(`F-4 /5 — refuses to resume a run recorded as ${schema}, an earlier schema than the runner's (S4, F-4, F-48)`, () => {
+			const now = { engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } };
+			expect(core.RUN_SCHEMA).toBe('jpwb-sonar-run/5');
+			expect(core.resumeProblems({ schema, engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } }, now)).toEqual([
+				`the earlier run's record is "${schema}", not jpwb-sonar-run/5: a reused result must be one this schema's runner wrote (S4, F-4)`
+			]);
+		});
+	}
 
 	it('exits 3 for nothing, 4 for a listed file not analysed, 0 for all (J4)', () => {
 		expect([core.exitCodeFor(0, 0), core.exitCodeFor(3, 2), core.exitCodeFor(3, 3)]).toEqual([3, 4, 0]);
+	});
+});
+
+describe("judging, and the runner's settling, driven through its Run class (S4, F-3 and F-4)", () => {
+	const rules = read('scripts/sonar/rules.json');
+	const files = ['scripts/sonar/scope.ts', 'scripts/sonar/census.ts'];
+	const at = '[Info - 10:00:00.000]';
+	const startOf = (...uris: string[]): string =>
+		`${at} [sonarlint : sonarlint-analysis-scheduler] Starting analysis with configuration: [\n  inputFiles: [\n${uris.map((u) => `    ${u} (UTF-8) [ts]\n`).join('')}  ]\n]\n`;
+	const detected = `${at} [sonarlint : sonarlint-analysis-scheduler] Analysis detected 0 issues and 0 Security Hotspots in 300ms`;
+	const noFile = `${at} [sonarlint : sonarlint-analysis-scheduler] No file to analyze`;
+	const hit = (p: string): string => `${at} [org.sonar.plugins.javascript.bridge.BridgeServerImpl : nodejs-stream-consumer] Cache HIT: Reusing program for ${p} (521 files, no changes)`;
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** A Run with no server: its messages go nowhere, and it never stops the process. Over the JPWB root, or a root and files of the test's own. */
+	function driven(maxWaitMs = 4_000, over: { readonly root?: string; readonly files?: readonly string[] } = {}): InstanceType<RunnerCli['Run']> & Record<string, any> {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'Date'] });
+		const listed = [...(over.files ?? files)];
+		const plan = {
+			root: over.root,
+			pins: core.pinsFromMatrix(matrix),
+			ruleSet: core.parseRuleSet(rules),
+			census: committedCensus,
+			files: listed,
+			record: { engine: {}, ruleSet: { file: 'scripts/sonar/rules.json', sha256: core.sha256(rules) }, census: { file: CENSUS_FILE, sha256: 'c' } },
+			earlier: undefined
+		};
+		const run = new cli.Run({ out: tempDir('driven'), all: false, files: undefined, resume: false, rules: join(ROOT, 'scripts/sonar/rules.json'), maxWaitMs }, plan as never) as InstanceType<RunnerCli['Run']> & Record<string, any>;
+		for (const m of ['notify', 'send', 'stop', 'refuse', 'finish']) run[m] = vi.fn();
+		run.queue = [...listed];
+		run.next();
+		return run;
+	}
+
+	it('PREDICTED RED (F-3, RUN-4) — a dropped file, whose own analysis lists no input and ends 100 ms after it opens, settles: it does not wait for the cap', () => {
+		const run = driven();
+		for (const line of [startOf(), noFile]) run.onLog(line);
+		vi.advanceTimersByTime(100);
+		run.onLog(detected);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[0] as string]?.status).toBe('ok');
+		run.judgeAnalysis();
+		expect(run.results[files[0] as string]).toMatchObject({ status: 'not analysed', kind: 'noFile', said: 'No file to analyze', judged: true });
+	});
+
+	it('PREDICTED RED (F-3, RUN-5, F-34) — the late line of a file that ran past its cap, 1 s into the next file\'s window, does not settle the next file; the next file\'s own line does', () => {
+		const run = driven(10_000);
+		const first = run.current?.uri as string;
+		run.onLog(startOf(first));
+		vi.advanceTimersByTime(10_000);
+		expect(run.results[files[0] as string]?.status).toBe('timeout');
+		vi.advanceTimersByTime(1);
+		const second = run.current?.uri as string;
+		expect(second).not.toBe(first);
+		vi.advanceTimersByTime(1_000);
+		run.onLog(detected);
+		vi.advanceTimersByTime(2_000);
+		expect(
+			run.results[files[1] as string],
+			"the first file's late line, 1 s into the second file's window (past the 700 ms the old rule waited), then 2 s (past the 1.5 s it would settle in), within the second file's cap"
+		).toBeUndefined();
+		const secondPath = join(ROOT, files[1] as string);
+		for (const line of [startOf(second), hit(secondPath), detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[1] as string]?.status).toBe('ok');
+		run.judgeAnalysis();
+		expect(run.results[files[1] as string]).toMatchObject({ status: 'ok', judged: true });
+	});
+
+	it("PREDICTED RED (F-3, RUN-5) — an analysis that begins after its file ran past its cap, listing that file, is that file's: its line does not settle the next file", () => {
+		const run = driven(10_000);
+		const first = run.current?.uri as string;
+		vi.advanceTimersByTime(10_000);
+		expect(run.results[files[0] as string]?.status).toBe('timeout');
+		vi.advanceTimersByTime(1);
+		const second = run.current?.uri as string;
+		expect(second).not.toBe(first);
+		for (const line of [startOf(first), detected]) run.onLog(line);
+		vi.advanceTimersByTime(2_000);
+		expect(
+			run.results[files[1] as string],
+			"the first file's analysis, begun while the second file was open: its list names the first file, and the file open when it began is the second"
+		).toBeUndefined();
+		const secondPath = join(ROOT, files[1] as string);
+		for (const line of [startOf(second), hit(secondPath), detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[1] as string]?.status).toBe('ok');
+	});
+
+	it('PREDICTED RED (F-19, FR-1) — through the Run: a failure of the whole JS/TS analysis is a failure of the file its analysis began with', () => {
+		const run = driven();
+		const firstPath = join(ROOT, files[0] as string);
+		const failed = '[Error - 10:00:00.000] [org.sonar.plugins.javascript.analysis.JsTsSensor : sonarlint-analysis-scheduler] Failure during analysis';
+		for (const line of [startOf(run.current?.uri as string), hit(firstPath), failed, detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[0] as string]?.status).toBe('ok');
+		run.judgeAnalysis();
+		expect(run.results[files[0] as string]).toMatchObject({ status: 'not analysed', kind: 'sensor', said: 'Failure during analysis', judged: true });
+	});
+
+	it('PREDICTED RED (F-47, R3R-4) — through the Run: a batched analysis that fails as a whole fails each file it lists, the one settled before it too', () => {
+		const run = driven();
+		const first = run.current?.uri as string;
+		run.onNotification({ method: 'textDocument/publishDiagnostics', params: { uri: first, diagnostics: [] } });
+		vi.advanceTimersByTime(2_500);
+		expect(run.results[files[0] as string]?.status).toBe('ok');
+		vi.advanceTimersByTime(1);
+		const second = run.current?.uri as string;
+		expect([second !== undefined, second !== first]).toEqual([true, true]);
+		vi.advanceTimersByTime(800);
+		const failed = '[Error - 10:00:00.000] [org.sonar.plugins.javascript.analysis.JsTsSensor : sonarlint-analysis-scheduler] Failure during analysis';
+		for (const line of [startOf(first, second), hit(join(ROOT, files[0] as string)), failed, detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		run.judgeAnalysis();
+		const whole = { status: 'not analysed', kind: 'sensor', said: 'Failure during analysis', judged: true };
+		expect(run.results[files[0] as string], 'named by its program line, and in the batch that failed').toMatchObject(whole);
+		expect(run.results[files[1] as string]).toMatchObject(whole);
+	});
+
+	it("F-47, R3R-4 — a whole-analysis failure of an analysis begun after its file ran past its cap is that file's, not the next file's", () => {
+		const run = driven(10_000);
+		const first = run.current?.uri as string;
+		vi.advanceTimersByTime(10_000);
+		vi.advanceTimersByTime(1);
+		const second = run.current?.uri as string;
+		expect([second !== undefined, second !== first]).toEqual([true, true]);
+		const failed = '[Error - 10:00:00.000] [org.sonar.plugins.javascript.analysis.JsTsSensor : sonarlint-analysis-scheduler] Failure during analysis';
+		for (const line of [startOf(first), failed]) run.onLog(line);
+		for (const line of [startOf(second), hit(join(ROOT, files[1] as string)), detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		run.judgeAnalysis();
+		expect(run.results[files[1] as string]).toMatchObject({ status: 'ok', judged: true });
+	});
+
+	it('PREDICTED RED (F-4) — a write mid-run judges the files settled at least JUDGE_AFTER_MS before, and leaves a file settled since unjudged', () => {
+		expect(cli.JUDGE_AFTER_MS).toBe(10_000);
+		const judged = core.judgeResults(
+			{ 'a.ts': { status: 'ok', findings: [] }, 'b.ts': { status: 'ok', findings: [] }, 'c.ts': { status: 'ok', reused: true, judged: true, findings: [] }, 'd.ts': { status: 'timeout', findings: [] } },
+			new Map([
+				['a.ts', 1_000],
+				['b.ts', 9_000]
+			]),
+			5_000,
+			(file: string) => (file === 'a.ts' ? { analysed: false, kind: 'notNamed' } : { analysed: true })
+		);
+		expect(judged.results).toEqual({
+			'a.ts': { status: 'not analysed', kind: 'notNamed', judged: true, findings: [] },
+			'b.ts': { status: 'ok', findings: [] },
+			'c.ts': { status: 'ok', reused: true, judged: true, findings: [] },
+			'd.ts': { status: 'timeout', findings: [] }
+		});
+		expect(judged.notAnalysed).toEqual([{ file: 'a.ts', kind: 'notNamed' }]);
+		const failed = core.judgeResults({ 'e.ts': { status: 'ok', findings: [] } }, new Map(), Number.POSITIVE_INFINITY, () => ({ analysed: false, kind: 'parse', said: 'at line 2: x' }));
+		expect([failed.results['e.ts'], failed.notAnalysed], "a failure's kind, and the server's words").toEqual([
+			{ status: 'not analysed', kind: 'parse', said: 'at line 2: x', judged: true, findings: [] },
+			[{ file: 'e.ts', kind: 'parse', said: 'at line 2: x' }]
+		]);
+		const atEnd = core.judgeResults({ 'b.ts': { status: 'ok', findings: [] } }, new Map(), Number.POSITIVE_INFINITY, () => ({ analysed: true }));
+		expect(atEnd.results['b.ts']).toEqual({ status: 'ok', judged: true, findings: [] });
+	});
+
+	it('PREDICTED RED (F-4) — the runner\'s own write mid-run judges before it writes: results.json marks a file settled 10 s before as judged, and not one settled since', () => {
+		const run = driven();
+		const firstPath = join(ROOT, files[0] as string);
+		for (const line of [startOf(run.current?.uri as string), hit(firstPath), detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		run.write('running');
+		const early = JSON.parse(readFileSync(join(run.args.out as string, 'results.json'), 'utf8')) as Record<string, { judged?: boolean }>;
+		expect(early[files[0] as string]?.judged, 'settled under 10 s ago').toBeUndefined();
+		vi.advanceTimersByTime(cli.JUDGE_AFTER_MS);
+		run.write('running');
+		const later = JSON.parse(readFileSync(join(run.args.out as string, 'results.json'), 'utf8')) as Record<string, { judged?: boolean; status?: string }>;
+		expect(later[files[0] as string]).toMatchObject({ status: 'ok', judged: true });
+	});
+
+	it('PREDICTED RED (F-4) — the runner\'s own write mid-run judges through judgeResults, with its settling times', () => {
+		const run = driven();
+		const firstPath = join(ROOT, files[0] as string);
+		for (const line of [startOf(run.current?.uri as string), hit(firstPath), detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[0] as string]?.judged).toBeUndefined();
+		run.judgeAnalysis(Date.now() - cli.JUDGE_AFTER_MS);
+		expect(run.results[files[0] as string]?.judged, 'settled under 10 s ago').toBeUndefined();
+		vi.advanceTimersByTime(cli.JUDGE_AFTER_MS);
+		run.judgeAnalysis(Date.now() - cli.JUDGE_AFTER_MS);
+		expect(run.results[files[0] as string]).toMatchObject({ status: 'ok', judged: true });
+	});
+
+	/** A diagnostic as the server publishes one: its rule key, message and severity, on a line (numbered from 0). */
+	const diagnostic = (line: number, message = `on line ${line}`) => ({ code: 'typescript:S1', message, severity: 3, range: { start: { line, character: 2 }, end: { line, character: 3 } } });
+
+	it("§2 CODE — a finding's code is its line of the text the runner sent, split at CR LF, a lone CR and LF and never at U+2028, a line past the last read as empty; through the Run, the text sent with didOpen, never the file read again", () => {
+		const sent = 'a\r\nb\rc\nd\u2028e';
+		const found = core.findingsOf([0, 1, 2, 3, 9].map((n) => diagnostic(n)), sent, ['X:', 'repo'].join(BACKSLASH));
+		expect(found.map((f) => f.code)).toEqual(['a', 'b', 'c', 'd\u2028e', '']);
+		expect(found[0], 'the finding as the runner records it, its line ending removed').toEqual({ rule: 'typescript:S1', line: 1, column: 3, message: 'on line 0', severity: 3, code: 'a' });
+		expect(core.findingsOf([diagnostic(0)], ' \tconst  x = 1; ', 'r')[0]?.code, 'its white space kept: the identity removes it, the record does not').toBe(' \tconst  x = 1; ');
+		const root = tempDir('code');
+		writeFileSync(join(root, 'a.ts'), sent);
+		const run = driven(4_000, { root, files: ['a.ts'] });
+		const opened = (run.notify as ReturnType<typeof vi.fn>).mock.calls.find(([method]) => method === 'textDocument/didOpen')?.[1] as { textDocument: { text: string } } | undefined;
+		expect(opened?.textDocument.text, 'the text the runner sent').toBe(sent);
+		writeFileSync(join(root, 'a.ts'), 'x\ny\nz\n');
+		run.onNotification({ method: 'textDocument/publishDiagnostics', params: { uri: run.current?.uri, diagnostics: [0, 1, 2, 3, 9].map((n) => diagnostic(n)) } });
+		vi.advanceTimersByTime(2_500);
+		const recorded = (run.results['a.ts'] as { findings: { code: string }[] } | undefined)?.findings.map((f) => f.code);
+		expect(recorded, 'the lines of the text sent, though the file was written again since').toEqual(['a', 'b', 'c', 'd\u2028e', '']);
+	});
+
+	it('Q4 IMPACTS — what the server sends beside a diagnostic, its impacts, is not recorded: not in a finding findingsOf makes, and, through the Run, not in the results.json it writes', () => {
+		/** A diagnostic with impacts beside it, as a server may send them (their shape is unmeasured: the plan's Q4). */
+		const withImpacts = (line: number) => ({ ...diagnostic(line), data: { impacts: [{ softwareQuality: 'MAINTAINABILITY', severity: 'MEDIUM' }] } });
+		expect(core.findingsOf([withImpacts(0)], 'a', 'r'), 'the finding findingsOf makes').toEqual([{ rule: 'typescript:S1', line: 1, column: 3, message: 'on line 0', severity: 3, code: 'a' }]);
+		const run = driven();
+		run.onNotification({ method: 'textDocument/publishDiagnostics', params: { uri: run.current?.uri, diagnostics: [withImpacts(0)] } });
+		vi.advanceTimersByTime(2_500);
+		run.write('incomplete');
+		const written = JSON.parse(readFileSync(join(run.args.out as string, 'results.json'), 'utf8')) as Record<string, { findings?: unknown[] }>;
+		expect(written[files[0] as string]?.findings, "results.json's finding, as the Run recorded it").toEqual([{ rule: 'typescript:S1', line: 1, column: 3, message: 'on line 0', severity: 3, code: expect.any(String) }]);
+	});
+
+	it("R6-3 KINDS — each of the nine kinds renders the runner's words for it beside the server's, as the reason it wrote before /5; through the Run, a file not analysed carries its kind and the server's words, in both files, and no reason", () => {
+		const kinds: readonly (readonly [string, string | undefined, string])[] = [
+			['parse', 'at line 2: Expression expected.', 'the analyzer could not parse it: "at line 2: Expression expected."'],
+			['analyze', 'TypeError: x', 'the analyzer failed on it: "TypeError: x"'],
+			['sensor', 'Failure during analysis', 'the JS/TS analysis failed as a whole: "Failure during analysis"'],
+			['unsaved', 'at line 7', 'the analyzer could not save a finding in it: "at line 7"'],
+			['skipped', 'Skipping analysis result for unknown file path', 'the analyzer skipped its result: "Skipping analysis result for unknown file path"'],
+			['noFile', 'No file to analyze', 'the server took no file to analyse ("No file to analyze")'],
+			['notIndexed', '0 files indexed', 'the server indexed no file ("0 files indexed")'],
+			['bridgeTookNone', '0 source files to be analyzed', 'the JS/TS analyzer took no source file ("0 source files to be analyzed")'],
+			['notNamed', undefined, 'no line of the JS/TS analyzer named it']
+		];
+		expect(Object.keys(core.KIND_WORDS).sort(), 'the nine kinds').toEqual(kinds.map(([kind]) => kind).sort());
+		for (const [kind, said, text] of kinds) expect(core.notAnalysedText({ kind, said }), kind).toBe(text);
+		expect(core.notAnalysedText({ kind: 'noFile' }), 'an input list that was empty, and no words of the server').toBe('the server took no file to analyse');
+		expect(core.notAnalysedText({ kind: 'later', said: 'x' }), 'a kind this runner does not know').toBe('the runner\'s kind "later" ("x")');
+		const run = driven();
+		for (const line of [startOf(), noFile]) run.onLog(line);
+		vi.advanceTimersByTime(100);
+		run.onLog(detected);
+		vi.advanceTimersByTime(1_600);
+		run.judgeAnalysis();
+		const result = run.results[files[0] as string] as Record<string, unknown>;
+		expect(result).toMatchObject({ status: 'not analysed', kind: 'noFile', said: 'No file to analyze', judged: true });
+		expect(Object.keys(result), 'a /5 result holds no reason').not.toContain('reason');
+		run.write('incomplete');
+		const written = JSON.parse(readFileSync(join(run.args.out as string, 'run.json'), 'utf8')) as { files: { notAnalysed: unknown[] } };
+		expect(written.files.notAnalysed, "run.json's files not analysed").toEqual([
+			{ file: files[0], status: 'not analysed', kind: 'noFile', said: 'No file to analyze' },
+			{ file: files[1], status: 'not reached' }
+		]);
+		const results = JSON.parse(readFileSync(join(run.args.out as string, 'results.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+		expect(Object.keys(results[files[0] as string] ?? {}), "results.json's result").not.toContain('reason');
+	});
+
+	it("B7-7 ROOT — through the Run, a finding's message has the checkout's root written <root>, and a failure's words keep the root as the server wrote them", () => {
+		const run = driven();
+		const uri = run.current?.uri as string;
+		const dependency = join(ROOT, 'node_modules', 'x', 'index.js');
+		run.onLog(`[Warn - 10:00:00.000] [org.sonar.plugins.javascript.analysis.AnalysisProcessor : sonarlint-analysis-scheduler] Failed to analyze file [[uri=${uri}]]: Error: Cannot find module '${dependency}'`);
+		run.onNotification({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics: [diagnostic(0, `'${dependency}' imported multiple times.`)] } });
+		vi.advanceTimersByTime(2_500);
+		run.judgeAnalysis();
+		const result = run.results[files[0] as string] as { status: string; kind?: string; said?: string; findings: { message: string }[] };
+		expect(result.findings.map((f) => f.message), 'the message').toEqual([`'${['<root>', 'node_modules', 'x', 'index.js'].join(sep)}' imported multiple times.`]);
+		expect([result.kind, result.said], "the failure's words, as the server wrote them").toEqual(['analyze', `Error: Cannot find module '${dependency}'`]);
+	});
+
+	it("CENSUS HASH — the runner's record holds the census's scope-settings hash under its own name: the one function's, which baseline.ts gives the sweep", () => {
+		const run = driven();
+		run.write('complete');
+		const written = JSON.parse(readFileSync(join(run.args.out as string, 'run.json'), 'utf8')) as { census: Record<string, unknown> };
+		expect(written.census.scopeSettingsHash, "runner-core's").toBe(core.scopeSettingsHash(committedCensus));
+		expect(written.census.scopeSettingsHash, "baseline.ts's").toBe(scopeSettingsHash(committedCensus));
 	});
 });
 
@@ -478,7 +786,7 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 	const detected = (n: number): string => `${at} [sonarlint : sonarlint-analysis-scheduler] Analysis detected ${n} issues and 0 Security Hotspots in 300ms`;
 
 	/** One file's analysis: its lines observed, in the order given, while it is the file open. */
-	function judge(file: string, lines: readonly string[]): { analysed: boolean; reason?: string } {
+	function judge(file: string, lines: readonly string[]): { analysed: boolean; kind?: string; said?: string } {
 		const ev = core.analysisEvidence();
 		for (const l of lines) ev.observe(l, file);
 		return ev.verdict(file);
@@ -493,24 +801,26 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 	});
 
 	it('PREDICTED RED — the server took no file: no input file, and "No file to analyze" (a file over its 5 MiB limit)', () => {
-		const tookNone = { analysed: false, reason: 'the server took no file to analyse ("No file to analyze")' };
+		const tookNone = { analysed: false, kind: 'noFile', said: 'No file to analyze' };
 		const ledger = `${ROOT_FWD}/scripts/mutants/ledger.ts`;
 		expect(judge(ledger, [start(), noFile, detected(0)])).toEqual(tookNone);
-		// Each signal alone says it: the analysis listing no input file, and the server's own words.
-		expect(judge(ledger, [start(), detected(0)]), 'no input file alone').toEqual(tookNone);
+		// Each signal alone says it: the analysis listing no input file, which gives no words of the server's, and the
+		// server's own words.
+		expect(judge(ledger, [start(), detected(0)]), 'no input file alone').toEqual({ analysed: false, kind: 'noFile' });
 		expect(judge(ledger, [noFile, detected(0)]), '"No file to analyze" alone').toEqual(tookNone);
 	});
 
 	it('PREDICTED RED — the server indexed no file (SonarJS leaves out **/*.d.ts)', () => {
 		const a = `${ROOT_FWD}/apps/x/src/app.d.ts`;
-		expect(judge(a, [start(`file:///${a}`), indexed(0), secrets, detected(0)])).toEqual({ analysed: false, reason: 'the server indexed no file ("0 files indexed")' });
+		expect(judge(a, [start(`file:///${a}`), indexed(0), secrets, detected(0)])).toEqual({ analysed: false, kind: 'notIndexed', said: '0 files indexed' });
 	});
 
 	it("PREDICTED RED — indexed, but the analyzer took no source file (SonarJS's 1,000,000-byte limit); the text-and-secrets count is not the analyzer's", () => {
 		const a = `${ROOT_FWD}/scripts/big.ts`;
 		expect(judge(a, [start(`file:///${a}`), indexed(1), bridge(0), secrets, detected(0)])).toEqual({
 			analysed: false,
-			reason: 'the JS/TS analyzer took no source file ("0 source files to be analyzed")'
+			kind: 'bridgeTookNone',
+			said: '0 source files to be analyzed'
 		});
 	});
 
@@ -518,26 +828,139 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 		const a = `${ROOT_FWD}/scripts/syntax.ts`;
 		expect(judge(a, [start(`file:///${a}`), indexed(1), bridge(1), hit(a), parseFailed(`file:///${a}`), detected(0)])).toEqual({
 			analysed: false,
-			reason: 'the analyzer could not parse it: "at line 2: Expression expected."'
+			kind: 'parse',
+			said: 'at line 2: Expression expected.'
 		});
+	});
+
+	const analyzeFailed = (uri: string, tail: string): string =>
+		`[Warn - 10:00:00.000] [org.sonar.plugins.javascript.analysis.AnalysisProcessor : sonarlint-analysis-scheduler] Failed to analyze file [[uri=${uri}]]${tail}`;
+
+	it('PREDICTED RED (F-1) — the analyzer failed on a file it named: TypeScript\'s failure, and a failure with no line', () => {
+		const a = `${ROOT_FWD}/scripts/fails.ts`;
+		const uri = `file:///${a}`;
+		expect(judge(a, [start(uri), indexed(1), bridge(1), hit(a), analyzeFailed(uri, ' from TypeScript: Debug Failure. False expression.'), detected(0)])).toEqual({
+			analysed: false,
+			kind: 'analyze',
+			said: 'from TypeScript: Debug Failure. False expression.'
+		});
+		expect(judge(a, [start(uri), indexed(1), bridge(1), miss(a), analyzeFailed(uri, ': TypeError: Cannot read properties of undefined'), detected(0)])).toEqual({
+			analysed: false,
+			kind: 'analyze',
+			said: 'TypeError: Cannot read properties of undefined'
+		});
+		expect(core.parseAnalysisFailure(analyzeFailed(uri, ': x'))).toEqual({ path: core.comparablePath(a), kind: 'analyze', said: 'x' });
+		expect(core.parseAnalysisFailure(parseFailed(uri))).toEqual({ path: core.comparablePath(a), kind: 'parse', said: 'at line 2: Expression expected.' });
+	});
+
+	// F-19's four messages are the pinned jars' own strings (S4's second review); no probe logged one, so the rest of
+	// each line below is made up, in the form of the lines around it.
+	const wholeFailures: readonly (readonly [string, string])[] = [
+		[
+			'[Error - 10:00:00.000] [org.sonar.plugins.javascript.bridge.BridgeServerImpl : sonarlint-analysis-scheduler] Failed to get response from analysis\njava.util.concurrent.CompletionException: java.net.http.HttpTimeoutException: request timed out',
+			'Failed to get response from analysis'
+		],
+		['[Error - 10:00:00.000] [org.sonar.plugins.javascript.analysis.JsTsSensor : sonarlint-analysis-scheduler] Failure during analysis', 'Failure during analysis'],
+		[
+			'[Error - 10:00:00.000] [org.sonar.plugins.javascript.bridge.BridgeServerImpl : nodejs-stream-consumer] Received error from analyzer runtime: Debug Failure. False expression.',
+			'Received error from analyzer runtime: Debug Failure. False expression.'
+		],
+		["[Error - 10:00:00.000] [sonarlint : sonarlint-analysis-scheduler] Error executing sensor: 'JavaScript/TypeScript/CSS analysis'", "Error executing sensor: 'JavaScript/TypeScript/CSS analysis'"]
+	];
+
+	it('PREDICTED RED (F-19, FR-1) — the JS/TS analysis failed as a whole, in each of its four forms: the file it ran on is not analysed, in the engine\'s words to the end of its line', () => {
+		const a = `${ROOT_FWD}/scripts/whole.ts`;
+		const uri = `file:///${a}`;
+		for (const [line, words] of wholeFailures) {
+			expect(judge(a, [start(uri), indexed(1), bridge(1), hit(a), line, detected(0)]), words).toEqual({ analysed: false, kind: 'sensor', said: words });
+			expect(core.parseSensorFailure(line)).toBe(words);
+		}
+		for (const line of [start(uri), indexed(1), bridge(1), hit(a), miss(a), secrets, noFile, detected(3), parseFailed(uri)]) expect(core.parseSensorFailure(line), line).toBeUndefined();
+	});
+
+	it('PREDICTED RED (F-47, R3R-4) — the files an analysis is for: each it lists, or the file open when an empty one began; a failure of the whole batch fails each', () => {
+		const a = `${ROOT_FWD}/scripts/a.ts`;
+		const b = `${ROOT_FWD}/scripts/b.ts`;
+		const [ca, cb] = [core.comparablePath(a), core.comparablePath(b)];
+		expect(core.analysisFilesOf({ files: [ca, cb], openAtStart: cb })).toEqual([ca, cb]);
+		expect(core.analysisFilesOf({ files: [], openAtStart: cb })).toEqual([cb]);
+		expect(core.analysisFilesOf(undefined)).toEqual([]);
+		const [line, words] = wholeFailures[1] as readonly [string, string];
+		const ev = core.analysisEvidence();
+		for (const l of [start(`file:///${a}`, `file:///${b}`), hit(a), line, detected(0)]) ev.observe(l, [ca, cb]);
+		const whole = { analysed: false, kind: 'sensor', said: words };
+		expect([ev.verdict(a), ev.verdict(b)]).toEqual([whole, whole]);
+	});
+
+	it("PREDICTED RED (F-48, R3R-5) — a finding SonarJS could not save, or a result it skipped, leaves the file not analysed, in the engine's words; a suppressed issue's line and a resolution's do not", () => {
+		const a = `${ROOT_FWD}/scripts/a.ts`;
+		const uri = `file:///${a}`;
+		const warn = '[Warn - 10:00:00.000] [org.sonar.plugins.javascript.analysis.AnalysisProcessor : sonarlint-analysis-scheduler]';
+		expect(judge(a, [start(uri), indexed(1), bridge(1), hit(a), `${warn} Failed to save issue in ${uri} at line 7`, detected(1)])).toEqual({
+			analysed: false,
+			kind: 'unsaved',
+			said: 'at line 7'
+		});
+		const skipped = '[Warn - 10:00:00.000] [org.sonar.plugins.javascript.analysis.WebSensor : sonarlint-analysis-scheduler] Skipping analysis result for unknown file path: X:\\repo\\scripts\\A.ts';
+		expect(judge(a, [start(uri), indexed(1), bridge(1), hit(a), skipped, detected(0)])).toEqual({
+			analysed: false,
+			kind: 'skipped',
+			said: 'Skipping analysis result for unknown file path'
+		});
+		for (const harmless of [`${warn} Failed to save suppressed issue in ${uri} at line 7`, `${warn} Failed to save issue resolution in ${uri} at line 7`]) {
+			expect(judge(a, [start(uri), indexed(1), bridge(1), hit(a), harmless, detected(0)]), harmless).toEqual({ analysed: true });
+		}
+	});
+
+	it("F-19 — a file's own failure keeps its own words, whichever line comes first", () => {
+		const a = `${ROOT_FWD}/scripts/fails.ts`;
+		const uri = `file:///${a}`;
+		const own = { analysed: false, kind: 'analyze', said: 'TypeError: x' };
+		const whole = (wholeFailures[1] as readonly [string, string])[0];
+		expect(judge(a, [start(uri), hit(a), analyzeFailed(uri, ': TypeError: x'), whole, detected(0)])).toEqual(own);
+		expect(judge(a, [start(uri), hit(a), whole, analyzeFailed(uri, ': TypeError: x'), detected(0)])).toEqual(own);
+	});
+
+	it('PREDICTED RED (F-2) — a file named by "Recreating program with changes from" is analysed', () => {
+		const a = `${ROOT_FWD}/scripts/bom.ts`;
+		const recreating = `${at} [org.sonar.plugins.javascript.bridge.BridgeServerImpl : nodejs-stream-consumer] Cache HIT: Recreating program with changes from ${a} (521 files, no changes)`;
+		expect(judge(a, [start(`file:///${a}`), indexed(1), bridge(1), recreating, detected(0)])).toEqual({ analysed: true });
+	});
+
+	it('F-3 — an analysis starts with its input files: one, or none for a file the server dropped', () => {
+		const a = `${ROOT_FWD}/apps/x/src/routes/[id]/a.ts`;
+		expect(core.parseAnalysisStart(start(`file:///${ROOT_FWD}/apps/x/src/routes/%5Bid%5D/a.ts`))).toEqual([core.comparablePath(a)]);
+		expect(core.parseAnalysisStart(start())).toEqual([]);
+		expect(core.parseAnalysisStart(detected(0))).toBeUndefined();
+		expect(core.analysisFileOf({ files: [core.comparablePath(a)], openAtStart: undefined })).toBe(core.comparablePath(a));
+		expect(core.analysisFileOf({ files: [], openAtStart: 'x:/repo/b.ts' })).toBe('x:/repo/b.ts');
+		expect(core.analysisFileOf(undefined)).toBeUndefined();
+	});
+
+	it('PREDICTED RED (F-3) — "Analysis detected" settles the open file only when the analysis it ends is that file\'s', () => {
+		const open = 'X:\\repo\\scripts\\b.ts';
+		expect(core.detectedSettles({ analysisFile: 'x:/repo/scripts/b.ts', openFile: open, sinceOpenMs: 100 }), 'its own, early').toBe(true);
+		expect(core.detectedSettles({ analysisFile: 'x:/repo/scripts/a.ts', openFile: open, sinceOpenMs: 9_000 }), "another file's, late").toBe(false);
+		expect(core.detectedSettles({ analysisFile: undefined, openFile: open, sinceOpenMs: 100 }), 'no start seen: the earlier rule').toBe(false);
+		expect(core.detectedSettles({ analysisFile: undefined, openFile: open, sinceOpenMs: 900 })).toBe(true);
 	});
 
 	it('PREDICTED RED — no line of the analyzer at all', () => {
 		const a = `${ROOT_FWD}/scripts/quiet.ts`;
-		expect(judge(a, [start(`file:///${a}`), indexed(1), secrets, detected(0)])).toEqual({ analysed: false, reason: 'no line of the JS/TS analyzer named it' });
+		expect(judge(a, [start(`file:///${a}`), indexed(1), secrets, detected(0)])).toEqual({ analysed: false, kind: 'notNamed' });
 	});
 
 	it("PREDICTED RED — a program line's words from another logger do not count: only the JS/TS analyzer's", () => {
 		const a = `${ROOT_FWD}/scripts/a.ts`;
 		const other = `${at} [org.sonar.plugins.common.MultiFileProgressReport : Progress of the text and secrets analysis] Cache HIT: Reusing program for ${a}`;
-		expect(judge(a, [start(`file:///${a}`), indexed(1), other])).toEqual({ analysed: false, reason: 'no line of the JS/TS analyzer named it' });
+		expect(judge(a, [start(`file:///${a}`), indexed(1), other])).toEqual({ analysed: false, kind: 'notNamed' });
 	});
 
 	it('PREDICTED RED — a program line naming another file does not count for the file open', () => {
 		const a = `${ROOT_FWD}/scripts/a.ts`;
 		expect(judge(a, [start(`file:///${a}`), indexed(1), bridge(1), hit(`${ROOT_FWD}/scripts/b.ts`), detected(0)])).toEqual({
 			analysed: false,
-			reason: 'no line of the JS/TS analyzer named it'
+			kind: 'notNamed'
 		});
 	});
 
@@ -566,5 +989,784 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 		);
 		expect(core.rootRelativeMessage('see x:/repo/pkg/a.ts and file:///X:/repo/pkg/b.ts', root)).toBe('see <root>/a.ts and <root>/b.ts');
 		expect(core.rootRelativeMessage('Y:\\other\\pkg\\a.ts, and a plain message', root)).toBe('Y:\\other\\pkg\\a.ts, and a plain message');
+	});
+});
+
+describe("Design F's shared pieces: the splitter, white space, a finding's identity and the PATH test (S4; Design F §2, §5.5)", () => {
+	it('§2 SPLITTER — a text splits where the engine splits it, at CR LF, at a lone CR and at LF, never at U+2028, and a line past the last reads as empty', () => {
+		const lines = core.splitLines('a\r\nb\rc\nd\u2028e\n');
+		expect(lines).toEqual(['a', 'b', 'c', 'd\u2028e', '']);
+		expect(core.lineAt(lines, 3)).toBe('d\u2028e');
+		expect(core.lineAt(lines, 5), 'past the last line').toBe('');
+		expect(core.lineAt(lines, 9), 'far past it').toBe('');
+		expect(core.asLf('a\r\nb\rc\nd\u2028e'), 'read as LF').toBe('a\nb\nc\nd\u2028e');
+	});
+
+	it("§2 WHITESPACE — a code loses every character JavaScript's \\s matches, and no other: U+0085 and U+001C stay", () => {
+		expect(core.withoutWhiteSpace(' \t\u00a0\ufeffa\u2028b\u3000')).toBe('ab');
+		expect(core.withoutWhiteSpace('a\u0085b\u001cc'), "not JavaScript's white space").toBe('a\u0085b\u001cc');
+	});
+
+	it("§2 IDENTITY — a finding is its rule's RSPEC id and its line without white space, so typescript:S6551 and javascript:S6551 on one line are one identity", () => {
+		const ts = core.identityOf('typescript:S6551', 'const label = String(a.assurancePolicyId);');
+		const js = core.identityOf('javascript:S6551', '\tconst label =  String(a.assurancePolicyId); ');
+		expect(ts).toEqual({ rule: 'S6551', code: 'constlabel=String(a.assurancePolicyId);' });
+		expect(js, 'the file renamed from JavaScript').toEqual(ts);
+		expect(core.identityKey(js.rule, js.code)).toBe('S6551 constlabel=String(a.assurancePolicyId);');
+		expect(core.rspecId('secrets:S6290')).toBe('S6290');
+	});
+
+	it('§5.5 PATH TEST — a repository path as git writes it passes: not empty, not from /, no backslash, no colon, no control character, no segment empty, . or ..', () => {
+		const fail = ['', '/x', 'a\\b', 'C:x', 'a//b', 'a/', './a', 'a/./b', 'a/../b', '..', 'a\u0001b', 'a\u007fb', 'a\u0085b'];
+		const pass = ['src/routes/(app)/home/x.ts', '**/tmp/**', 'src/a.ts', 'apps/x/src/routes/[id]/+page.server.ts', 'src/café.ts', '.gitignore'];
+		expect(
+			fail.filter((p) => core.isRepositoryPath(p)),
+			'passed, and should fail'
+		).toEqual([]);
+		expect(
+			pass.filter((p) => !core.isRepositoryPath(p)),
+			'failed, and should pass'
+		).toEqual([]);
+		expect(core.isRepositoryPath(undefined), 'not a string').toBe(false);
+	});
+});
+
+describe("Design F §5.5: the record's machine-path guard — the forms, the redaction, the field table and the guard (S4)", () => {
+	const B = BACKSLASH;
+	/** A sample machine path built from its parts, so that none is written here: a drive, then each part, joined by `/`. */
+	const fwd = (drive: string, ...parts: string[]): string => [`${drive}:`, ...parts].join('/');
+	/** The same, joined by backslashes. */
+	const bwd = (drive: string, ...parts: string[]): string => [`${drive}:`, ...parts].join(B);
+	/** A POSIX path from its parts, each after a `/`. */
+	const posix = (...parts: string[]): string => ['', ...parts].join('/');
+	const ESC = String.fromCodePoint(27);
+	/** The sweeping account of these tests, as the model has it (f8mock.py): its one name and its home folder; and a checkout's JPWB root. */
+	const NAMES = ['someone'];
+	const HOME = fwd('C', 'Users', 'someone');
+	const CHECKOUT_ROOT = bwd('X', 'wt', 'JanumiCode', 'janumiprofessionalworkbench');
+	const AT = { names: NAMES, home: HOME, root: CHECKOUT_ROOT };
+	/** The guard as the sweep runs it, the account's names included, and as clause 7 runs it, without them. */
+	const SWEEP = { names: NAMES, sweep: true } as const;
+	const CLAUSE_7 = { sweep: false } as const;
+	/** A finding's message as the model's fake runner gives one, the engine's words after it. */
+	const message = (tail: string): string => `S3 on 'const g = 1;'${tail}`;
+	/** The README's cell form (sweep.ts): `|` as `&#124;`, and each line end, CR or LF, a space. */
+	const cellOf = (s: string): string => s.replaceAll('|', '&#124;').replace(/\r\n|\r|\n/g, ' ');
+
+	/** The two files of a record a finding's message reaches, as the sweep writes them: results.json, and README.md's finding line. */
+	function recordWith(msg: string): { name: string; text: string }[] {
+		const results = { 'src/g.ts': { status: 'ok', sha256: core.sha256('g'), judged: true, findings: [{ rule: 'typescript:S3', line: 1, column: 1, message: msg, severity: 3, code: 'const g = 1; // @S3' }] } };
+		const readme = ['# The Sonar sweep of 2026-12-18', '', '## Findings, by file', '', '### `src/g.ts`', '', `- typescript:S3 1:1 ${cellOf(msg)}`, ''].join('\n');
+		return [
+			{ name: 'results.json', text: recordJson(results) },
+			{ name: 'README.md', text: readme }
+		];
+	}
+
+	/** The needles a record still holds: each as it is, with `/` written `\/`, and with each backslash doubled (f8scen.py's `leaks`). */
+	function leaks(files: readonly { readonly text: string }[], needles: readonly string[]): string[] {
+		const text = files.map((f) => f.text).join('\n');
+		return needles.filter((n) => text.includes(n) || text.includes(n.replaceAll('/', `${B}/`)) || text.includes(n.replaceAll(B, B + B)));
+	}
+
+	/**
+	 * A shape for one part of §5.5's rules: its label, a message's tail, and either the needles no record may hold after
+	 * it or the tail the redaction must write in its place; in its own context, or this describe block's account.
+	 */
+	type PartSample = { readonly label: string; readonly tail: string; readonly ctx?: RedactionContext } & ({ readonly needles: readonly string[] } | { readonly want: string });
+
+	/**
+	 * The labels of the samples that fail, each redacted alone on its line: a needle the record still holds, a tail the
+	 * redaction did not write, or a record the guard at the sweep refuses with the context's names. A test over a table
+	 * of them fails naming every part that broke, never only the first.
+	 */
+	function failingParts(samples: readonly PartSample[]): string[] {
+		return samples
+			.filter((s) => {
+				const ctx = s.ctx ?? AT;
+				const out = redact(message(s.tail), ctx);
+				const files = recordWith(out);
+				const held = 'needles' in s ? leaks(files, s.needles).length > 0 : out !== message(s.want);
+				return held || guardProblems(files, { names: ctx.names ?? [], sweep: true }).length > 0;
+			})
+			.map((s) => s.label);
+	}
+
+	/** A shape where no machine path begins: the redaction writes it as it is. */
+	const keptAs = (label: string, text: string, ctx?: RedactionContext): PartSample => ({ label, tail: `; see ${text}`, want: `; see ${text}`, ...(ctx === undefined ? {} : { ctx }) });
+
+	/** The sixth review's shapes (f8scen.py's REDACT7): each engine message's tail, and the needles no record may hold after it. */
+	const REDACT7: readonly (readonly [string, string, readonly string[]])[] = [
+		['uripath', `; Cannot read '/${fwd('E', 'wt-x', 'node_modules', '@types', 'node', 'fs.d.ts')}'`, [`/${fwd('E', 'wt-x')}`, 'wt-x/node_modules']],
+		['proguri', `; Using '/${fwd('C', 'Program Files', 'nodejs', 'node.exe')}' as the runtime`, ['Program Files/nodejs', fwd('C', 'Program')]],
+		['ntpath', `; readlink gave ${B}??${B}${bwd('E', 'wt-x', 'node_modules', '.store', 'x')}`, [bwd('E', 'wt-x'), `wt-x${B}node_modules`]],
+		['longpath', `; open '${B}${B}?${B}${bwd('E', 'wt-x', 'node_modules', '.cache', 'x.json')}'`, [bwd('E', 'wt-x'), `wt-x${B}node_modules`]],
+		['vscode', `; Failed: vscode-${['file:', '', 'vscode-app', 'e%3A', 'wt-x', 'node_modules', 'x.js'].join('/')}`, ['e%3A/wt-x', 'vscode-app/e']],
+		['xfile', `; see x-${['file:', '', '', fwd('E', 'wt-x', 'x.js')].join('/')}`, [fwd('E', 'wt-x')]],
+		['usersuri', `; declared in /${fwd('C', 'Users', 'Public', 'x.js')}`, ['Users/Public']],
+		['dtmp', `; log /${fwd('D', 'tmp', 'sonar', 'x.log')}`, [fwd('D', 'tmp'), 'tmp/sonar']],
+		['escnl', `; Received error from analyzer runtime: {"error":"Cannot find module${B}n${fwd('E', 'wt-x', 'node_modules', 'x.js')}"}`, [fwd('E', 'wt-x'), 'wt-x/node_modules']],
+		['ansi', `; ${ESC}[31m${fwd('D', 'builds', 'hestami', 'node.exe')}${ESC}[0m failed`, [fwd('D', 'builds'), 'builds/hestami']],
+		['homepfx', `; loaded ${bwd('C', 'Users', 'someone-admin', 'secret-project', 'x.ts')}`, ['someone-admin', 'secret-project']],
+		['hsperf', `; Cannot open ${bwd('C', 'Users', 'someone', 'AppData', 'Local', 'Temp', 'hsperfdata_someone', '1234')}`, ['hsperfdata_someone', `someone${B}1234`]],
+		['underscore', "; 'tmp_someone' is assigned a value but never used.", ['tmp_someone']]
+	];
+
+	for (const [label, tail, needles] of REDACT7) {
+		it(`R6-1 REDACT7 ${label} — the sweep records, and no fragment of the path is left: the record holds <machine path>, and the guard, with the account's names, holds it clean`, () => {
+			const files = recordWith(redact(message(tail), AT));
+			expect(leaks(files, needles), 'the needles the record still holds').toEqual([]);
+			expect(files[0]?.text, 'results.json').toContain('<machine path>');
+			expect(guardProblems(files, SWEEP), 'the guard at the sweep').toEqual([]);
+		});
+	}
+
+	/** The fifth review's shapes (f8scen.py's REDACTSPAN): a path holding a space or an apostrophe, one ending at a name, a relative climb into the profile, two lines. */
+	const REDACTSPAN: readonly (readonly [string, string, readonly string[], string])[] = [
+		['spaceuser', `; declared in ${fwd('C', 'Users', 'John Smith', 'AppData', 'Local', 'x', 'lib.d.ts')}`, ['John Smith', 'Smith/AppData'], ''],
+		['apos', `; File ${fwd('C', 'Users', "O'Brien", 'proj', 'tsconfig.json')} not found`, ["O'Brien", 'Brien/proj'], ''],
+		['x86', `; declared in ${fwd('C', 'Program Files (x86)', 'SonarLint', 'x.d.ts')}`, ['Files (x86)', 'x86)/SonarLint'], ''],
+		['twospace', `; declared in ${fwd('C', 'Users', 'Ann Marie Smith', 'AppData', 'x.d.ts')}`, ['Ann Marie', 'Marie Smith', 'Smith/AppData'], ''],
+		['nameend', `; Cannot write file in ${bwd('C', 'Users', 'Mei Chen')}`, ['Mei Chen', ' Chen'], ''],
+		['climb', `; see ${['..', '..', '..', 'Users', 'someone', 'x.d.ts'].join(B)}`, [`Users${B}someone`, 'someone'], ''],
+		['twolines', `\nat ${bwd('C', 'Program Files', 'nodejs', 'node.exe')} --max-old-space-size=4096\nand the rest of the reason`, [`Program Files${B}nodejs`, `nodejs${B}node.exe`], 'and the rest of the reason']
+	];
+
+	for (const [label, tail, needles, kept] of REDACTSPAN) {
+		it(`R5-1 REDACTSPAN ${label} — no fragment of the path in the record: a machine path is redacted from where it begins to the end of its line, and the guard holds the record clean`, () => {
+			const files = recordWith(redact(message(tail), AT));
+			expect(leaks(files, needles), 'the needles the record still holds').toEqual([]);
+			expect(files[0]?.text, "the message's text after its line").toContain(kept);
+			expect(guardProblems(files, SWEEP), 'the guard at the sweep').toEqual([]);
+		});
+	}
+
+	it('R5-1 REDACTSPAN profile — the home folder is written <home>, and the rest of the message is kept', () => {
+		const out = redact(message(`; declared in ${bwd('C', 'Users', 'someone', '.devin', 'extensions', 'x', 'lib.d.ts')}, as installed`), AT);
+		expect(out).toBe(message(`; declared in <home>${B}.devin${B}extensions${B}x${B}lib.d.ts, as installed`));
+		const files = recordWith(out);
+		expect(leaks(files, ['someone']), "the account's name").toEqual([]);
+		expect(guardProblems(files, SWEEP), 'the guard at the sweep').toEqual([]);
+	});
+
+	it('B7-2 ESCSEP — a home-like form whose separators are escaped slashes or doubled backslashes, as a JSON text writes them, is redacted from its first character', () => {
+		const cache = ['', 'tmp', 'sonarlint-x', 'a.log'].join(`${B}/`);
+		const home = ['', 'Users', 'mary', 'x'].join(B + B);
+		const files = recordWith(redact(message(`; config {"cache":"${cache}","home":"${home}"}`), AT));
+		expect(leaks(files, ['sonarlint-x', 'mary']), 'the needles the record still holds').toEqual([]);
+		expect(guardProblems(files, SWEEP), 'the guard at the sweep').toEqual([]);
+		// Each folder alone on its line as well, so that the cut of the one before it never hides it.
+		for (const [field, folder, needle] of [
+			['cache', cache, 'sonarlint-x'],
+			['home', home, 'mary']
+		] as const) {
+			const alone = recordWith(redact(message(`; config {"${field}":"${folder}"}`), AT));
+			expect(leaks(alone, [needle]), `the ${field} folder alone on its line`).toEqual([]);
+			expect(guardProblems(alone, SWEEP), `the guard at the sweep, the ${field} folder alone`).toEqual([]);
+		}
+	});
+
+	it('§5.5 HOMESEP — a home-like form is found whichever separator it is written with, a slash, a backslash, an escaped slash or a doubled backslash: each folder alone on its line is redacted from its first character, and the guard holds the record clean', () => {
+		for (const separator of ['/', B, `${B}/`, B + B]) {
+			const files = recordWith(redact(message(`; see ${['', 'Users', 'mary', 'x.ts'].join(separator)}`), AT));
+			expect(leaks(files, ['mary']), `the home folder written with ${JSON.stringify(separator)}`).toEqual([]);
+			expect(guardProblems(files, SWEEP), `the guard at the sweep, ${JSON.stringify(separator)}`).toEqual([]);
+		}
+	});
+
+	it("§5.5 EACHFORM — each form where a machine path begins is found on its own, alone on its line: a drive, file:/, a backslash share, a forward share, the users, home, root and tmp folders, var's folders, private, mnt's drive letter and msys's; the record holds no part of it, and the guard holds it clean", () => {
+		const forms: readonly (readonly [string, string, readonly string[]])[] = [
+			['a drive', fwd('D', 'work', 'x.ts'), ['work/x.ts']],
+			['file:/', ['file:', '', '', 'srv', 'app', 'x.ts'].join('/'), ['srv/app']],
+			['a backslash share', [B, 'server', 'share', 'x.json'].join(B), [`server${B}share`]],
+			['a forward share', ['', '', 'server', 'share', 'x.json'].join('/'), ['server/share']],
+			['users', posix('Users', 'mary', 'x.ts'), ['mary']],
+			['home', posix('home', 'mary', 'x.ts'), ['mary']],
+			['root', posix('root', '.config', 'x.json'), ['root/.config']],
+			['tmp', posix('tmp', 'mary', 'x.log'), ['mary']],
+			["var's folders", posix('var', 'folders', 'zz', 'T', 'x.log'), ['var/folders', 'folders/zz']],
+			['private', posix('private', 'etc', 'x.conf'), ['private/etc']],
+			["mnt's drive letter", posix('mnt', 'd', 'work', 'x.ts'), ['mnt/d', 'd/work']],
+			["msys's drive letter", posix('c', 'Users', 'mary', 'x.ts'), ['c/Users', 'mary']]
+		];
+		for (const [label, path, needles] of forms) {
+			const files = recordWith(redact(message(`; see ${path}`), AT));
+			expect(leaks(files, needles), `${label}: the needles the record still holds`).toEqual([]);
+			expect(guardProblems(files, SWEEP), `${label}: the guard at the sweep`).toEqual([]);
+		}
+	});
+
+	it("§5.5 FORMPARTS — each part of a form Design F names decides on its own, alone on its line: msys's drive letter before a home folder; file:/, var's folders, private and mnt's drive letter in upper case; a drive letter in lower case; a share whose leading run is four times its separator; the record holds no part of it, and the guard holds it clean", () => {
+		const parts: readonly (readonly [string, string, readonly string[]])[] = [
+			["msys's drive letter before home", posix('c', 'home', 'mary', 'x.ts'), ['c/home', 'mary']],
+			['file:/ in upper case', ['FILE:', '', '', 'srv', 'app', 'x.ts'].join('/'), ['srv/app']],
+			["var's folders in upper case", posix('VAR', 'FOLDERS', 'zz', 'T', 'x.log'), ['VAR/FOLDERS', 'FOLDERS/zz']],
+			['private in upper case', posix('PRIVATE', 'etc', 'x.conf'), ['PRIVATE/etc']],
+			["mnt's drive letter in upper case", posix('MNT', 'D', 'work', 'x.ts'), ['MNT/D', 'D/work']],
+			['a drive letter in lower case', fwd('d', 'work', 'x.ts'), ['work/x.ts']],
+			['a share whose leading run is four times its separator', [B + B + B, 'server', 'share', 'x.json'].join(B), [`server${B}share`]]
+		];
+		for (const [label, path, needles] of parts) {
+			const files = recordWith(redact(message(`; see ${path}`), AT));
+			expect(leaks(files, needles), `${label}: the needles the record still holds`).toEqual([]);
+			expect(guardProblems(files, SWEEP), `${label}: the guard at the sweep`).toEqual([]);
+		}
+	});
+
+	it("§5.5 LITERALPARTS — each part of the literals Design F names decides on its own, alone on its line: the root and the home folder; a slash, a backslash and a doubled backslash, and a spelling that mixes them; the file:/// form and pathToFileURL's; case-blind in ASCII letters and in no other; the longest spelling first; each place a folder ends; and never a root folder", () => {
+		const spaced = fwd('C', 'Users', 'Ann Lee');
+		const home = bwd('C', 'Users', 'someone');
+		const samples: readonly PartSample[] = [
+			{ label: 'the home folder, with slashes', tail: `; see ${fwd('C', 'Users', 'someone', 'x.ts')}`, want: '; see <home>/x.ts' },
+			{ label: 'the home folder, with backslashes', tail: `; see ${bwd('C', 'Users', 'someone', 'x.ts')}`, want: `; see <home>${B}x.ts` },
+			{ label: 'the home folder, with doubled backslashes', tail: `; see ${['C:', 'Users', 'someone', 'x.ts'].join(B + B)}`, want: `; see <home>${B}${B}x.ts` },
+			{ label: 'the home folder, its separators mixed', tail: `; see ${fwd('C', 'Users')}${B}someone/x.ts`, want: '; see <home>/x.ts' },
+			{ label: "the checkout's root", tail: `; see ${CHECKOUT_ROOT}${B}src${B}a.ts`, want: `; see <root>${B}src${B}a.ts` },
+			{ label: 'the file:/// form', tail: `; see file:///${fwd('C', 'Users', 'Ann Lee', 'x.ts')}`, want: '; see <home>/x.ts', ctx: { home: spaced } },
+			{ label: "pathToFileURL's form", tail: `; see ${pathToFileURL(spaced).href}/x.ts`, want: '; see <home>/x.ts', ctx: { home: spaced } },
+			{ label: 'case-blind in ASCII letters', tail: `; see ${fwd('c', 'users', 'SOMEONE', 'x.ts')}`, want: '; see <home>/x.ts' },
+			{ label: 'not case-blind beyond ASCII', tail: `; see ${fwd('C', 'Users', 'JOSÉ', 'x.ts')}`, want: '; see <machine path>', ctx: { home: fwd('C', 'Users', 'josé') } },
+			{ label: 'the longest spelling first', tail: `; see file:///${fwd('C', 'Users', 'someone', 'x.ts')}`, want: '; see <home>/x.ts' },
+			{
+				label: 'the root below the home, the longer first',
+				tail: `; see ${bwd('C', 'Users', 'someone', 'wt', 'x', 'src', 'a.ts')}`,
+				want: `; see <root>${B}src${B}a.ts`,
+				ctx: { home, root: bwd('C', 'Users', 'someone', 'wt', 'x') }
+			},
+			...['/', B, '"', '<', '>', '|', '?', '*', ':'].map((c): PartSample => ({ label: `its folder ending at ${c}`, tail: `; see ${home}${c}x`, want: `; see <home>${c}x` })),
+			{ label: 'its folder ending at a CR', tail: `; see ${home}\rnext`, want: '; see <home>\rnext' },
+			{ label: 'its folder ending at an LF', tail: `; see ${home}\nnext`, want: '; see <home>\nnext' },
+			{ label: "its folder ending at the text's end", tail: `; see ${home}`, want: '; see <home>' },
+			{ label: 'never the root folder /', tail: `; see ${posix('x', 'y.ts')}`, want: `; see ${posix('x', 'y.ts')}`, ctx: { home: '/' } },
+			{ label: "never a drive's root", tail: `; see ${bwd('C', 'x', 'y.ts')}`, want: '; see <machine path>', ctx: { root: `C:${B}` } }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it("§5.5 SEARCHPARTS — each form searched on its own and at every position decides on its own, alone on its line: a home folder after a drive its begin test refuses; a home folder at the character of a share its test refuses; a share inside a share its test refuses", () => {
+		const samples: readonly PartSample[] = [
+			{ label: 'a home folder after a drive its test refuses', tail: `; see x${fwd('C', 'Users', 'mary', 'x.ts')}`, want: '; see xC:<machine path>', ctx: {} },
+			{ label: 'a home folder at the character of a share its test refuses', tail: `; see 1:${B}${B}tmp${B}x`, want: '; see 1:<machine path>', ctx: {} },
+			{ label: 'a share inside a share its test refuses', tail: `; see x${B.repeat(4)}srv$${B}${B}share${B}x.json`, want: `; see x${B.repeat(4)}srv$<machine path>`, ctx: {} }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it("§5.5 BEGINPARTS — each begin test's every part decides on its own, alone on its line: where a test refuses a start the text is kept, for the drive and file:/ after an ASCII letter of either case or a digit; a share after each character its test names, inside a longer run, or with no name character; a forward share after each; a home-like folder after a letter of any script, a digit, each of _ . - / \\ ) ] * + @, and right after <root> or <home>", () => {
+		const slashed = (...parts: string[]): string => parts.join('/');
+		const samples: readonly PartSample[] = [
+			keptAs('a drive letter after a lower-case letter (a URL)', slashed('https:', '', 'example.invalid', 'x')),
+			keptAs('a drive letter after an upper-case letter', slashed('HTTPS:', '', 'EXAMPLE.INVALID', 'X')),
+			keptAs('a drive letter after a digit', `2${fwd('c', 'x')}`),
+			keptAs('file:/ after a lower-case letter', slashed('profile:', 'x')),
+			keptAs('file:/ after an upper-case letter', slashed('PROFILE:', 'x')),
+			keptAs('file:/ after a digit', slashed('2file:', 'x')),
+			...['A', 'a', '1', '_', '.'].map((c) => keptAs(`a share after ${c}`, `${c}${B}${B}b${B}c`)),
+			keptAs('a share after a colon', `1:${B}${B}b${B}c`),
+			keptAs('a share after a backslash', `x${B.repeat(4)}b${B}c`),
+			keptAs('a share with no name character', `${B}${B}srv${B} x`),
+			...['SRC', 'src', 'v2', 'x_'].map((w) => keptAs(`a forward share after ${w}`, slashed(w, '', 'lib', 'x'))),
+			keptAs('a forward share after a colon', `:${slashed('', '', 'example.invalid', 'x')}`),
+			keptAs('a forward share after a slash', slashed('', '', '', 'srv', 'share', 'x')),
+			keptAs('a home-like folder after an ASCII letter', `src${posix('tmp', 'x')}`),
+			keptAs('after a letter of another script', `café${posix('home', 'x')}`),
+			keptAs('after a letter outside the BMP', `\u{1d49c}${posix('home', 'x')}`),
+			keptAs('after a digit', `v2${posix('tmp', 'x')}`),
+			...['_', '.', '-', '/', B, ')', ']', '*', '+', '@'].map((c) => keptAs(`after ${c}`, `x${c}${posix('tmp', 'x')}`)),
+			{ label: 'right after the <root> token', tail: `; see ${CHECKOUT_ROOT}${posix('tmp', 'x')}`, want: `; see <root>${posix('tmp', 'x')}` },
+			{ label: 'right after the <home> token', tail: `; see ${posix('Users', 'someone', 'tmp', 'x')}`, want: `; see <home>${posix('tmp', 'x')}`, ctx: { home: posix('Users', 'someone') } }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it('§5.5 ESCAPEPARTS — each escape a form begins after decides on its own, alone on its line: each JSON escape of a letter, the escaped slash, \\u with hex digits of either case, a JSON escape and a JSON-escaped colour sequence whose backslash is itself escaped', () => {
+		const drive = fwd('D', 'work', 'x.ts');
+		const samples: readonly PartSample[] = [
+			...['n', 't', 'b', 'f', 'r'].map((c): PartSample => ({ label: `after ${B}${c}`, tail: `; see ${B}${c}${drive}`, needles: ['work/x.ts'] })),
+			{ label: `after ${B}/`, tail: `; see ${[B, B, `tmp${B}`, `mary${B}`, 'x'].join('/')}`, needles: ['mary'] },
+			{ label: `after ${B}u and lower-case hex digits`, tail: `; see ${B}u00e9${drive}`, needles: ['work/x.ts'] },
+			{ label: `after ${B}u and upper-case hex digits`, tail: `; see ${B}u00E9${drive}`, needles: ['work/x.ts'] },
+			{ label: 'after a JSON escape whose backslash is escaped', tail: `; see ${B}${B}n${drive}`, needles: ['work/x.ts'] },
+			{ label: 'after a JSON-escaped colour sequence whose backslash is escaped', tail: `; see ${B}${B}u001b[31m${drive}`, needles: ['work/x.ts'] }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it('§5.5 UNCPARTS — each part of a share Design F names decides on its own, alone on its line: a host of each kind of character, the device prefix, and a share at one depth of JSON escaping', () => {
+		const share = (host: string): string => [B, host, 'share', 'x.json'].join(B);
+		const samples: readonly PartSample[] = [
+			{ label: 'a host in upper case', tail: `; see ${share('SERVER')}`, needles: ['SERVER'] },
+			{ label: 'a host with a digit', tail: `; see ${share('srv01')}`, needles: ['srv01'] },
+			{ label: 'a host with _', tail: `; see ${share('my_srv')}`, needles: ['my_srv'] },
+			{ label: 'a host with $', tail: `; see ${share('srv$')}`, needles: ['srv$'] },
+			{ label: 'a host with -', tail: `; see ${share('my-srv')}`, needles: ['my-srv'] },
+			{ label: 'the device prefix, its host a dot', tail: `; see ${[B, '.', 'pipe', 'sonar-x'].join(B)}`, needles: ['pipe', 'sonar-x'] },
+			{ label: 'a share at one depth of JSON escaping', tail: `; see ${[B + B, 'server', 'share', 'x.json'].join(B + B)}`, needles: ['server', 'share'] }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it("§5.5 HOMEPARTS — each home-like form's case and drive letter decide on their own, alone on its line: users, home, root and tmp in upper case; msys's home in upper case; msys's and mnt's drive letter in upper case", () => {
+		const samples: readonly PartSample[] = [
+			{ label: 'users in upper case', tail: `; see ${posix('USERS', 'mary', 'x.ts')}`, needles: ['mary'] },
+			{ label: 'home in upper case', tail: `; see ${posix('HOME', 'mary', 'x.ts')}`, needles: ['mary'] },
+			{ label: 'root in upper case', tail: `; see ${posix('ROOT', '.config', 'x.json')}`, needles: ['ROOT/.config'] },
+			{ label: 'tmp in upper case', tail: `; see ${posix('TMP', 'mary', 'x.log')}`, needles: ['mary'] },
+			{ label: "msys's home in upper case", tail: `; see ${posix('c', 'HOME', 'mary', 'x.ts')}`, needles: ['c/HOME', 'mary'] },
+			{ label: "msys's drive letter in upper case", tail: `; see ${posix('C', 'Users', 'mary', 'x.ts')}`, needles: ['C/Users', 'mary'] },
+			{ label: "mnt's drive letter in upper case", tail: `; see ${posix('mnt', 'D', 'work', 'x.ts')}`, needles: ['mnt/D', 'D/work'] }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it("§5.5 NAMEPARTS — each rule of the account's names decides on its own, alone on its line: in any case; lower-cased where U+0130 makes the spelling longer; never inside a longer word, before or after; after an escape; never inside <root>, <home> or <machine path>; cut to the end of its line", () => {
+		const user = 'İpek';
+		const ann = { names: ['ann'] };
+		const samples: readonly PartSample[] = [
+			{ label: 'a name in another case', tail: '; owned by SOMEONE', needles: ['SOMEONE'] },
+			{ label: 'a name holding U+0130, written lower-cased', tail: `; see ${['..', '..', user.toLowerCase(), 'x.ts'].join(B)}`, needles: ['pek'], ctx: { names: [user] } },
+			...['JOANN', 'joann', '2ann', 'ANNEX', 'annex', 'ann2'].map((w) => keptAs(`a name inside ${w}`, `${w} here`, ann)),
+			{ label: 'a name right after an escape', tail: `; owner:${B}nsomeone`, needles: ['someone'] },
+			{ label: 'a name that is the word of <root>', tail: `; see ${CHECKOUT_ROOT}${B}src${B}a.ts`, want: `; see <root>${B}src${B}a.ts`, ctx: { names: ['root'], root: CHECKOUT_ROOT } },
+			{ label: 'a name that is the word of <home>', tail: `; see ${bwd('C', 'Users', 'someone', 'x.ts')}`, want: `; see <home>${B}x.ts`, ctx: { names: ['home'], home: HOME } },
+			{ label: 'a name that is a word of <machine path>', tail: `; see ${fwd('D', 'x', 'y.ts')}`, want: '; see <machine path>', ctx: { names: ['machine'] } },
+			{ label: 'a name cut to the end of its line', tail: `; see ${['..', '..', 'Users', 'someone', 'secret-project', 'x.ts'].join(B)}`, needles: ['secret-project'] }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it('§5.5 LINEPARTS — a machine path is cut to the end of its line, at a CR, an LF or a CR LF, alone on its line: the line after it is kept', () => {
+		const at = bwd('C', 'x', 'y.ts');
+		const samples: readonly PartSample[] = [
+			{ label: 'a line ending at a CR', tail: `; at ${at}\rand the rest`, want: '; at <machine path>\rand the rest', ctx: {} },
+			{ label: 'a line ending at an LF', tail: `; at ${at}\nand the rest`, want: '; at <machine path>\nand the rest', ctx: {} },
+			{ label: 'a line ending at a CR LF', tail: `; at ${at}\r\nand the rest`, want: '; at <machine path>\r\nand the rest', ctx: {} }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
+	it('§5.5 NOLOOKBEHIND — no begin test is written as a lookbehind: the forms module, read as its source, holds none, so each test reads the characters before a match in code (R5-3)', () => {
+		const source = read('scripts/sonar/runner-core.cjs');
+		const from = source.indexOf("// ── the record's machine-path guard");
+		const to = source.indexOf('module.exports = {');
+		expect(from, 'the forms module').toBeGreaterThan(0);
+		expect(to, 'the end of the module').toBeGreaterThan(from);
+		expect(source.slice(from, to).match(/\(\?<[=!]/g) ?? [], 'a lookbehind in the forms module').toEqual([]);
+	});
+
+	it('§5.5 LONGESCAPE — a form begins where an escape of any length ends: a colour sequence longer than 40 characters, JSON-escaped and raw, before a drive path, is cut there; the record holds <machine path> and no part of the path, and the guard holds it clean', () => {
+		const path = fwd('D', 'builds', 'hestami', 'node.exe');
+		// A 24-bit foreground and background, JSON-escaped; and bold, italic, underline and strike with three 24-bit colours, raw.
+		const json = `${B}u001b[38;2;255;255;255;48;2;255;255;255m`;
+		const raw = `${ESC}[1;3;4;9;38;2;255;255;255;48;2;255;255;255;58;2;255;255;255m`;
+		expect([json.length, raw.length], 'each sequence longer than 40 characters').toEqual([41, 61]);
+		for (const [label, sequence] of [
+			['JSON-escaped', json],
+			['raw', raw]
+		] as const) {
+			const out = redact(message(`; ${sequence}${path} failed`), AT);
+			const files = recordWith(out);
+			expect(leaks(files, ['builds/hestami', 'hestami/node.exe']), `${label}: the needles the record still holds`).toEqual([]);
+			expect(out, label).toBe(message(`; ${sequence}<machine path>`));
+			expect(guardProblems(files, SWEEP), `${label}: the guard at the sweep`).toEqual([]);
+		}
+	});
+
+	it("B7-3 LONGUNC — a UNC share behind the long-path prefix, whose host is a question mark, is redacted with its server and its share", () => {
+		const files = recordWith(redact(message(`; open '${B}${B}?${B}UNC${B}server${B}share${B}x.json'`), AT));
+		expect(leaks(files, [`server${B}share`, `share${B}x.json`]), 'the needles the record still holds').toEqual([]);
+		expect(guardProblems(files, SWEEP), 'the guard at the sweep').toEqual([]);
+	});
+
+	it('B7-3 ROUTEMSG — a route path in a message is kept: a home-like form right after a route folder is not where a machine path begins, and the guard holds the record clean', () => {
+		const msg = message('; see routes/(app)/home/+page.svelte');
+		const out = redact(msg, AT);
+		expect(out, 'the message, as it was').toBe(msg);
+		expect(guardProblems(recordWith(out), SWEEP), 'the guard at the sweep').toEqual([]);
+	});
+
+	it("R7-3 TOKENNAME — on an account named path, the name is never matched inside the redaction's own <machine path>: the message holds the token, and the guard with the names holds it clean", () => {
+		const names = ['path'];
+		const out = redact(message(` (see ${fwd('D', 'someone', 'engine', 'rules.json')})`), { names, home: fwd('C', 'Users', 'path') });
+		expect(out).toBe(message(' (see <machine path>'));
+		expect(guardProblems(recordWith(out), { names, sweep: true }), 'the guard at the sweep, with the names').toEqual([]);
+	});
+
+	it("§5.5 NAMECUT — a name that ends where a cut begins, before a machine path or before another of the account's names, is cut as well: the cut moves to the name, so the guard with the names never refuses what the redaction wrote", () => {
+		const shapes: readonly (readonly [string, string, readonly string[], string])[] = [
+			['before a drive path', `; Cannot open josé${bwd('C', 'x', 'y.ts')} now`, ['josé'], '; Cannot open <machine path>'],
+			['before a file URI', `; Cannot open josé${['file:', '', '', fwd('E', 'x', 'y.ts')].join('/')}`, ['josé'], '; Cannot open <machine path>'],
+			['before a drive path, forward', `; see andré${fwd('D', 'w')}`, ['andré'], '; see <machine path>'],
+			['before another name', `; see joséjsmith${B}a`, ['josé', 'jsmith'], '; see <machine path>']
+		];
+		for (const [label, tail, names, redacted] of shapes) {
+			const out = redact(message(tail), { names });
+			expect(guardProblems(recordWith(out), { names, sweep: true }), `${label}: the guard at the sweep, with the names, over what the redaction wrote`).toEqual([]);
+			expect(out, label).toBe(message(redacted));
+		}
+	});
+
+	it("R6-7 ROOTCASE — the checkout's root, typed in another case, is still its literal: the message keeps <root> and the path below it, never cut at the drive letter", () => {
+		const out = redact(message(`; '${CHECKOUT_ROOT.toUpperCase()}${B}node_modules${B}x${B}index.js' imported multiple times.`), AT);
+		expect(out).toBe(message(`; '<root>${B}node_modules${B}x${B}index.js' imported multiple times.`));
+		expect(guardProblems(recordWith(out), SWEEP), 'the guard at the sweep').toEqual([]);
+	});
+
+	it('RDG guard unc — an engine message naming a UNC share: the record holds <machine path>, and no part of the share; the sweep records, redacted', () => {
+		const share = `${B}${B}server${B}share`;
+		const files = recordWith(redact(message(`; see ${share}${B}Users${B}someone${B}x.d.ts`), AT));
+		expect(leaks(files, [share]), 'the needles the record still holds').toEqual([]);
+		expect(files[0]?.text, 'results.json').toContain('<machine path>');
+		expect(guardProblems(files, SWEEP), 'the guard at the sweep').toEqual([]);
+	});
+
+	it("R7-2 OSNAME — an account whose name holds U+0130: searched as the OS spells it as well as lower-cased, the name is redacted, and the guard with the names flags the raw text", () => {
+		const user = 'İpek';
+		expect(user.toLowerCase().length, 'lower-cased, U+0130 is one code unit longer').toBe(user.length + 1);
+		// The names the sweep gives for this user: archive-scan's, lower-cased, and the OS's own spelling (the plan's R20).
+		const names = [user.toLowerCase(), user];
+		const raw = ['Cannot open ..', '..', user, 'proj', 'x.ts'].join(B);
+		expect(redact(raw, { names, home: bwd('C', 'Users', user) }), 'redacted').toBe(['Cannot open ..', '..', '<machine path>'].join(B));
+		expect(core.accountStarts(raw, [user.toLowerCase()]), 'the lower-cased name alone, matched without regard to case, does not find the OS spelling').toEqual([]);
+		expect(guardProblems(recordWith(raw), { names, sweep: true }), 'the guard at the sweep, over the raw text').toEqual(['results.json: ["src/g.ts"].findings[0].message: the account\'s name']);
+	});
+
+	it("GUARD KINDS — each field judged by its kind: route folders and a glob pass in a path field and a machine path fails there; a README's repository-path spans are taken out first; a field the table does not name is refused at the sweep and text-tested at clause 7; the account's names are judged in a server text alone", () => {
+		const runWith = (fields: Record<string, unknown>) => [{ name: 'run.json', text: recordJson({ schema: core.RUN_SCHEMA, ...fields }) }];
+		const routes = ['src/routes/(app)/home/x.ts', 'src/routes/{slug}/home/x.ts', 'src/routes/[id]/private/x.ts', 'src/someone/x.ts'];
+		expect(guardProblems(runWith({ census: { files: routes, testFilePattern: '{**/*.test.ts,**/tmp/**}' } }), SWEEP), 'route folders, a folder named as the account is, and a glob through every tmp folder, in path fields').toEqual([]);
+		expect(guardProblems(runWith({ census: { files: ['src/a.ts', fwd('C', 'x', 'src', 'a.ts')], testFilePattern: `${posix('home', 'someone')}/**` } }), CLAUSE_7), 'a machine path in a path field').toEqual([
+			'run.json: census.files[1]: not a repository path',
+			'run.json: census.testFilePattern: not a repository path'
+		]);
+		const readme = ['# The Sonar sweep', '', '### `src/routes/{slug}/home/x.ts`', '', '- `src/routes/[id]/private/x.ts` 2', `- a note: ${fwd('C', 'x', 'y')}`, `- and \`${posix('home', 'someone', 'x')}\``, ''].join('\n');
+		expect(guardProblems([{ name: 'README.md', text: readme }], CLAUSE_7), "README.md: its repository-path spans taken out; a span that is not one, and the rest of each line, by the text test").toEqual([
+			'README.md:6: a machine path',
+			'README.md:7: a machine path'
+		]);
+		expect(guardProblems(runWith({ comment: 'a note' }), SWEEP), 'a field the table does not name, at the sweep').toEqual(['run.json: comment: a field the guard does not type: a defect of the sweep']);
+		expect(guardProblems(runWith({ comment: 'a note' }), CLAUSE_7), 'at clause 7: the text test').toEqual([]);
+		expect(guardProblems(runWith({ comment: `see ${fwd('C', 'x')}` }), CLAUSE_7), 'at clause 7: the text test').toEqual(['run.json: comment: a machine path']);
+		const resultsWith = (msg: string) => [{ name: 'results.json', text: recordJson({ 'src/someone/x.ts': { status: 'ok', findings: [{ rule: 'typescript:S1', line: 1, message: msg, code: 'const someone = 1;' }] } }) }];
+		expect(guardProblems(resultsWith("'x' is assigned a value but never used."), SWEEP), "the account's name in a key and in a code, at the sweep").toEqual([]);
+		expect(guardProblems(resultsWith("'tmp_someone' is assigned a value but never used."), SWEEP), "the account's name in a server text, at the sweep").toEqual([
+			'results.json: ["src/someone/x.ts"].findings[0].message: the account\'s name'
+		]);
+		expect(guardProblems(resultsWith("'tmp_someone' is assigned a value but never used."), CLAUSE_7), 'at clause 7, without the names').toEqual([]);
+	});
+
+	/** Every string a JSON value holds, each by its path from the top: its keys and its indices. */
+	function stringLeaves(value: unknown, at: readonly (string | number)[] = []): (string | number)[][] {
+		if (typeof value === 'string') return [[...at]];
+		if (Array.isArray(value)) return value.flatMap((v: unknown, i) => stringLeaves(v, [...at, i]));
+		if (value !== null && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => stringLeaves(v, [...at, k]));
+		return [];
+	}
+
+	/** A string's field as the build plan lists them: each index `[]`, each key of results.json's file map or of the analyzer properties `{}`, and the rule set's `sent` one field. */
+	function shapeOf(file: string, p: readonly (string | number)[]): string {
+		const steps = p[0] === 'ruleSet' && p[1] === 'sent' ? ['ruleSet', 'sent'] : p;
+		let shape = '';
+		steps.forEach((s, i) => {
+			if (typeof s === 'number') shape += '[]';
+			else if ((file === 'results.json' && i === 0) || steps[i - 1] === 'analyzerProperties') shape += '{}';
+			else shape += shape === '' ? s : `.${s}`;
+		});
+		return shape;
+	}
+
+	/** Every string field the runner's write gives under /5, as the build plan lists them (its Step 3). */
+	const EVERY_RUN_FIELD = [
+		...[
+			'schema',
+			'status',
+			'refusal',
+			'startedAt',
+			'writtenAt',
+			'tree.head',
+			'tree.uncommitted[]',
+			'node.version',
+			'engine.extension',
+			'engine.languageServer',
+			'engine.sonarjs',
+			'engine.jre',
+			'engine.sonarjsLogged',
+			'ruleSet.file',
+			'ruleSet.sha256',
+			'ruleSet.repositories[]',
+			'ruleSet.sent',
+			'ruleSet.echo.includedRules[]',
+			'ruleSet.echo.excludedRules[]',
+			'ruleSet.echo.ruleParameters',
+			'census.file',
+			'census.sha256',
+			'census.files[]',
+			'census.analyzerProperties{}',
+			'census.testFilePattern',
+			'census.scopeSettingsHash',
+			'census.echo.analyzerProperties',
+			'census.echo.testFilePattern',
+			'census.tsconfigs[]',
+			'census.serverTsconfigs[]',
+			'files.notAnalysed[].file',
+			'files.notAnalysed[].status',
+			'files.notAnalysed[].kind',
+			'files.notAnalysed[].said'
+		].map((f) => `run.json ${f}`),
+		...['{}.status', '{}.sha256', '{}.kind', '{}.said', '{}.findings[].rule', '{}.findings[].message', '{}.findings[].code'].map((f) => `results.json ${f}`)
+	];
+
+	/** git in `root` as the tests' own fixture runs it, never the tooling's: its fixed identity and pins, none of an outer git's variables, and none of the user's global or system configuration (OWN_GIT_CONFIG); its output, or a throw naming the command. */
+	function fixtureGit(root: string, ...args: string[]): string {
+		const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: OWN_GIT_CONFIG };
+		const config = ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false'];
+		const r = spawnSync('git', ['-C', root, ...config, ...args], { encoding: 'utf8', env, windowsHide: true });
+		if (r.status !== 0) throw new Error(`fixture git ${args.join(' ')} exited ${r.status}: ${r.stderr}`);
+		return r.stdout;
+	}
+
+	/** A repository of the test's own, one file committed and one left untracked: a root whose tree, as the runner records it, has a head and an uncommitted path. */
+	function treeFixture(): string {
+		const root = tempDir('fields');
+		fixtureGit(root, 'init', '-q', '-b', 'main');
+		writeFileSync(join(root, 'a.ts'), 'const a = 1;\n');
+		fixtureGit(root, 'add', '--', 'a.ts');
+		fixtureGit(root, 'commit', '-q', '-m', 'a');
+		writeFileSync(join(root, 'scratch.ts'), 'const s = 1;\n');
+		return root;
+	}
+
+	it("FIXTURE CONFIG TREE — treeFixture's own git reads none of the user's global or system configuration: each key it sees comes from what it pins with -c or from the repository's own file, so that a user's key (core.hooksPath to a hook that refuses every commit, under which ROUTES every field was red) reaches no test of it; the runner's own calls are not the fixture's (F:L897)", () => {
+		const origins = fixtureGit(treeFixture(), 'config', '--list', '--show-origin', '--name-only')
+			.split('\n')
+			.filter((l) => l !== '')
+			.map((l) => l.slice(0, l.indexOf('\t')));
+		expect(new Set(origins.map((o) => (o.endsWith('.git/config') ? "the repository's own file" : o))), "where each key the fixture's git sees comes from").toEqual(new Set(['command line:', "the repository's own file"]));
+	});
+
+	it("ROUTES every field — the runner's own write, over a plan that sets every optional /5 field, written incomplete and then refused: every string it writes is a field the table names, and the guard at the sweep holds both files clean", () => {
+		const out = tempDir('fields-out');
+		const routes = ['src/routes/(app)/home/page.ts', 'src/routes/{slug}/home/page.ts', 'src/routes/[id]/private/page.ts'];
+		const committed = core.parseCensus(read(CENSUS_FILE));
+		const census = {
+			...committed,
+			files: [...committed.files, ...routes].sort(),
+			properties: { ...committed.properties, 'sonar.test.inclusions': ['**/*.test.ts', 'src/old~/tmp/**'] }
+		};
+		const scope = core.scopeSettings(census);
+		const rules = read('scripts/sonar/rules.json');
+		const plan = {
+			root: treeFixture(),
+			pins,
+			ruleSet: core.parseRuleSet(rules),
+			census,
+			files: [...routes, 'src/big.ts', 'src/unreached.ts'],
+			record: {
+				engine: { extension: pins.extension, languageServer: pins.languageServer, sonarjs: pins.sonarjs, jre: pins.jre },
+				ruleSet: { file: 'scripts/sonar/rules.json', sha256: core.sha256(rules) },
+				census: { file: CENSUS_FILE, sha256: core.sha256('census') }
+			},
+			earlier: undefined
+		};
+		const args = { out, all: true, files: undefined, resume: false, rules: join(ROOT, 'scripts/sonar/rules.json'), maxWaitMs: 4_000 };
+		const run = new cli.Run(args, plan as never) as InstanceType<RunnerCli['Run']> & Record<string, any>;
+		const sha = core.sha256('x');
+		const [app, slug, id] = routes as [string, string, string];
+		run.results = {
+			[app]: {
+				status: 'ok',
+				sha256: sha,
+				judged: true,
+				findings: [{ rule: 'typescript:S1128', line: 1, column: 8, message: "Remove this unused import of 'x'.", severity: 3, code: `import x from '${fwd('C', 'fixtures', 'x')}';` }]
+			},
+			[slug]: { status: 'ok', sha256: sha, judged: true, reused: true, findings: [] },
+			[id]: { status: 'timeout', sha256: sha, findings: [] },
+			'src/big.ts': {
+				status: 'not analysed',
+				sha256: sha,
+				kind: 'bridgeTookNone',
+				said: '0 source files to be analyzed',
+				judged: true,
+				findings: [{ rule: 'secrets:S6290', line: 2, column: 1, message: 'Make sure this secret is not disclosed.', severity: 2, code: "const token = 'x';" }]
+			}
+		};
+		run.diff = { included: ['typescript:S107'], excluded: ['typescript:S3776'], parameters: { 'typescript:S107': { max: '3' } } };
+		run.echoes = {
+			settings: { includedRules: ['typescript:S107'], excludedRules: ['typescript:S3776'], ruleParameters: '{typescript:S107={max=3}}' },
+			folder: { analyzerProperties: `{sonar.typescript.tsconfigPaths=${scope.analyzerProperties['sonar.typescript.tsconfigPaths']}}`, testFilePattern: scope.testFilePattern },
+			pluginVersion: pins.sonarjs,
+			tsconfigs: ['scripts/tsconfig.json', 'tsconfig.json'],
+			activeRules: { javascript: 425, secrets: 30, typescript: 440 }
+		};
+		const seen = new Set<string>();
+		for (const [status, refusal] of [
+			['incomplete', undefined],
+			['refused', 'the language server exited (1) before the run finished']
+		] as const) {
+			run.write(status, refusal);
+			const files = ['run.json', 'results.json'].map((name) => ({ name, text: readFileSync(join(out, name), 'utf8') }));
+			for (const f of files) {
+				const leaves = stringLeaves(JSON.parse(f.text));
+				expect(
+					leaves.filter((p) => fieldKind(f.name, core.RUN_SCHEMA, p) === undefined).map((p) => p.join(' ')),
+					`${status}: the strings of ${f.name} the table does not name`
+				).toEqual([]);
+				for (const p of leaves) seen.add(`${f.name} ${shapeOf(f.name, p)}`);
+			}
+			expect(guardProblems(files, SWEEP), `${status}: the guard at the sweep`).toEqual([]);
+		}
+		expect([...seen].sort(), 'every string field the run schema /5 writes, each set by the plan').toEqual([...EVERY_RUN_FIELD].sort());
+	});
+
+	/** Every string field of the sweep schema /1 (Design F §3; the build plan's §2.3). */
+	const EVERY_SWEEP_FIELD = [
+		'schema',
+		'kind',
+		'date',
+		'startedAt',
+		'commit',
+		'provenance.engine.extension',
+		'provenance.engine.languageServer',
+		'provenance.engine.sonarjs',
+		'provenance.engine.jre',
+		'provenance.node',
+		'provenance.ruleSet',
+		'provenance.census',
+		'provenance.scopeSettings',
+		'previous',
+		'notAnalysed[].path',
+		'notAnalysed[].kind',
+		'found[].rule',
+		'found[].code',
+		'found[].at[].path',
+		'found[].at[].key',
+		'kept[].path',
+		'kept[].key',
+		'kept[].code',
+		'expired[].entry',
+		'expired[].ruling',
+		'expired[].path',
+		'expired[].key',
+		'expired[].code',
+		'expired[].expiry',
+		'expiredMarked[].entry',
+		'expiredMarked[].path'
+	];
+
+	it('SWEEPFIELDS — a sweep.json with every /1 field set: every string it holds is a field the table names, and the guard at the sweep holds it clean', () => {
+		const hash = core.sha256('h');
+		const record = {
+			schema: SWEEP_SCHEMA,
+			kind: 'write',
+			date: '2026-12-18',
+			startedAt: '2026-12-18T12:00:00.000Z',
+			commit: 'a'.repeat(40),
+			provenance: { engine: { extension: pins.extension, languageServer: pins.languageServer, sonarjs: pins.sonarjs, jre: pins.jre }, node: '24.22.3', ruleSet: hash, census: hash, scopeSettings: hash },
+			previous: 'sweep-2026-11-18-aaaaaaaa',
+			notAnalysed: [{ path: 'src/big.ts', kind: 'bridgeTookNone' }],
+			found: [{ rule: 'S1', code: 'constx=1;//@S1', at: [{ path: 'src/routes/{slug}/home/page.ts', line: 1, key: 'typescript:S1' }] }],
+			kept: [{ path: 'src/big.ts', key: 'typescript:S2', code: 'consty=2;//@S2', count: 1, perLine: 1 }],
+			expired: [{ entry: 'EXC-001', ruling: 'REG-D-900', path: 'src/p.ts', key: 'typescript:S7', code: 'letw=0;//@S7', expiry: '2026-12-01', named: 1 }],
+			expiredMarked: [{ entry: 'EXC-002', path: 'src/q.ts', sites: 1 }],
+			outcome: { listed: 4, analysed: 3, notAnalysed: 1, findings: 1, files: 1, new: 0, fallen: 0, kept: 1, expired: 1, expiredMarked: 1 }
+		};
+		const leaves = stringLeaves(record);
+		expect(
+			leaves.filter((p) => fieldKind('sweep.json', SWEEP_SCHEMA, p) === undefined).map((p) => p.join(' ')),
+			'the strings of sweep.json the table does not name'
+		).toEqual([]);
+		expect([...new Set(leaves.map((p) => shapeOf('sweep.json', p)))].sort(), 'every string field of /1, each set').toEqual([...EVERY_SWEEP_FIELD].sort());
+		expect(guardProblems([{ name: 'sweep.json', text: recordJson(record) }], SWEEP), 'the guard at the sweep').toEqual([]);
+	});
+
+	it("REDACTFILE — --redact's rewrite: a message cut from its machine path to its line's end, and a key and a path field the PATH test refuses, each replaced whole; a README line cut where a machine path begins outside its repository-path spans; the output parses and the guard holds it clean; sweep.json, and a file that does not parse, give nothing; a clean file comes back as it is", () => {
+		const leak = fwd('C', 'Users', 'someone', 'w', 'src', 'a.ts');
+		const other = bwd('D', 'w', 'b.ts');
+		const results = {
+			[leak]: { status: 'ok', findings: [] },
+			'src/a.ts': { status: 'ok', findings: [{ rule: 'typescript:S1128', line: 1, column: 1, message: `Remove this import of ${leak} (it is unused)\nand keep this line`, code: `import a from '${leak}';` }] },
+			[other]: { status: 'ok', findings: [] }
+		};
+		const text = recordJson(results);
+		expect(guardProblems([{ name: 'results.json', text }], CLAUSE_7), 'what clause 7 names').toEqual([
+			'results.json: {key 1}: not a repository path',
+			'results.json: ["src/a.ts"].findings[0].message: a machine path',
+			'results.json: {key 3}: not a repository path'
+		]);
+		const rewritten = redactRecordFile('results.json', text) ?? '';
+		const parsed = JSON.parse(rewritten) as Record<string, unknown>;
+		expect(Object.keys(parsed), 'each key the PATH test refuses, replaced whole, in its place; a second one numbered').toEqual(['<machine path>', 'src/a.ts', '<machine path> 2']);
+		expect(parsed['src/a.ts'], "the message cut to its line's end, its next line kept; the code as it was").toEqual({
+			status: 'ok',
+			findings: [{ rule: 'typescript:S1128', line: 1, column: 1, message: 'Remove this import of <machine path>\nand keep this line', code: `import a from '${leak}';` }]
+		});
+		expect(rewritten, 'written as the sweep writes it').toBe(recordJson(parsed));
+		expect(guardProblems([{ name: 'results.json', text: rewritten }], CLAUSE_7), 'the guard holds what the redaction wrote').toEqual([]);
+		const run = recordJson({ schema: core.RUN_SCHEMA, census: { files: ['src/a.ts', bwd('D', 'w', 'someone', 'old', 'a.ts')], testFilePattern: '**/*.test.ts' } });
+		const runRewritten = redactRecordFile('run.json', run) ?? '';
+		expect((JSON.parse(runRewritten) as { census: { files: string[] } }).census.files, 'a path field the PATH test refuses, whole').toEqual(['src/a.ts', '<machine path>']);
+		expect(guardProblems([{ name: 'run.json', text: runRewritten }], CLAUSE_7), 'the guard holds what the redaction wrote').toEqual([]);
+		const readme = [
+			'# The Sonar sweep',
+			'### `src/routes/{slug}/home/x.ts` see ' + posix('home', 'someone', 'x'),
+			'- typescript:S1 1:1 a message',
+			`- a note: ${bwd('C', 'Users', 'someone', 'w', 'notes.txt')} holds the old run`,
+			'the end'
+		];
+		const readmeRewritten = redactRecordFile('README.md', `${readme.join('\r\n')}\r\n`);
+		expect(readmeRewritten, 'each line cut where its machine path begins, its line end kept').toBe(
+			`${['# The Sonar sweep', '### `src/routes/{slug}/home/x.ts` see <machine path>', '- typescript:S1 1:1 a message', '- a note: <machine path>', 'the end'].join('\r\n')}\r\n`
+		);
+		expect(guardProblems([{ name: 'README.md', text: readmeRewritten ?? '' }], CLAUSE_7), 'the guard holds what the redaction wrote').toEqual([]);
+		expect(redactRecordFile('sweep.json', recordJson({ schema: SWEEP_SCHEMA, previous: leak })), 'sweep.json: never touched').toBeUndefined();
+		expect(redactRecordFile('results.json', '{'), 'a file that does not parse').toBeUndefined();
+		const clean = recordJson({ 'src/a.ts': { status: 'ok', findings: [] } });
+		expect(redactRecordFile('results.json', clean), 'a clean file').toBe(clean);
+		const otherForm = '{"src/a.ts":{"status":"ok","findings":[]}}';
+		expect(redactRecordFile('results.json', otherForm), 'a clean file in another form, byte for byte').toBe(otherForm);
+	});
+
+	it("REDACTBYTES — --redact's README.md rewrite by its bytes: each line the guard names cut where its machine path begins outside its repository-path spans, written <machine path>, and every other byte kept, each line end (CR LF, a lone CR, LF), a BOM and the bytes that are not UTF-8 among them; a cut after characters past ASCII lands on its own byte; for a file that is UTF-8 it is the UTF-8 of redactRecordFile's README.md, and for one that is not, the guard's lossy reading of what it writes is redactRecordFile's over the guard's reading, which the guard holds clean", () => {
+		const lossy = new TextDecoder('utf-8', { ignoreBOM: true });
+		const lines = [
+			'\ufeff# The Sonar sweep',
+			`### \`src/a.ts\` see ${posix('home', 'someone', 'x')}`,
+			`- é ü 漢 ${fwd('C', 'Users', 'someone', 'x')} tail`,
+			'- typescript:S1 1:1 a message'
+		];
+		const text = `${lines[0]}\r\n${lines[1]}\r${lines[2]}\n${lines[3]}\r\n`;
+		const out = Buffer.from(redactedReadmeBytes(Buffer.from(text), text));
+		expect(out.toString('utf8'), 'UTF-8: each line cut where its machine path begins, a cut after characters past ASCII on its own byte, the BOM and each line end kept').toBe(
+			`${lines[0]}\r\n### \`src/a.ts\` see <machine path>\r- é ü 漢 <machine path>\n${lines[3]}\r\n`
+		);
+		expect(out.subarray(0, 3).toString('hex'), 'UTF-8: the BOM kept, its three bytes first').toBe('efbbbf');
+		expect(out.toString('utf8'), "UTF-8: the UTF-8 of redactRecordFile's README.md").toBe(redactRecordFile('README.md', text));
+		const bad = Buffer.concat([
+			Buffer.from('a '),
+			Buffer.from([0xff]),
+			Buffer.from(` ${fwd('C', 'x', 'y')}\r\n`),
+			Buffer.from([0xc3]),
+			Buffer.from(` ${bwd('D', 'z')} more\n`),
+			Buffer.from('clean '),
+			Buffer.from([0xfe]),
+			Buffer.from('\r')
+		]);
+		const read = lossy.decode(bad);
+		const rewritten = Buffer.from(redactedReadmeBytes(bad, read));
+		const want = Buffer.concat([
+			Buffer.from('a '),
+			Buffer.from([0xff]),
+			Buffer.from(' <machine path>\r\n'),
+			Buffer.from([0xc3]),
+			Buffer.from(' <machine path>\n'),
+			Buffer.from('clean '),
+			Buffer.from([0xfe]),
+			Buffer.from('\r')
+		]);
+		expect(rewritten.toString('hex'), 'not UTF-8: each line cut where its machine path begins, and every other byte kept').toBe(want.toString('hex'));
+		expect(lossy.decode(rewritten), "the guard's lossy reading of it: redactRecordFile's over the guard's reading").toBe(redactRecordFile('README.md', read));
+		expect(guardProblems([{ name: 'README.md', text: lossy.decode(rewritten) }], CLAUSE_7), 'the guard holds it clean').toEqual([]);
+		const clean = Buffer.concat([Buffer.from('# clean '), Buffer.from([0xff]), Buffer.from('\n')]);
+		expect(Buffer.from(redactedReadmeBytes(clean, lossy.decode(clean))).toString('hex'), 'a clean file, byte for byte').toBe(clean.toString('hex'));
 	});
 });

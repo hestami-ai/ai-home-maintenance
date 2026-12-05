@@ -12,13 +12,13 @@ No exception is recorded.
 
 ## Baselines
 
-Findings older than the gate, held as counts per file and rule that may only fall (JAN-SONARCM D-2 and D-4). Each baseline is one item, with its file; the procedure is `docs/operations/sonarqube.md` §9.
+Findings older than the gate, each recognised by its rule and the text of its line, held as counts that may only fall (JAN-SONARCM D-2 and D-4, Appendix D; REG-D-188). Each baseline is one item, with its file; the procedure is `docs/operations/sonarqube.md` §9.
 
 No baseline is recorded.
 
 ## Folders whose bytes a test pins
 
-A finding in these folders cannot take a marker without re-pinning the test, so its entry is `pinned`: located by path, rule and count, and held by the engine baseline (route (b)).
+A finding in these folders cannot take a marker without re-pinning the test, so its entry is `pinned`: located by path, rule and line, and held by the engine baseline (route (b)).
 
 | Folder | Pinned by | The pin, in the test's words |
 | --- | --- | --- |

@@ -17,6 +17,8 @@ import { ESLint } from 'eslint';
 import { afterAll, describe, expect, it } from 'vitest';
 import { BASELINE_FILE } from '../scripts/sonar/baseline.js';
 import {
+	baselineItemProblems,
+	baselineRecordProblems,
 	checkTree,
 	commentsOf,
 	isDate,
@@ -32,6 +34,7 @@ import {
 	renderPage,
 	RULE_SET_FILE,
 	RULINGS_FILE,
+	type BaselineItem,
 	type ProofRun,
 	type Register,
 	type SourceComment
@@ -53,6 +56,15 @@ afterAll(() => {
 	for (const d of scratch) rmSync(d, { recursive: true, force: true });
 });
 
+/**
+ * The global configuration the tests' own fixture git reads here (`checkout`'s), never the tooling's: an empty file in
+ * this file's scratch folder, with no system configuration (GIT_CONFIG_NOSYSTEM), so that a key the user's global or
+ * system file sets (init.templateDir to a template whose info/exclude ignores *.json, measured: both (n) tests were red
+ * under it) reaches no fixture. The tooling's own calls read the user's configuration (F:L897).
+ */
+const OWN_GIT_CONFIG = join(tempDir('gitconfig'), 'empty.gitconfig');
+writeFileSync(OWN_GIT_CONFIG, '');
+
 function put(dir: string, rel: string, text: string): void {
 	mkdirSync(dirname(join(dir, rel)), { recursive: true });
 	writeFileSync(join(dir, rel), text);
@@ -66,7 +78,13 @@ const RULE_KEYS: ReadonlySet<string> = new Set(['typescript:S3776', 'typescript:
 const PIN = 'An edit to any file of the reference changes this digest';
 const PIN_TEST = 'verif/pin.test.ts';
 const PINNED_FILE = 'verif/fixtures/phase7/reference/src/options.js';
+/** The line EXC-002 pins, as its file reads it: a pinned entry names its file, its rule and its line (Design F §5.3). */
+const PINNED_CODE = 'export const options = {};';
 const RULINGS_PATH = 'docs/canon/JPWB-REG-005 Decision and Divergence Register.md';
+/** The day the fixture's checks are given: the clock's UTC day, passed in, before any term the fixture holds has run out. */
+const DAY = '2026-11-18';
+/** A backslash, built, so that no sample path here is written as a machine path. */
+const BACKSLASH = String.fromCodePoint(92);
 
 const RULINGS = [
 	'# A decision register (a fixture)',
@@ -83,7 +101,7 @@ const RULINGS = [
 	'',
 	'### REG-D-992 — DELEGATED (`REG-D-991`): an exception approved under the delegation',
 	'',
-	'EXC-003 is approved under REG-D-991.',
+	'EXC-003 is approved under REG-D-991, until its expiry, 2027-06-30.',
 	'',
 	"### REG-D-993 — DECISION: a lead's own decision",
 	'',
@@ -95,11 +113,11 @@ const RULINGS = [
 	'',
 	'### REG-D-995 — DELEGATED (`REG-D-993`): a delegation that rests on a decision',
 	'',
-	'It names EXC-003.',
+	'It names EXC-003 and 2027-06-30.',
 	'',
 	'### REG-D-996 — DELEGATED: no delegation named',
 	'',
-	'It names EXC-003.',
+	'It names EXC-003 and 2027-06-30.',
 	'',
 	'### REG-D-997 — SPONSOR RULING: about something else',
 	'',
@@ -107,7 +125,15 @@ const RULINGS = [
 	'',
 	'### REG-D-998 — DELEGATED (`REG-D-999`): a delegation the register does not hold',
 	'',
-	'It names EXC-003.',
+	'It names EXC-003 and 2027-06-30.',
+	'',
+	'### REG-D-900 — SPONSOR RULING: the first term of two exceptions',
+	'',
+	'EXC-001 and EXC-002 are approved until 2026-12-01.',
+	'',
+	'### REG-D-901 — SPONSOR RULING: the two exceptions renewed',
+	'',
+	'EXC-001 and EXC-002 are renewed until 2027-06-01.',
 	''
 ].join('\n');
 
@@ -134,7 +160,7 @@ function baseRegister(): Json {
 		exceptions: [
 			baseEntry('EXC-001', { locations: [{ path: 'scripts/a.ts', markers: 1 }] }),
 			baseEntry('EXC-002', {
-				pinned: { path: PINNED_FILE, findings: 1 },
+				pinned: { path: PINNED_FILE, code: PINNED_CODE, findings: 1 },
 				why: "A test pins the file's bytes.",
 				term: { temporary: true, review: '2027-01-01' }
 			}),
@@ -183,7 +209,7 @@ function baseSources(): Record<string, string> {
 			'/** eslint-disable */',
 			''
 		].join('\n'),
-		[PINNED_FILE]: 'export const options = {};\n'
+		[PINNED_FILE]: `${PINNED_CODE}\n`
 	};
 }
 
@@ -210,8 +236,17 @@ function addLine(f: Fixture, path: string, line: string): number {
 	return n;
 }
 
-/** Every check on a fixture, as `checkTree` runs them on a checkout; the page is always the fixture's own. */
-function problems(f: Fixture): string[] {
+/** `f`'s value, its not throwing asserted first under `what`, so that a throw fails the test by that assertion's own words. */
+function noThrow<T>(what: string, f: () => T): T {
+	let out: { readonly value: T } | undefined;
+	expect(() => {
+		out = { value: f() };
+	}, what).not.toThrow();
+	return (out as { readonly value: T }).value;
+}
+
+/** Every check on a fixture, on a day, as `checkTree` runs them on a checkout; the page is always the fixture's own. */
+function problems(f: Fixture, today: string = DAY): string[] {
 	let pageText: string | undefined;
 	try {
 		pageText = renderPage(f.register as unknown as Register);
@@ -224,7 +259,8 @@ function problems(f: Fixture): string[] {
 		rulingsText: f.rulings,
 		files: Object.entries(f.sources).map(([path, text]) => ({ path, text })),
 		read: (p) => f.pins[p],
-		pageText
+		pageText,
+		today
 	});
 }
 
@@ -232,7 +268,7 @@ function problems(f: Fixture): string[] {
 
 describe('the real tree', () => {
 	it('CONTROL — passes every check: the register, the rulings, the pins, the scan of the Sonar scope, the join and the page', () => {
-		expect(checkTree(ROOT, readInputs(ROOT))).toEqual([]);
+		expect(checkTree(ROOT, readInputs(ROOT), new Date().toISOString().slice(0, 10))).toEqual([]);
 	});
 
 	it('the command, run as an operator runs it, says every check holds', () => {
@@ -588,13 +624,13 @@ describe('V-10, the NOSONAR census', () => {
 describe('the pins, each fault alone', () => {
 	it('a pinned entry outside the declared folders', () => {
 		const f = fixture();
-		entry(f, 1).pinned = { path: 'scripts/a.ts', findings: 1 };
+		entry(f, 1).pinned = { path: 'scripts/a.ts', code: 'export function a(): number {', findings: 1 };
 		expect(problems(f)).toEqual(['EXC-002: scripts/a.ts is under no folder the register declares pinned']);
 	});
 
 	it('a pinned file outside the Sonar scope', () => {
 		const f = fixture();
-		entry(f, 1).pinned = { path: 'verif/fixtures/phase7/reference/src/gone.js', findings: 1 };
+		entry(f, 1).pinned = { path: 'verif/fixtures/phase7/reference/src/gone.js', code: PINNED_CODE, findings: 1 };
 		expect(problems(f)).toEqual(['EXC-002: its pinned file verif/fixtures/phase7/reference/src/gone.js is not in the Sonar scope']);
 	});
 
@@ -729,13 +765,15 @@ describe('the page', () => {
 		expect(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1]!))).toBe(true);
 		expect(page).toContain('### EXC-001 · typescript:S3776 (`sonarjs/cognitive-complexity`)');
 		expect(page).toContain('- **Where:** `scripts/a.ts` (1 marker(s))');
-		expect(page).toContain(`- **Where:** \`${PINNED_FILE}\`, 1 finding(s), with no marker: a test pins the file's bytes (route (b)).`);
+		expect(page).toContain(`- **Where:** \`${PINNED_FILE}\`, the line \`${PINNED_CODE}\`, 1 finding(s), with no marker: a test pins the file's bytes (route (b)).`);
 		expect(page).toContain('- **Approved by:** REG-D-992, a ruling of a delegation the register records.');
 		expect(page).toContain('- **Term:** Temporary: removal condition: when the parser of record accepts the chain; expiry 2027-06-30.');
 		expect(page).toContain('- **Term:** Temporary: review by 2027-01-01.');
 		expect(page).toContain('- **Term:** Not temporary.');
 		(f.register.pinnedFolders as Json[])[0]!.pin = 'a | b';
 		expect(renderPage(f.register as unknown as Register)).toContain('"a &#124; b"');
+		(entry(f, 1).pinned as Json).code = 'const t = `x${y}`;';
+		expect(renderPage(f.register as unknown as Register), "a pinned line holding backticks, in a code span that holds them").toContain('the line ``const t = `x${y}`;``, 1 finding(s)');
 	});
 });
 
@@ -751,6 +789,162 @@ describe('the dates', () => {
 	it('reads a calendar date, and nothing else, as a date', () => {
 		expect(['2028-02-29', '2026-11-18'].map(isDate)).toEqual([true, true]);
 		expect(['2026-02-29', '2026-13-01', '2026-1-01', '20261118'].map(isDate)).toEqual([false, false, false, false]);
+	});
+});
+
+// ── S4's changes to S5 (Design F §5.3, §9): the pinned line, the day, the term, the paths, the ruling ─────────────
+
+describe("S4: S5's form, its join on the day, and its approval of an expiry, each alone (Design F §5.3, §9)", () => {
+	const PATH_WAY = 'write it as git does, from the JPWB root';
+
+	it('B6-7 TEMPFALSE — a permanent entry (temporary: false) that carries an expiry is refused by the form: its page would say "Not temporary." while --check and the sweep expired it', () => {
+		const f = fixture();
+		entry(f, 0).term = { temporary: false, expiry: '2027-06-01' };
+		expect(problems(f)).toEqual(['EXC-001: a permanent entry (temporary: false) takes no expiry']);
+	});
+
+	it('E7-8 PATHRETYPE — a pinned path retyped with a backslash past its term is refused by the form, naming the entry, on its last day and after it alike: the PATH test holds whatever the day', () => {
+		const f = fixture();
+		const retyped = PINNED_FILE.replaceAll('/', BACKSLASH);
+		entry(f, 1).pinned = { path: retyped, code: PINNED_CODE, findings: 1 };
+		entry(f, 1).term = { temporary: true, expiry: '2026-12-01' };
+		entry(f, 1).approval = { ruling: 'REG-D-900', kind: 'sponsor' };
+		const red = [`EXC-002: its pinned path ${JSON.stringify(retyped)} is not a repository path: ${PATH_WAY}`];
+		expect(problems(f, '2026-12-05'), 'past its term').toEqual(red);
+		expect(problems(f, '2026-12-01'), 'on its last day').toEqual(red);
+	});
+
+	it('E7-8 MARKEDPATH — a marked location written ./scripts/a.ts is refused by the form, naming the entry, before the join reads it', () => {
+		const f = fixture();
+		entry(f, 0).locations = [{ path: './scripts/a.ts', markers: 1 }];
+		expect(problems(f)).toEqual([`EXC-001: its location "./scripts/a.ts" is not a repository path: ${PATH_WAY}`]);
+	});
+
+	it('§5.3 PINNEDCODE — a pinned entry with no code is refused by the form: route (b) names its line', () => {
+		const f = fixture();
+		delete (entry(f, 1).pinned as Json).code;
+		expect(problems(f)).toEqual(['EXC-002: "pinned" must hold "path", "code" (its line, as it reads) and "findings", a count of 1 or more']);
+	});
+
+	it('TYPO join — a pinned entry whose code is a semicolon short: its file holds no such line, red at once', () => {
+		const f = fixture();
+		(entry(f, 1).pinned as Json).code = 'export const options = {}';
+		expect(problems(f)).toEqual([`EXC-002: its pinned file ${PINNED_FILE} holds no line \`export const options = {}\`: fix its path or code`]);
+	});
+
+	it("MOVED join — a pinned line moved to another file of the pinned folder: the entry's file holds it no more, red at the move", () => {
+		const f = fixture();
+		f.sources[PINNED_FILE] = 'export const keep = 1;\n';
+		f.sources['verif/fixtures/phase7/reference/src/options2.js'] = `${PINNED_CODE}\n`;
+		expect(problems(f)).toEqual([`EXC-002: its pinned file ${PINNED_FILE} holds no line \`${PINNED_CODE}\`: fix its path or code`]);
+	});
+
+	it("§5.3 JOINLINE — the pinned line is read by §2's splitter and compared without white space: the code with other spacing joins its file, written with lone CRs", () => {
+		const f = fixture();
+		(entry(f, 1).pinned as Json).code = 'export  const options={};';
+		f.sources[PINNED_FILE] = `// a pinned file\r${PINNED_CODE}\r`;
+		expect(problems(f)).toEqual([]);
+	});
+
+	it("JOIN DAY — a pinned entry is joined through its expiry's own day and not at all the day after: its line gone, and then its file gone, are red on the day and green the day after", () => {
+		const f = fixture();
+		entry(f, 1).term = { temporary: true, expiry: '2026-12-01' };
+		entry(f, 1).approval = { ruling: 'REG-D-900', kind: 'sponsor' };
+		expect(problems(f, '2026-12-01'), 'its line in its file, on its last day').toEqual([]);
+		f.sources[PINNED_FILE] = 'export const options = { fixed: true };\n';
+		expect(problems(f, '2026-12-01'), 'its line gone, on its last day').toEqual([
+			`EXC-002: its pinned file ${PINNED_FILE} holds no line \`${PINNED_CODE}\`: fix its path or code`
+		]);
+		expect(problems(f, '2026-12-02'), 'its line gone, the day after').toEqual([]);
+		delete f.sources[PINNED_FILE];
+		expect(problems(f, '2026-12-01'), 'its file gone, on its last day').toEqual([`EXC-002: its pinned file ${PINNED_FILE} is not in the Sonar scope`]);
+		expect(problems(f, '2026-12-02'), 'its file gone, the day after').toEqual([]);
+	});
+
+	it("(g) RENEWAL RULING — an expiry is approved only by a ruling that names it, for a marked entry and a pinned one: an expiry moved later under the old ruling is red, and a ruling that names the new date is green", () => {
+		for (const i of [0, 1]) {
+			const f = fixture();
+			const id = String(entry(f, i).id);
+			entry(f, i).term = { temporary: true, expiry: '2027-06-01' };
+			entry(f, i).approval = { ruling: 'REG-D-900', kind: 'sponsor' };
+			expect(problems(f), `${id}, its expiry moved later under REG-D-900`).toEqual([
+				`${id}'s expiry 2027-06-01 is not named by REG-D-900: a renewal needs a ruling that names it`
+			]);
+			entry(f, i).approval = { ruling: 'REG-D-901', kind: 'sponsor' };
+			expect(problems(f), `${id} under REG-D-901, which names the date`).toEqual([]);
+		}
+	});
+
+	/** The fixture as a checkout `sonar:exceptions --check` reads: each file written, and staged in a repository of its own (the census reads git's index). */
+	function checkout(f: Fixture): string {
+		const dir = tempDir('check');
+		const files: Record<string, string> = {
+			...f.sources,
+			...f.pins,
+			[REGISTER_FILE]: JSON.stringify(f.register),
+			[RULE_SET_FILE]: JSON.stringify({ rules: [...RULE_KEYS] }),
+			[RULINGS_FILE]: f.rulings,
+			[PAGE_FILE]: renderPage(f.register as unknown as Register),
+			'sonar-project.properties': ['sonar.sources=scripts,verif', 'sonar.exclusions=**/*.test.ts', 'sonar.test.inclusions=**/*.test.ts', 'sonar.typescript.tsconfigPaths=tsconfig.json', ''].join('\n')
+		};
+		for (const [rel, text] of Object.entries(files)) put(dir, rel, text);
+		for (const args of [['init', '-q'], ['add', '--', ...Object.keys(files)]]) checkoutGit(dir, args);
+		return dir;
+	}
+
+	/** git in a checkout as `checkout` builds it, never the tooling's: its pin, none of an outer git's variables, and none of the user's global or system configuration (OWN_GIT_CONFIG); its output, or a throw naming the command. */
+	function checkoutGit(dir: string, args: readonly string[]): string {
+		const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: OWN_GIT_CONFIG };
+		const r = spawnSync('git', ['-C', dir, '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8', env, windowsHide: true });
+		if (r.status !== 0) throw new Error(`fixture git ${args[0]} exited ${r.status}: ${r.stderr}`);
+		return r.stdout;
+	}
+
+	it("FIXTURE CONFIG CHECKOUT — the checkout's own git reads none of the user's global or system configuration: each key it sees comes from what it pins with -c or from the repository's own file, so that a user's key (init.templateDir to a template whose info/exclude ignores *.json, under which both (n) tests were red) reaches no test of it; the tooling's own calls are not the fixture's (F:L897)", () => {
+		const origins = checkoutGit(checkout(fixture()), ['config', '--list', '--show-origin', '--name-only'])
+			.split('\n')
+			.filter((l) => l !== '')
+			.map((l) => l.slice(0, l.indexOf('\t')));
+		expect(new Set(origins.map((o) => (o.endsWith('.git/config') ? "the repository's own file" : o))), "where each key the checkout's git sees comes from").toEqual(new Set(['command line:', "the repository's own file"]));
+	});
+
+	it('(n) --check — the day moved past an expiry on a fixture both checks pass: neither problemsOf nor `sonar:exceptions --check` changes its verdict, its problems or its exit code, and --check notes the expiry it reads as passed', () => {
+		const f = fixture();
+		entry(f, 1).term = { temporary: true, expiry: '2026-12-01' };
+		entry(f, 1).approval = { ruling: 'REG-D-900', kind: 'sponsor' };
+		const dir = checkout(f);
+		const check = (day: string): { exit: number; out: string[]; err: string[]; problems: string[] } => {
+			const out: string[] = [];
+			const err: string[] = [];
+			const exit = main(['--check', `--root=${dir}`], (s) => out.push(s), (s) => err.push(s), () => new Date(`${day}T12:00:00Z`));
+			return { exit, out, err, problems: problems(f, day) };
+		};
+		const last = check('2026-12-01');
+		const after = check('2026-12-02');
+		expect(after.out, '--check reads the day it is given: the day after, the expiry has passed').toContain('note: EXC-002: its expiry, 2026-12-01, has passed\n');
+		expect(last.out.filter((s) => s.startsWith('note:')), 'on its last day, nothing has passed').toEqual([]);
+		for (const [day, c] of [
+			['2026-12-01', last],
+			['2026-12-02', after]
+		] as const) {
+			expect([c.exit, c.err, c.problems], `${day}: --check's exit and problems, and problemsOf's`).toEqual([0, [], []]);
+		}
+	});
+
+	it("(n) CHECK JOIN — `sonar:exceptions --check` joins on the day it is given, as problemsOf does: a pinned line gone is red on its expiry's own day and green the day after", () => {
+		const f = fixture();
+		entry(f, 1).term = { temporary: true, expiry: '2026-12-01' };
+		entry(f, 1).approval = { ruling: 'REG-D-900', kind: 'sponsor' };
+		f.sources[PINNED_FILE] = 'export const options = { fixed: true };\n';
+		const dir = checkout(f);
+		const check = (day: string): { exit: number; err: string[]; problems: string[] } => {
+			const err: string[] = [];
+			const exit = main(['--check', `--root=${dir}`], () => undefined, (s) => err.push(s), () => new Date(`${day}T12:00:00Z`));
+			return { exit, err, problems: problems(f, day) };
+		};
+		const red = `EXC-002: its pinned file ${PINNED_FILE} holds no line \`${PINNED_CODE}\`: fix its path or code`;
+		expect(check('2026-12-01'), 'on its last day').toEqual({ exit: 1, err: [`${red}\n`], problems: [red] });
+		expect(check('2026-12-02'), 'the day after').toEqual({ exit: 0, err: [], problems: [] });
 	});
 });
 
@@ -1029,48 +1223,37 @@ describe("V-9's record and the shared names", () => {
 });
 
 describe('S4: the baselines, each fault alone (D-2: "Each baseline is one entry in the exceptions register")', () => {
-	const RECORD = 'docs/operations/sonar-cycles/sweep-2026-11-18';
-	const COMMIT = 'c'.repeat(40);
+	/** The folder of the record BASE-001 approves (Design F §9): the item names it, and so does its file's approved block. */
+	const RECORD = 'sweep-2026-11-18-cccccccc';
 	const ENGINE = { extension: '6.3.0', languageServer: '6.3.0.79979', sonarjs: '14.4.0.46458', jre: '21.0.12.1' };
-	const provenance = (): Json => ({
-		record: RECORD,
-		commit: COMMIT,
-		date: '2026-11-18',
-		engine: { ...ENGINE },
-		node: '24.22.3',
-		ruleSet: 'a'.repeat(64),
-		census: 'b'.repeat(64),
-		scopeSettings: 'd'.repeat(64)
-	});
+	const provenance = (): Json => ({ engine: { ...ENGINE }, node: '24.22.3', ruleSet: 'a'.repeat(64), census: 'b'.repeat(64), scopeSettings: 'd'.repeat(64) });
 	const item = (more: Json = {}): Json => ({
 		id: 'BASE-001',
 		tool: 'SonarJS',
 		kind: 'engine',
 		file: BASELINE_FILE,
+		record: RECORD,
 		why: 'Findings older than the gate.',
 		risk: 'A held finding is not fixed while it is held.',
-		controls: 'Its counts may only fall.',
+		controls: 'Its counts are computed from the records.',
 		approval: { ruling: 'REG-D-990', kind: 'sponsor' },
 		owner: 'an agent, named by the sponsor',
 		term: { temporary: false },
 		...more
 	});
+	/** Its file in Design F §4's form, its approved record the one BASE-001 names. */
 	const baselineFile = (): Json => ({
-		note: 'A fixture.',
-		generator: 'A fixture.',
-		approved: provenance(),
-		lastSweep: provenance(),
-		notAnalysed: {},
-		files: { 'scripts/a.ts': { 'typescript:S3776': 1 } }
+		approved: { record: RECORD, provenance: provenance(), count: 1 },
+		lastSweep: { record: RECORD, date: '2026-11-18', provenance: provenance() },
+		notAnalysed: [],
+		findings: [{ rule: 'S3776', code: 'exportfunctiona():number{', count: 1, at: [{ path: 'scripts/a.ts', line: 2 }] }]
 	});
-	const recordedRun = (): Json => ({ tree: { head: COMMIT }, engine: { ...ENGINE }, ruleSet: { sha256: 'a'.repeat(64) }, census: { sha256: 'b'.repeat(64) } });
 
-	/** The fixture with BASE-001: its item in the register, its file and its record readable. */
-	function withBaseline(more: Json = {}, file: Json = baselineFile(), run: Json = recordedRun()): Fixture {
+	/** The fixture with BASE-001: its item in the register, and its file readable. */
+	function withBaseline(more: Json = {}, file: Json = baselineFile()): Fixture {
 		const f = fixture();
 		(f.register.baselines as Json[]).push(item(more));
-		f.pins[BASELINE_FILE] = JSON.stringify(file);
-		f.pins[`${RECORD}/run.json`] = JSON.stringify(run);
+		f.pins[BASELINE_FILE] = `${JSON.stringify(file, null, '\t')}\n`;
 		return f;
 	}
 
@@ -1101,16 +1284,10 @@ describe('S4: the baselines, each fault alone (D-2: "Each baseline is one entry 
 		expect(problems(f)).toEqual([`BASE-001: its baseline file ${BASELINE_FILE} cannot be read`]);
 	});
 
-	it('PREDICTED RED — a baseline whose approved block is not its record: the record ran another SonarJS', () => {
-		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), engine: { ...ENGINE, sonarjs: '14.5.0.1' } }))).toEqual([
-			'BASE-001: its approved block names sonarjs 14.4.0.46458, and its record ran 14.5.0.1'
-		]);
-	});
-
 	it("PREDICTED RED — a baseline file that fails its form (V-15): no SonarJS in what it was taken under", () => {
 		const file = baselineFile();
-		(file.approved as Json).engine = { ...ENGINE, sonarjs: '' };
-		expect(problems(withBaseline({}, file))).toEqual([`BASE-001: ${BASELINE_FILE}: "approved.engine" has no sonarjs version`]);
+		((file.approved as Json).provenance as Json).engine = { ...ENGINE, sonarjs: '' };
+		expect(problems(withBaseline({}, file))).toEqual([`BASE-001: ${BASELINE_FILE}: "approved.provenance.engine" has no sonarjs version`]);
 	});
 
 	it("PREDICTED RED — a baseline's tool, kind and file, each wrong alone", () => {
@@ -1118,19 +1295,6 @@ describe('S4: the baselines, each fault alone (D-2: "Each baseline is one entry 
 		expect(problems(withBaseline({ kind: 'lint' }))).toEqual(['BASE-001: "kind" must be "engine", not "lint"']);
 		const noFile = withBaseline({ file: '' });
 		expect(problems(noFile)).toContain('BASE-001: "file" must name the baseline\'s file');
-	});
-
-	it("PREDICTED RED — a baseline's approved block whose commit, rule set or census is not its record's, and a last sweep with no record", () => {
-		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), tree: { head: 'e'.repeat(40) } }))).toEqual([
-			`BASE-001: its approved block names the commit ${COMMIT}, and its record ran on ${'e'.repeat(40)}`
-		]);
-		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), ruleSet: { sha256: 'f'.repeat(64) } }))).toEqual([
-			"BASE-001: its approved block's rule-set hash is not its record's"
-		]);
-		expect(problems(withBaseline({}, baselineFile(), { ...recordedRun(), census: { sha256: 'f'.repeat(64) } }))).toEqual(["BASE-001: its approved block's census hash is not its record's"]);
-		const file = baselineFile();
-		(file.lastSweep as Json).record = 'docs/operations/sonar-cycles/sweep-2026-12-18';
-		expect(problems(withBaseline({}, file))).toEqual(['BASE-001: its last sweep\'s record docs/operations/sonar-cycles/sweep-2026-12-18/run.json cannot be read']);
 	});
 
 	it('PREDICTED RED — a top-level key the register does not read, which could otherwise sit there unchecked', () => {
@@ -1152,5 +1316,65 @@ describe('S4: the baselines, each fault alone (D-2: "Each baseline is one entry 
 	it("lists a baseline's passed review date with the exceptions' (the gate judges no date)", () => {
 		const f = withBaseline({ term: { temporary: true, review: '2026-12-18' } });
 		expect(passedDates(f.register as unknown as Register, '2026-12-19')).toContain('BASE-001: its review date, 2026-12-18, has passed');
+	});
+});
+
+describe("S4: BASE-001's record, and its join against the baseline file's approved record (Design F §9)", () => {
+	const RECORD = 'sweep-2026-11-18-cccccccc';
+	const ENGINE = { extension: '6.3.0', languageServer: '6.3.0.79979', sonarjs: '14.4.0.46458', jre: '21.0.12.1' };
+	const provenance = (): Json => ({ engine: { ...ENGINE }, node: '24.22.3', ruleSet: 'a'.repeat(64), census: 'b'.repeat(64), scopeSettings: 'd'.repeat(64) });
+	/** A baseline file in Design F §4's form, its approved block naming `approved` (none for null). */
+	const baselineFile = (approved: string | null = RECORD): Json => ({
+		approved: approved === null ? null : { record: approved, provenance: provenance(), count: 1 },
+		lastSweep: { record: RECORD, date: '2026-11-18', provenance: provenance() },
+		notAnalysed: [],
+		findings: [{ rule: 'S3776', code: 'exportfunctiona():number{', count: 1, at: [{ path: 'scripts/a.ts', line: 2 }] }]
+	});
+	/** BASE-001's item, naming its file and its record (the folder name). */
+	const item = (more: Json = {}): Json => ({
+		id: 'BASE-001',
+		tool: 'SonarJS',
+		kind: 'engine',
+		file: BASELINE_FILE,
+		record: RECORD,
+		why: 'Findings older than the gate.',
+		risk: 'A held finding is not fixed while it is held.',
+		controls: 'Its counts are computed from the records.',
+		approval: { ruling: 'REG-D-990', kind: 'sponsor' },
+		owner: 'an agent, named by the sponsor',
+		term: { temporary: false },
+		...more
+	});
+	/** The join of an item against a baseline file (none for null), as the reader of the checkout gives them. */
+	const join = (it: Json, file: Json | null = baselineFile()): string[] =>
+		baselineRecordProblems(it as unknown as BaselineItem, (p) => (p === BASELINE_FILE && file !== null ? `${JSON.stringify(file, null, '\t')}\n` : undefined));
+	const WAY = 'put the item back as the commit that holds it has it, then bun run sonar:exceptions';
+
+	it("BASE-001 RECORD — BASE-001 names the folder of the record it approves, and its join holds only while that is its baseline file's approved record: no record, or another, is red; the record is a field of S5's form, a record folder's name", () => {
+		expect(baselineItemProblems(item()), "S5's form: record is one of its fields").toEqual([]);
+		const recordless = item();
+		delete recordless.record;
+		expect(baselineItemProblems(recordless), "S5's form: a baseline names its record (BASE-001's item gains it, Design F §9)").toEqual([
+			'BASE-001: "record" is missing: a baseline names the folder of the record it approves, sweep-<date>-<commit8> (Design F §9)'
+		]);
+		expect(join(item()), "its record is its baseline file's approved record").toEqual([]);
+		const unnamed = item();
+		delete unnamed.record;
+		expect(join(unnamed), 'no record').toEqual([`BASE-001: it names no record, and its baseline file's approved record is ${RECORD}: ${WAY}`]);
+		expect(join(item({ record: 'sweep-2026-11-19-cccccccc' })), 'another record').toEqual([
+			`BASE-001: it names the record sweep-2026-11-19-cccccccc, and its baseline file's approved record is ${RECORD}: ${WAY}`
+		]);
+		expect(noThrow('a baseline file that approves none: no throw', () => join(item(), baselineFile(null))), 'a baseline file that approves none').toEqual([
+			`BASE-001: it names the record ${RECORD}, and its baseline file approves none (its approved block is null): the check's APPROVED red names why`
+		]);
+		expect(join(item(), null), 'no baseline file').toEqual([`BASE-001: its baseline file ${BASELINE_FILE} cannot be read`]);
+		expect(join(item(), { ...baselineFile(), files: {} }), "a baseline file not in Design F §4's form").toEqual([
+			`BASE-001: ${BASELINE_FILE}: its blocks must be exactly approved, lastSweep, notAnalysed, findings, in that order`
+		]);
+		for (const record of [`docs/operations/sonar-cycles/${RECORD}`, 'sweep-2026-11-18', 7]) {
+			expect(baselineItemProblems(item({ record })), `S5's form: ${JSON.stringify(record)} is no record folder's name`).toEqual([
+				`BASE-001: "record" must name its record's folder, sweep-<date>-<commit8>, not ${JSON.stringify(record)}`
+			]);
+		}
 	});
 });

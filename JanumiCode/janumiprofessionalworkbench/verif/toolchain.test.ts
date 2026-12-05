@@ -6,8 +6,9 @@
 // whole verdict line by line: its condition FAILED, the others ok.
 //
 // ⚠ THE CONTROL COMES FIRST. The unmodified tree must pass every condition; without it a red could be the check failing
-// on everything. It reads this machine (the Node on PATH, the running Bun, the Edge major, the SonarLint version), so a
-// machine that drifted reddens it — and `toolchain:check`, the gate's first step, has already failed for the same cause.
+// on everything. It reads this machine (the Node on PATH, the running Bun, the Edge major, the SonarLint version, and,
+// since JAN-SONARCM S4, git's version against its floor), so a machine that drifted reddens it — and `toolchain:check`,
+// the gate's first step, has already failed for the same cause.
 // ⭐ (package T1a) In the gate's own mode: in the floor lane (`JPWB_TOOLCHAIN_FLOOR_LANE=1`, the floor Node first on
 // PATH) every check here runs in floor-lane mode, as the gate's first step does. T0 forced normal mode, so T1a's first
 // floor lane failed condition 1 in all ten tests that spawn the check: the Node on PATH, 24.15.0, is not the day-to-day.
@@ -20,6 +21,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { GIT_FLOOR } from '../scripts/sonar/baseline-history.js';
+import { parseMatrix } from '../scripts/toolchain/matrix.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TOOLCHAIN = join(ROOT, 'scripts', 'toolchain');
@@ -97,6 +100,22 @@ function verdicts(out: string): string[] {
 
 function onlyFailed(id: string): string[] {
 	return CONDITION_IDS.map((c) => `${c}: ${c === id ? 'FAILED' : 'ok'}`).sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * (JAN-SONARCM S4) Every failure line one condition printed, each without its `      - `: the whole list, which a red
+ * asserts whole, so that a red of its own words beside another is not passed as the one asserted.
+ */
+function failuresOf(out: string, id: string): string[] {
+	const lines = out.split(/\r?\n/);
+	const at = lines.findIndex((line) => line.startsWith(`  ${id} `) && /: (?:ok|FAILED)/.test(line));
+	if (at < 0) return [`(no verdict line for condition ${id})`];
+	const found: string[] = [];
+	for (const line of lines.slice(at + 1)) {
+		if (!line.startsWith('      - ')) break;
+		found.push(line.slice('      - '.length));
+	}
+	return found;
 }
 
 describe('JAN-TOOLCUR T0 — toolchain:check, one condition per red', () => {
@@ -183,6 +202,147 @@ describe('JAN-TOOLCUR T0 — toolchain:check, one condition per red', () => {
 		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
 		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
 		expect(r.out).toContain('it judged 0 machine tools: a check over nothing fails (I6)');
+		expect(r.status).toBe(1);
+	});
+
+	// ⭐ (JAN-SONARCM S4; Design F §6, the lead's answer to (m)) The matrix's git row is checked by its floor, 2.39: the
+	// version its probe reads (machine-paths.json's executables.git) against the floor, part by part. Each test runs the
+	// committed row, with the probe's command and arguments replaced by a stand-in that prints what a git would print,
+	// and keeps the probe's own pattern, so that the pattern is what reads the version here as on the machine. Two change
+	// one field of the row, so that the check is seen to read that field from the row (V16A-1): its floor, raised to
+	// 2.40, and its probe, naming a stand-in beside machine-paths.json's own git, which this machine runs above the floor.
+	function gitPrinting(text: string): { file: string; shown: string } {
+		const paths = JSON.parse(real('scripts/toolchain/machine-paths.json')) as { executables: Record<string, Json> };
+		const git = paths.executables.git;
+		if (git === undefined) throw new Error('machine-paths.json has no git executable');
+		const args = ['-e', `process.stdout.write(${JSON.stringify(text)})`];
+		Object.assign(git, { command: 'node', args });
+		return { file: put(scratch(), 'machine-paths.json', JSON.stringify(paths)), shown: ['node', ...args].join(' ') };
+	}
+
+	it('7 — a git older than the floor fails, naming it', { timeout: TIMEOUT }, () => {
+		const r = check({ 'scripts/toolchain/machine-paths.json': gitPrinting('git version 2.38.1.windows.1\n').file });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual(["git: the machine runs 2.38.1.windows.1; the matrix's floor is 2.39: install git 2.39 or newer"]);
+		expect(r.status).toBe(1);
+	});
+
+	it('7 — CONTROL: a git at the floor, 2.39.0, passes', { timeout: TIMEOUT }, () => {
+		const r = check({ 'scripts/toolchain/machine-paths.json': gitPrinting('git version 2.39.0\n').file });
+		expect(verdicts(r.out)).toEqual(onlyFailed('none'));
+		expect(r.out, 'the git row judged beside SonarLint').toContain('  7 machine tools: ok (2 machine tools)');
+		expect(r.status).toBe(0);
+	});
+
+	it('7 — CONTROL: git 2.100.0 passes, its floor compared part by part, never as text', { timeout: TIMEOUT }, () => {
+		const r = check({ 'scripts/toolchain/machine-paths.json': gitPrinting('git version 2.100.0\n').file });
+		expect(verdicts(r.out)).toEqual(onlyFailed('none'));
+		expect(r.out, 'the git row judged beside SonarLint').toContain('  7 machine tools: ok (2 machine tools)');
+		expect(r.status).toBe(0);
+	});
+
+	it("7 — the git row's own floor is the one compared: a floor of 2.40 fails git 2.39.0, naming it", { timeout: TIMEOUT }, () => {
+		const m = matrix();
+		machineRow(m, 'git').floor = '2.40';
+		const r = check({
+			'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)),
+			'scripts/toolchain/machine-paths.json': gitPrinting('git version 2.39.0\n').file
+		});
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual(["git: the machine runs 2.39.0; the matrix's floor is 2.40: install git 2.40 or newer"]);
+		expect(r.status).toBe(1);
+	});
+
+	it("7 — the git row's own probe is the one run: a probe naming a stand-in that prints 2.38.1 fails, naming it", { timeout: TIMEOUT }, () => {
+		const m = matrix();
+		machineRow(m, 'git').probe = 'git-stand-in';
+		const paths = JSON.parse(real('scripts/toolchain/machine-paths.json')) as { executables: Record<string, Json> };
+		const git = paths.executables.git;
+		if (git === undefined) throw new Error('machine-paths.json has no git executable');
+		paths.executables['git-stand-in'] = { ...git, command: 'node', args: ['-e', `process.stdout.write(${JSON.stringify('git version 2.38.1\n')})`] };
+		const r = check({
+			'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)),
+			'scripts/toolchain/machine-paths.json': put(scratch(), 'machine-paths.json', JSON.stringify(paths))
+		});
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual(["git: the machine runs 2.38.1; the matrix's floor is 2.39: install git 2.39 or newer"]);
+		expect(r.status).toBe(1);
+	});
+
+	it('7 — a floor row whose probe prints nothing fails, naming the probe', { timeout: TIMEOUT }, () => {
+		const probe = gitPrinting('');
+		const r = check({ 'scripts/toolchain/machine-paths.json': probe.file });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual([
+			`git: \`${probe.shown}\` printed no version that git version (\\S+) reads; the matrix's floor is 2.39: install git 2.39 or newer`
+		]);
+		expect(r.status).toBe(1);
+	});
+
+	it('7 — a floor row whose probe prints no version it can compare (git version unknown) fails', { timeout: TIMEOUT }, () => {
+		const probe = gitPrinting('git version unknown\n');
+		const r = check({ 'scripts/toolchain/machine-paths.json': probe.file });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual([
+			`git: \`${probe.shown}\` printed no version that git version (\\S+) reads; the matrix's floor is 2.39: install git 2.39 or newer`
+		]);
+		expect(r.status).toBe(1);
+	});
+
+	it('7 — a floor row whose probe machine-paths.json does not name fails', { timeout: TIMEOUT }, () => {
+		const paths = JSON.parse(real('scripts/toolchain/machine-paths.json')) as { executables: Record<string, Json> };
+		delete paths.executables.git;
+		const r = check({ 'scripts/toolchain/machine-paths.json': put(scratch(), 'machine-paths.json', JSON.stringify(paths)) });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual([
+			'git: machine-paths.json has no executable "git", the row\'s probe, so nothing is compared with its floor 2.39: add it to machine-paths.json\'s executables'
+		]);
+		expect(r.status).toBe(1);
+	});
+
+	// (JAN-SONARCM S4) A floor check is the row's, not git's alone: a floor row carries its own floor and probe (Design F
+	// §6 and the build plan speak of git's row only; the reading is the builder's). So python's row, set to one here as
+	// the Edge test above sets a major check, is judged by its check alone, and each of its reds names python and its
+	// floor, never git's (R16A-2): its probe a stand-in printing `text`, or none in machine-paths.json.
+	function pythonFloor(text: string | undefined): { overrides: Record<string, string>; shown: string } {
+		const m = matrix();
+		Object.assign(machineRow(m, 'python'), { check: 'floor', floor: '3.9' });
+		const paths = JSON.parse(real('scripts/toolchain/machine-paths.json')) as { executables: Record<string, Json> };
+		const python = paths.executables.python;
+		if (python === undefined) throw new Error('machine-paths.json has no python executable');
+		const args = ['-e', `process.stdout.write(${JSON.stringify(text ?? '')})`];
+		if (text === undefined) delete paths.executables.python;
+		else Object.assign(python, { command: 'node', args });
+		const overrides = {
+			'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)),
+			'scripts/toolchain/machine-paths.json': put(scratch(), 'machine-paths.json', JSON.stringify(paths))
+		};
+		return { overrides, shown: ['node', ...args].join(' ') };
+	}
+
+	it("7 — a floor row other than git's is judged by its floor, in its own name: python's, floor 3.9, fails at 3.8.10", { timeout: TIMEOUT }, () => {
+		const r = check(pythonFloor('Python 3.8.10\n').overrides);
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual(["python: the machine runs 3.8.10; the matrix's floor is 3.9: install python 3.9 or newer"]);
+		expect(r.status).toBe(1);
+	});
+
+	it("7 — a floor row other than git's whose probe prints nothing fails, in its own name: python's", { timeout: TIMEOUT }, () => {
+		const probe = pythonFloor('');
+		const r = check(probe.overrides);
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual([
+			`python: \`${probe.shown}\` printed no version that Python (\\S+) reads; the matrix's floor is 3.9: install python 3.9 or newer`
+		]);
+		expect(r.status).toBe(1);
+	});
+
+	it("7 — a floor row other than git's whose probe machine-paths.json does not name fails, in its own name: python's", { timeout: TIMEOUT }, () => {
+		const r = check(pythonFloor(undefined).overrides);
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual([
+			'python: machine-paths.json has no executable "python", the row\'s probe, so nothing is compared with its floor 3.9: add it to machine-paths.json\'s executables'
+		]);
 		expect(r.status).toBe(1);
 	});
 
@@ -340,6 +500,77 @@ describe('JAN-TOOLCUR T0 — toolchain:check, one condition per red', () => {
 		expect(verdicts(r.out)).toEqual(['8: FAILED']);
 		expect(r.out).toContain('e2eBrowser: no revision');
 		expect(r.status).toBe(1);
+	});
+
+	// ⭐ (JAN-SONARCM S4; Design F §6, the lead's answer to (m)) A row checked by its floor names the floor its check
+	// compares, in numeric parts alone, and the probe that asks the machine its version; each missing one is refused in
+	// its own words, the whole list asserted. Each sets the row's check itself, so it reads the loader alone.
+	function floorRow(m: Json, fields: Json, drop: readonly string[] = []): Json {
+		const git = Object.assign(machineRow(m, 'git'), { check: 'floor', floor: '2.39', probe: 'git' }, fields);
+		for (const f of drop) delete git[f];
+		return m;
+	}
+
+	it('8 — a floor row with no floor is refused', { timeout: TIMEOUT }, () => {
+		const m = floorRow(matrix(), {}, ['floor']);
+		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
+		expect(verdicts(r.out)).toEqual(['8: FAILED']);
+		expect(failuresOf(r.out, '8')).toEqual(['the matrix is not usable: machine git: check "floor" names no floor']);
+		expect(r.status).toBe(1);
+	});
+
+	it('8 — a floor row whose floor has text after its numbers (2.39+) is refused', { timeout: TIMEOUT }, () => {
+		const m = floorRow(matrix(), { floor: '2.39+' });
+		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
+		expect(verdicts(r.out)).toEqual(['8: FAILED']);
+		expect(failuresOf(r.out, '8')).toEqual(['the matrix is not usable: machine git: floor is "2.39+", not a string of numeric parts such as "2.39"']);
+		expect(r.status).toBe(1);
+	});
+
+	it('8 — a floor row whose floor is written as engines writes one (>=2.39) is refused', { timeout: TIMEOUT }, () => {
+		const m = floorRow(matrix(), { floor: '>=2.39' });
+		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
+		expect(verdicts(r.out)).toEqual(['8: FAILED']);
+		expect(failuresOf(r.out, '8')).toEqual(['the matrix is not usable: machine git: floor is ">=2.39", not a string of numeric parts such as "2.39"']);
+		expect(r.status).toBe(1);
+	});
+
+	it('8 — a floor row whose floor is a number (2.39), not a string, is refused', { timeout: TIMEOUT }, () => {
+		const m = floorRow(matrix(), { floor: 2.39 });
+		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
+		expect(verdicts(r.out)).toEqual(['8: FAILED']);
+		expect(failuresOf(r.out, '8')).toEqual(['the matrix is not usable: machine git: floor is 2.39, not a string of numeric parts such as "2.39"']);
+		expect(r.status).toBe(1);
+	});
+
+	it('8 — a floor row with no probe is refused', { timeout: TIMEOUT }, () => {
+		const m = floorRow(matrix(), {}, ['probe']);
+		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
+		expect(verdicts(r.out)).toEqual(['8: FAILED']);
+		expect(failuresOf(r.out, '8')).toEqual(['the matrix is not usable: machine git: check "floor" names no probe']);
+		expect(r.status).toBe(1);
+	});
+
+	// (JAN-SONARCM S4) The loader's floor-row rules are the row's too, as condition 7's are (R16A-2's general form):
+	// python's row, set to a floor check with no floor, is refused in its own name.
+	it("8 — a floor row other than git's with no floor is refused, in its own name: python's", { timeout: TIMEOUT }, () => {
+		const m = matrix();
+		machineRow(m, 'python').check = 'floor';
+		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
+		expect(verdicts(r.out)).toEqual(['8: FAILED']);
+		expect(failuresOf(r.out, '8')).toEqual(['the matrix is not usable: machine python: check "floor" names no floor']);
+		expect(r.status).toBe(1);
+	});
+});
+
+// ⭐ (JAN-SONARCM S4; Design F §6, the lead's answer to (m)) One floor, two readers: the Sonar records' reader refuses a
+// git below GIT_FLOOR, and the matrix's git row is checked by the same floor through the git probe, as
+// verif/sonar-records.test.ts holds the expected kinds' SonarJS to the matrix's pin. The matrix is read by the loader
+// `toolchain:check` reads it with.
+describe("JAN-SONARCM S4 — the git floor, one value for the matrix and the Sonar records' reader", () => {
+	it("GIT FLOOR TIE — the matrix's git row is checked by its floor, GIT_FLOOR, through the git probe", () => {
+		const git = parseMatrix(real('scripts/toolchain/matrix.json')).machine.find((t) => t.component === 'git');
+		expect({ check: git?.check, floor: git?.floor, probe: git?.probe }).toEqual({ check: 'floor', floor: GIT_FLOOR, probe: 'git' });
 	});
 });
 

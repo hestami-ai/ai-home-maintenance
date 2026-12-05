@@ -128,8 +128,16 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
  * files had landed since the last raise and nothing prompted one, the stale-low floor this note warns of, found again
  * by the act of raising it (the roadmap asks for "the measured population, as its comment asks"). This increment adds
  * `verif/toolchain.test.ts`. The floor is set to the population.
+ *
+ * ⚠ 119 -> 139 (2026-12-05, JAN-SONARCM S4's code commit): measured before this increment the population was 125, not
+ * 119 — six files had landed since the last raise (`verif/context-pair-census`, `verif/mutants-scope-change-set`,
+ * `verif/sonar-compare`, `verif/sonar-exceptions`, `verif/sonar-records` and `verif/sonar-runner`, `.test.ts` each) and
+ * nothing prompted one, the stale-low floor this note warns of, found a third time by the act of raising it. This
+ * increment adds fourteen, the records tests' area files (the S4 build plan's Q2): `verif/sonar-records-attribute`,
+ * `-bun`, `-fit`, `-guard`, `-holders`, `-prescan`, `-q5a`, `-q5b`, `-q5c`, `-q5d`, `-register`, `-runfolder`, `-stray`
+ * and `-write` (`.test.ts` each). The floor is set to the population.
  */
-const VERIF_TEST_FLOOR = 119;
+const VERIF_TEST_FLOOR = 139;
 
 /**
  * The root commands JPWB owns, salvaged from `assertJpwbRequiredRootCommands`. ⚠ That list has 34 names and

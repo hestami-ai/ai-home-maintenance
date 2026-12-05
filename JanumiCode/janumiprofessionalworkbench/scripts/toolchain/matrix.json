@@ -684,10 +684,11 @@
 		{
 			"component": "git",
 			"group": "host tools (G12)",
-			"check": "none",
+			"check": "floor",
+			"floor": "2.39",
 			"observed": "2.53.0.windows.1",
 			"date": "2026-11-16",
-			"detail": "git on PATH.",
+			"detail": "git on PATH, checked by its floor, 2.39 (condition 7): the oldest git measured to answer every command the Sonar records' check asks as it says (JAN-SONARCM Design F §6; the lead's answer to (m), 2026-11-21: it extends D-9). A lower floor needs its own measurement. GIT_FLOOR in scripts/sonar/baseline-history.ts is the same floor, held to this row by a test.",
 			"probe": "git"
 		},
 		{

@@ -40,8 +40,8 @@ folder> --all` analyses every file of `scripts/sonar/scope-census.json`, which `
 writes from `sonar-project.properties`; `--files <list>` analyses named census files. The runner
 refuses (exit 2) an engine other than the matrix's pins, a rule set the engine cannot run, a server
 whose echo of the rules, the scope settings or the tsconfigs differs from what it was given, and a used folder.
-Each run writes into a new, empty folder (`--resume` reuses a result only for unchanged bytes), so a
-stale ledger can no longer skip files in silence: a listed file with no fresh result is named, exit 4.
+Each run writes into a new, empty folder (`--resume` reuses a judged result only, for unchanged bytes), so
+a stale ledger can no longer skip files in silence: a listed file with no fresh result is named, exit 4.
 
 Machine paths come from `scripts/toolchain/machine-paths.json` (profile-relative) and the engine's
 versions from the matrix's Sonar rows, which `toolchain:check` and the runner check; so the 2026-08-20
@@ -167,8 +167,8 @@ the rule set and the census by their hashes):
 - `bun run sonar:census` after a file in `packages/`, `apps/`, `verif/` or `scripts/` is added, removed
   or renamed; `verif/sonar-runner.test.ts` fails, naming the file, until the census is rewritten.
 - `bun run sonar:scan -- --out <new folder> --all` for a full sweep; `--files <list>` (paths, one per
-  line) for named census files; `--resume` to reuse an earlier run's results in that folder for files whose
-  bytes, engine, rule set and census are unchanged; `--rules <file>` for a control rule set (recorded).
+  line) for named census files; `--resume` to reuse an earlier run's judged results in that folder for files
+  whose bytes, engine, rule set and census are unchanged; `--rules <file>` for a control rule set (recorded).
 - `bun run sonar:compare -- <before folder> <after folder> [--files <list>] [--fail-on-introduced]`: what
   a change cleared and introduced, matched per file by rule and message. It refuses runs under different
   engines or rule sets (J3) and a run that does not record its engine, rule set or census (J2).
@@ -194,12 +194,12 @@ entry (§1).
 vendor-controlled code, or a demonstrated conflict with a higher-order requirement; never convenience or
 silence (§5). Fix it when a safe, coherent fix exists.
 
-**The register entry.** In `docs/operations/sonar-exceptions.json`, under the next free id (`EXC-` and three
-digits), with §7.4's fields: `tool` (`SonarJS`); `rule`, the engine's key (`typescript:S3776`, which the
-committed rule set must hold) and `eslintName`, the name the marker uses; `finding`, the engine's message;
-`locations`, each file and how many markers cite the entry there; `why`, `risk` and `controls`; `approval`;
-`owner`; and `term`: `temporary`, and when it is true a `removal` condition, a `review` date or an `expiry`
-date (`YYYY-MM-DD`). Each text is one line.
+**The register entry.** In `docs/operations/sonar-exceptions.json`, under the id
+`bun run sonar:sweep -- --next-id` prints (§9; `EXC-` and three digits), with §7.4's fields: `tool` (`SonarJS`);
+`rule`, the engine's key (`typescript:S3776`, which the committed rule set must hold) and `eslintName`, the name
+the marker uses; `finding`, the engine's message; `locations`, each file and how many markers cite the entry
+there; `why`, `risk` and `controls`; `approval`; `owner`; and `term`: `temporary`, and when it is true a
+`removal` condition, a `review` date or an `expiry` date (`YYYY-MM-DD`). Each text is one line.
 
 **The approval.** A ruling in the decision register (`docs/canon/JPWB-REG-005 Decision and Divergence
 Register.md`), named in `approval.ruling`, whose text names the entry's id: a `SPONSOR RULING`
@@ -221,10 +221,10 @@ segment, so any directive can silence a Sonar rule. And no `NOSONAR`: the engine
 starts with it, in any case, and silences every rule on its line, while the committed rule set does not
 hold S1291, the rule that would report it, so only this check sees one.
 
-**Files whose bytes a test pins.** A finding there takes no marker. Its entry gives `pinned` (the file and
-its number of findings) instead of `locations`, and the file lies under a folder the register's
-`pinnedFolders` declares, with the test that pins it and the pin's words, which the check finds in that
-test. The engine baseline holds the count (JAN-SONARCM D-4).
+**Files whose bytes a test pins.** A finding there takes no marker. Its entry gives `pinned` (the file, its line as
+it reads, `code`, and its number of findings) instead of `locations`, and the file lies under a folder the register's
+`pinnedFolders` declares, with the test that pins it and the pin's words, which the check finds in that test. The
+engine baseline holds those findings while the entry's term runs (JAN-SONARCM D-4; §9).
 
 **Commands**, from the JPWB root:
 - `bun run sonar:exceptions` writes `docs/operations/sonar-exceptions.md` from the register, and writes
@@ -240,45 +240,182 @@ X1, which converts them into markers with entries; they are not a form to copy.
 
 ## 9. The sweep and the engine baseline (JAN-SONARCM S4)
 
-A **sweep** is one run of the engine over the whole scope. The **engine baseline**,
-`verif/floors/sonar-engine.baseline.json`, holds what the first sweep found, as a count per file and rule key that may
-only fall (JAN-SONARCM D-4; roadmap S4). Its register entry is `BASE-001`, in `sonar-exceptions.json`'s `baselines`,
-approved by the sponsor's ruling of 2026-11-18.
+A **sweep** is one run of the engine over the whole scope, and its **record** is the evidence of what it found. The
+**engine baseline**, `verif/floors/sonar-engine.baseline.json`, is computed from the records (JAN-SONARCM D-4 and its
+Appendix D, S4's Design F; roadmap S4): it lists each finding it holds by its rule and the text of its line, so a
+rename, a merge or a revert, which carries the line, changes nothing (the sponsor's ruling of 2026-11-19, REG-D-188).
+Its register entry is `BASE-001`, in `sonar-exceptions.json`'s `baselines`, approved by the sponsor's ruling of
+2026-11-18 as the count S4's recorded sweep measures (REG-D-185), and naming that sweep's record in its `record`.
+Nobody edits the baseline or the cycle lines below by hand: the sweep and `--fit` write them, and the check names a
+hand edit, red.
+
+**A finding's identity.** Its rule, the RSPEC id after the engine key's colon (`typescript:S6551` and
+`javascript:S6551` are one rule), and its code: the text of its line, as the runner sent it to the engine, split at CR
+LF, a lone CR and LF, with every white-space character removed. Its message, file, line number and column are kept and
+shown, never judged.
+
+**The record.** Each sweep writes one folder, `docs/operations/sonar-cycles/sweep-<date>-<commit8>/` (the UTC day the
+sweep started, and the first 8 digits of the commit it swept), holding exactly four files: the runner's `run.json` and
+`results.json` (the run schema `jpwb-sonar-run/5`: each finding with its `code`, each file not analysed with its
+`kind` and the server's own words), its own `sweep.json` (`jpwb-sonar-sweep/1`: what it found of each identity, what
+it kept in a file it could not analyse, the pinned exceptions it expired, the marked ones past their term, and its
+numbers), and a README for people. Each server text is redacted as the sweep writes it: the checkout's root becomes
+`<root>`, the home folder `<home>`, and from where any other machine path or one of the account's names begins to the
+end of its line, `<machine path>`. The runner keeps the texts as the server gave them in its own run folder,
+`.sonar-remediation/sweeps/<run>/`, which git ignores; nothing under it is ever staged. A record that a commit in
+`HEAD`'s history added is evidence for good: no revert, merge or deletion takes it away. It counts when it is proper:
+strict UTF-8, in its schema's form, which is fixed for `/1`, so that no genuine record turns improper later.
+
+**The held count.** A finding is held only as many times as every proper record found it, or kept it in a file that
+sweep could not analyse, less each pinned exception a record has expired: for each identity, the least that any
+proper record found and kept of it, less the count each distinct expired pin names, never below 0. One more record can
+only lower a count. The baseline holds each identity held at least once, with where the last sweep found it; the
+approved record (BASE-001's, the one proper, whole first record); the last sweep (the newest record in `HEAD`'s tree),
+whose date the monthly step's due date comes from; and the files that sweep did not analyse.
 
 **Commands**, from the JPWB root:
-- `bun run sonar:sweep -- --first` sweeps the tree and writes the first baseline, only where none exists.
-- `bun run sonar:sweep -- --write` sweeps the tree, writes the falls, and reports each rise as a new finding, to be
-  fixed or excepted; it never writes a rise. It refuses to write under another engine, rule set or scope settings:
-  that is a re-baseline, which needs its own ruling.
-- `bun run sonar:sweep -- --prune`, without the engine, drops a deleted file's entries and moves a renamed file's.
-  Deleting or renaming a file that holds findings needs it in the same commit: until then
-  `verif/sonar-records.test.ts` names the file and the command.
+- `bun run sonar:sweep -- --first` is BASE-001's sweep, run once, by S4's data commit: its record's findings are the
+  baseline exactly. It is refused once any proper record exists, and while a ref, a worktree or a stash entry holds a
+  proper first record that `HEAD`'s history lacks, each holder named with its own way out (stash entries dropped one by
+  one, highest number first; a remote-tracking ref by `git push <remote> --delete <branch>`, then `git fetch --prune`,
+  on the sponsor's word, each time, since a deletion on the origin is an outward act).
+- `bun run sonar:sweep -- --write` sweeps the tree and writes its record, then the baseline and the cycle lines below
+  as every record now gives them. A finding the records do not hold is reported NEW, with every place of it, to be
+  fixed or excepted (§8); it is never held. A fall of a finding this sweep does not newly expire, whose places in the
+  last sweep's record are all in files whose bytes did not change, is reported apart: another file or the build
+  changed. The monthly sweep is a `--write`, and so is a package's own, on its last commit, after it has merged the
+  main line's tip.
+- `bun run sonar:sweep -- --fit`, with no scan, after a merge, a revert or a deletion has been committed: it puts back
+  each record folder `HEAD`'s tree should hold, from the newest commit that holds it whole (`git restore`, with no
+  overlay), writes the baseline and the cycle lines, stages what it wrote, and prints each path; then commit it. It
+  refuses, first, the environment the check refuses (git older than 2.39, a shallow, partial or grafted clone, the
+  JPWB root moved or renamed in case); then during an operation, named alone with its own way out (a merge, a squash,
+  a cherry-pick or a revert, a rebase, or several picks or reverts in progress); on a sparse checkout that leaves out
+  the page, the baseline or the records folder; while the record folders hold any change, each named with the check's
+  way out; and while this page lacks its two markers, or holds an edit outside them that is not staged.
+- `bun run sonar:sweep -- --next-id`, with no scan, prints the id a new exception takes (§8): one more than the
+  highest that the register, any version of it in `HEAD`'s history, or any proper record holds, so that one line never
+  hands out an id twice. It is refused as `--fit` refuses its environment, and past `EXC-999`.
+- `bun run sonar:sweep -- --redact`, with no scan, clears a machine path the check finds in a committed record: it
+  rewrites each `run.json`, `results.json` and `README.md` the check names, by the sweep's one redaction, never a
+  `sweep.json` (a machine path in its path fields makes the record not proper: `git rm -r` its folder), and stages what
+  it wrote; then commit it. It is refused as `--fit` is. A leak once committed stays in the history: tell the lead.
+- `--report=<file>`, with any of them, also writes what the command did there, as JSON: written (with its record),
+  refused (marked when it came after the scan, or is a defect of the sweep), not as the rules expect, nothing
+  analysable, or crashed. The monthly step reads it in place of the exit code.
 
-**What a sweep does.** It runs on a clean, committed tree, after `bun run build` (a workspace package's types come
-from its built `dist`), with the runner (§7) over the whole census, into a new folder under
-`.sonar-remediation/sweeps/`, which git ignores: the server's log holds machine paths. Its record,
-`sonar-cycles/sweep-<date>/`, keeps the runner's `run.json` and `results.json`, each message with the checkout's path
-written as `<root>`, and a README. One line under the marker below lists each record.
+**Before the scan**, which takes about 25 minutes, a sweep refuses, in this order: the environment the check refuses
+(git older than 2.39, a shallow, partial or grafted clone, the JPWB root moved or renamed in case, and a sparse
+checkout that leaves out the page, the baseline or the records folder); then an operation or a bisect in progress,
+named alone, each with its own way out, "finish it first: a record names a commit" (the lead's ruling of 2026-11-29);
+a scope file with the assume-unchanged or skip-worktree bit; any uncommitted path, "commit it, or `git checkout HEAD --
+<it>`" (the baseline and this page count only when their text, read as LF, differs from `HEAD`'s); a stale census; the
+check (below) red, any clause; a folder of today's record name already in the work tree; a census path or scope
+setting that is not a repository path; an ignore rule that would leave a file of the record out of its commit; an
+engine, rule set or scope settings that are not the approved record's (a re-baseline, which needs its own ruling and
+its own package, D-4); no account name the redaction can use; a record of today's name; `--first` or `--write` where
+the records forbid it (above); and this page without its two markers.
 
-**What is analysed.** A file counts as analysed only when the JS/TS analyzer's own line names it and no parse failure
-does: the server logs "Analysis detected 0 issues" for a file it dropped too (S4's probes, 2026-11-18). A sweep
-expects, by rule, not to analyse three kinds of file, and records each as not analysed, never as clean (J4): a file
-over the server's 5 MiB (today `scripts/mutants/ledger.ts`, until JAN-SONARCM S7 splits it), a declaration file
-(`*.d.ts`, which SonarJS leaves out by default), and a file over SonarJS's 1,000,000 bytes. Any other file not
-analysed, a parse failure among them, fails the sweep; a new kind of reason needs a register entry.
+**What is analysed.** A file counts as analysed only when the JS/TS analyzer's own line names it and no failure line
+does ("Failed to parse file", "Failed to analyze file", or "Failed to save issue in", which drops one finding), and
+when the JS/TS analysis it was in neither failed as a whole ("Failure during analysis", "Failed to get response from
+analysis", "Received error from analyzer runtime", or SonarLint's "Error executing sensor" for the JS/TS sensor) nor
+skipped its result ("Skipping analysis result for unknown file path"): the server logs "Analysis detected 0 issues"
+for a file it dropped or failed on too (S4's probes, 2026-11-18, and its three reviews). A line that names no file
+counts for each file the analysis it comes in lists, or, for an empty list, the file open when it began. A line ending
+an analysis counts for the file that analysis began with, never for another file open by then. A sweep expects, by
+rule, not to analyse three kinds of file, and records each as not analysed, never as clean (J4): a file over the
+server's 5 MiB (today `scripts/mutants/ledger.ts`, until JAN-SONARCM S7 splits it), a declaration file (`*.d.ts`, which
+SonarJS leaves out by default), and a file over SonarJS's 1,000,000 bytes; each judged by the runner's `kind`, never by
+words. Any other file not analysed, a parse failure or a timeout among them, is not as the rules expect: the sweep
+writes nothing and exits 4, and the runner's own folder keeps the run for the managing agent. A new kind of skip needs
+its own rule beside the three, with its ruling, or a fix to the file. A runner or a build that fails is no refusal: the
+sweep exits 5, crashed, and the next gate tries again.
 
-**Expiry.** The sweep reports an exception whose `term.expiry` is before its date: each marked site is a new finding,
-and a pinned entry's findings are no longer held.
+**After the scan.** A path changed while the scan ran refuses the sweep, as the worktree's doing. The sweep writes
+nothing until its own output passes the record's machine-path guard and its own PROPER and WHOLE: a failure is a
+defect of the sweep. Then it writes the record, renamed into place from its run folder (tried again for 10 seconds
+while another process, a virus scanner or an indexer, holds a file open), then the baseline and the page, each written
+beside itself and renamed into place. If the record's rename still fails, the report names the checked record in the
+run folder: move it into place by hand, commit it, then `--fit`, then commit what it staged. A crash before that
+rename leaves nothing the check reads.
+
+**Exceptions past their term** (§8). A pinned entry, for a file whose bytes a test pins, names its finding's path,
+rule and line; the baseline holds that finding while the entry's term runs. The first `--write` past its expiry lists
+the whole pin in its record, and from then on the finding is held no more, and reported new: for good, since a later
+ruling cannot hold it again (the sponsor's ruling of 2026-11-21, "Accept the limit"). The entry may stay as that record
+gives it, or go; it is never renewed, re-filed, raised or pointed elsewhere, and its id takes no new exception (the
+check's rule R-EXP, whose red names the way back). Each finding BASE-001 found can be pinned once at most (R-RUN). A
+term binds as each line's register holds it at that line's `--write`: renew an entry, under a ruling that names the new
+date, before the first `--write` past its term, and on the main line. A marked entry past its term: each of its marked
+sites is a new finding at each sweep. What a sweep leaves a running entry (a count it names above what was found, or a
+finding the baseline holds fewer of) is listed in its report's notes and the monthly banner, and fails nothing. A
+sweep never turns the register rules red; a register edit can, and so can a merge of two lines that git merges
+cleanly (one line's edit of a pin near its term meeting the other line's `--write` past it).
+
+**The check** (the CONTROL: `verif/sonar-records.test.ts`, in `gate:fast`) recomputes the records' evidence from git's
+history and requires the tree to agree; each red names its own way out. Before the first sweep there is no record, no
+baseline and no BASE-001. Once a record exists: the baseline and BASE-001; each record folder of `HEAD`'s tree proper,
+whole and as a commit added it, and every proper, whole record `HEAD`'s history added still there; exactly one proper,
+whole first record; the baseline's blocks and text, and the cycle lines between the markers below, as the records
+give them (CR LF read as LF); the register's rules. Always: S5's form and join (§8), no machine path in any record or
+`sweep-*` folder, the attributes the JPWB `.gitattributes` gives the baseline, this page and cycle 6's five custody
+files (read by git's own answer), and the runner's folder ignored, with nothing under it in the index, `HEAD`'s tree or
+its history.
+
+**A sweep's output is committed in its own commit,** by its paths: the record folder, the baseline and this page.
+Never `git add -A`, which drops an ignored file in silence. The check tells apart each record folder left uncommitted
+in the work tree: this tree's own output ("commit it"); a stray, from a commit no local line holds, another clone or a
+second first record ("delete the folder; never commit it"); or another line's sweep ("commit it on its swept commit",
+then bring that commit to its line). Probe sweeps run in a separate clone.
+
+**Git operations**, read through the rules (Design F §7):
+- A rename, a move or a folder's rename: the line goes with the file; nothing to do. A deleted file's findings stay
+  held until the next sweep finds them gone. A fix reverted, or a file put back by hand: the record after the fix
+  bounds it, and the next sweep reports it new.
+- A merge: each line's records bound the merge. Take the baseline whole from either side (`git checkout --ours` or
+  `--theirs` of it); settle this page only in its conflicted lines, either side's lines within each conflict, and keep
+  the rest as git merged it, never the whole page from one side. Commit the merge, then `--fit`, then commit what it
+  staged. A sweep's commit reverted: its record leaves the tree and stays evidence; `--fit` puts it back.
+- A register conflict where both lines filed an entry under one id: a pin some line's record has expired is dropped
+  from the register; a pin no record has expired keeps the id only when no record lists it, and otherwise takes the id
+  `--next-id` prints, with a ruling that names it.
+- A rebase: a record goes with the commit that adds it. Never skip a sweep commit: one conflicts whenever both lines
+  swept; at the stop the check names the rebase alone; resolve it by the merge's rule above, `git rebase --continue`,
+  and once the rebase is done, `--fit` and commit. A skipped sweep commit takes its record's evidence out of `HEAD`'s
+  history, and the check cannot see the loss. Commit a sweep's output before any rebase.
+- A squash merge (`git merge --squash`): commit it; its records are then this line's evidence. Several picks or
+  reverts: `git cherry-pick --continue` at each stop, never `git commit`.
 
 **The monthly run** (the sponsor's ruling of 2026-11-18). The gate runs the sweep when it is due: `gate:tail` runs
 `bun run monthly:due` after its own steps, so only when the whole gate passed. When a month has passed since the
-baseline's last sweep (the same day of the next month, or that month's last day), on a clean, committed tree, outside
-the floor lane, with the engine installed, it runs `bun run sonar:sweep -- --write`, about 25 minutes. The sweep writes
-its record, the falls and its line below into the tree, and the session that ran the gate commits them, in their own
-commit: `bun run mutants` refuses a changed tree until then. New findings are listed, and nothing fails on them.
-Otherwise the step prints that the sweep is due and why it did not run. A claim in the clone's shared git folder stops
-a second worktree sweeping for the same due date. The step is a marked interim carrier (REG-D-012 (3)): its
-authority-transfer plan is a scheduled CI job.
+baseline's last sweep (the same day of the next month, or that month's last day), on a clean, committed tree with no
+operation or bisect in progress (named alone, before the tree's count, as the sweep names it), outside the floor lane,
+with the engine installed, it runs `bun run sonar:sweep -- --write`, about 25 minutes. The sweep writes its record, the
+baseline and its line below into the tree, and the session that ran the gate commits them, in their own commit:
+`bun run mutants` refuses a changed tree until then. New findings, and the notes on the running exceptions, are
+listed, and nothing fails on them. Otherwise the step prints that the sweep is due and why it did not run. The step
+reads what the sweep did from its report, never from its exit code. Each due date has claims in the clone's shared
+git folder, `jpwb-monthly/`: numbered files, each made only if no other has its number, and every gate reads them all,
+so two worktrees do not sweep one due date at once, unless one sweep runs past 3 hours.
+- A sweep that wrote holds its due date while its record stands, in its worktree or in any commit; so does one whose
+  claim still says running after 3 hours, where its record stands. The step looks for that record as
+  `sweep-<its day>-<its commit's 8 digits>`, or by the next day's name.
+- A sweep that was refused, or not as the rules expect, wrote nothing, and its claim holds by its cause, so that no
+  later gate pays the 25 minutes again for the same answer: the commit it was refused on, and, for files not as the
+  rules expect, every commit whose tree holds those files as they were; for files that only timed out, the machine's
+  doing, or for a defect of the sweep, which names no file, every gate for a day; for an edit or a commit made while it
+  ran, nothing. A gate on a commit without the cause tries again, so one branch's refusal cannot stop another's sweep.
+  Every later gate prints each refusal first, with its claim's file, which the managing agent removes once it is
+  resolved; one the worktree caused needs nothing, and is not printed.
+- A sweep that crashed, or left no report, lets the next gate try again; so does a step that stopped after taking its
+  claim and before its sweep began, which marks the claim failed. A sweep that crashed after its record was renamed
+  into place leaves that record untracked, and the step names it: commit the record, then `--fit`. A sweep still
+  running holds for 3 hours.
+- Git or the file system failing under the step is printed, and the step still exits 0 and does not sweep. A claim
+  file that is not JSON is named, and read as a sweep that did not finish.
+
+The step is a marked interim carrier (REG-D-012 (3)): its authority-transfer plan is a scheduled CI job.
 - **Owner:** an agent, named by the sponsor, manages what the sweep finds: new findings fixed or excepted, and the
   compatibility matrices. The currency review stays out of the gate; `bun run toolchain:review` is that agent's
   command (`docs/operations/toolchain.md`).
@@ -286,4 +423,5 @@ authority-transfer plan is a scheduled CI job.
 
 **Recorded sweeps.**
 
-<!-- recorded sweeps: `bun run sonar:sweep` appends one line below for each -->
+<!-- recorded sweeps: begin -->
+<!-- recorded sweeps: end -->

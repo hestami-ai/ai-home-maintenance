@@ -41,22 +41,22 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 512,
+		"files": 514,
 		"byRoot": {
 			"apps": 219,
 			"packages": 141,
-			"scripts": 122,
-			"verif": 30
+			"scripts": 123,
+			"verif": 31
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 491
+			".ts": 493
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
-			"excluded by **/*.test.ts": 581,
+			"excluded by **/*.test.ts": 595,
 			"excluded by **/__tests__/**": 5
 		}
 	},
@@ -532,6 +532,7 @@
 		"scripts/reviewer-qual/scoring-corpus.ts",
 		"scripts/reviewer-qual/transports.ts",
 		"scripts/slice-ledger.ts",
+		"scripts/sonar/baseline-history.ts",
 		"scripts/sonar/baseline.ts",
 		"scripts/sonar/batch-runner.cjs",
 		"scripts/sonar/census.ts",
@@ -587,6 +588,7 @@
 		"verif/reviewer-qualification-hermetic.ts",
 		"verif/reviewer-qualification-history.ts",
 		"verif/slice-ledger.ts",
+		"verif/sonar-records-fixture.ts",
 		"verif/trigger-claim-truth.ts",
 		"verif/unread-refusal-guard.ts"
 	]

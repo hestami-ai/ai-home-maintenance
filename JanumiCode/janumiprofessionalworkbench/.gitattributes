@@ -1,0 +1,4 @@
+verif/floors/sonar-engine.baseline.json text eol=lf -filter -ident -working-tree-encoding
+docs/operations/sonarqube.md text eol=lf -filter -ident -working-tree-encoding
+docs/operations/sonar-cycles/cycle-6/*.json -text -filter -ident -working-tree-encoding
+docs/operations/sonar-cycles/cycle-6/*.txt -text -filter -ident -working-tree-encoding

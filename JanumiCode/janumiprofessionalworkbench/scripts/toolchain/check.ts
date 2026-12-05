@@ -18,10 +18,13 @@
  *                     package resolves as `bun.lock` records it (I5). A peer resolved elsewhere is not judged here.
  *   5 cross-row     — the VS Code floor's Node, and the day-to-day Node, not below the Node floor.
  *   6 browser floor — Vite's `build.target` and the matrix's browser floor agree (both absent until T1c sets them).
- *   7 machine tools — the SonarLint version, found through `machine-paths.json`. Edge's row is recorded only since
- *                     T6: no lane runs it. The engine the extension bundles (its language server, SonarJS and JRE;
- *                     check 'runner', JAN-SONARCM S1) is judged by the Sonar runner at each run, not here: the
- *                     extension's version, judged here, fixes all three.
+ *   7 machine tools — the SonarLint version, found through `machine-paths.json`; and (JAN-SONARCM S4) a row checked
+ *                     by its floor (check 'floor'): git's, the oldest git measured to answer every command the Sonar
+ *                     records' check asks (Design F §6; the lead's answer to (m), which extends D-9), the version the
+ *                     row's probe reads through `machine-paths.json`'s executables compared with the floor part by
+ *                     part. Edge's row is recorded only since T6: no lane runs it. The engine the extension bundles
+ *                     (its language server, SonarJS and JRE; check 'runner', JAN-SONARCM S1) is judged by the Sonar
+ *                     runner at each run, not here: the extension's version, judged here, fixes all three.
  *   8 population    — an unreadable or empty matrix or lock, or a lock holding no matrix package, fails (I6).
  *   9 e2e browser   — (T6) the app's Playwright configs on disk are exactly the e2eBrowser row's, none names a
  *                     `channel` or an `executablePath` (so each runs Playwright's own Chromium), and the row's
@@ -44,7 +47,7 @@ import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { e2eBrowserFacts } from './e2e-browser.js';
 import { copiesOf, installedDir, parseLockfile, resolveFrom, type LockPackage, type Lockfile } from './lockfile.js';
-import { edgeInstalled, nodeOnPath, parseMachinePaths, runningBun, sonarLintInstalled, type MachinePaths } from './machine.js';
+import { edgeInstalled, executableVersion, nodeOnPath, parseMachinePaths, runningBun, sonarLintInstalled, type MachinePaths } from './machine.js';
 import { compareVersions, parseMatrix, versionParts, type MachineRow, type Matrix, type PackageRow, type StepRuntime } from './matrix.js';
 import { externalDeclarations, makeReader, parseOverrides, readManifest, workspaceDirs, type Manifest, type TreeReader } from './tree.js';
 
@@ -340,6 +343,41 @@ function sonarLintFailure(x: Inputs, observed: string): string | undefined {
 	return undefined;
 }
 
+/** Whether `compareVersions` reads the text as a version (by `versionParts`, its one reading), so it never throws here. */
+function readsAsVersion(text: string): boolean {
+	try {
+		versionParts(text);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * (JAN-SONARCM S4) A row checked by its floor: git's, whose floor is the oldest git measured to answer every command
+ * the Sonar records' check asks (Design F §6; the lead's answer to (m), 2026-11-21, which extends D-9). The version is
+ * the one the row's probe reads: its `executables` entry in `machine-paths.json`, run as `toolchain:review` runs it
+ * (git's, `git --version` read by `git version (\S+)`, gives the whole `2.53.0.windows.1`). It is compared with the
+ * floor by `compareVersions`, part by part over its leading numeric parts (2.53.0), as the Sonar records' reader
+ * compares git's answer to `git version` with GIT_FLOOR. A probe `machine-paths.json` lacks, or one that prints no
+ * version that reads as one, is its own red: nothing was compared.
+ */
+function floorFailure(x: Inputs, row: MachineRow): string | undefined {
+	const floor = row.floor ?? '';
+	const probe = row.probe ?? '';
+	const exe = x.paths.executables[probe];
+	if (exe === undefined) {
+		return `${row.component}: machine-paths.json has no executable "${probe}", the row's probe, so nothing is compared with its floor ${floor}: add it to machine-paths.json's executables`;
+	}
+	const wayOut = `the matrix's floor is ${floor}: install ${row.component} ${floor} or newer`;
+	const version = executableVersion(exe);
+	if (version === undefined || !readsAsVersion(version)) {
+		return `${row.component}: \`${[exe.command, ...exe.args].join(' ')}\` printed no version that ${exe.version} reads; ${wayOut}`;
+	}
+	if (compareVersions(version, floor) < 0) return `${row.component}: the machine runs ${version}; ${wayOut}`;
+	return undefined;
+}
+
 /** The machine rows this check judges: not the recorded-only ones, nor the engine rows the Sonar runner judges. */
 function judgedHere(row: MachineRow): boolean {
 	return row.check !== 'none' && row.check !== 'runner';
@@ -353,6 +391,7 @@ function machineTools(x: Inputs, t: Tally): string[] {
 		let failure: string | undefined;
 		if (row.component === 'edge' && row.check === 'major') failure = edgeFailure(x, row.observed);
 		else if (row.component === 'sonarlint' && row.check === 'version') failure = sonarLintFailure(x, row.observed);
+		else if (row.check === 'floor') failure = floorFailure(x, row);
 		else failure = `machine ${row.component}: the check "${row.check}" has no probe here, so it cannot be compared`;
 		if (failure !== undefined) f.push(failure);
 	}

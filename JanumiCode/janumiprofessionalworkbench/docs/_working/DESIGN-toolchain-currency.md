@@ -687,7 +687,7 @@ and the order of the first upgrades, as a preview for the roadmap.
   6. **Browser floor:** Vite's `build.target` differs from the matrix's browser floor (the roadmap chooses how:
      `vite.config.ts` reading the floor from the matrix file, or the check reading the config).
   7. **Machine tools:** a machine tool that decides gate behaviour drifted: the Edge major and the SonarLint version,
-     found through the committed machine-path config of `JAN-SONARCM` S1 (D-13).
+     found through the committed machine-path config of `JAN-SONARCM` S1 (D-13); and git below its floor (Appendix B2).
   8. **Empty population:** the matrix or the lock is empty or unreadable, or the lock holds no matrix component (I6).
 - **Why (c) over (b).** A first step fails in seconds, before any step uses the runtime and before any cached step
   (F-10). Inside an existing step it would run after earlier steps had already measured on an unrecorded runtime.
@@ -788,7 +788,7 @@ and the order of the first upgrades, as a preview for the roadmap.
   passes on today's machine. The D-8 pin-style changes that move no version (prettier, zod, vitest and
   @vitest/coverage-v8 to exact at their locked versions) land in T0 with their matrix rows. T0 also re-baselines the
   gate's own pins (§6): each change is additive at DOC-004 §7.6's judgment grain (a new step or guard, every existing
-  judgment kept), and each is recorded with its reason, as `verif/assurance-surface.test.ts:245` (~~`:226`~~ until package T0, `8cc18d7e`, added lines above it) did for `gen:check`.
+  judgment kept), and each is recorded with its reason, as `verif/assurance-surface.test.ts:253` (~~`:245`~~ until S4's code commit, and ~~`:226`~~ until package T0, `8cc18d7e`, added lines above it) did for `gen:check`.
 - **T1, split in three,** so that each package moves one coupling group (D-11) and dependency-cruiser moves before
   TypeScript (D-4). Each passes the full gate before the next starts, and each lands with its register DECISION
   entry.
@@ -1112,7 +1112,8 @@ And `toolchain:check` reads the highest extension folder, marked obsolete or not
 until that start. A put-back changes machine software every worktree shares, so it waits for the sponsor's go-ahead
 between paid runs (`:849`); a package lands between paid runs with the sponsor's go-ahead, as every toolchain landing
 does (`REG-D-180`). Until one of the two is done, `toolchain:check` fails on every branch carrying T0: since T6 the
-SonarLint version is the one machine row condition 7 judges, the others being recorded with the check kind `none` or
+SonarLint version is ~~the one machine row~~ a machine row condition 7 judges (since `JAN-SONARCM` S4 git is a second,
+against its floor: B2), the others being recorded with the check kind `none` or
 `runner`. The other observed values stay ordinary re-baselines: the Edge major, the host tools and the agent CLIs,
 recorded when the monthly review reports their drift, and the VS Code installs, which neither the check nor the review
 compares with the machine. D-9's note stands as written: SonarLint decides no `gate:fast` step's result, and condition
@@ -1126,3 +1127,17 @@ D-11's package for the "Sonar runner (machine)" coupling group, as S1b ran it, w
 carrying T0 from the IDE's update until the package lands; no SonarQube server is used (`JAN-SONARCM` D-8). Each engine
 move stays governed (`JAN-SONARCM` D-4) until the sponsor says otherwise: "for the most part" leaves room for a move
 the sponsor does not want.
+
+### B2. Condition 7 judges a second machine row: git, against its floor (2026-12-05)
+
+*Amended by the toolchain session in `JAN-SONARCM` package S4's code commit, restating S1b's sentences that condition 7
+judges one machine row (S1b's second review, GOVV-4 and EV2-3).* The lead answered S4's question (m) on 2026-11-21:
+the toolchain matrix's git row takes S4's floor, git 2.39, the oldest git measured to answer every command the Sonar
+records' check asks as S4's design says, as its check, which extends D-9. S4 built it as condition 7's check kind
+`floor` (`scripts/toolchain/matrix.ts`, `scripts/toolchain/check.ts`; `docs/operations/toolchain.md`, condition 7). So
+condition 7 judges two machine rows: the SonarLint version, as B1 says, and git against its floor. A git that updated
+itself passes while it is not below the floor, and its observed value is recorded as any other observed value, an
+ordinary re-baseline; a git below the floor, or a probe that prints no version, fails the check on every branch that
+carries S4's row until git 2.39 or newer is installed. The floor is not lowered as a re-baseline: a lower floor needs
+its own measurement. B1's sentence that SonarLint is the one machine row condition 7 judges is restated in place, its
+old words struck, and D-9's condition 7 gains git's floor at the end of its line (690), which keeps its number.

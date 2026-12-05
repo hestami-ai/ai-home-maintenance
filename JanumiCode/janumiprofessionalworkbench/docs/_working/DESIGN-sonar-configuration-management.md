@@ -319,7 +319,7 @@ JPWB:
 - `guards:export` (`package.json:41-42`) "refuses a STALE CENSUS" (`scripts/export-guard.ts:36-38`), and its
   `--baseline=<path>` flag lets a test hand it a doctored copy (`:77-80`; used at `verif/export-guard.test.ts:242-249`).
 - A test pins the whole of `gate:fast`, every step in order, `bun run lint` among them
-  (`verif/assurance-surface.test.ts:228-278`, `expect(steps).toEqual([...])`; ~~`:218-259`~~ until package T0, `8cc18d7e`, added lines above it and `toolchain:check` to it); `verif/gen-freshness.test.ts:137-138`
+  (`verif/assurance-surface.test.ts:236-286`, `expect(steps).toEqual([...])`; ~~`:228-278`~~ until S4's code commit added lines above it, and ~~`:218-259`~~ until package T0, `8cc18d7e`, added lines above it and `toolchain:check` to it); `verif/gen-freshness.test.ts:137-138`
   pins its own step's wiring.
 - The ledger names its anchors by text, not line (`verif/guard-enforcement-ledger.ts:56`), and a ruling it cites must
   exist: "`verif/mutant-ledger.test.ts` resolves it against the register" (`scripts/mutants/ledger.ts:155-157`).
@@ -821,7 +821,7 @@ to the committed tree: editing in place "edits the very thing it measures, and a
 | V-14 | The engine reads every part (D-7) | A sweep of the parts reports each as analysed; the control, a copy with one known finding seeded into a part, must report it. | Cycle 6's "returned no findings in 11 seconds" was silence, not proof (F-9). |
 | V-15 | Counts compared under one engine only; each result carries its configuration (D-4, J2, J3) | The compare tool given two records with different engine versions refuses; a record that lacks the engine version, the rule-set hash or the scope hash is refused too. | Doctored records; J3 forbids the comparison and J2 requires the fields. |
 | V-16 | Lint's population (D-2, J4) | A copy of the config that ignores `scripts/` makes the census check fail. | ESLint alone fails only on an empty population (F-7), never on a partial one. |
-| V-17 | The lint step stays wired (D-2) | A doctored `package.json` whose `lint` script lacks the suppressions location fails a new wiring test. Removing `bun run lint` from `gate:fast` is already red today (`verif/assurance-surface.test.ts:228-278`; ~~`:218-259`~~ until package T0, `8cc18d7e`). | The new test reads the root scripts the way `verif/gen-freshness.test.ts:137-138` does. |
+| V-17 | The lint step stays wired (D-2) | A doctored `package.json` whose `lint` script lacks the suppressions location fails a new wiring test. Removing `bun run lint` from `gate:fast` is already red today (`verif/assurance-surface.test.ts:236-286`; ~~`:228-278`~~ until S4's code commit; ~~`:218-259`~~ until package T0, `8cc18d7e`). | The new test reads the root scripts the way `verif/gen-freshness.test.ts:137-138` does. |
 | V-18 | Each of the 152 has one disposition (D-10, J1) | A census over the committed cycle-6 record: each of the 152 is named by exactly one Tier E package or one register entry. Two fixtures, each failing alone: a finding in neither, and a finding in both. | Red today: the per-finding list is not in the repository (F-14). |
 | V-19 | The `scripts/reviewer-qual/run.ts:276` guard keeps rejecting a malformed results file (D-10) | A results file with a JSON `null` line before the last SELECTION is rejected after the `findLast` rewrite. | A plain `findLast` rewrite accepts it and returns that SELECTION, where the `filter().at(-1)` form throws a TypeError (ES-level review, K15). The test belongs to whichever package lands the findLast group. |
 | V-20 | A run never reuses an old result (D-1, J4) | Run the runner twice on one output folder, editing a seeded file between the runs: the second run reports the edited file's new result, or reports it as not analysed, never its first result. | Today's runner resumes from `<outDir>/ledger.json` and skips files already done (`:56-60`), so it returns the first run's result (F-2). |
@@ -1055,8 +1055,8 @@ without them): in `run.json` and `results.json`, each string the guard refuses, 
 machine path begins to the end of its line in that string, and a path field or a key of `results.json` that the PATH
 test refuses, whole, each file written as the sweep writes it; in `README.md`, each line from where a machine path
 begins outside its repository paths. It stages what it wrote; then commit. A package that teaches the guard a new form of machine path runs it and commits its output with
-it. Before its scan of about 25 minutes, the sweep refuses, among other states: uncommitted paths; a merge, rebase,
-cherry-pick, revert or bisect in progress; the check red; and an engine, rule set or scope settings that are not the
+it. Before its scan of about 25 minutes, the sweep refuses, among other states: ~~uncommitted paths; a merge, rebase, cherry-pick, revert or bisect in progress;~~ right after the environment checks, a merge, rebase,
+cherry-pick, revert or bisect in progress, named alone (the lead's ruling of 2026-11-29, recorded with S4's code commit); uncommitted paths; the check red; and an engine, rule set or scope settings that are not the
 approved record's, since a re-baseline needs its own ruling (D-4). It writes only after checking its own output with
 the reader's own functions: the machine-path guard over the four files it is about to write, the account's names
 included (D.7), and PROPER and WHOLE on its own record; a failure of either is a defect of the sweep.
