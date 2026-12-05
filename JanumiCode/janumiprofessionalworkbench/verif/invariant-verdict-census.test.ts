@@ -30,8 +30,17 @@
 // different programme); the LIMB SPLIT is mechanically derived by a stated rule (`w3b-limbs.ndjson`); the
 // VERDICTS are authored BY HAND with evidence (`w3b-invariant-verdicts.ndjson`). This file compares three
 // independently-produced artifacts. **The join can be empty, and on the day it landed it very nearly was.**
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+	capabilityId,
+	deriveLimbs,
+	readCatalog,
+	type InvariantEntry
+} from '../scripts/census/derive-invariant-limbs.js';
 
 const CENSUS = new URL('../docs/tracking/census/', import.meta.url);
 const W3B = new URL('../docs/tracking/w3b/', import.meta.url);
@@ -143,8 +152,13 @@ describe('W-3b — the invariant enforcement census', () => {
 	// gave 316 — and REG-F-113 records why neither is wrong: *"prose about a status is not a status"*, two
 	// regexes over one file at one moment returning 22 and 50. The rule is the artifact; the count is pinned so
 	// that changing the rule is a visible act rather than a silent re-partition under standing verdicts.
-	it('the limb split is 307 limbs over the 62, by rule w3b-limb-split/1.0.0', () => {
-		expect(limbs.length, 'limbs derived').toBe(307);
+	// ⭐ 307 -> 309 (2026-12-04, package L17b8a), AND THE RULE DID NOT MOVE — CANON DID. D95's sentences 3 and 2,
+	// entered at the ends of STA-6's and STA-7's lines (`REG-D-208` (1)), add one piece each by this same rule:
+	// `limb:STA-6:4` and `limb:STA-7:4`, APPENDED to limbs.ndjson as its lines 308 and 309, never inserted, because
+	// verdict rows and register entries cite its lines (`REG-D-216`; design D102). The describe at the end of this
+	// file derives the split from canon again, so the next such change reddens there, not here.
+	it('the limb split is ~~307~~ ⭐ 309 limbs over the 62, by rule w3b-limb-split/1.0.0', () => {
+		expect(limbs.length, 'limbs derived').toBe(309);
 		expect(new Set(limbs.map((l) => String(l.invariant))).size, 'invariants covered').toBe(62);
 		expect(new Set(limbs.map((l) => String(l.rule)))).toEqual(new Set(['w3b-limb-split/1.0.0']));
 	});
@@ -161,18 +175,25 @@ describe('W-3b — the invariant enforcement census', () => {
 	// has REG-F-043 as the record of what a table satisfied by guesses does downstream. So it pinned the CURRENT
 	// count and let the number move only when someone landed evidence.
 	//
-	// It is 307 now, and the count reached totality by being raised 10 times against committed evidence rather
-	// than by being asserted once. That history is the claim; the number is only its residue.
+	// It is ~~307~~ ⭐ 309 now, and the count reached totality by being raised 10 times against committed evidence
+	// rather than by being asserted once. That history is the claim; the number is only its residue.
+	// ⭐ 307 -> 309 (2026-12-04): the two pieces D95's canon text adds (`limb:STA-6:4`, `limb:STA-7:4`) were
+	// verdicted as the code stands in the package that listed them (`REG-D-216`), so totality held throughout:
+	// "307/307" became "309/309", never "307/309".
 	//
 	// ⚠ AND TOTALITY HERE MEANS EXACTLY ONE THING: EVERY LIMB CARRIES A VERDICT. It does NOT mean every verdict
-	// is right — 113 of these rows were OVERTURNED by a refuter, and 30 remain UNREFUTED and are labelled as
-	// hypotheses in the data. It does NOT mean canon is enforced — 50 rows are live divergences with no filing
-	// and 62 are admissions the engine was DRIVEN into accepting. A complete census of a partly-unenforced
-	// system is a complete census, not a clean bill. Every one of those distinctions is pinned below, so no
-	// later reader can collapse "307/307" into "done".
+	// is right — ~~113~~ ⭐ 128 of these rows were OVERTURNED by a refuter, and ~~30 remain~~ ⭐ 2 are UNREFUTED and
+	// are labelled as hypotheses in the data. It does NOT mean canon is enforced — ~~50 rows are live divergences
+	// with no filing~~ ⭐ 49 rows are live divergences, every one of them filed, and ~~62~~ ⭐ 69 are admissions the
+	// engine was DRIVEN into accepting. A complete census of a partly-unenforced system is a complete census, not
+	// a clean bill. Every one of those distinctions is pinned below, so no later reader can collapse ~~"307/307"~~
+	// ⭐ "309/309" into "done".
+	// ⭐ THE COUNTS RESTATED 2026-12-04, each counted from the committed rows at this tree: `refutation`; `verdict`
+	// DIVERGENT, and its `filing`; `verdict` UNENFORCED_OBSERVED_ADMISSION. Those four were stale before package
+	// L17b8a, which added only the 2 UNREFUTED rows and 1 of the admissions; 307 moved with its two pieces.
 	it('every limb carries a verdict — the census is total', () => {
 		const verdicted = new Set(verdicts.map((v) => String(v.limb_id)));
-		expect(verdicted.size, 'limbs carrying a verdict').toBe(307);
+		expect(verdicted.size, 'limbs carrying a verdict').toBe(309);
 		expect(
 			limbs.map((l) => String(l.id)).filter((id) => !verdicted.has(id)),
 			'a limb with no verdict — totality is now the standing condition, and losing it must redden'
@@ -269,9 +290,17 @@ describe('W-3b — the invariant enforcement census', () => {
 			// `impactedObjects` (zero production callers) and the called predicate the proposal cited is that
 			// row's own FOURTH REINFORCING OBSERVATION, not the arm's carrier — the proposal was right about the
 			// class and wrong about that member.
-			UNENFORCED_OBSERVED_ADMISSION: 68,
+			// ⭐ 68 -> 69 (2026-12-04, package L17b8a): `limb:STA-6:4`, a piece canon GAINED (D95's sentence 3), not
+			// an arm that moved. DRIVEN: a successor under a third Intent is ACCEPTED by `ProposePwu` and then by
+			// `SupersedePwu` as its predecessor's successor, while `ProposePwu` refuses the sibling piece's arrangement
+			// (STA-6:3, a unit under the superseded Intent) — the arm's own evidence rule. Filed against `REG-F-711`
+			// and `REG-D-208` (facts §125.3).
+			UNENFORCED_OBSERVED_ADMISSION: 69,
 			UNENFORCED_DEAD_PREDICATE: 8,
-			UNENFORCED_NO_SHAPE: 20,
+			// ⭐ 20 -> 21 (2026-12-04, package L17b8a): `limb:STA-7:4`, canon's other new piece (D95's sentence 2).
+			// No command amends an Undertaking's objective and no field records an amendment — driven: the command
+			// is refused as an unknown type. Filed against `REG-F-695` and `REG-D-208` (facts §125.3).
+			UNENFORCED_NO_SHAPE: 21,
 			UNENFORCED_NO_SUBJECT: 5
 		});
 	});
@@ -929,7 +958,9 @@ describe('W-3b — the invariant enforcement census', () => {
 		// NEAR_MISS became REG-F-246..262 / REG-Q-063..069 — 24 entries over 21 limbs, because three limbs
 		// have halves with different FATES and are closed by a FINDING and a QUESTION together. 190 -> 229.
 		// Only two values survive: a limb is either recorded, or there was never anything to record.
-		expect(dist).toEqual({ FILED: 229, NOT_APPLICABLE: 78 });
+		// ⭐ 229 -> 231 (2026-12-04, package L17b8a): canon's two new pieces, each FILED when it was listed —
+		// `limb:STA-6:4` against `REG-F-711` and `REG-D-208`, `limb:STA-7:4` against `REG-F-695` and `REG-D-208`.
+		expect(dist).toEqual({ FILED: 231, NOT_APPLICABLE: 78 });
 
 		// ⚠ THIS IS THE MIGRATION'S WHOLE RETURN, AND IT IS A NUMBER THE OLD LADDER COULD NOT PRODUCE. The
 		// retired `DIVERGENT_UNFILED` arm read ZERO outstanding filings on the day of the split, because all 49
@@ -974,7 +1005,10 @@ describe('W-3b — the invariant enforcement census', () => {
 		// 21 -> 20 with `limb:ASR-11:3`'s move (see the distribution pin). ⚠ IT WAS NOT ONE OF THE SILENT
 		// ROWS and it carried `missing_shape` throughout, so both assertions below move together — an arm
 		// shrinking by a row that STATED its shape must not change the silent set.
-		expect(noShape.length, 'the arm').toBe(20);
+		// ⭐ 20 -> 21 (2026-12-04): `limb:STA-7:4` joins the arm (see the distribution pin), and it STATES its shape
+		// — the amendment of an objective, neither a command nor a field — so the two counts below move together
+		// again and the silent set stays empty.
+		expect(noShape.length, 'the arm').toBe(21);
 		const silent = noShape
 			.filter((v) => String(v.missing_shape ?? '').trim().length < 40)
 			.map((v) => String(v.limb_id))
@@ -1001,7 +1035,7 @@ describe('W-3b — the invariant enforcement census', () => {
 		expect(
 			noShape.filter((v) => String(v.missing_shape ?? '').trim().length >= 40).length,
 			'rows that DO state their missing shape — must equal the whole arm'
-		).toBe(20);
+		).toBe(21);
 
 		// ⚠ THE MECHANISM IS PINNED WHERE IT CAN STILL BE FALSIFIED. The old form looped over `silent` and
 		// asserted each was an OVERTURN — which is now a loop over an empty array, i.e. nothing. The claim it
@@ -1350,16 +1384,20 @@ describe('W-3b — the invariant enforcement census', () => {
 		// sibling limb; the census whose positive control returned zero; the pattern blind to shorthand writes).
 		// The rate has now been flat for three slices, which is the evidence that it is a property of the METHOD
 		// and not of the families audited.
-		// ⚠ `UNREFUTED` IS GONE — not suppressed, EMPTIED. It stood at 30 for six slices, and every one of those
-		// rows is now HELD or OVERTURNED. The label existed because REG-F-202 is the recorded case of this exact
-		// workflow's refuter half silently failing to launch, with the synthesis then producing a confident,
-		// well-cited sweep under ZERO adversarial pressure. Rather than assert the stage ran, the rows that had
-		// not faced one said so IN THE DATA until they had.
+		// ⚠ `UNREFUTED` ~~IS GONE~~ ⭐ WENT TO ZERO, AND HOLDS TWO ROWS AGAIN (below) — not suppressed, EMPTIED.
+		// It stood at 30 for six slices, and every one of those rows is now HELD or OVERTURNED. The label existed
+		// because REG-F-202 is the recorded case of this exact workflow's refuter half silently failing to launch,
+		// with the synthesis then producing a confident, well-cited sweep under ZERO adversarial pressure. Rather
+		// than assert the stage ran, the rows that had not faced one said so IN THE DATA until they had.
 		// ⚠ AND THE DEBT WAS WORTH PAYING AT EXACTLY THE RATE PREDICTED: those 30 rows came back 15 HELD / 15
 		// OVERTURNED — a 50% overturn rate, the highest of any slice in the programme, against a measured band of
 		// 25–48% and V-0's 79%. Fifteen wrong verdicts were sitting in a census that already read as complete.
-		// The vocabulary keeps UNREFUTED so a future row can be honest again; nothing occupies it today.
-		expect(tally).toEqual({ HELD: 179, OVERTURNED: 128 });
+		// The vocabulary keeps UNREFUTED so a future row can be honest again; ~~nothing occupies it today~~.
+		// ⭐ TWO ROWS OCCUPY IT FROM 2026-12-04, THE HONEST FUTURE THIS LINE KEPT ROOM FOR: `limb:STA-6:4` and
+		// `limb:STA-7:4`, the pieces D95's canon text adds, verdicted as the code stands in package L17b8a with no
+		// refuter run (`REG-D-216`; facts §126, Q8). They are hypotheses, said IN THE DATA, until a refuter faces
+		// them; package L17b8's tests verdict them again, and this tally moves with them.
+		expect(tally).toEqual({ HELD: 179, OVERTURNED: 128, UNREFUTED: 2 });
 	});
 
 	it('every OVERTURNED row records what the refuter found', () => {
@@ -1380,6 +1418,8 @@ describe('W-3b — the invariant enforcement census', () => {
 		// The roster is W-2's, the limbs are derived by rule, the verdicts are hand-authored: three origins.
 		expect(new Set(roster.map((r) => String(r.origin)))).toEqual(new Set(['census:w2-doc-extraction']));
 		expect(new Set(limbs.map((l) => String(l.rule)))).toEqual(new Set(['w3b-limb-split/1.0.0']));
+		// ⭐ ELEVEN LANES from 2026-12-04: `w3b-lane:l17b8a` verdicted the two pieces D95's canon text adds
+		// (`limb:STA-6:4`, `limb:STA-7:4`), each driven through `Engine.dispatch` (facts §125.3; `REG-D-216`).
 		expect(new Set(verdicts.map((v) => String(v.method)))).toEqual(
 			new Set([
 				'w3b-lane:v0-trial',
@@ -1391,8 +1431,282 @@ describe('W-3b — the invariant enforcement census', () => {
 				'w3b-lane:v1-orphans',
 				'w3b-lane:v2-a',
 				'w3b-lane:v2-b',
-				'w3b-lane:v2-c'
+				'w3b-lane:v2-c',
+				'w3b-lane:l17b8a'
 			])
 		);
+	});
+});
+
+// ── ⭐ THE CHECKLIST FOLLOWS CANON — design D102 (`REG-D-216`; `REG-F-710`) ──────────────────────────────────
+// Every test above reads three COMMITTED lists, and until this block nothing derived the first two again from
+// canon: the roster's canon ids (W-2, 2026-08-20) and the pieces (derived 2026-08-21). W-2's anchor law
+// (`verif/tracker-ingest.test.ts`) checks that each roster anchor still occurs in its document, never that canon
+// holds no invariant or piece the lists lack. The totality claim above held over the list of 2026-08-21, and would
+// have stayed green while canon gained a clause (`REG-F-710`: D95's sentences 3 and 2 each add a piece, to STA-6
+// and to STA-7). So the two lists are derived again here from JPWB-DOC-003 as it stands, by the census's OWN
+// reader and rule — `readCatalog`, `capabilityId` and `deriveLimbs`, imported from the script that derived them,
+// never a second parser — and a difference fails the gate until the checklist follows canon. The VERDICTS are not
+// derived, so the join of pieces and verdicts above can still fail (DESIGN §4.3).
+//
+// WHAT IS COMPARED. D102: the invariants' ids, and the pieces' ids and texts. WIDER THAN D102, THE LEAD'S RULING
+// (facts §126, Q2): each piece's `anchor_line` and `item_id`, and the roster's `anchor_text` — a stale anchor or
+// title is the checklist not following canon. NOT COMPARED: the pieces' ORDER (a new piece is APPENDED to
+// limbs.ndjson, never inserted, because verdict rows and register entries cite its lines), `derived_at`, and
+// `rule` (pinned above).
+// ⚠ THE ROSTER'S ANCHOR MUST OPEN ITS INVARIANT'S TITLE, NOT EQUAL IT. W-2's anchor law is that an anchor occurs in
+// its document — a span that locates, not a whole title — and `cap:invariant:inv-canon-per-12`'s is the first 94
+// characters of PER-12's bold title, which reads as it has since 2026-07-26, before the roster was written. Equality
+// would fail on a record that is not stale. So a title reworded inside its anchor fails here, and for the other 61,
+// whose anchors hold the whole title with its closing `.**`, any change to the title does. Ruled to stand, as
+// labelled here (facts §128, Q1).
+// THE COMMITTED SIDE IS A PARAMETER, the file's own `canon` and `limbs` by default, so that a CONTROL can pass a copy
+// of a committed list: an `item_id` is the one compared field no edit of canon can change (facts §128, Q2).
+// ⚠ `import.meta.main` IS LOAD-BEARING: the script writes limbs.ndjson behind it. Vitest's module runner sets it
+// false; were it true, importing the script would rewrite the committed list from canon before this file read it,
+// and the comparison would pass by construction.
+const ROOT = fileURLToPath(REPO);
+/** The script's own `CATALOG` (it is not exported): the document every canon roster record anchors to. */
+const CATALOG = 'docs/canon/JPWB-DOC-003 Semantic Model and Invariant Catalog.md';
+
+/** The bold run-in title an invariant's line opens with, from the census reader's own fields. */
+const boldTitle = (e: InvariantEntry): string => `**${e.id} · ${e.title}.**`;
+
+/** A list's records by id, by one definition for both sides, so canon's pieces and the committed ones read alike. */
+const byId = (list: readonly Record<string, unknown>[]) => new Map(list.map((l) => [String(l.id), l] as const));
+
+/** Ids in the default sort's order, so a difference reads the same whatever order canon or a list holds them in. */
+const sorted = (ids: Iterable<string>): string[] => [...ids].sort();
+
+/** The committed side of the comparison; each list is the file's own unless a CONTROL passes a copy of it. */
+interface CommittedSide {
+	/** The roster's canon slice, `canon` by default. */
+	readonly roster?: readonly Record<string, unknown>[];
+	/** The committed pieces, `limbs` by default. */
+	readonly pieces?: readonly Record<string, unknown>[];
+}
+
+/**
+ * What JPWB-DOC-003 at `root` holds that the committed checklist does not, and the reverse, by the census's own
+ * reader and rule (D102). Each list holds ids, sorted; `how` says of each id what differs, for a failure's message.
+ * Canon's side is always read from `root`; the committed side is the file's own lists unless the second argument
+ * passes a copy of one.
+ * ⚠ ONE COMPARISON PER LINE, each its own `const`, so that a mutant can drop any one of them alone.
+ */
+function canonDifference(
+	root: string,
+	{ roster: rosterSlice = canon, pieces: committedPieces = limbs }: CommittedSide = {}
+) {
+	const fromCanon = new Map(readCatalog(root).map((e) => [capabilityId(e), boldTitle(e)] as const));
+	const fromRoster = new Map(rosterSlice.map((r) => [String(r.id), String(r.anchor_text)] as const));
+	const derived = byId(deriveLimbs(root, 'unused').map((l) => ({ ...l })));
+	const committed = byId(committedPieces);
+	const inBoth = [...derived.keys()].filter((id) => committed.has(id));
+	const opensTitle = (id: string) => String(fromCanon.get(id)).startsWith(String(fromRoster.get(id)));
+	const invariantsAdded = [...fromCanon.keys()].filter((id) => !fromRoster.has(id));
+	const invariantsRemoved = [...fromRoster.keys()].filter((id) => !fromCanon.has(id));
+	const anchorTextChanged = [...fromRoster.keys()].filter((id) => fromCanon.has(id) && !opensTitle(id));
+	const piecesAdded = [...derived.keys()].filter((id) => !committed.has(id));
+	const piecesRemoved = [...committed.keys()].filter((id) => !derived.has(id));
+	const textChanged = inBoth.filter((id) => derived.get(id)?.text !== committed.get(id)?.text);
+	const anchorLineChanged = inBoth.filter((id) => derived.get(id)?.anchor_line !== committed.get(id)?.anchor_line);
+	const itemIdChanged = inBoth.filter((id) => derived.get(id)?.item_id !== committed.get(id)?.item_id);
+	const invariants = {
+		added: sorted(invariantsAdded),
+		removed: sorted(invariantsRemoved),
+		anchorTextChanged: sorted(anchorTextChanged)
+	};
+	const pieces = {
+		added: sorted(piecesAdded),
+		removed: sorted(piecesRemoved),
+		textChanged: sorted(textChanged),
+		anchorLineChanged: sorted(anchorLineChanged),
+		itemIdChanged: sorted(itemIdChanged)
+	};
+	const q = (v: unknown) => JSON.stringify(v);
+	const was = (id: string, f: string) =>
+		`${q(committed.get(id)?.[f])} in limbs.ndjson, ${q(derived.get(id)?.[f])} in canon`;
+	const how = [
+		...invariants.added.map((id) => `${id}: in canon, ${q(fromCanon.get(id))}, and not in the roster`),
+		...invariants.removed.map((id) => `${id}: in the roster, ${q(fromRoster.get(id))}, and not in canon`),
+		...invariants.anchorTextChanged.map(
+			(id) => `${id}: the roster's anchor_text ${q(fromRoster.get(id))} does not open canon's title ${q(fromCanon.get(id))}`
+		),
+		...pieces.added.map(
+			(id) => `${id}: in canon at line ${q(derived.get(id)?.anchor_line)}, ${q(derived.get(id)?.text)}, and not in limbs.ndjson`
+		),
+		...pieces.removed.map((id) => `${id}: in limbs.ndjson, ${q(committed.get(id)?.text)}, and not in canon`),
+		...pieces.textChanged.map((id) => `${id}: text ${was(id, 'text')}`),
+		...pieces.anchorLineChanged.map((id) => `${id}: anchor_line ${was(id, 'anchor_line')}`),
+		...pieces.itemIdChanged.map((id) => `${id}: item_id ${was(id, 'item_id')}`)
+	];
+	return { invariants, pieces, how };
+}
+
+type Difference = ReturnType<typeof canonDifference>;
+
+/** The failure's message: every id that differs, and how. */
+const report = (d: Difference): string =>
+	['JPWB-DOC-003 and the committed checklist differ (D102):', ...d.how].join('\n');
+
+/** The lists alone, without the message. */
+const lists = (d: Difference) => ({ invariants: d.invariants, pieces: d.pieces });
+
+const union = (a: readonly string[], b: readonly string[] = []): string[] => sorted(new Set([...a, ...b]));
+
+/** HEAD's difference with a CONTROL's own effect joined to the lists it names: all a copy holding that one edit may give. */
+const plus = (
+	head: Difference,
+	own: { invariants?: Partial<Difference['invariants']>; pieces?: Partial<Difference['pieces']> }
+): ReturnType<typeof lists> => ({
+	invariants: {
+		added: union(head.invariants.added, own.invariants?.added),
+		removed: union(head.invariants.removed, own.invariants?.removed),
+		anchorTextChanged: union(head.invariants.anchorTextChanged, own.invariants?.anchorTextChanged)
+	},
+	pieces: {
+		added: union(head.pieces.added, own.pieces?.added),
+		removed: union(head.pieces.removed, own.pieces?.removed),
+		textChanged: union(head.pieces.textChanged, own.pieces?.textChanged),
+		anchorLineChanged: union(head.pieces.anchorLineChanged, own.pieces?.anchorLineChanged),
+		itemIdChanged: union(head.pieces.itemIdChanged, own.pieces?.itemIdChanged)
+	}
+});
+
+describe('W-3b — the checklist follows canon: its two lists derived again from JPWB-DOC-003 (D102)', () => {
+	it("the canon invariants derived from JPWB-DOC-003 at HEAD are the roster's canon ids, none added and none removed, each roster anchor_text opening its title", () => {
+		const d = canonDifference(ROOT);
+		expect(d.invariants, report(d)).toEqual({ added: [], removed: [], anchorTextChanged: [] });
+	});
+
+	it('the pieces derived from JPWB-DOC-003 at HEAD by rule w3b-limb-split/1.0.0 are the committed pieces, id for id, and text, anchor_line and item_id for each', () => {
+		const d = canonDifference(ROOT);
+		expect(d.pieces, report(d)).toEqual({
+			added: [],
+			removed: [],
+			textChanged: [],
+			anchorLineChanged: [],
+			itemIdChanged: []
+		});
+	});
+
+	// ── THE CONTROLS, each on a copy of the catalog in a temporary folder (`readCatalog` takes a root) ──────────
+	// Each asserts its OWN edit exactly and everything else RELATIVE to HEAD's own difference (facts §126, Q3), so
+	// that when canon moves ahead of the checklist — D102's order: this test, then canon, then the pieces — only the
+	// two tests above redden, and each copy's red is its edit alone. The removal is the one that reaches the two
+	// "removed" directions: neither the changed statement nor the added invariant removes anything (Q4). The
+	// unchanged copy shows that copying adds no difference of its own (Q4).
+	// ⭐ AND TWO MORE, SO THAT NO COMPARISON STANDS WITHOUT A CONTROL (facts §128, Q2): a title changed in a copy
+	// reaches the anchor comparison, which nothing above did; and a copy of the COMMITTED pieces with one `item_id`
+	// altered reaches the item comparison, which no copy of canon can reach. The added invariant's moved line is
+	// what reaches `anchor_line`.
+	let copies = '';
+	beforeAll(() => {
+		copies = mkdtempSync(join(tmpdir(), 'jpwb-w3b-canon-'));
+	});
+	afterAll(() => {
+		rmSync(copies, { recursive: true, force: true });
+	});
+
+	/** A copy of the catalog under `copies/<name>`, its lines edited; returns the copy's root. */
+	const copyOf = (name: string, edit: (lines: readonly string[]) => string[]): string => {
+		const root = join(copies, name);
+		const path = join(root, CATALOG);
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, edit(readFileSync(join(ROOT, CATALOG), 'utf8').split('\n')).join('\n'));
+		return root;
+	};
+
+	/** `lines` with the one line opening `opening` replaced: a CONTROL whose edit cannot land is red, never vacuous. */
+	const withLine = (lines: readonly string[], opening: string, by: (line: string) => string[]): string[] => {
+		const at = lines.flatMap((l, i) => (l.startsWith(opening) ? [i] : []));
+		expect(at, `the catalog has one line opening ${opening}`).toHaveLength(1);
+		const i = at[0]!;
+		const replacement = by(lines[i]!);
+		expect(replacement, `the CONTROL's edit changes the line opening ${opening}`).not.toEqual([lines[i]]);
+		return [...lines.slice(0, i), ...replacement, ...lines.slice(i + 1)];
+	};
+
+	it("CONTROL — a statement changed in a copy of the catalog fails the comparison, naming the one piece it changes, and nothing beyond HEAD's difference", () => {
+		const head = canonDifference(ROOT);
+		const copy = canonDifference(
+			copyOf('statement-changed', (lines) =>
+				withLine(lines, '**LYR-1 · ', (l) => [l.replace('a Representation is not', 'a Representation is never')])
+			)
+		);
+		expect(lists(copy)).toEqual(plus(head, { pieces: { textChanged: ['limb:LYR-1:2'] } }));
+		expect(copy.how, 'the message says how the piece changed').toContain(
+			'limb:LYR-1:2: text "a Representation is not the thing represented;" in limbs.ndjson, ' +
+				'"a Representation is never the thing represented;" in canon'
+		);
+	});
+
+	// AUT-2 is the catalog's last invariant, so a line put before its own moves its three pieces' anchors and no other.
+	it("CONTROL — an invariant added to a copy of the catalog fails the comparison, naming its id, each piece it adds and each anchor it moves, and nothing beyond HEAD's difference", () => {
+		const head = canonDifference(ROOT);
+		const added =
+			'**CTL-1 · A control invariant, added to a copy of the catalog.** ' +
+			'Its first piece is long enough to stand alone; its second piece follows the semicolon.';
+		const copy = canonDifference(
+			copyOf('invariant-added', (lines) => withLine(lines, '**AUT-2 · ', (l) => [added, l]))
+		);
+		expect(lists(copy)).toEqual(
+			plus(head, {
+				invariants: { added: ['cap:invariant:inv-canon-ctl-1'] },
+				pieces: {
+					added: ['limb:CTL-1:1', 'limb:CTL-1:2'],
+					anchorLineChanged: ['limb:AUT-2:1', 'limb:AUT-2:2', 'limb:AUT-2:3']
+				}
+			})
+		);
+	});
+
+	// The line is blanked rather than deleted, so no other line moves and the removal is all the copy differs by.
+	it("CONTROL — an invariant removed from a copy of the catalog fails the comparison, naming its id and each of its pieces, and nothing beyond HEAD's difference", () => {
+		const head = canonDifference(ROOT);
+		const copy = canonDifference(copyOf('invariant-removed', (lines) => withLine(lines, '**PER-11 · ', () => [''])));
+		expect(lists(copy)).toEqual(
+			plus(head, {
+				invariants: { removed: ['cap:invariant:inv-canon-per-11'] },
+				pieces: { removed: ['limb:PER-11:1', 'limb:PER-11:2'] }
+			})
+		);
+	});
+
+	it("CONTROL — an unchanged copy of the catalog gives exactly HEAD's difference", () => {
+		expect(canonDifference(copyOf('unchanged', (lines) => [...lines]))).toEqual(canonDifference(ROOT));
+	});
+
+	// REL-4's roster anchor holds its whole title, closing `.**` included, so a reworded title no longer opens with it
+	// (PER-12's, a 94-character span, would not do: a change past its span is the one the opening check cannot see).
+	it("CONTROL — a title changed in a copy of the catalog fails the comparison, naming that invariant's anchor_text, and nothing beyond HEAD's difference", () => {
+		const head = canonDifference(ROOT);
+		const copy = canonDifference(
+			copyOf('title-changed', (lines) =>
+				withLine(lines, '**REL-4 · ', (l) => [
+					l.replace('The traceability spine is continuous.**', 'The traceability spine is always continuous.**')
+				])
+			)
+		);
+		expect(lists(copy)).toEqual(plus(head, { invariants: { anchorTextChanged: ['cap:invariant:inv-canon-rel-4'] } }));
+		expect(copy.how, 'the message says how the anchor differs').toContain(
+			'cap:invariant:inv-canon-rel-4: the roster\'s anchor_text "**REL-4 · The traceability spine is continuous.**" ' +
+				'does not open canon\'s title "**REL-4 · The traceability spine is always continuous.**"'
+		);
+	});
+
+	// No edit of canon can change an `item_id`: a piece's id and its `item_id` come from one catalog entry. So this
+	// CONTROL alters the COMMITTED side, a copy of the pieces, and reads canon as it stands. The altered id is one the
+	// roster holds, the case the join test above ("every limb hangs off a roster id that exists") cannot see.
+	it("CONTROL — an item_id changed in a copy of the committed pieces fails the comparison, naming that piece, and nothing beyond HEAD's difference", () => {
+		const head = canonDifference(ROOT);
+		const piece = 'limb:LYR-1:1';
+		expect(
+			limbs.filter((l) => String(l.id) === piece).map((l) => l.item_id),
+			'the piece the CONTROL alters, as committed'
+		).toEqual(['cap:invariant:inv-canon-lyr-1']);
+		const altered = limbs.map((l) => (String(l.id) === piece ? { ...l, item_id: 'cap:invariant:inv-canon-lyr-2' } : l));
+		const copy = canonDifference(ROOT, { pieces: altered });
+		expect(lists(copy)).toEqual(plus(head, { pieces: { itemIdChanged: [piece] } }));
 	});
 });

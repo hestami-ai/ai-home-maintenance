@@ -4,7 +4,7 @@ title: Semantic Model and Invariant Catalog
 layer: Semantic Model
 settledness: HYPOTHESIS
 status: OPERATIVE — ratified as drafted (wholesale interim, REG-D-010, 2026-07-24); Ratify Sheet R1 remains open for clause-level amendment
-version: 1.3.0 — B5 amendments: REG-D-014 (ASR-3, ASR-4, §11 hygiene → 1.1.1); REG-D-015 (PER-12 sponsor-ruled CoT retention → 1.2.0); REG-D-016 (Narrative Memory gains its defining question — the temporal-complexity pairing)
+version: 1.4.0 — B5 amendments: REG-D-014 (ASR-3, ASR-4, §11 hygiene → 1.1.1); REG-D-015 (PER-12 sponsor-ruled CoT retention → 1.2.0); REG-D-016 (Narrative Memory gains its defining question — the temporal-complexity pairing); REG-D-208 (D95: an Undertaking's objective is defeasible — the Intent row, STA-6, STA-7 → 1.4.0)
 date: 2026-07-16
 governs: |
   - The meaning of the five-layer semantic model and its layer boundaries.
@@ -78,7 +78,7 @@ The core semantic objects and the minimum rule each must honor:
 
 | Object | Meaning / minimum rule |
 |---|---|
-| **Intent** | Originating expression, formalized objective, outcomes, success conditions, boundaries, constraints, non-goals, ambiguity, approval state. The raw originating expression is preserved exactly; formalization is a later explicit act, never inference. |
+| **Intent** | Originating expression, formalized objective, outcomes, success conditions, boundaries, constraints, non-goals, ambiguity, approval state. The raw originating expression is preserved exactly; formalization is a later explicit act, never inference. (Sponsor-ruled — REG-D-208.) An Undertaking's objective is defeasible. During execution a person may amend it, when a fact bears on it materially, by a recorded Decision that names the fact. The amendment is a new approved Intent that supersedes the Intent its work serves, which is kept exactly; the Undertaking states its objective as amended and names each amendment. An amendment changes how the Undertaking's outcome is reached, not what it is: a change of outcome is a new Undertaking. Where a unit's instruction differs from its Undertaking's objective as amended, the amended objective governs. |
 | **Outcome** | Desired or observed change in reality, with beneficiary, criteria, time horizon, evaluation method. |
 | **Stakeholder / Participant** | Affected party vs. contributing actor. Identity, role, accountability, and authority remain distinct. |
 | **Question / Uncertainty** | What must be answered vs. the characterized limit of knowledge; both carry explicit state and impact. |
@@ -192,11 +192,11 @@ The later cognitive-focus model (intent/understanding/representation/reasoning/d
 **WHY:** readiness-as-status-flip is how unbounded work acquires the authority of bounded work.
 **SCOPE:** governs the ready transition. **NON-EXAMPLE:** completeness is risk-relative — the gate demands sufficiency for the next authorized activity, not exhaustive specification before any useful work.
 
-**STA-6 · Intent maturity gates work maturity.** A root PWU cannot enter readiness without at least provisional Intent, and cannot become authoritatively satisfied without approved Intent (or a result explicitly marked provisional). An intent cannot be deleted after downstream PWUs exist; a superseded intent cannot authorize new PWUs.
+**STA-6 · Intent maturity gates work maturity.** A root PWU cannot enter readiness without at least provisional Intent, and cannot become authoritatively satisfied without approved Intent (or a result explicitly marked provisional). An intent cannot be deleted after downstream PWUs exist; a superseded intent cannot authorize new PWUs. (Sponsor-ruled — REG-D-208.) A unit an amendment does not reach is governed by the Intent that supersedes its own, and a successor later made for it is proposed under that Intent.
 **WHY:** work satisfied under unapproved intent is an answer to a question nobody authorized.
 **SCOPE:** governs root PWUs and intent lifecycle. Exploratory work under provisional intent is legal; claiming a production baseline from it is not.
 
-**STA-7 · Invalidation is first-class and satisfaction is revocable.** Falsified material assumptions, violated conditions, upstream semantic change, and post-recomposition sibling conflict route satisfied work into reshaping or invalidation. An invalidated or semantically changed satisfied PWU cannot be baselined without reassessment. Automatic invalidation is conservative where consequences are high — flag for review rather than cascade destructively.
+**STA-7 · Invalidation is first-class and satisfaction is revocable.** Falsified material assumptions, violated conditions, upstream semantic change, and post-recomposition sibling conflict route satisfied work into reshaping or invalidation. An invalidated or semantically changed satisfied PWU cannot be baselined without reassessment. Automatic invalidation is conservative where consequences are high — flag for review rather than cascade destructively. (Sponsor-ruled — REG-D-208.) An amendment of an Undertaking's objective is an upstream semantic change: the satisfied work resting on what it changes is redone by replacement, from the earliest unit a person names, under the superseding Intent.
 **WHY:** a system whose satisfaction cannot be revoked by changed reality is asserting knowledge it does not have.
 **SCOPE:** governs reaction to falsified premises. History is never rewritten by invalidation — the record of prior satisfaction stands (PER-2).
 
