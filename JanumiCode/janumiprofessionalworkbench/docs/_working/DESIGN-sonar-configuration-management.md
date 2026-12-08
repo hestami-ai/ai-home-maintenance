@@ -1023,7 +1023,7 @@ only lower a count.
 - A version is WHOLE when some commit that the check's history query lists as adding a file of its folder holds its
   `sweep.json` with `run.json`, `results.json` and `README.md` beside it, all four regular files (an entry there that is
   not a regular file means the folder is not whole at that commit, never an error); the run's schema `/5` and its status
-  `complete` or `incomplete`; the record's commit the run's `tree.head`; its provenance the run's (the scope settings'
+  `complete` or `incomplete`; the record's commit the run's `tree.head`, and the run's `tree.uncommitted` a list with no member (a run.json without that list, or whose value there is not a list, is not whole) *(Amended 2026-12-08, in S4's roadmap order (4), by REG-D-223, the sponsor's ruling of 2026-12-07, with the lead's rulings of that day (B1 to B3: a run.json without the list is not whole; one definition, which reports the head, whether the list exists and whether it has a member apart, each caller in its own words and order): the one definition is `runTreeOf` in `scripts/sonar/baseline.ts`, which the sweep's judgement of the run's tree after its scan shares; Design F 8.2 §3)*; its provenance the run's (the scope settings'
   hash included); the run's start on the record's date or the next day; its `found` exactly `results.json`'s findings
   in the files the sweep counts as analysed for that rule; and each `kept` path in its own `notAnalysed`, under a
   reason whose sensors leave that rule unread.
