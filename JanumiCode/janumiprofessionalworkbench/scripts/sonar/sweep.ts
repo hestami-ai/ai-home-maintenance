@@ -63,6 +63,7 @@ import {
 	redact,
 	RUN_SCHEMA,
 	runProvenance,
+	runTreeOf,
 	scopeSettingsHash,
 	SWEEP_SCHEMA,
 	wholeReason,
@@ -105,6 +106,7 @@ import {
 	redactionsOf,
 	renderBaselineFile,
 	renderPageRegion,
+	ruleKeysOf,
 	runningNotes,
 	sparseRefusals,
 	type PageRegion,
@@ -159,11 +161,6 @@ export interface RunRecord {
 
 // ── What a run is taken under ────────────────────────────────────────────────────────────────────────────────────
 
-/** Every reason a run's record cannot stand under a baseline (V-15, J2): it must say what it ran under, on what tree. */
-export function runProblems(run: RunRecord, head: string): string[] {
-	return [...recordProblemsOf(run), ...worktreeProblemsOf(run, head)];
-}
-
 /** A run's record against its form: what it must say it ran under, and that it finished (F-4). */
 function recordProblemsOf(run: RunRecord): string[] {
 	const out: string[] = [];
@@ -173,19 +170,6 @@ function recordProblemsOf(run: RunRecord): string[] {
 	if (typeof run.ruleSet?.sha256 !== 'string') out.push("the run records no rule set's hash");
 	if (typeof run.census?.sha256 !== 'string') out.push("the run records no census's hash");
 	if (typeof run.node?.version !== 'string') out.push('the run records no Node version');
-	return out;
-}
-
-/**
- * A run's tree against the commit the sweep stands on: the worktree's doing during the scan, an edit or a commit (F-43).
- * Its record of its tree must hold no uncommitted path, and the refusal names each (Design F §5.2).
- */
-function worktreeProblemsOf(run: RunRecord, head: string): string[] {
-	const out: string[] = [];
-	if (run.tree?.head !== head) out.push(`the run analysed ${run.tree?.head ?? 'no recorded commit'}, not ${head}`);
-	const uncommitted = run.tree?.uncommitted;
-	if (!Array.isArray(uncommitted)) out.push("the run's record has no list of its tree's uncommitted paths: a record names a commit");
-	else if (uncommitted.length > 0) out.push(`the run's tree had ${uncommitted.length} uncommitted path(s) at its end (${uncommitted.join(', ')}): a record names a commit`);
 	return out;
 }
 
@@ -470,12 +454,17 @@ function readClock(now: () => Date): Clock {
 	return { startedAt, date: startedAt.slice(0, 10), run: runFolderOf(t) };
 }
 
-/** What a sweep stands on once §5.1's core has passed: the commit it sweeps, the census, its record's folder, and S5's register as its form and pinned join checked it. */
+/**
+ * What a sweep stands on once §5.1's core has passed: the commit it sweeps, the census, its record's folder, S5's
+ * register as its form and pinned join checked it, and rules.json's text as the runner reads it, judged usable before
+ * the check (Design F 8.2 §5.1), which --write hashes for its check of the approved record's rule set.
+ */
 interface Core {
 	readonly head: string;
 	readonly census: Census;
 	readonly folder: string;
 	readonly register: Register;
+	readonly rules: string;
 }
 
 /**
@@ -583,6 +572,19 @@ function staleCensusOf(root: string, census: Census): string[] {
 	return censusDrift(census, freshCensus(root));
 }
 
+/**
+ * Design F 8.2 §5.1's rule set: rules.json's text as the runner reads it, judged by the runner's own judge
+ * (runner-core.cjs's `ruleSetTextProblem`), refused in its words, before the check, which reads the set's keys (clause
+ * 7), and so before a scan whose runner would refuse it; its text, which --write hashes.
+ */
+function ruleSetOf(port: GitPort): string {
+	const text = port.readWorkTree(RULES_FILE);
+	if (text === undefined) throw new SweepRefusal(`${RULES_FILE} cannot be read, and the sweep judges its rule set before the check`);
+	const problem = core.ruleSetTextProblem(text);
+	if (problem !== undefined) throw new SweepRefusal(problem);
+	return text;
+}
+
 /** The check (Design F §6), any clause red, on the sweep's day. */
 function checkRedOf(port: GitPort, today: string): string[] {
 	const reds = controlProblems(port, { today });
@@ -592,13 +594,13 @@ function checkRedOf(port: GitPort, today: string): string[] {
 /**
  * S5's form, then its pinned join on the sweep's day (Design F §5.1, §5.3; R19): read and checked before the scan,
  * never after it, each fault refused with its words; the register it checked, whose entries past their term --write
- * lists (§5.3).
+ * lists (§5.3). Its rule keys are read by clause 7's own reader, `ruleKeysOf`, the set already judged usable (Design F
+ * 8.2 §5.1).
  */
 function s5Of(port: GitPort, census: Census, date: string): Register {
 	const text = port.readWorkTree(REGISTER_FILE);
 	if (text === undefined) throw new SweepRefusal(`${REGISTER_FILE} cannot be read, and S5's register is checked before the scan`);
-	const rules = JSON.parse(port.readWorkTree(RULES_FILE) ?? '{}') as { readonly rules?: readonly string[] };
-	const parsed = parseRegister(text, new Set(rules.rules ?? []));
+	const parsed = parseRegister(text, ruleKeysOf(port));
 	if (parsed.register === undefined) throw new SweepRefusal(`S5's form: ${parsed.problems.join('; ')}`);
 	const joined = pinnedJoinOf(parsed.register, census.files.map((path) => ({ path, text: port.readWorkTree(path) ?? '' })), date);
 	if (joined.length > 0) throw new SweepRefusal(`S5's join on ${date}: ${joined.join('; ')}`);
@@ -746,21 +748,23 @@ function markersOf(port: GitPort): string[] {
  * Step 7 built its first part; F:L222 as the lead's ruling of 2026-11-29 16:29Z amends it), each refused before the
  * 25-minute scan with its way out: the environment §6 refuses, then a sparse checkout that leaves out the page, the
  * baseline or the records folder, then an operation or a bisect in progress, named alone, then a scope file with an
- * index bit; uncommitted paths, by the one count, and a census that is not fresh (F-12); the check red, any clause, and
- * S5's form and pinned join on the sweep's day; a folder of today's record name in the work tree; a census path or
- * scope setting the PATH test refuses; and an ignore rule that would leave a file of this record (at --first, `first`,
- * the baseline too) out of its commit. One port, each question asked once: the mode's own refusals after the core ask
- * through it too.
+ * index bit; uncommitted paths, by the one count, and a census that is not fresh (F-12); the rule set as the runner
+ * reads it, judged by the runner's own judge of its text (Design F 8.2); the check red, any clause, and S5's form and
+ * pinned join on the sweep's day; a folder of today's record name in the work tree; a census path or scope setting the
+ * PATH test refuses; and an ignore rule that would leave a file of this record (at --first, `first`, the baseline too)
+ * out of its commit. One port, each question asked once: the mode's own refusals after the core ask through it too.
  */
 function beforeScan(port: GitPort, root: string, clock: Clock, first: boolean): Core {
 	refuseFirstOf([() => environmentOf(port), () => uncommittedOf(port)]);
 	const census = readJson<Census>(join(root, CENSUS_FILE));
-	refuseFirstOf([() => staleCensusOf(root, census), () => checkRedOf(port, clock.date)]);
+	refuseFirstOf([() => staleCensusOf(root, census)]);
+	const rules = ruleSetOf(port);
+	refuseFirstOf([() => checkRedOf(port, clock.date)]);
 	const register = s5Of(port, census, clock.date);
 	const head = port.out(['rev-parse', 'HEAD']).trim();
 	const folder = recordFolderName(clock.date, head);
 	refuseFirstOf([() => todaysFolderOf(root, folder), () => censusPathProblems(census), () => ignoreRuleProblems(port, folder, first)]);
-	return { head, census, folder, register };
+	return { head, census, folder, register, rules };
 }
 
 /** §5.1 for --first, after the core, in Design F's order: no account name; a record of today's name in HEAD's tree or among the versions; any proper version, or a proper first record HEAD's history lacks that a ref, a worktree or a stash entry holds; and the operations page without its two markers. */
@@ -778,14 +782,13 @@ const NO_RECORD_YET = "--write is a later sweep, and HEAD's history holds no pro
 /**
  * §5.1: an engine, rule set or scope settings that are not the approved record's (D-4, F-12; a re-baseline needs its own
  * ruling). The engine as the runner would find it here (the `engine` seam, `engineHere` by default); the rule set's
- * sha256 and the scope settings' hash as the runner records them: `core.sha256` of rules.json's text, and the one
- * `scopeSettingsHash` of the committed census (the sweep's half of the census hash, F:L912-915).
+ * sha256 and the scope settings' hash as the runner records them: `core.sha256` of rules.json's text, as the core read
+ * and judged it (Design F 8.2 §5.1), and the one `scopeSettingsHash` of the committed census (the sweep's half of the
+ * census hash, F:L912-915).
  */
-function approvedEngineOf(c: SweepContext, port: GitPort, census: Census, approved: RecordProvenance): string[] {
-	const rules = port.readWorkTree(RULES_FILE);
-	if (rules === undefined) return [`${RULES_FILE} cannot be read, and --write checks the approved record's rule set before its scan`];
+function approvedEngineOf(c: SweepContext, ready: Core, approved: RecordProvenance): string[] {
 	const engine = (c.seams?.engine ?? (() => engineHere(c.root)))();
-	return approvedEngineProblems(approved, { engine, ruleSet: core.sha256(rules), scopeSettings: scopeSettingsHash(census) });
+	return approvedEngineProblems(approved, { engine, ruleSet: core.sha256(ready.rules), scopeSettings: scopeSettingsHash(ready.census) });
 }
 
 /**
@@ -798,7 +801,7 @@ function beforeWriteScan(c: SweepContext, clock: Clock): WriteReady {
 	const port = answeringOnce(gitPort(c.root));
 	const ready = beforeScan(port, c.root, clock, false);
 	const { approved, previous, evidence } = readingBefore(port, priorAt);
-	refuseFirstOf([() => (approved === undefined ? [] : approvedEngineOf(c, port, ready.census, approved))]);
+	refuseFirstOf([() => (approved === undefined ? [] : approvedEngineOf(c, ready, approved))]);
 	const names = namesBefore(c);
 	refuseFirstOf([() => todaysRecordOf(port, ready.folder)]);
 	if (approved === undefined || previous === undefined) throw new SweepRefusal(NO_RECORD_YET);
@@ -811,18 +814,18 @@ const AFTER_SCAN: RefusalHow = { afterScan: true };
 /** A refusal after the scan that is a defect of the sweep: its own guard, or its own PROPER and WHOLE (Design F §5.2, §5.4). */
 const DEFECT: RefusalHow = { afterScan: true, defect: true };
 
-/** The run's tree against the commit swept (Design F §5.2): the worktree's doing during the scan, an edit or a commit (F-43). */
-function scanTreeProblems(run: RunFile, head: string): string[] {
+/** The run's tree against the commit swept (Design F §5.2): the worktree's doing during the scan, an edit or a commit (F-43); its head and its members, by WHOLE's one definition (Design F 8.2 §3, `runTreeOf`). */
+export function scanTreeProblems(run: RunFile, head: string): string[] {
 	const out: string[] = [];
-	const uncommitted = run.tree?.uncommitted;
-	if (run.tree?.head !== head) out.push(`the run analysed ${run.tree?.head ?? 'no recorded commit'}, not ${head}`);
-	if (Array.isArray(uncommitted) && uncommitted.length > 0) out.push(`the run's tree had ${uncommitted.length} uncommitted path(s) at its end (${uncommitted.join(', ')}): a record names a commit`);
+	const tree = runTreeOf(run, head);
+	if (!tree.head) out.push(`the run analysed ${run.tree?.head ?? 'no recorded commit'}, not ${head}`);
+	if (tree.uncommitted.length > 0) out.push(`the run's tree had ${tree.uncommitted.length} uncommitted path(s) at its end (${tree.uncommitted.join(', ')}): a record names a commit`);
 	return out;
 }
 
-/** The run's own record (F-4, F-12): of schema `/5`, finished, what it ran under, and the list of its tree's uncommitted paths. */
-function runRecordProblems(run: RunFile): string[] {
-	const list = Array.isArray(run.tree?.uncommitted) ? [] : ["the run's record has no list of its tree's uncommitted paths: a record names a commit"];
+/** The run's own record (F-4, F-12): of schema `/5`, finished, what it ran under, and the list of its tree's uncommitted paths, by WHOLE's one definition against the commit swept (Design F 8.2 §3, `runTreeOf`). */
+export function runRecordProblems(run: RunFile, head: string): string[] {
+	const list = runTreeOf(run, head).listed ? [] : ["the run's record has no list of its tree's uncommitted paths: a record names a commit"];
 	return [...recordProblemsOf(run), ...list];
 }
 
@@ -848,7 +851,7 @@ function judgedRun(c: SweepContext, mode: SweepReport['mode'], ready: Core, dir:
 	const listed = ready.census.files.map((file) => ({ file, bytes: statSync(join(c.root, file)).size }));
 	const check = notAnalysedCheck(listed, results);
 	if (check.problems.length > 0) return unexpectedOf(c, mode, check, dir);
-	const own = runRecordProblems(run);
+	const own = runRecordProblems(run, ready.head);
 	if (own.length > 0) throw new SweepRefusal(`after its scan, ${own.join('; ')}`, AFTER_SCAN);
 	return { raw, results, listed, why: check.notAnalysed };
 }

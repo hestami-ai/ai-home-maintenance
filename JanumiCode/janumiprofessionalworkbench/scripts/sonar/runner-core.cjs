@@ -333,14 +333,31 @@ function parameterProblems(params, listed) {
 }
 
 /**
+ * rules.json's text, judged as the runner uses it (Design F 8.2 §5.1): text that is not JSON, named so, never in
+ * JSON.parse's own words, which differ by runtime; then each reason `ruleSetProblems` gives. The one judge: the runner
+ * applies it at its start (`parseRuleSet`), and the sweep before its check, each refusing in its words.
+ * @param {string} text
+ * @returns {string | undefined} the refusal's words; none for a usable set
+ */
+function ruleSetTextProblem(text) {
+	let raw;
+	try {
+		raw = JSON.parse(text);
+	} catch {
+		return 'the rule set is not usable: the rule set is not JSON';
+	}
+	const problems = ruleSetProblems(raw);
+	return problems.length > 0 ? `the rule set is not usable: ${problems.join('; ')}` : undefined;
+}
+
+/**
  * @param {string} text
  * @returns {RuleSet}
  */
 function parseRuleSet(text) {
-	const raw = JSON.parse(text);
-	const problems = ruleSetProblems(raw);
-	if (problems.length > 0) throw new Refusal(`the rule set is not usable: ${problems.join('; ')}`);
-	return raw;
+	const problem = ruleSetTextProblem(text);
+	if (problem !== undefined) throw new Refusal(problem);
+	return JSON.parse(text);
 }
 
 /**
@@ -1655,6 +1672,7 @@ module.exports = {
 	findEngine,
 	nodeProblem,
 	ruleSetProblems,
+	ruleSetTextProblem,
 	parseRuleSet,
 	catalogueOf,
 	rulesDiff,

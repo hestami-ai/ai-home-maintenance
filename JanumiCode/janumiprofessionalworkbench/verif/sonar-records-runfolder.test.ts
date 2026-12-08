@@ -120,13 +120,13 @@ describe("Clause 9's four planned reds: the rule missing, a path in the index, o
 	it("(o) RULE — the JPWB root's .gitignore without its .sonar-remediation/ line, in the work tree and once committed: red alone, naming the rule git lacks, its way out the rule put back in the JPWB root's .gitignore, followed to green (Design F §6.9, F:L740-741, L744-745, L756)", () => {
 		const R = jpwbRepo('orule');
 		noUserExcludes(R);
-		expect(control(R), "the code commit's tree: the rule there, green").toEqual([]);
+		expect(noThrow("the code commit's tree: the CONTROL throws nothing", () => control(R)), "the code commit's tree: the rule there, green").toEqual([]);
 		R.write('.gitignore', '');
-		expect(control(R), 'the line taken out of the work tree').toEqual([RUN_SAYS.rule]);
+		expect(noThrow('the line taken out of the work tree: the CONTROL throws nothing', () => control(R)), 'the line taken out of the work tree').toEqual([RUN_SAYS.rule]);
 		R.commit('the run folder no longer ignored', ['.gitignore']);
-		expect(control(R), 'and committed').toEqual([RUN_SAYS.rule]);
+		expect(noThrow('and committed: the CONTROL throws nothing', () => control(R)), 'and committed').toEqual([RUN_SAYS.rule]);
 		R.write('.gitignore', `${RUN}/\n`);
-		expect(control(R), "the rule put back in the JPWB root's .gitignore: green").toEqual([]);
+		expect(noThrow('the rule put back: the CONTROL throws nothing', () => control(R)), "the rule put back in the JPWB root's .gitignore: green").toEqual([]);
 	});
 
 	it("(o) INDEX — a file of a sweep's run folder under it added with git add -f, not committed: red alone, naming the path and the index, its way out git rm -r --cached, followed to green, the file kept in the work tree, ignored (Design F §6.9, F:L741-742, L744-745, L756-757)", () => {

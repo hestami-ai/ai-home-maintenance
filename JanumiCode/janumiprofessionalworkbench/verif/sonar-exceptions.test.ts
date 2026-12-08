@@ -823,7 +823,7 @@ describe("S4: S5's form, its join on the day, and its approval of an expiry, eac
 	it('§5.3 PINNEDCODE — a pinned entry with no code is refused by the form: route (b) names its line', () => {
 		const f = fixture();
 		delete (entry(f, 1).pinned as Json).code;
-		expect(problems(f)).toEqual(['EXC-002: "pinned" must hold "path", "code" (its line, as it reads) and "findings", a count of 1 or more']);
+		expect(noThrow('a pinned entry with no code: the checks throw nothing', () => problems(f))).toEqual(['EXC-002: "pinned" must hold "path", "code" (its line, as it reads) and "findings", a count of 1 or more']);
 	});
 
 	it('TYPO join — a pinned entry whose code is a semicolon short: its file holds no such line, red at once', () => {

@@ -1609,6 +1609,21 @@ describe("Step 11's part e: which versions each reader of the records reads, eac
 		expect(control(R), "as HEAD's tree holds it, proper and whole, its sweep.json blob listed at that path: green").toEqual([]);
 	});
 
+	it("§6.2b TREE BY HAND — WHOLE's limb of the run's tree reaches 2b (Design F 8.2 §3, §6.2b; REG-D-223): a write record made by hand beside BASE-001's, whose run.json lists one uncommitted path at its run's end, committed, is whole neither as HEAD's tree holds it nor at the commit that added it, so --fit puts nothing back and 2b is red, naming that limb, its way out git rm -r it and commit, then --fit; so removed, the check is green, and its version stays evidence", () => {
+		const { R } = dataCommitted('treebyhand');
+		const later = wholeRecord('write', sweptAt('2026-11-19'), R.head(), XY_RESULTS);
+		const run = JSON.parse(later.files['run.json'] ?? '{}') as Readonly<Record<string, unknown>>;
+		writeRecord(R, { folder: later.folder, files: { ...later.files, 'run.json': recordJson({ ...run, tree: { head: later.rec.commit, uncommitted: ['src/a.ts'] } }) } });
+		R.commit("a write record made by hand whose run's tree had an uncommitted path at its end, its four files committed", [`${RECORDS_DIR}/${later.folder}`]);
+		expect(fitThenCheck(R, "the record whose run's tree was not its commit"), "whole neither as HEAD's tree holds it nor at the commit that added it: --fit puts nothing back, 2b's red alone").toEqual([
+			notProperOrWhole(later.folder, "its run's tree had 1 uncommitted path(s) at its end", WHOLE_NOWHERE)
+		]);
+		R.git('rm', '-r', '-q', '--', `${RECORDS_DIR}/${later.folder}`);
+		R.commitIndex('the record removed, as 2b says');
+		expect(fitThenCheck(R, 'the record removed'), 'removed and committed, then --fit: green').toEqual([]);
+		expect(readHistory(gitPort(R.root)).proper().map((v) => v.folder), 'its version stays evidence, proper').toContain(later.folder);
+	});
+
 	it("§5.2 WRITE LISTED — a --write reads HEAD's tree's records for its previous record and for the page it writes, whether or not a listed commit holds their versions whole: p.ts's w; the --write of 2026-12-18, its output committed with its run.json's status failed, is 2b's red alone, its way out git rm -r it and commit, then --fit; its run.json then written back whole and committed alone, a modification §6's query does not list, HEAD's tree holds that record proper and whole while no listed commit holds its version whole, and the check is green; the --write of 2027-01-18 takes that record, lastSweep, as its previous one, and its output committed, the page holding that record's cycle line, is green (F:L205, L264, L282-283, L589-591, L718-719)", () => {
 		const { R } = started('writelisted', { 'src/p.ts': LINE_W });
 		const o = commandOn(R, ['--write'], seamsAt(R, WRITE_AT));

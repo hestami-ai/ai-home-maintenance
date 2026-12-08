@@ -130,7 +130,8 @@ import {
 	parseCommand,
 	renderReadme,
 	runnerExit,
-	runProblems,
+	runRecordProblems,
+	scanTreeProblems,
 	writeRecordOf,
 	type Comparison,
 	type PreviousRecord,
@@ -486,18 +487,21 @@ describe("V-15 on S4's records: the baseline file says what its records were tak
 			ruleSet: { sha256: hash('1') },
 			census: { sha256: hash('2') }
 		};
-		expect(runProblems(run, 'h')).toEqual([]);
+		/** The sweep's two judgements of a run after its scan, in its order (Design F §5.2): its tree against the commit swept, then its own record. */
+		const judged = (r: RunRecord, head: string): string[][] => [scanTreeProblems(r, head), runRecordProblems(r, head)];
+		expect(judged(run, 'h')).toEqual([[], []]);
 		for (const schema of ['jpwb-sonar-run/1', 'jpwb-sonar-run/2', 'jpwb-sonar-run/3', 'jpwb-sonar-run/4']) {
-			expect(runProblems({ ...run, schema }, 'h')).toEqual([`the run's record is "${schema}", not jpwb-sonar-run/5`]);
+			expect(judged({ ...run, schema }, 'h')).toEqual([[], [`the run's record is "${schema}", not jpwb-sonar-run/5`]]);
 		}
-		expect(runProblems({ ...run, status: 'running' }, 'h')).toEqual(['the run did not finish (its record says "running")']);
-		expect(runProblems({ ...run, engine: { ...ENGINE, jre: undefined } }, 'h')).toEqual(['the run records no jre version']);
-		expect(runProblems({ ...run, tree: { head: 'h', uncommitted: ['scripts/a.ts', 'docs/x.md'] } }, 'h')).toEqual(["the run's tree had 2 uncommitted path(s) at its end (scripts/a.ts, docs/x.md): a record names a commit"]);
-		expect(runProblems({ ...run, tree: { head: 'h' } }, 'h'), 'a tree with no list').toEqual(["the run's record has no list of its tree's uncommitted paths: a record names a commit"]);
-		expect(runProblems({ ...run, ruleSet: {} }, 'h')).toEqual(["the run records no rule set's hash"]);
-		expect(runProblems({ ...run, census: {} }, 'h')).toEqual(["the run records no census's hash"]);
-		expect(runProblems({ ...run, node: {} }, 'h')).toEqual(['the run records no Node version']);
-		expect(runProblems(run, 'other')).toEqual(['the run analysed h, not other']);
+		expect(judged({ ...run, status: 'running' }, 'h')).toEqual([[], ['the run did not finish (its record says "running")']]);
+		expect(judged({ ...run, engine: { ...ENGINE, jre: undefined } }, 'h')).toEqual([[], ['the run records no jre version']]);
+		expect(judged({ ...run, tree: { head: 'h', uncommitted: ['scripts/a.ts', 'docs/x.md'] } }, 'h')).toEqual([["the run's tree had 2 uncommitted path(s) at its end (scripts/a.ts, docs/x.md): a record names a commit"], []]);
+		expect(judged({ ...run, tree: { head: 'h', uncommitted: ['scripts/a.ts'] } }, 'h'), 'one uncommitted path').toEqual([["the run's tree had 1 uncommitted path(s) at its end (scripts/a.ts): a record names a commit"], []]);
+		expect(judged({ ...run, tree: { head: 'h' } }, 'h'), 'a tree with no list').toEqual([[], ["the run's record has no list of its tree's uncommitted paths: a record names a commit"]]);
+		expect(judged({ ...run, ruleSet: {} }, 'h')).toEqual([[], ["the run records no rule set's hash"]]);
+		expect(judged({ ...run, census: {} }, 'h')).toEqual([[], ["the run records no census's hash"]]);
+		expect(judged({ ...run, node: {} }, 'h')).toEqual([[], ['the run records no Node version']]);
+		expect(judged(run, 'other')).toEqual([['the run analysed h, not other'], []]);
 	});
 
 	// A write needs the approved record's engine, rule set and scope settings (Design F §5.1; D-4, J2, J3, F-12): what
@@ -566,7 +570,7 @@ describe("V-15 on S4's records: the baseline file says what its records were tak
 		);
 		R.git('rm', '-q', '--', RULES_FILE);
 		R.commitIndex('the rule set deleted');
-		expect(refused('a rule set it cannot read'), 'the rule set').toBe(`${RULES_FILE} cannot be read, and --write checks the approved record's rule set before its scan`);
+		expect(refused('a rule set it cannot read'), 'the rule set, judged before the check by its own step (Design F 8.2)').toBe(`${RULES_FILE} cannot be read, and the sweep judges its rule set before the check`);
 	});
 });
 
@@ -2552,9 +2556,9 @@ describe("Design F's shared pieces on git: the real layout, the one count of unc
 	it('§6 WRAPPERS — gitStatus gives the status with the output and never throws, gitOut throws on any exit but 0, gitBytes reads bytes for its stdin, and each asks git with --no-replace-objects', () => {
 		const R = jpwbRepo('wrappers');
 		const unknown = `${'0123456789abcdef'.repeat(2)}01234567`;
-		expect(gitStatus(R.root, ['check-ignore', '--', 'src/a.ts']), 'none is ignored').toMatchObject({ status: 1, out: '' });
+		expect(noThrow('check-ignore exiting 1: gitStatus throws nothing', () => gitStatus(R.root, ['check-ignore', '--', 'src/a.ts'])), 'none is ignored').toMatchObject({ status: 1, out: '' });
 		expect(gitStatus(R.root, ['check-ignore', '--', '.sonar-remediation/x']), 'one is').toMatchObject({ status: 0, out: '.sonar-remediation/x\n' });
-		const missing = gitStatus(R.root, ['cat-file', '-e', `${unknown}^{commit}`]);
+		const missing = noThrow('cat-file -e exiting 128: gitStatus throws nothing', () => gitStatus(R.root, ['cat-file', '-e', `${unknown}^{commit}`]));
 		expect(missing.status, 'a commit this clone does not hold').toBe(128);
 		expect(missing.err).toContain('Not a valid object name');
 		expect(() => gitOut(R.root, ['cat-file', '-e', `${unknown}^{commit}`])).toThrow(`git cat-file -e ${unknown}^{commit} failed in ${R.root}`);
@@ -2572,7 +2576,7 @@ describe("Design F's shared pieces on git: the real layout, the one count of unc
 		const port = gitPort(R.root);
 		expect(port.root).toBe(R.root);
 		expect(port.out(['cat-file', '-p', original]), "the port's out").toBe('the original\n');
-		expect(port.status(['check-ignore', '--', 'src/a.ts']).status, "the port's status").toBe(1);
+		expect(noThrow("check-ignore exiting 1: the port's status throws nothing", () => port.status(['check-ignore', '--', 'src/a.ts'])).status, "the port's status").toBe(1);
 		expect(port.bytes(['cat-file', '--batch'], Buffer.from(`${original}\n`)).equals(batch), "the port's bytes").toBe(true);
 		expect(port.readWorkTree(OPERATIONS_PAGE), 'the work tree, as text').toBe(FIXTURE_PAGE);
 		expect(port.readWorkTree('src/none.ts'), 'no such file').toBeUndefined();
@@ -2941,6 +2945,37 @@ describe("the record schema, and the history's pure parts: the held count, F-16'
 		const keeping = (kept: SweepRecord['kept']): string | undefined => whole({}, { ...rec, kept });
 		expect(keeping([...rec.kept, { path: 'src/a.ts', key: 'typescript:S1', code: 'constx=1;', count: 1, perLine: 1 }]), 'kept: a file it analysed').toBe('it keeps src/a.ts, which its notAnalysed does not list');
 		expect(keeping([{ path: 'src/big.ts', key: 'secrets:S6290', code: 'constk="s";', count: 1, perLine: 1 }]), 'kept: a rule a sensor that read the file runs').toBe('it keeps secrets:S6290 in src/big.ts, which a sensor that read it runs (bridgeTookNone)');
+	});
+
+	it("§3 WHOLE TREE — WHOLE reads the run's tree by three limbs, each reported apart (Design F 8.2 §3; REG-D-223; the lead's rulings B1 to B3): its head the record's commit; a list of the tree's uncommitted paths, which a run.json lacks when its tree holds none, or holds a value that is not a list; and no member in that list, a path, the redaction's token, an empty string or a value that is not a string each a member; after the run's schema and status, and before its provenance and its start", () => {
+		const commit = 'd'.repeat(40);
+		const w = wholeRecord('write', '2026-12-18T12:00:00.000Z', commit);
+		const run = JSON.parse(w.files['run.json'] ?? '{}') as Record<string, unknown>;
+		const results: unknown = JSON.parse(w.files['results.json'] ?? '{}');
+		const whole = (r: Record<string, unknown>): string | undefined => wholeReason(w.rec, { run: r, results, readme: true });
+		const withTree = (tree: unknown): string | undefined => whole({ ...run, tree });
+		const HEAD = "its commit is not its run's tree.head";
+		const NO_LIST = "its run has no list of its tree's uncommitted paths";
+		const had = (n: number): string => `its run's tree had ${n} uncommitted path(s) at its end`;
+		expect(withTree({ head: commit, uncommitted: [] }), 'the list empty: whole').toBeUndefined();
+		expect(withTree({ head: commit, uncommitted: ['src/a.ts'] }), 'one uncommitted path').toBe(had(1));
+		expect(withTree({ head: commit, uncommitted: ['src/a.ts', 'docs/x.md'] }), 'two uncommitted paths').toBe(had(2));
+		for (const member of ['<machine path>', '', 5, null, {}]) {
+			expect(withTree({ head: commit, uncommitted: [member] }), `a member: ${JSON.stringify(member)}`).toBe(had(1));
+		}
+		expect(withTree({ head: commit }), 'no list').toBe(NO_LIST);
+		for (const value of ['src/a.ts', {}, { 0: 'src/a.ts', length: 1 }, null, 0, true]) {
+			expect(withTree({ head: commit, uncommitted: value }), `no list: ${JSON.stringify(value)}`).toBe(NO_LIST);
+		}
+		expect(withTree({ head: 'e'.repeat(40), uncommitted: ['src/a.ts'] }), 'the head before the members').toBe(HEAD);
+		expect(withTree({ head: 'e'.repeat(40) }), 'the head before the list').toBe(HEAD);
+		expect(withTree(undefined), 'no tree: the head').toBe(HEAD);
+		expect(withTree({ uncommitted: [] }), 'a tree with no head').toBe(HEAD);
+		expect(whole({ ...run, tree: { head: commit, uncommitted: ['src/a.ts'] }, node: { version: '24.15.0' } }), 'the members before the provenance').toBe(had(1));
+		expect(whole({ ...run, tree: { head: commit }, node: { version: '24.15.0' } }), 'the list before the provenance').toBe(NO_LIST);
+		expect(whole({ ...run, tree: { head: commit, uncommitted: ['src/a.ts'] }, startedAt: '2026-12-20T00:00:00.000Z' }), 'the members before the start').toBe(had(1));
+		expect(whole({ ...run, status: 'running', tree: { head: commit, uncommitted: ['src/a.ts'] } }), 'the status before the tree').toBe('its run did not finish: its status is "running"');
+		expect(whole({ ...run, schema: 'jpwb-sonar-run/4', tree: { head: commit } }), 'the schema before the tree').toBe(`its run is of the schema "jpwb-sonar-run/4", not ${RUN_SCHEMA}`);
 	});
 
 	it("§5.2 KEPT — each file a sweep did not analyse keeps each identity the previous record found or kept there, of the rules its sensors leave unread, as the smaller of P and L × q, q the LEAST findings of it on one line of the file that holds one; a file only the JS/TS analyzer left unread keeps its JavaScript and TypeScript identities alone, one no sensor read keeps them all (F-28); an entry of 0 is not written; sorted by (path, key, code)", () => {
@@ -4018,6 +4053,44 @@ describe("the CONTROL on git, over records the tests write themselves: the envir
 		]);
 	});
 
+	it("§6.3 APPROVED NONE — clause 3's red for none names its way out (Design F 8.2 §6.3: the lead's ruling, measured by the sponsor's ruling of 2026-12-08, its words in the refusal), for each kind of proper first record that is not whole, its commit the last, which no line has merged: a sweep.json committed alone, and a record made by hand whose run's tree is not its commit (one uncommitted path at its run's end). Before the reset, APPROVED is red with that way out, and --first is refused before its scan, by the check's red, whole; then git reset --keep HEAD~1, as the way out says: the check is green, and --first writes", () => {
+		type Kind = { readonly R: JpwbRepo; readonly w: FixtureRecord; readonly why: string };
+		/** A fixture of one kind: its code committed; then a first record of that commit made by hand with `files`, the baseline, the page and BASE-001 as a data commit writes them, in one commit. */
+		const made = (name: string, files: (w: FixtureRecord) => Readonly<Record<string, string>>, why: string): Kind => {
+			const R = jpwbRepo(name);
+			R.write('src/a.ts', XY_SOURCE);
+			const code = R.commit('code', ['src/a.ts']);
+			const w = wholeRecord('first', SWEPT_AT, code, XY_RESULTS);
+			writeRecord(R, { folder: w.folder, files: files(w) });
+			writeDerived(R, [w]);
+			R.commit(`a data commit made by hand: ${why}`, dataPaths([w]));
+			return { R, w, why };
+		};
+		const alone = made('approvednonealone', (w) => ({ 'sweep.json': w.files['sweep.json'] ?? '' }), 'its run.json is missing, or is not a JSON object');
+		const listing = made(
+			'approvednonelisting',
+			(w) => ({ ...w.files, 'run.json': recordJson({ ...(JSON.parse(w.files['run.json'] ?? '{}') as Record<string, unknown>), tree: { head: w.rec.commit, uncommitted: ['src/a.ts'] } }) }),
+			"its run's tree had 1 uncommitted path(s) at its end"
+		);
+		const redOf = (f: Kind): string[] => [notProperOrWhole(f.w.folder, f.why, WHOLE_NOWHERE), NO_WHOLE_FIRST, blockNotGiven('approved', 'none'), textNotGiven("its approved block is not the records'")];
+		expect([control(alone.R), control(listing.R)], "each kind: 2b's red, then APPROVED's for none with its way out, and the blocks and the text that follow").toEqual([redOf(alone), redOf(listing)]);
+		for (const f of [alone, listing]) {
+			let spawned = 0;
+			const seams = seamsAt(f.R, SWEPT_AT);
+			const spawn: Spawn = (args) => {
+				spawned += 1;
+				return (seams.spawn as Spawn)(args);
+			};
+			const o = firstOn(f.R, { ...seams, spawn });
+			expect([o.code, o.report.outcome, spawned], `${f.why}: refused before the scan, which never started: ${o.refused}`).toEqual([EXIT.REFUSED, 'refused', 0]);
+			expect(o.report.reasons.join(' | '), `${f.why}: the check's refusal, whole`).toBe(`the check is red, and a sweep records only a tree the check holds green: ${redOf(f).join('; ')}`);
+			f.R.git('reset', '-q', '--keep', 'HEAD~1');
+			expect(control(f.R), `${f.why}: its commit taken out by the way out's reset: green`).toEqual([]);
+			const again = firstOn(f.R, seamsAt(f.R, SWEPT_AT));
+			expect(again.report.outcome, `${f.why}: --first again writes: ${again.refused}`).toBe('written');
+		}
+	});
+
 	it("§6.4 BLOCKS — approved, lastSweep and notAnalysed are as §4 computes them: each block edited by hand is red, naming what the records give, beside clause 5's text", () => {
 		const { R, w } = dataCommitted('blocks');
 		const committed = R.read(BASELINE_FILE) ?? '';
@@ -4348,16 +4421,16 @@ describe("6.2a, COMMITTED: the stray rule in Design F's order, its helpers, and 
 		const { R } = dataCommitted('strayelse');
 		const folder = 'sweep-2026-12-18-abcdef12';
 		R.write(recordPath(folder, 'run.json'), '{}\n');
-		expect(strayOf(R, folder), 'no sweep.json').toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
+		expect(noThrow('no sweep.json: the stray rule throws nothing', () => strayOf(R, folder)), 'no sweep.json').toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
 		const holder = 'sweep-2026-12-17-abcdef12';
 		R.write(recordPath(holder, 'sweep.json/notes.txt'), 'a note\n');
-		expect(strayOf(R, holder), 'a sweep.json that is a folder: no sweep.json').toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
+		expect(noThrow('a sweep.json that is a folder: the stray rule throws nothing', () => strayOf(R, holder)), 'a sweep.json that is a folder: no sweep.json').toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
 		const misnamed = wholeRecord('write', WRITE_AT, UNHELD, XY_RESULTS);
 		R.write(recordPath(folder, 'sweep.json'), recordJson({ ...misnamed.rec, date: '2026-12-19', startedAt: '2026-12-19T09:00:00.000Z' }));
-		expect(strayOf(R, folder), "a sweep.json not proper (its folder another day's), of a commit this clone does not hold").toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
+		expect(noThrow('a sweep.json not proper, of a commit this clone does not hold: the stray rule throws nothing', () => strayOf(R, folder)), "a sweep.json not proper (its folder another day's), of a commit this clone does not hold").toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
 		const latin1 = Buffer.from(recordJson({ ...misnamed.rec, found: [{ rule: 'S1', code: 'café', at: [{ path: 'src/a.ts', line: 1, key: 'typescript:S1' }] }] }), 'latin1');
 		R.write(recordPath(misnamed.folder, 'sweep.json'), latin1);
-		expect(strayOf(R, misnamed.folder), 'proper but for its bytes, which are not UTF-8 read strictly').toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
+		expect(noThrow('proper but for its bytes: the stray rule throws nothing', () => strayOf(R, misnamed.folder)), 'proper but for its bytes, which are not UTF-8 read strictly').toEqual({ kind: 'commit', words: STRAY_SAYS.commitOutput });
 	});
 
 	it("§6.2a STRAY ERRORS — a question the stray rule decides by its exit status that git cannot answer (merge-base exiting 128) is an error naming it, never a verdict, and so is a commit's existence asked of a git that ran to no exit (F:L549-552)", () => {
@@ -5172,7 +5245,7 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 		expect([existsSync(join(R.root, RECORDS_DIR, recordFolderName('2026-11-18', code))), existsSync(join(R.root, BASELINE_FILE))], 'nothing written').toEqual([false, false]);
 	});
 
-	it("§5.1 BEFORE THE SCAN — --first refuses before its scan, in §5.1's order, each with its way out (S5's form with the faults it names), and never starts the build: one state holds an uncommitted path, a stale census, the check red, S5's form and its pinned join on the sweep's day and the page without its two markers, its shallow clone the environment too, and each is refused before every one after it, then put right in turn; then S5's join beside a proper record, before it, and a proper record already", () => {
+	it("§5.1 BEFORE THE SCAN — --first refuses before its scan, in §5.1's order, each with its way out (S5's form with the faults it names), and never starts the build: one state holds an uncommitted path, a stale census, a rule set the runner cannot use (Design F 8.2), the check red, S5's form and its pinned join on the sweep's day and the page without its two markers, its shallow clone the environment too, and each is refused before every one after it, then put right in turn; then S5's join beside a proper record, before it, and a proper record already", () => {
 		const R = jpwbRepo('beforescan');
 		R.write('src/a.ts', LINE_X);
 		R.commit('code', ['src/a.ts']);
@@ -5203,12 +5276,15 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 		const s5Join = 'REGISTER: EXC-001: its pinned file src/a.ts holds no line `const q = 9;`: fix its path or code';
 		// Every refusal after the environment at once: the page without its end marker, a register with a key S5's form
 		// has no word for and a pinned entry whose file holds no line of its code, and a baseline with no record, committed
-		// (the check's clause 1 reads only the register's baselines); a scope file committed by git alone, so that the census is not
-		// regenerated (`commit` regenerates it); and an untracked file. A shallow clone holds them all.
+		// (the check's clause 1 reads only the register's baselines), with a rule set that is not JSON (Design F 8.2); a
+		// scope file committed by git alone, so that the census is not regenerated (`commit` regenerates it); and an
+		// untracked file. A shallow clone holds them all.
+		const usableRules = R.read(RULES_FILE) ?? '';
 		R.write(OPERATIONS_PAGE, FIXTURE_PAGE.replace(`${RECORDS_END}\n`, ''));
 		R.write(REGISTER_FILE, `${JSON.stringify({ ...FIXTURE_REGISTER, exceptions: [pinned], stray: 'a key S5 has no word for' }, null, '\t')}\n`);
 		R.write(BASELINE_FILE, '{}\n');
-		R.commit('the page without its end marker, a register S5 refuses whose pinned entry fails its join, and a baseline with no record', [OPERATIONS_PAGE, REGISTER_FILE, BASELINE_FILE]);
+		R.write(RULES_FILE, '{ not json\n');
+		R.commit('the page without its end marker, a register S5 refuses whose pinned entry fails its join, a baseline with no record, and a rule set that is not JSON', [OPERATIONS_PAGE, REGISTER_FILE, BASELINE_FILE, RULES_FILE]);
 		R.write('src/b.ts', 'export const b = 2;\n');
 		R.git('add', '--', 'src/b.ts');
 		R.git('commit', '-q', '-m', 'a scope file, and the census not regenerated');
@@ -5220,10 +5296,15 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 			'a record names a commit, and the tree holds uncommitted paths: src/c.ts: commit it, or git checkout HEAD -- src/c.ts'
 		);
 		rmSync(join(R.root, 'src', 'c.ts'));
-		expect(refused('a stale census, and every later refusal', R), 'the census, before the check').toBe(
+		expect(refused('a stale census, and every later refusal', R), 'the census, before the rule set and the check').toBe(
 			`${CENSUS_FILE}: 1 file(s) in scope but not in the census: src/b.ts. Run \`bun run sonar:census\` and commit the result.`
 		);
 		R.commit('the census regenerated');
+		expect(refused('a rule set that is not JSON, and every later refusal', R), "the rule set, in the runner's words, before the check (Design F 8.2)").toBe(
+			'the rule set is not usable: the rule set is not JSON'
+		);
+		R.write(RULES_FILE, usableRules);
+		R.commit('the rule set put back', [RULES_FILE]);
 		// From Step 11 the check's clause 7 runs S5's form and its pinned join on the day it is given, before any proper
 		// version and once one exists (F:L611-612, L722; R19), so each of the register's states below is refused as the
 		// check's red, on the sweep's day, with S5's own words; the sweep's own S5 refusal after the check reads the same
@@ -5261,6 +5342,32 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 		R.commit('the register put back, BASE-001 in it', [REGISTER_FILE]);
 		expect(control(R), 'the register put back').toEqual([]);
 		expect(refused('a proper record already', R), '--first again').toBe(`--first is the first sweep, and HEAD's history holds a proper record already (${folder}): a later sweep is --write`);
+	});
+
+	it("§5.1 S5 FORM ALONE — a register whose only fault is S5's form, in an entry with no pin, which the join never reads, beside a pinned entry whose join holds, every other clause green: --first is refused before its scan by the check, in clause 7's REGISTER words, the whole refusal asserted before the check alone is; put right, --first writes (the lead's answer 6 of order (4): this state alone tells clause 7's form from the sweep's own S5 form after the check, its backstop)", () => {
+		const R = jpwbRepo('s5formalone');
+		R.write('src/a.ts', LINE_X);
+		const pin = exceptionEntry('EXC-001', { pinned: { path: 'src/a.ts', code: LINE_X.replace(/\r?\n$/, ''), findings: 1 } }, { temporary: true, expiry: '2027-12-01' });
+		const unpinned = exceptionEntry('EXC-002', { locations: [{ path: 'src/a.ts', markers: 1 }] }, { temporary: true, review: '2027-01-01' });
+		const registerOf = (...exceptions: readonly Entry[]): string => `${JSON.stringify({ ...FIXTURE_REGISTER, exceptions }, null, '\t')}\n`;
+		R.write(REGISTER_FILE, registerOf(pin, { ...unpinned, owner: '' }));
+		R.commit('code; a pin whose join holds, and an entry with no pin whose owner is empty', ['src/a.ts', REGISTER_FILE]);
+		const fault = 'REGISTER: EXC-002: "owner" is missing or empty (JAN-ENGC-001 §7.4)';
+		let spawned = 0;
+		const seams = seamsAt(R, SWEPT_AT);
+		const spawn: Spawn = (args) => {
+			spawned += 1;
+			return (seams.spawn as Spawn)(args);
+		};
+		const o = firstOn(R, { ...seams, spawn });
+		expect([o.code, o.report.outcome, spawned], `refused before the scan, which never started: ${o.refused}`).toEqual([EXIT.REFUSED, 'refused', 0]);
+		expect(o.report.reasons.join(' | '), "the check's refusal, whole, in clause 7's words").toBe(`the check is red, and a sweep records only a tree the check holds green: ${fault}`);
+		expect(control(R), "the check alone: clause 7's form, that fault alone, every other clause green").toEqual([fault]);
+		R.write(REGISTER_FILE, registerOf(pin, unpinned));
+		R.commit('its owner named', [REGISTER_FILE]);
+		expect(control(R), 'put right: green').toEqual([]);
+		const w = firstOn(R, seamsAt(R, SWEPT_AT));
+		expect(w.report.outcome, `put right, --first writes: ${w.refused}`).toBe('written');
 	});
 
 	it('§5.1 ONE COUNT FIRST — --first counts uncommitted paths by the one count, the page by its text read as LF in the work tree (W5-4): a page whose line endings alone a tool rewrote is listed by git and counted by neither --first nor the runner, and --first writes its record', () => {

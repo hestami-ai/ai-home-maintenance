@@ -20,6 +20,11 @@
  * plan's Q2): the fixtures are `verif/sonar-records-fixture.ts`'s, shared, and the sweep's words are spelled out here,
  * never imported.
  *
+ * Design F 8.2 adds the rule set (§5.1; the lead's ruling of 2026-12-07, and the sponsor's of 2026-12-08 for the
+ * runner): a committed `rules.json` the runner cannot use is refused before the check, in the runner's own words, from
+ * its one judge of the text in runner-core.cjs, where the sweep crashed or scanned. The build's predicted reds, `§5.1 RULE
+ * SET NOT JSON`, `NUMBER`, `DELETED` and `BEFORE THE CHECK`, each seen red first at the code before it.
+ *
  * A user's default ignore file (git/ignore under XDG_CONFIG_HOME, or under .config in the home folder) would reach the
  * sweep's own check-ignore in a fixture, as it reaches the real tree's, and every sweep's here would read it: so the
  * fixture repository names the fixtures' empty file as its own core.excludesFile from its init on, and a clone from its
@@ -34,6 +39,7 @@ import { runStep, stepOn, type DueDeps } from '../scripts/monthly-due.js';
 import { BASELINE_FILE, OPERATIONS_PAGE, recordFolderName, RECORDS_DIR, type RunResults } from '../scripts/sonar/baseline.js';
 import { bisectInProgress, indexBits, operationInProgress, RECORDS_BEGIN, RECORDS_END, sparseRefusals } from '../scripts/sonar/baseline-history.js';
 import { gitPort, gitStatus, type GitAnswer, type GitPort } from '../scripts/sonar/census.js';
+import { REGISTER_FILE } from '../scripts/sonar/exceptions.js';
 import { CENSUS_FILE, censusOf, PROPERTIES_FILE } from '../scripts/sonar/scope.js';
 import { censusPathProblems, EXIT, ignoreRuleProblems, type Spawn, type SweepSeams } from '../scripts/sonar/sweep.js';
 import {
@@ -49,13 +55,17 @@ import {
 	heldNow,
 	jpwbRepo,
 	JpwbRepo,
+	LINE_W,
 	LINE_X,
 	LINE_Y,
 	noThrow,
+	pinEntry,
 	recordFile,
 	recording,
+	RULES_FILE,
 	scratchPath,
 	seamsAt,
+	setExceptions,
 	started,
 	SWEPT_AT,
 	WRITE_AT,
@@ -105,6 +115,8 @@ const SAYS = {
 		"no account name could be found — not the user record's name or home folder, nor USERPROFILE or USERNAME — so the record's server texts cannot be checked for it (REG-F-536): set USERNAME to the account's name, then sweep again",
 	uncommitted: (...paths: readonly string[]): string => `a record names a commit, and the tree holds uncommitted paths: ${paths.map((p) => `${p}: commit it, or git checkout HEAD -- ${p}`).join('; ')}`,
 	checkRed: (...reds: readonly string[]): string => `the check is red, and a sweep records only a tree the check holds green: ${reds.join('; ')}`,
+	ruleSet: (problem: string): string => `the rule set is not usable: ${problem}`,
+	noRuleSet: `${RULES_FILE} cannot be read, and the sweep judges its rule set before the check`,
 	markers: `${OPERATIONS_PAGE} is without its two markers (${RECORDS_BEGIN} and ${RECORDS_END}, each on a line of its own, the end after the begin): put them back where they were, and commit the page`,
 	engine: (field: string, was: string, now: string): string => `the approved record was taken under ${field} ${was}, and this sweep runs ${now}: a re-baseline, which needs its own ruling (D-4) and its own package`
 } as const;
@@ -423,6 +435,67 @@ describe("§5.1's refusals the build adds: a census path or scope setting the PA
 		const write = commandOn(W, ['--write'], seamsAt(W, WRITE_AT, {}, { names }));
 		expect([write.report?.outcome, readings], `--write writes, its names read once: ${write.refused}`).toEqual(['written', 1]);
 		expect(recordFile<RunResults>(W, recordFolderName(WRITE_DAY, head), 'results.json')['src/a.ts']?.findings[0]?.message, "the message, its name redacted by the reading").toBe("S1 on 'const <machine path>");
+	});
+});
+
+// ── The rule set, judged before the check (Design F 8.2 §5.1; the lead's ruling, the sponsor's for the runner) ──────
+
+/**
+ * A fixture's repository, its code committed, then its rule set as `rules` makes it from the usable one (deleted where
+ * it gives none), committed, so that no uncommitted path stands before it: the check green, which reads only a list's
+ * keys, the register naming none; and the usable rule set it held.
+ */
+function withRuleSet(name: string, rules: (usable: string) => string | undefined): { readonly R: JpwbRepo; readonly usable: string } {
+	const R = jpwbRepo(name);
+	R.write('src/a.ts', LINE_X);
+	R.commit('code', ['src/a.ts']);
+	const usable = R.read(RULES_FILE) ?? '';
+	const text = rules(usable);
+	if (text === undefined) {
+		R.git('rm', '-q', '--', RULES_FILE);
+		R.commitIndex('the rule set deleted');
+	} else {
+		R.write(RULES_FILE, text);
+		R.commit('a rule set the runner cannot use', [RULES_FILE]);
+	}
+	expect(control(R), "the check reads only a list's keys, and the register names none: green").toEqual([]);
+	return { R, usable };
+}
+
+describe("§5.1's rule set (Design F 8.2 §5.1): rules.json as the runner reads it, judged before the check by the runner's own judge of its text (runner-core.cjs), and refused in the runner's words, so that no sweep crashes on it or scans with a rule set the runner refuses", () => {
+	it("§5.1 RULE SET NOT JSON — a committed rules.json that is not JSON, the check green, refuses --first before its scan, in the runner's words, where the sweep crashed (exit 5) on JSON.parse's SyntaxError; put right, --first writes", () => {
+		const { R, usable } = withRuleSet('rulesetjson', () => '{ not json\n');
+		expect(refusedBefore('a rule set that is not JSON', R, '--first'), "the runner's words").toBe(SAYS.ruleSet('the rule set is not JSON'));
+		R.write(RULES_FILE, usable);
+		R.commit('the rule set put back', [RULES_FILE]);
+		const o = firstOn(R, seamsAt(R, SWEPT_AT));
+		expect(o.report.outcome, `put right, --first writes: ${o.refused}`).toBe('written');
+	});
+
+	it("§5.1 RULE SET NUMBER — a committed rules.json whose rules is a number, the check green (it reads a list's keys alone), refuses --first before its scan, in the runner's words, where the sweep crashed (exit 5) on a TypeError", () => {
+		const { R } = withRuleSet('rulesetnumber', (usable) => `${JSON.stringify({ ...(JSON.parse(usable) as Record<string, unknown>), rules: 5 }, null, '\t')}\n`);
+		expect(refusedBefore('a rule set whose rules is a number', R, '--first'), "the runner's words").toBe(SAYS.ruleSet('rules is empty: a rule set with no rules analyses nothing (J4)'));
+	});
+
+	it('§5.1 RULE SET DELETED — rules.json deleted, the deletion committed, the check green, refuses --first before its scan, where the sweep started a scan with no rule set for the runner to read', () => {
+		const { R } = withRuleSet('rulesetdeleted', () => undefined);
+		expect(refusedBefore('no rule set', R, '--first'), 'the file').toBe(SAYS.noRuleSet);
+	});
+
+	it("§5.1 RULE SET BEFORE THE CHECK — a rules.json that is not JSON, and a register entry citing a rule: the check is red in S5's words, which point at the register, since it reads no rule keys; the sweep refuses --first before the check, in the rule set's own words, which name what is at fault (the lead's ruling: the rule set before the check)", () => {
+		const R = jpwbRepo('rulesetcheck');
+		R.write('src/p.ts', LINE_W);
+		setExceptions(R, [pinEntry('EXC-001', 'src/p.ts', LINE_W, 1, '2027-12-01')]);
+		R.commit('code, and a pin citing typescript:S7', ['src/p.ts', REGISTER_FILE]);
+		expect(control(R), 'the rule set usable: green').toEqual([]);
+		const usable = R.read(RULES_FILE) ?? '';
+		R.write(RULES_FILE, '{ not json\n');
+		R.commit('a rule set that is not JSON', [RULES_FILE]);
+		expect(control(R), "the check, in S5's words, which point at the register").toEqual([`REGISTER: EXC-001: rule typescript:S7 is not in the committed rule set (${RULES_FILE})`]);
+		expect(refusedBefore('a rule set that is not JSON, and the check red', R, '--first'), 'the rule set, before the check').toBe(SAYS.ruleSet('the rule set is not JSON'));
+		R.write(RULES_FILE, usable);
+		R.commit('the rule set put back', [RULES_FILE]);
+		expect(control(R), 'put back: green').toEqual([]);
 	});
 });
 

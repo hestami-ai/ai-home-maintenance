@@ -1245,11 +1245,34 @@ export function canonicalJson(v: unknown): string {
 	return JSON.stringify(v, (_key, value: unknown) => (isObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => byCodePoint(a, b))) : value));
 }
 
-/** WHOLE's limbs of the run (§3; F-7, F-32): a finished run of schema `/5`, of the record's commit, under its provenance, started on its date or the day after. */
+/**
+ * The run's tree against a commit (Design F 8.2 §3; REG-D-223; the lead's rulings B1 to B3): WHOLE's three limbs of it,
+ * one definition, each reported apart. `head`: its head is the commit; `listed`: it holds a list of its uncommitted
+ * paths (a run.json whose tree holds none, or holds a value that is not a list, has none); `uncommitted`: that list's
+ * members, any value a member (a path, the redaction's token, an empty string, a value that is not a string), and none
+ * where it has no list. WHOLE takes all three; the sweep's judgement of its tree after the scan takes the head and the
+ * members, and its judgement of the run's own record takes the list.
+ */
+export interface RunTree {
+	readonly head: boolean;
+	readonly listed: boolean;
+	readonly uncommitted: readonly unknown[];
+}
+
+/** A run's {@link RunTree} against `commit`, from its record as parsed: any JSON value at its tree is read, never a throw. */
+export function runTreeOf(run: { readonly tree?: { readonly head?: unknown; readonly uncommitted?: unknown } }, commit: string): RunTree {
+	const list = run.tree?.uncommitted;
+	return { head: run.tree?.head === commit, listed: Array.isArray(list), uncommitted: Array.isArray(list) ? list : [] };
+}
+
+/** WHOLE's limbs of the run (§3; F-7, F-32): a finished run of schema `/5`, its tree the record's commit by its three limbs (Design F 8.2 §3, `runTreeOf`), under its provenance, started on its date or the day after. */
 function runProblem(rec: SweepRecord, run: RunRecord): string | undefined {
 	if (run.schema !== RUN_SCHEMA) return `its run is of the schema ${JSON.stringify(run.schema)}, not ${RUN_SCHEMA}`;
 	if (run.status !== 'complete' && run.status !== 'incomplete') return `its run did not finish: its status is ${JSON.stringify(run.status)}`;
-	if (run.tree?.head !== rec.commit) return "its commit is not its run's tree.head";
+	const tree = runTreeOf(run, rec.commit);
+	if (!tree.head) return "its commit is not its run's tree.head";
+	if (!tree.listed) return "its run has no list of its tree's uncommitted paths";
+	if (tree.uncommitted.length > 0) return `its run's tree had ${tree.uncommitted.length} uncommitted path(s) at its end`;
 	const differs = provenanceDifference(rec.provenance, run);
 	if (differs !== undefined) return `its provenance is not its run's: ${differs}`;
 	const day = typeof run.startedAt === 'string' ? utcDayOf(run.startedAt) : undefined;

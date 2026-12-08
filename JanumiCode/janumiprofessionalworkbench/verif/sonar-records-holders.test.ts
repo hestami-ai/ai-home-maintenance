@@ -42,6 +42,7 @@ import {
 	JpwbRepo,
 	LINE_X,
 	LINE_Y,
+	noThrow,
 	recordOf,
 	recording,
 	scratchPath,
@@ -219,7 +220,7 @@ describe("--first's holders, the stash entries' questions: each asked as Design 
 			]
 		]);
 		asked.length = 0;
-		const holders = holdersOf(recording(port, asked), [data]);
+		const holders = noThrow('the stash entries: holdersOf throws nothing', () => holdersOf(recording(port, asked), [data]));
 		expect(holders, 'the entry made on the data commit').toEqual([SAYS.entries('stash@{1}')]);
 		expect(
 			asked.filter((a) => a.args[0] === 'stash' || (a.args[0] === 'merge-base' && [top, below].includes(a.args.at(-1) ?? ''))),

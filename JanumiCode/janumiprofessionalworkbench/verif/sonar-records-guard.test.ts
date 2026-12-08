@@ -84,6 +84,7 @@ import {
 	SWEEP_NAMES,
 	SWEPT_AT,
 	sweepRecord,
+	WHOLE_NOWHERE,
 	WHOLE_SOMEWHERE,
 	wholeRecord,
 	WRITE_AT,
@@ -163,7 +164,7 @@ describe("The fake engine's markers this part's scenarios use (f8mock.py:106-108
 // ── Clause 7's machine-path guard in the CONTROL (Design F §5.5, §6.7; the build plan's R8) ────────────────────────
 
 describe("Clause 7's machine-path guard in the CONTROL: every regular file, at any depth, of each record folder and each sweep-* folder of HEAD's tree, without the names (Design F §5.5, §6.7; R8)", () => {
-	it("§6.7 GUARD FILES — a proper, whole record whose run.json, results.json and README.md each hold a machine path, committed: the check names each file, its field or line, with --redact's way out, in the guard's order (Design F §5.5, F:L753-754)", () => {
+	it("§6.7 GUARD FILES — a proper record, whole as the data commit added it, whose run.json, results.json and README.md each hold a machine path, committed: 6.2b names its folder first, not whole as HEAD's tree holds it, since its run's list of uncommitted paths now has a member (Design F 8.2 §3), with --fit's way out, since the data commit holds its version whole; then the check names each file, its field or line, with --redact's way out, in the guard's order (Design F §5.5, F:L753-754)", () => {
 		const { R, w } = dataCommitted('guardfiles');
 		const run = JSON.parse(w.files['run.json'] ?? '{}') as { tree: { uncommitted: string[] } };
 		run.tree.uncommitted = [fwd('C', 'x', 'src', 'a.ts')];
@@ -174,7 +175,8 @@ describe("Clause 7's machine-path guard in the CONTROL: every regular file, at a
 		R.write(recordPath(w.folder, 'results.json'), recordJson(messaged));
 		R.write(recordPath(w.folder, 'README.md'), `${w.files['README.md'] ?? ''}- a note: ${fwd('C', 'x', 'y')}\n`);
 		R.commit('three record files given a machine path', [recordPath(w.folder)]);
-		expect(control(R), 'each file the guard names, by its field or line, with its way out').toEqual([
+		expect(control(R), "6.2b's red, then each file the guard names, by its field or line, with its way out").toEqual([
+			notProperOrWhole(w.folder, "its run's tree had 1 uncommitted path(s) at its end", WHOLE_SOMEWHERE),
 			GUARD_SAYS.red(w.folder, 'README.md:2: a machine path', GUARD_SAYS.redact),
 			GUARD_SAYS.red(w.folder, 'results.json: ["src/a.ts"].findings[0].message: a machine path', GUARD_SAYS.redact),
 			GUARD_SAYS.red(w.folder, 'run.json: tree.uncommitted[0]: not a repository path', GUARD_SAYS.redact)
@@ -855,10 +857,11 @@ describe("Design F's --redact, through the command and with no scan: refused as 
 		expect(redactRefused(R, "a blob of HEAD's tree lost"), 'its READ: words').toBe(REDACT_SAYS.readHead(`git cannot give the blob ${blob}: it answered "${blob} missing"`));
 	});
 
-	it("§5.5 REDACT REWRITE — each file clause 7's guard names with --redact's way out (a record's run.json, results.json and README.md, each holding a machine path committed by hand), and no other, is rewritten by the one redaction: in the JSON files the string the guard refuses, a path field whole and a server text from its machine path to its line's end, each written as the sweep writes it; in README.md the line from where its machine path begins; sweep.json never touched; each written beside its place and renamed into it, staged, and printed in the guard's order, then the word to commit; exit 0 and its report. 6.2a then names each commit it (--redact's output: clause 7's way out), beside the guard's reds of HEAD's tree; a second run before the commit, its own output no refusal, writes and stages the same; committed, the check is green, the record proper and whole, and a run after has nothing to rewrite (Design F §5.5, §6.2a, F:L517-528, L676-677)", () => {
+	it("§5.5 REDACT REWRITE — each file clause 7's guard names with --redact's way out (a record's run.json, results.json and README.md, each holding a machine path committed by hand), and no other, is rewritten by the one redaction: in the JSON files the string the guard refuses, a path field whole and a server text from its machine path to its line's end, each written as the sweep writes it; in README.md the line from where its machine path begins; sweep.json never touched; each written beside its place and renamed into it, staged, and printed in the guard's order, then the word to commit; exit 0 and its report. 6.2a then names each commit it (--redact's output: clause 7's way out), beside 6.2b's red and the guard's reds of HEAD's tree; a second run before the commit, its own output no refusal, writes and stages the same; committed, the guard is green and a run after has nothing to rewrite, but 6.2b's red stays, since the token is a member of the run's list of uncommitted paths (Design F 8.2 §3, §5.5), its way out --fit, since the data commit holds the version whole; --fit's output committed, the check is green, the record proper and whole (Design F §5.5, §6.2a, F:L517-528, L676-677)", () => {
 		const { R, w, run, results } = leakedRecord('redactrewrite');
 		const at = (name: string): string => recordPath(w.folder, name);
-		expect(control(R), 'the leaks committed: the guard names each file').toEqual(leakedReds(w.folder));
+		const notWholeThere = notProperOrWhole(w.folder, "its run's tree had 1 uncommitted path(s) at its end", WHOLE_SOMEWHERE);
+		expect(control(R), "the leaks committed: 6.2b's red, then the guard names each file").toEqual([notWholeThere, ...leakedReds(w.folder)]);
 		const sweepJson = R.read(at('sweep.json'));
 		const renames: [string, string][] = [];
 		const o = redactOn(R, renames);
@@ -875,14 +878,14 @@ describe("Design F's --redact, through the command and with no scan: refused as 
 		]);
 		expect(renames, 'each written beside its place, then renamed into it').toEqual(threeOf(w.folder).map((p) => [`${join(R.root, p)}.sweep-new`, join(R.root, p)]));
 		expect(R.git('status', '--porcelain', '--untracked-files=all'), 'each staged, and nothing else').toBe(stagedLines(threeOf(w.folder)));
-		const redacted = [...threeOf(w.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.redactOutput)), ...leakedReds(w.folder)];
-		expect(control(R), "6.2a names each commit it, then the guard's reds of HEAD's tree").toEqual(redacted);
+		const redacted = [...threeOf(w.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.redactOutput)), notWholeThere, ...leakedReds(w.folder)];
+		expect(control(R), "6.2a names each commit it, then 6.2b's red and the guard's reds of HEAD's tree").toEqual(redacted);
 		const again = redactOn(R);
 		expect([again.code, again.said], `a second run before the commit: its own output does not refuse it, and it stages the same: ${again.refused}`).toEqual([EXIT.WRITTEN, stagedSaid(threeOf(w.folder))]);
 		expect([R.git('status', '--porcelain', '--untracked-files=all'), control(R)], 'the same files, staged, and the same check').toEqual([stagedLines(threeOf(w.folder)), redacted]);
 		R.commitIndex("--redact's output");
-		expect(control(R), 'committed: green').toEqual([]);
-		expect(heldNow(R), 'the record proper and whole: its held count as before').toEqual(XY_HELD);
+		expect(control(R), "committed: the guard green, and 6.2b's red stays, the token a member of the run's list").toEqual([notWholeThere]);
+		expect(heldNow(R), 'the record proper: its held count as before').toEqual(XY_HELD);
 		const after: [string, string][] = [];
 		const done = redactOn(R, after);
 		expect([done.code, done.report, done.said, after, R.git('status', '--porcelain', '--untracked-files=all')], 'run after the commit: nothing to rewrite, and nothing written or staged').toEqual([
@@ -892,6 +895,39 @@ describe("Design F's --redact, through the command and with no scan: refused as 
 			[],
 			''
 		]);
+		const fit = fitOn(R);
+		expect([fit.code, fit.report?.outcome], `6.2b's way out, --fit: ${fit.refused}`).toEqual([EXIT.WRITTEN, 'written']);
+		R.commitIndex("--fit's output");
+		expect([control(R), R.read(at('run.json')), heldNow(R)], 'put back as the data commit holds it: green, the record proper and whole').toEqual([[], w.files['run.json'], XY_HELD]);
+	});
+
+	it("§5.5 REDACT TREE — --redact never changes a WHOLE verdict (Design F 8.2 §5.5; the lead's test): a write record made by hand beside BASE-001's, whose run.json lists one machine path as an uncommitted path at its run's end, committed, then --fit's output: 6.2b names it, whole at no listed commit, its way out git rm -r it and commit, then --fit, and the guard names that field, with --redact's way out; --redact writes the redaction's token in its place, still a member of the list, so, committed, the guard is green and 6.2b's red stays; removed as 6.2b says, then --fit's output: green, and its version stays evidence", () => {
+		const { R } = dataCommitted('redacttree');
+		const later = wholeRecord('write', '2026-11-19T09:00:00.000Z', R.head(), XY_RESULTS);
+		const run = JSON.parse(later.files['run.json'] ?? '{}') as { readonly tree: Readonly<Record<string, unknown>> };
+		const runWith = (member: string): string => recordJson({ ...run, tree: { ...run.tree, uncommitted: [member] } });
+		const runPath = recordPath(later.folder, 'run.json');
+		writeRecord(R, { folder: later.folder, files: { ...later.files, 'run.json': runWith(fwd('C', 'x', 'src', 'a.ts')) } });
+		R.commit("a write record made by hand whose run's tree had a machine path uncommitted at its end", [recordPath(later.folder)]);
+		const fitted = (what: string): string[] => {
+			const o = fitOn(R);
+			expect([o.code, o.report?.outcome], `${what}: --fit writes: ${o.refused}`).toEqual([EXIT.WRITTEN, 'written']);
+			R.commitIndex(`--fit's output: ${what}`);
+			return control(R);
+		};
+		const notWhole = notProperOrWhole(later.folder, "its run's tree had 1 uncommitted path(s) at its end", WHOLE_NOWHERE);
+		expect(fitted('the record'), "6.2b's red, whole at no listed commit, then the guard's, its way out --redact").toEqual([
+			notWhole,
+			GUARD_SAYS.red(later.folder, 'run.json: tree.uncommitted[0]: not a repository path', GUARD_SAYS.redact)
+		]);
+		const o = redactOn(R);
+		expect([o.code, o.said, R.read(runPath)], `--redact writes the token in the field's place, and stages it: ${o.refused}`).toEqual([EXIT.WRITTEN, stagedSaid([runPath]), runWith(TOKEN)]);
+		R.commitIndex("--redact's output");
+		expect(control(R), "committed: the guard green, and 6.2b's red stays, the token a member of the list").toEqual([notWhole]);
+		R.git('rm', '-r', '-q', '--', recordPath(later.folder));
+		R.commitIndex('the record removed, as 6.2b says');
+		expect(fitted('the record removed'), 'removed and committed, then --fit: green').toEqual([]);
+		expect(readHistory(gitPort(R.root)).proper().map((v) => v.folder), 'its version stays evidence, proper').toContain(later.folder);
 	});
 
 	it("§5.5 REDACT LITERAL — --redact stages each path it wrote and no other, each read literally: a record folder whose name holds a pattern's brackets, beside the folder that pattern would match, whose README.md holds an edit outside the two record globs, which --redact never stages (Design F §5.5, F:L526; git's literal pathspec)", () => {

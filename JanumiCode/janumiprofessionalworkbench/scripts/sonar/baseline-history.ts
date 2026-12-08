@@ -2018,6 +2018,12 @@ const TAKE_ITS_COMMIT_OUT =
 	"take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later";
 /** Clause 3's way out for two first records (§6.3): a mistake no line has merged first, on the sponsor's word each time for the origin (the lead's condition on (e)). */
 const TWO_FIRSTS_WAY = `if one was committed by mistake and no line has merged it, ${TAKE_ITS_COMMIT_OUT}; once a line has merged it, no command clears this: the sponsor rules which one BASE-001 approved, and a package records it`;
+/**
+ * Clause 3's way out for none (Design F 8.2 §6.3: the lead's ruling on REG-D-223's open points, measured in order (4)
+ * with its words in the refusal by the sponsor's ruling of 2026-12-08): two or more's, for a proper first record that is
+ * not whole, then --first again, whose refusal (§5.1) names any holder still left.
+ */
+const NO_FIRST_WAY = `if a proper first record is not whole (a sweep.json committed alone, or a record made by hand whose run's tree is not its commit) and no line has merged it, ${TAKE_ITS_COMMIT_OUT}; then run --first again, whose refusal names any holder still left (a ref, a worktree or a stash entry that holds a proper first record HEAD's history lacks); once a line has merged it, no command clears this: the sponsor rules, and a package records the ruling`;
 
 /** Why a record folder of HEAD's tree is not proper or not whole as the tree holds it (§3, §6.2b), from its regular files one deep; undefined when it is both. */
 function treeFolderReason(reading: Reading, folder: string, files: ReadonlyMap<string, string>): string | undefined {
@@ -2168,7 +2174,7 @@ function approvedProblems(reading: Reading, base: Readonly<Record<string, unknow
 		return [`APPROVED: ${firsts.length} first records (${each.join(', ')}): ${TWO_FIRSTS_WAY}`];
 	}
 	const [approved] = firsts;
-	if (approved === undefined) return ["APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's)"];
+	if (approved === undefined) return [`APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): ${NO_FIRST_WAY}`];
 	if (base === undefined || base.record === approved.folder) return [];
 	return [`APPROVED: the approved record is ${approved.folder}, and BASE-001 names ${namedRecord(base)}: ${BASELINE_ITEM_WAY}`];
 }
@@ -2224,8 +2230,12 @@ function recordedProblems(port: GitPort, reading: Reading, baselineText: string 
 // `sonar:exceptions --check`'s and its own CONTROL's. Each red is REGISTER: with S5's own words, its way out with them
 // ("fix its path or code" for the join, F:L751).
 
-/** The committed rule set's keys as the work tree holds them, which S5's form reads (its `rules`), read leniently: none where the file cannot be read. */
-function ruleKeysOf(port: GitPort): ReadonlySet<string> {
+/**
+ * The committed rule set's keys as the work tree holds them, which S5's form reads (its `rules`), read leniently: none
+ * where the file cannot be read. The one reader: the sweep's own S5 reads its keys here too, after its judge of the
+ * text has held the set usable (Design F 8.2 §5.1).
+ */
+export function ruleKeysOf(port: GitPort): ReadonlySet<string> {
 	const rules = jsonOf(port.readWorkTree(RULE_SET_FILE));
 	return new Set(isJsonObject(rules) && Array.isArray(rules.rules) ? rules.rules.filter((k): k is string => typeof k === 'string') : []);
 }

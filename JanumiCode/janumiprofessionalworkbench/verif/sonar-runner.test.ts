@@ -303,6 +303,28 @@ describe('the rule set and what the server is sent (V-4, offline)', () => {
 		]);
 	});
 
+	it("PREDICTED RED (Design F 8.2 §5.1) — the one judge of rules.json's text, which the runner applies at its start and the sweep before its check: text that is not JSON, named so, never in JSON.parse's own words (they differ by runtime); then each reason ruleSetProblems gives, joined; a usable set, none", () => {
+		expect(typeof core.ruleSetTextProblem, 'the judge, exported from runner-core.cjs').toBe('function');
+		expect(core.ruleSetTextProblem(JSON.stringify(ruleSet(['typescript:S1']))), 'a usable set').toBeUndefined();
+		expect(core.ruleSetTextProblem('{ not json\n'), 'text that is not JSON').toBe('the rule set is not usable: the rule set is not JSON');
+		expect(core.ruleSetTextProblem(''), 'an empty file').toBe('the rule set is not usable: the rule set is not JSON');
+		expect(core.ruleSetTextProblem('5\n'), 'JSON that is not an object').toBe('the rule set is not usable: the rule set is not a JSON object');
+		expect(core.ruleSetTextProblem(JSON.stringify({ ...ruleSet(['typescript:S1']), rules: 5 })), 'rules a number').toBe(
+			'the rule set is not usable: rules is empty: a rule set with no rules analyses nothing (J4)'
+		);
+		expect(core.ruleSetTextProblem(JSON.stringify(ruleSet(['typescript:S1', 'typescript:S1', 'java:S1']))), 'each reason, joined').toBe(
+			'the rule set is not usable: rule typescript:S1 is listed twice; rule "java:S1" is not in a listed repository'
+		);
+	});
+
+	it("PREDICTED RED (Design F 8.2 §5.1) — the runner refuses rules.json's text that is not JSON by its Refusal, in the judge's words, where JSON.parse's SyntaxError made it crash (the sponsor's ruling of 2026-12-08); its other refusals keep their words, and a usable set is parsed as before", () => {
+		expect(refusalOf(() => core.parseRuleSet('{ not json\n')), 'text that is not JSON').toBe('the rule set is not usable: the rule set is not JSON');
+		expect(refusalOf(() => core.parseRuleSet(JSON.stringify({ ...ruleSet(['typescript:S1']), rules: 5 }))), 'rules a number').toBe(
+			'the rule set is not usable: rules is empty: a rule set with no rules analyses nothing (J4)'
+		);
+		expect(core.parseRuleSet(JSON.stringify(ruleSet(['typescript:S1']))), 'a usable set, parsed').toEqual(ruleSet(['typescript:S1']));
+	});
+
 	it("reads the governed repositories from the server's catalogue, nothing else", () => {
 		const c = core.catalogueOf(CATALOGUE, ['javascript', 'typescript']);
 		expect([...c.all].sort()).toEqual(['javascript:S1', 'typescript:S1', 'typescript:S2', 'typescript:S3']);
