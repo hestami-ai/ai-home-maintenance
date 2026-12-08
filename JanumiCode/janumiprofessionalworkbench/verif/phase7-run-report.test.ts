@@ -2057,9 +2057,15 @@ describe('JAN-EXEC P7-2 D9 — the stage matrix (§1)', () => {
 		'purpose, judged over the work it and every unit below it produced (REG-D-111 (2)) — and no reviewer-qualification case ' +
 		'measures it: every declared case is in the PRODUCING_PROMPT framing.';
 
-	/** ⭐⭐ Package L8 — design D63 (`REG-D-152`; the lead's addition) — the line, verbatim. */
-	const REG_D_152_LINE =
-		"REG-D-152: the decision model's client also accepts Ollama 0.40.16, which the sponsor accepted without re-measurement; the reviewer was measured with indications served by Ollama 0.40.15, and REG-F-608 measured scores moving between two earlier server versions.";
+	/**
+	 * ⭐⭐ Package L8 — design D63 (`REG-D-152`; the lead's addition) — the line, verbatim.
+	 * ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~`REG_D_152_LINE`, "REG-D-152: the
+	 * decision model's client also accepts Ollama 0.40.16, which the sponsor accepted without re-measurement; the reviewer was measured
+	 * with indications served by Ollama 0.40.15, and REG-F-608 measured scores moving between two earlier server versions."~~ — restated in
+	 * place by REG-D-222's line, D105's words verbatim: the client accepts the records' version and every later one, unmeasured.
+	 */
+	const REG_D_222_LINE =
+		"REG-D-222: the decision model's client accepts Ollama 0.40.15, the server version the reviewer was measured with, and every later version, which the sponsor accepted without re-measurement (REG-D-152 for 0.40.16); REG-F-608 measured scores moving between two earlier server versions, and each request records the version that served it.";
 	/** ⭐⭐ Package L9 — design D64 (`REG-D-153`) — the line, verbatim (`l9-facts.md` §1, item 3). */
 	const REG_D_153_LINE =
 		"REG-D-153: a work product's review whose prompt, listing every statement, would pass a bound lists none of the answer's statements and asks the decision model none of them; the reviewer reads the answer itself, its indications covering the checks and the producer's account; the sponsor accepted this without re-measurement.";
@@ -2072,7 +2078,9 @@ describe('JAN-EXEC P7-2 D9 — the stage matrix (§1)', () => {
 			"REG-F-521: the executor's commands run unconfined: each runs as the server's user and can read or change what that account can; the paid runs accept it (REG-D-102 (3), REG-D-151 (2)).",
 			// ⛔ RESTATED 2026-11-11 (`JAN-EXEC` Phase 7, package L8 — design D63; `REG-D-152`): the list gains REG-D-152's line after
 			// REG-F-521's — the decision model's client accepts Ollama 0.40.16, unmeasured (the L8 row below).
-			REG_D_152_LINE,
+			// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~`REG_D_152_LINE`~~ — REG-D-222's
+			// line in its place: the client accepts the records' version and every later one, unmeasured (the L8 row below).
+			REG_D_222_LINE,
 			// ⛔ RESTATED 2026-11-11 (`JAN-EXEC` Phase 7, package L9 — design D64; `REG-D-153`): and REG-D-153's after it — a review whose
 			// answer's statements do not fit lists none of them, accepted unmeasured (the L9 row below).
 			REG_D_153_LINE
@@ -2084,16 +2092,22 @@ describe('JAN-EXEC P7-2 D9 — the stage matrix (§1)', () => {
 	// ⛔ RESTATED 2026-11-11 (`JAN-EXEC` Phase 7, package L9 — design D64; `REG-D-153`): ~~`[...ALWAYS_STATED].slice(-2)`, the list
 	// ending on REG-D-152's line~~ — REG-D-153's line follows it now (the L9 row below); REG-D-152's stays, verbatim, right after
 	// REG-F-521's.
-	it('⭐⭐ L8 (D63) — the list a “Yes” always states ~~ends on~~ holds REG-D-152’s line, verbatim, right after REG-F-521’s; the markdown states it', () => {
-		const at = ALWAYS_STATED.indexOf(REG_D_152_LINE);
-		expect([...ALWAYS_STATED].slice(at - 1, at + 1)).toEqual([expect.stringMatching(/^REG-F-521: /), REG_D_152_LINE]);
-		expect(renderMarkdown(reportOf(aRun()).report)).toContain(`  - ${REG_D_152_LINE}`);
+	// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~'⭐⭐ L8 (D63) — the list a “Yes”
+	// always states ~~ends on~~ holds REG-D-152’s line, verbatim, right after REG-F-521’s; the markdown states it'~~, ~~`REG_D_152_LINE`~~
+	// in each of its three places — REG-D-222's line restates REG-D-152's in place (D105): its seat and its form are REG-D-152's.
+	it('⭐⭐ L8 (D63; D105) — the list a “Yes” always states holds REG-D-222’s line, restating REG-D-152’s in place, verbatim, right after REG-F-521’s; the markdown states it', () => {
+		const at = ALWAYS_STATED.indexOf(REG_D_222_LINE);
+		expect([...ALWAYS_STATED].slice(at - 1, at + 1)).toEqual([expect.stringMatching(/^REG-F-521: /), REG_D_222_LINE]);
+		expect(renderMarkdown(reportOf(aRun()).report)).toContain(`  - ${REG_D_222_LINE}`);
 	});
 
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L9 — design D64 (`REG-D-153`): ⛔ PREDICTED RED: at 62cd8341 the list ends on REG-D-152's line,
 	// and says nothing of a review that lists none of its answer's statements.
-	it('⭐⭐ L9 (D64) — the list a “Yes” always states ends on REG-D-153’s line, verbatim, after REG-D-152’s; the markdown states it', () => {
-		expect([...ALWAYS_STATED].slice(-2)).toEqual([REG_D_152_LINE, REG_D_153_LINE]);
+	// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~'⭐⭐ L9 (D64) — the list a “Yes”
+	// always states ends on REG-D-153’s line, verbatim, after REG-D-152’s; the markdown states it'~~, ~~`[REG_D_152_LINE, REG_D_153_LINE]`~~
+	// — REG-D-222's line, in REG-D-152's seat, is the one before REG-D-153's.
+	it('⭐⭐ L9 (D64; D105) — the list a “Yes” always states ends on REG-D-153’s line, verbatim, after REG-D-222’s; the markdown states it', () => {
+		expect([...ALWAYS_STATED].slice(-2)).toEqual([REG_D_222_LINE, REG_D_153_LINE]);
 		expect(renderMarkdown(reportOf(aRun()).report)).toContain(`  - ${REG_D_153_LINE}`);
 	});
 

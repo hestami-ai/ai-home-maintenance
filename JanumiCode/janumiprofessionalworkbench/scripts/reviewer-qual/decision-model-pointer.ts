@@ -182,8 +182,9 @@ export async function decisionModelPointer(parts: PointerParts = PRODUCT_POINTER
 	const client = createDecisionModelClient({
 		server: 'https://decision-model.invalid',
 		model: identity.model,
-		// ⭐⭐ Package L8 — D63 (`REG-D-152`): the identity's version, and none beside it.
-		identity: { digest: identity.digest, serverVersion: identity.serverVersion, alsoAccepted: [] },
+		// ⭐⭐ Package L8 — D63 (`REG-D-152`): the identity's version, and none beside it. ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a —
+		// D105; `REG-D-222`): ~~`alsoAccepted: []`~~ — no, and no later version either: the identity's version alone.
+		identity: { digest: identity.digest, serverVersion: identity.serverVersion, acceptsLaterVersions: false },
 		bounds: { pollMs: 0 },
 		clock: () => '1970-01-01T00:00:00.000Z',
 		text,

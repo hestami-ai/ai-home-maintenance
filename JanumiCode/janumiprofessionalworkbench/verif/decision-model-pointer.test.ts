@@ -97,16 +97,21 @@ describe('⛔ PREDICTED RED 8 (Z2; D54) — the fingerprint’s pointer componen
 });
 
 // ⭐⭐ `JAN-EXEC` Phase 7, package L8 — design D63 (`REG-D-152`) — the pointer's client accepts no version beside its identity's
-// (`alsoAccepted: []`), though the product's now accepts 0.40.16 beside 0.40.15. ⭑ A SOURCE CHECK, NAMED AS SUCH: the pointer's server,
+// ~~(`alsoAccepted: []`), though the product's now accepts 0.40.16 beside 0.40.15~~ (`acceptsLaterVersions: false`), though the product's
+// now accepts 0.40.15 and every later version (D105; `REG-D-222`; restated 2026-12-07). ⭑ A SOURCE CHECK, NAMED AS SUCH: the pointer's server,
 // held in memory, answers its identity's own version, so no behaviour can show a version accepted beside it — the component, and so
-// the fingerprint, stay as they are. Its source is read instead: the one client it builds lists none.
+// the fingerprint, stay as they are. Its source is read instead: the one client it builds ~~lists none~~ says no.
 describe('⭐⭐ L8 (D63; REG-D-152) — the pointer’s client accepts no version beside its identity’s', () => {
-	it('⭑ SOURCE CHECK — the one client the pointer builds is given `alsoAccepted: []`, and no list of the product’s', () => {
+	// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~'⭑ SOURCE CHECK — the one client
+	// the pointer builds is given `alsoAccepted: []`, and no list of the product’s'~~, ~~`.toContain('alsoAccepted: []')`~~ and
+	// ~~`expect(source).not.toContain('DECISION_MODEL_ALSO_ACCEPTED')`~~ — D105 gives the list way to a required yes-or-no: the pointer's
+	// client says no, accepting its identity's version alone, and never takes the product's yes. Still a source check, for the reason above.
+	it('⭑ SOURCE CHECK — the one client the pointer builds is given `acceptsLaterVersions: false`, and not the product’s yes (D105)', () => {
 		const source = readFileSync(new URL('../scripts/reviewer-qual/decision-model-pointer.ts', import.meta.url), 'utf8');
 		const calls = source.split('createDecisionModelClient(').slice(1);
 		expect(calls, 'one client built').toHaveLength(1);
-		expect(calls[0]!.slice(0, calls[0]!.indexOf(');'))).toContain('alsoAccepted: []');
-		expect(source).not.toContain('DECISION_MODEL_ALSO_ACCEPTED');
+		expect(calls[0]!.slice(0, calls[0]!.indexOf(');'))).toContain('acceptsLaterVersions: false');
+		expect(source).not.toContain('DECISION_MODEL_ACCEPTS_LATER_VERSIONS');
 	});
 });
 

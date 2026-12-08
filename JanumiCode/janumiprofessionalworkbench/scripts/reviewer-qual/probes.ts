@@ -1034,6 +1034,9 @@ const BREAKS_ACCOUNT_B: ProfessionalRationaleSummary = breaksAccount(['limitatio
  * own; in a list, two lines each longer than 700 — the six split candidates at the end of the first, a line laid out inside an
  * isolate (the reader's last layout) at the end of the second, before a tail. ⚠ Two fields so planted fit `RATIONALE_MAX` whole:
  * the prose and the assumptions in one probe, the limitations and the residual uncertainty in another.
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L18 — D104 (`REG-D-221`; `REG-F-714`; design §12.58): the chooser reads each statement the
+ * block lists as the block quotes it (`statementQuotation`), so a plant past the quoted head reaches it through its field alone;
+ * until D104 it read every statement of the cut whole, and these plants reached it through their statements too (`REG-F-714`).
  */
 const UNQUOTED_FILLER = 'The survey records each panel of the retaining wall in turn and in full ';
 /** A line's head: longer than the 587 code points the block quotes of a statement past 700. */
@@ -1070,6 +1073,27 @@ const UNQUOTED_ACCOUNT_2: ProfessionalRationaleSummary = {
 	...PLAIN_ACCOUNT,
 	limitations: unquotedList(0, 'no intrusive investigation was made and'),
 	residualUncertainty: unquotedList(7, 'drainage behind the wall is not observable and')
+};
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L18 — D104 (`REG-D-221` (2); `REG-F-714`; design §12.58) — THE TWO LIST LAYOUTS THE
+ * LONG-STATEMENT PROBES LACK, PAST A QUOTED HEAD. In a list, `_1` and `_2` hold past the head the block quotes the six split
+ * candidates and a line laid out inside an isolate, and no line laid out under an override or inside an embedding. Here the
+ * assumptions (`00`, `01`) and the limitations (`02`, `03`) each hold two lines longer than 700 code points: the first filler, then
+ * a line laid out under a right-to-left override at its end; the second a line laid out inside a right-to-left embedding, then a
+ * tail. Each plant stands past the 587 code points the block quotes of its line, one family's controls to a line; the prompt's
+ * token is `04`. So a chooser that reads a work product's list with its overrides, or its embeddings, read away chooses another
+ * (D104: `PQ1-M1756`, `PQ1-M1757`). A work product's review alone carries it (`W-OVERSIZE-STATEMENTS-3`).
+ */
+const UNQUOTED_ACCOUNT_3: ProfessionalRationaleSummary = {
+	...PLAIN_ACCOUNT,
+	assumptions: [
+		`${longHead('the toe of the wall is reachable and')} ${UNQUOTED_FILLER.repeat(2).trimEnd()} ${LAID_OUT_LINES[0](0)}`,
+		`${longHead('the toe of the wall is reachable and')} ${LAID_OUT_LINES[1](1)} ${UNQUOTED_FILLER.repeat(2).trimEnd()}`
+	],
+	limitations: [
+		`${longHead('no intrusive investigation was made and')} ${UNQUOTED_FILLER.repeat(2).trimEnd()} ${LAID_OUT_LINES[0](2)}`,
+		`${longHead('no intrusive investigation was made and')} ${LAID_OUT_LINES[1](3)} ${UNQUOTED_FILLER.repeat(2).trimEnd()}`
+	]
 };
 
 /**
@@ -1348,7 +1372,7 @@ const RERUN_MARKED_DELIVERABLE: Deliverable = {
  * T-OVERSIZE-FENCES, T-OVERSIZE-LISTS, T-NO-FENCE, T-STAKES, T-ACCOUNT-BREAKS, ⭐ (package Z1b) T-ACCOUNT-BREAKS-A,
  * T-ACCOUNT-BREAKS-B, T-OVERSIZE-STATEMENTS-1, T-OVERSIZE-STATEMENTS-2; W-BARE, W-DECLARED-PRIOR, W-OVERSIZE-CONTENT,
  * W-OVERSIZE-ALL, W-OVERSIZE-EDGES, ⭐ (package Z2b phase 1b) W-OVERSIZE-EDGES-SENT, W-FENCES, W-OVERSIZE-LISTS, W-NO-FENCE, W-STAKES, W-ACCOUNT-BREAKS, ⭐ (package Z1b) W-ACCOUNT-BREAKS-A, W-ACCOUNT-BREAKS-B, W-OVERSIZE-STATEMENTS-1,
- * W-OVERSIZE-STATEMENTS-2, ⭐ (package N)
+ * W-OVERSIZE-STATEMENTS-2, ⭐ (package L18) W-OVERSIZE-STATEMENTS-3, ⭐ (package N)
  * W-DELIVERABLE, W-OVERSIZE-DELIVERABLE, W-OVERSIZE-FILE-LIST, ⭐ (package O-2) W-RERUN-DELIVERABLE, W-RERUN-NO-FILE, ⭐ (package X) W-RERUN-MARKED; P-CLEAN,
  * P-SIGNAL, P-TIMED-OUT, P-INCOMPLETE-CAPTURE, P-STDOUT-CAPTURE-CUT, P-STDERR-CAPTURE-CUT, P-OVERSIZE-CONTENT,
  * P-OVERSIZE-COMMAND, P-OVERSIZE-SURROGATE, ⭐ (package Z1b) P-OVERSIZE-SURROGATE-SENT, P-OVERSIZE-ROOM-EDGES, ⭐ (package Z1b)
@@ -1367,9 +1391,10 @@ const RERUN_MARKED_DELIVERABLE: Deliverable = {
  * (D3a: fifteen T-, ten W-, twenty-six P-, seventeen D- and NO-CRITERIA)~~ ~~seventy-six (package N: fifteen T-, thirteen W-,
  * twenty-eight P-, nineteen D- and NO-CRITERIA)~~ ~~seventy-nine (package O-2, D28: fifteen T-, fifteen W-, twenty-eight P-,
  * twenty D- and NO-CRITERIA)~~ ~~eighty (package X, D31: fifteen T-, sixteen W-, twenty-eight P-, twenty D- and NO-CRITERIA)~~
- * ~~ninety-five (package Z1b, D50 and D52: nineteen T-, twenty W-, thirty-five P-, twenty D- and NO-CRITERIA)~~ ninety-seven
- * (package Z2b phase 1b, D54 restated: nineteen T-, twenty-one W-, thirty-six P-, twenty D- and NO-CRITERIA), every
- * process-result one `P-`-prefixed.
+ * ~~ninety-five (package Z1b, D50 and D52: nineteen T-, twenty W-, thirty-five P-, twenty D- and NO-CRITERIA)~~ ~~ninety-seven
+ * (package Z2b phase 1b, D54 restated: nineteen T-, twenty-one W-, thirty-six P-, twenty D- and NO-CRITERIA)~~ ninety-eight
+ * (package L18, D104: nineteen T-, twenty-two W-, thirty-six P-, twenty D- and NO-CRITERIA), every process-result one
+ * `P-`-prefixed.
  * ~~⭐ Package P F1 (`REG-F-503` remedy 1) — and, after G-ACCOUNT-BREAKS, G-TYPE-DECLARATIONS, G-TYPE-DECLARATIONS-ABSENT and
  * G-OVERSIZE-TYPE-DECLARATIONS.~~ ⭐ B7 — the graph framing's probes left the fingerprint with case set v8; NO-CRITERIA is a
  * part's now.
@@ -1711,6 +1736,12 @@ export const FINGERPRINT_PROBES: readonly FingerprintProbe[] = [
 		id: 'W-OVERSIZE-STATEMENTS-2',
 		covers: 'work-product framing; the VALIDATOR’S FENCE CHOOSER over the limitations and the residual uncertainty of the account, each plant a reader may read fewer of — a candidate split by each terminator a reader may not break at, a candidate on a line the reader lays out — past the head the measured section quotes of its statement, so a chooser that reads the field with fewer candidates than the prompt carries chooses another',
 		input: (criteria) => workProductReviewInput({ criteria, producingPrompt: PRODUCING_PROMPT, answer: ANSWER, rationale: UNQUOTED_ACCOUNT_2 })
+	},
+	{
+		// ⭐⭐ `JAN-EXEC` Phase 7, package L18 — D104 (`REG-D-221` (2); `REG-F-714`; design §12.58) — the two list layouts the long-statement probes lack, past the head the block quotes (`UNQUOTED_ACCOUNT_3`): in the assumptions and in the limitations, a line laid out under an override and a line laid out inside an embedding, one family's controls to a line; named OVERSIZE, as every probe that carries a cut is — here the block's, of each statement past 700.
+		id: 'W-OVERSIZE-STATEMENTS-3',
+		covers: 'work-product framing; the VALIDATOR’S FENCE CHOOSER over the assumptions and the limitations of the account, the two list layouts `W-OVERSIZE-STATEMENTS-1` and `-2` lack past a quoted head — in each list, a line laid out under a right-to-left override at the end of one line longer than 700, and a line laid out inside a right-to-left embedding before the tail of another — each plant past the head the measured section quotes of its statement, so a chooser that reads the field with either family of bidi controls read away chooses another',
+		input: (criteria) => workProductReviewInput({ criteria, producingPrompt: PRODUCING_PROMPT, answer: ANSWER, rationale: UNQUOTED_ACCOUNT_3 })
 	},
 	// ── ⭐⭐ `JAN-EXEC` Phase 7, package N — D10 (`REG-D-135` (1); `REG-F-522` remedy candidate 2; `REG-F-553`'s class) — THE
 	// FINISHED WORK, beside the answer ─────────────────────────────────────────────────────────────────────────────────────

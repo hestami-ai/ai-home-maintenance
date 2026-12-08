@@ -5,8 +5,11 @@
 // For a review's requests (`IndicationsSource`), in step 1's order:
 //   1. THE IDENTITY, before the first request — the model's digest from `/api/tags`, then the server's version from
 //      `/api/version` — each held to the configured identity (in Z2b, D54's records'): another digest or another version
-//      refuses the review (`REG-F-608`: Ollama's own update moved the cold scores). ⭐⭐ Package L8 (D63; `REG-D-152`): a version
-//      the identity accepts beside its own (`alsoAccepted`) is asked, unmeasured, and recorded as the server answered it.
+//      refuses the review (`REG-F-608`: Ollama's own update moved the cold scores). ⭐⭐ Package L8 (D63; `REG-D-152`): ~~a version
+//      the identity accepts beside its own (`alsoAccepted`) is asked, unmeasured, and recorded as the server answered it.~~
+//      ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a — D105; `REG-D-222`): with the identity's yes (`acceptsLaterVersions`), its version
+//      or a later one — by the one rule, `isSameOrLaterVersion` (`decision-model-identity.ts`) — is asked, unmeasured, and recorded as
+//      the server answered it; with no, its version alone. The model and the digest are held exactly either way.
 //   2. THE MODEL FOUND LOADED IS UNLOADED by step 1's own unload request (`unloadBody`; `step1_single.py` 104-105).
 //   3. BEFORE EVERY REQUEST, `/api/ps` read until the model is absent — step 1's `wait_gone` — refusing past 120 s, and the
 //      other models the server holds read once more, as step 1 recorded them; another model loaded refuses nothing (the sponsor
@@ -21,6 +24,7 @@
 // ⚠ Where this is not step 1's, and why: step 1 cut a request at 300 s (`wide_local.py`'s `BOUND`) and stopped its run on any
 // failure; the product cuts at D51's 120 s and refuses the review instead. Its slowest measured request took 21.2 s.
 // ⛔ The model is the operator's, configured, never defaulted (`REG-D-052`; `decision-model.ts`).
+import { isSameOrLaterVersion } from './decision-model-identity.js';
 import { DECISION_MODEL_TEXT, decisionModelBody, unloadBody, type DecisionModelText } from './decision-model-request.js';
 import type { IndicationExchange, IndicationsResult, IndicationsSource } from './reasoning-review-validator.js';
 
@@ -47,13 +51,19 @@ export interface DecisionModelIdentity {
 	readonly digest: string;
 	readonly serverVersion: string;
 	/**
-	 * ⭐⭐ `JAN-EXEC` Phase 7, package L8 — D63 (`REG-D-152`) — THE SERVER VERSIONS ACCEPTED BESIDE `serverVersion`, the one measured,
+	 * ~~⭐⭐ `JAN-EXEC` Phase 7, package L8 — D63 (`REG-D-152`) — THE SERVER VERSIONS ACCEPTED BESIDE `serverVersion`, the one measured,
 	 * WITHOUT RE-MEASUREMENT. REQUIRED, so every caller says which: the product's review path lists the sponsor's
 	 * (`decision-model.ts`, `DECISION_MODEL_ALSO_ACCEPTED`); D53's re-derivation and the qualification's own tools list none. Empty, a
 	 * server of another version is refused in the words it always was; listed, the refusal names every version accepted and cites
-	 * REG-D-152. The version a server answers is recorded as it answered (`served.serverVersion`).
+	 * REG-D-152.~~ (`alsoAccepted`, a list.) ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105;
+	 * `REG-D-222`) — WHETHER A SERVER OF A LATER VERSION THAN `serverVersion`, the one measured, IS ACCEPTED, WITHOUT RE-MEASUREMENT: a
+	 * required yes-or-no in place of the list, so every caller says which. The product's review path says yes (`decision-model.ts`,
+	 * `DECISION_MODEL_ACCEPTS_LATER_VERSIONS`): `serverVersion` and every later version, by the one rule (`isSameOrLaterVersion`),
+	 * accepted; an earlier version, or one that does not read as a version, refused in D105's words. D53's re-derivation, the live check,
+	 * the pointer and both of the records script's clients say no: a server of another version is refused in the words it always was.
+	 * The version a server answers is recorded as it answered (`served.serverVersion`).
 	 */
-	readonly alsoAccepted: readonly string[];
+	readonly acceptsLaterVersions: boolean;
 }
 
 export interface DecisionModelClientOptions {
@@ -155,14 +165,16 @@ function scoreOf(key: string, posted: Extract<Posted, { kind: 'ANSWERED' }>): In
 }
 
 /**
- * ⭐⭐ `JAN-EXEC` Phase 7, package L8 — D63 (`REG-D-152`) — THE CLIENT'S WORDS FOR A SERVER OF ANOTHER VERSION: with none accepted
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L8 — D63 (`REG-D-152`) — THE CLIENT'S WORDS FOR A SERVER OF ANOTHER VERSION: ~~with none accepted
  * beside the identity's, the words it always had, byte for byte (D51; `REG-F-608`); with some, every version accepted — the
- * identity's first, then the list in its order — and REG-D-152 cited.
+ * identity's first, then the list in its order — and REG-D-152 cited~~ (the list's words: `not ${accepted.slice(0, -1).join(', ')} or
+ * ${accepted.at(-1)!} (D51; REG-F-608; REG-D-152)`). ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105;
+ * `REG-D-222`): with no, the words it always had, byte for byte (D51; `REG-F-608`); with yes — a version earlier than the identity's,
+ * or one that does not read as a version — the identity's version "or a later version", and D105 and REG-D-222 cited, byte for byte.
  */
 function versionRefusal(version: string, identity: DecisionModelIdentity): string {
-	if (identity.alsoAccepted.length === 0) return `the server is Ollama ${version}, not ${identity.serverVersion} (D51; REG-F-608)`;
-	const accepted = [identity.serverVersion, ...identity.alsoAccepted];
-	return `the server is Ollama ${version}, not ${accepted.slice(0, -1).join(', ')} or ${accepted.at(-1)!} (D51; REG-F-608; REG-D-152)`;
+	if (!identity.acceptsLaterVersions) return `the server is Ollama ${version}, not ${identity.serverVersion} (D51; REG-F-608)`;
+	return `the server is Ollama ${version}, not ${identity.serverVersion} or a later version (D105; REG-D-222)`;
 }
 
 /**
@@ -226,10 +238,13 @@ export function createDecisionModelClient(o: DecisionModelClientOptions): Indica
 		const digest = typeof entry.digest === 'string' ? entry.digest : '';
 		if (!digest.startsWith(o.identity.digest))
 			throw new Refused(`the server serves ${o.model} with digest ${digest.slice(0, 12)}, not ${o.identity.digest} (D51; REG-F-608)`);
-		// ⭐⭐ Package L8 — D63 (`REG-D-152`): ~~`version !== o.identity.serverVersion`~~ — the identity's version, or one accepted
-		// beside it without re-measurement; the words `versionRefusal`'s, today's where none is.
-		if (version !== o.identity.serverVersion && !o.identity.alsoAccepted.includes(version))
-			throw new Refused(versionRefusal(version, o.identity));
+		// ⭐⭐ Package L8 — D63 (`REG-D-152`): ~~`version !== o.identity.serverVersion`~~ — ~~the identity's version, or one accepted
+		// beside it without re-measurement~~ (~~`!o.identity.alsoAccepted.includes(version)`~~); the words `versionRefusal`'s, today's where
+		// none is. ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a — D105; `REG-D-222`): with the identity's yes, its version or a later one,
+		// by the one rule, without re-measurement; with no, its version alone, exactly, as before L8. The words `versionRefusal`'s, today's
+		// with no.
+		const accepted = o.identity.acceptsLaterVersions ? isSameOrLaterVersion(version, o.identity.serverVersion) : version === o.identity.serverVersion;
+		if (!accepted) throw new Refused(versionRefusal(version, o.identity));
 		return { model: o.model, digest, serverVersion: version };
 	};
 

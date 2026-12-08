@@ -4223,7 +4223,13 @@ const REVIEWER_FINGERPRINT_V9 = '5ab3d68643bffbbf700c622526b626f47d4c487690e1eb5
 // ask new question bodies, scored from the records' second file (`probes-0.40.16.ndjson`, Ollama 0.40.16; §20, §24); no case prompt
 // moves. The record's RESCORED lines re-stamp D53's evaluations under it, its ACKNOWLEDGED line names it, the second file disclosed,
 // and two ESCALATION lines carry W12-RR-08 and P12-RR-09 (REG-F-555, REG-F-579).
-const REVIEWER_FINGERPRINT_TODAY = '797ccd576ef2e5cb81ae805fcad2597a88a3752667defd22d257140b375fc3f4';
+// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221`) —
+// ~~'797ccd576ef2e5cb81ae805fcad2597a88a3752667defd22d257140b375fc3f4'~~: the probe set gains W-OVERSIZE-STATEMENTS-3. The
+// probes component moves, by that one probe's prompt (§179.1): no other probe's prompt and no case prompt moves. The probe's sixteen
+// question bodies are scored from the records' fourth file (`probes-0.40.19.ndjson`, Ollama 0.40.19; D105; §178). The record's
+// RESCORED lines re-stamp D53's evaluations under it, its ACKNOWLEDGED line names it, and two ESCALATION lines carry W12-RR-08 and
+// P12-RR-09 (REG-F-555, REG-F-579).
+const REVIEWER_FINGERPRINT_TODAY = '2501a16e234f4a0c251ef2f57bd5e37cb0f8d2f43d5c8c313726d64613bf5449';
 /**
  * ⭐ THE PROTOTYPE'S PROMPTS (`REG-D-131` Q36: *"its prompts must match the checked prototype hash for hash"*) — the sha256 of
  * each of the 19 bridge part cases' first prompt as the lead's in-memory prototype of D3b rendered it through the product's

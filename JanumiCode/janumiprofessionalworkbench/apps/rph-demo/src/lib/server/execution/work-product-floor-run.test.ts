@@ -26,7 +26,7 @@ import { runWorkProductFloor } from './work-product-floor.js';
 // model (`decision-model.ts`), held to D54's records' identity — and, unconfigured, refuses the review.
 vi.mock('../assurance/decision-model.js', async (importOriginal) => {
 	const { TEST_INDICATIONS } = await import('../assurance/indications.testing.js');
-	// ⭑ Package L8 (D63): the module's own exports kept — the floor registry reads DECISION_MODEL_ALSO_ACCEPTED from it — and the client alone stood in for.
+	// ⭑ Package L8 (D63): the module's own exports kept — the floor registry reads ~~DECISION_MODEL_ALSO_ACCEPTED~~ DECISION_MODEL_ACCEPTS_LATER_VERSIONS from it (D105; restated 2026-12-07) — and the client alone stood in for.
 	return { ...(await importOriginal<typeof import('../assurance/decision-model.js')>()), configuredIndications: () => TEST_INDICATIONS };
 });
 

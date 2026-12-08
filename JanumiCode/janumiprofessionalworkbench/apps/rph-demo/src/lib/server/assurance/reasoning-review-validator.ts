@@ -95,6 +95,7 @@ import {
 	measuredSection,
 	REVIEW_SECTION_TEXT,
 	SECTION_LAYOUT_REFUSAL,
+	statementQuotation,
 	type ReviewSectionText,
 	type TodaySection
 } from './review-section.js';
@@ -1763,7 +1764,9 @@ function promptPlan(input: ReasoningReviewInput, quotedAlso: readonly string[] =
 			// ⭐⭐ Package Z1 — D50 — and each statement the indications block quotes, as it quotes it (`reviewPrompt`): a statement is
 			// cut from the answer and the account, and an answer's JSON value is decoded or written again, so a token its bytes did not
 			// hold can stand in it, a line of its own among them. ⛔ Quoted between fence lines of that token, its line would close the
-			// block's region and stand what follows on a host line.
+			// block's region and stand what follows on a host line. ⭐⭐ Package L18 — D104 (`REG-D-221`; `REG-F-714`): `reviewPrompt`
+			// hands in each statement the block LISTS, as the block quotes it (`statementQuotation`'s bytes): a long one to the head
+			// the block keeps of it, and none D64 leaves unlisted.
 			...quotedAlso
 		]
 	};
@@ -2041,6 +2044,9 @@ const FENCE_LINE = /^<<<UNTRUSTED-\p{Nd}+>>>$/u;
  * prompt always ends with its section (`assemble`) — never by a search for D8's line, which an untrusted slice can carry.
  * `quotedAlso` is what the fence must also avoid: the statements the block will quote. ⭑ The fence is the head's first fence
  * line, as `fence_of` reads it: every line before it is the host's preamble and intent, so it is the fence the chooser took.
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L18 — D104 (`REG-D-221`; `REG-F-714`; design §12.58): `reviewPrompt` hands `quotedAlso` each
+ * statement the block lists, as the block quotes it (`statementQuotation`'s bytes), and no other; until D104 it handed every
+ * statement of the cut, whole, listed or not (`REG-F-714`).
  */
 function todayPrompt(input: ReasoningReviewInput, quotedAlso: readonly string[]): TodayPrompt {
 	const plan = promptPlan(input, quotedAlso);
@@ -2157,7 +2163,14 @@ function listedFor(
  * statement with its score.
  *   · The cut is the screen's (`review-cuts.ts`): the checks off today's rubric, the statements off the head's regions.
  *   · ⛔ The fence avoids the quoted statements too (`promptPlan`'s `quotedAlso`), so none of them can close the block's region;
- *     the head is built again with it, and must cut to the same checks and statements.
+ *     the head is built again with it, and must cut to the same checks and statements. ⭐⭐ `JAN-EXEC` Phase 7, package L18 —
+ *     D104 (`REG-D-221`; `REG-F-714`; design §12.58): the statements it avoids are the ones the block LISTS, each as the block
+ *     QUOTES it (`statementQuotation`'s `bytes`, the block's own definition: a statement longer than `QUOTED_STATEMENT_MAX` to
+ *     the head the block keeps), and no other, so the chooser reads what the prompt carries and no statement D64 leaves
+ *     unlisted. ⭑ So D64's listing is taken ONCE, over today's prompt with no statement, before the head is built again: every
+ *     fence candidate is one length (`review-fence.ts`: `<<<UNTRUSTED-00>>>` to `<<<UNTRUSTED-99>>>`), so no bound depends on
+ *     which fence is chosen, and the listing over that prompt is the listing over the prompt as sent. And a review past a bound
+ *     is refused for it before the fence is chosen again.
  *   · The room: the whole prompt and its growth beyond today's are checked first with every score at `0.00` — every score from
  *     0 to 1 is written in four characters — so a prompt past a bound refuses before the decision model is asked, and again as
  *     sent.
@@ -2173,14 +2186,17 @@ export async function reviewPrompt(
 	indications: IndicationsSource | undefined,
 	text: ReviewSectionText = REVIEW_SECTION_TEXT
 ): Promise<string> {
-	const first = cutOf(todayPrompt(input, []));
-	const t = todayPrompt(input, first.statements.map((s) => s.text));
+	// ⭐⭐ Package L18 — D104 (`REG-D-221`; `REG-F-714`): today's prompt with no statement, and its cut; D64's listing over it, taken
+	// once; then the prompt built again, its fence chosen over each statement that listing holds, as the block quotes it.
+	const t0 = todayPrompt(input, []);
+	const first = cutOf(t0);
+	// ⭐⭐ Package L9 — D64 (`REG-D-153`): the room checked first with every score at `0.00` (D52), and what the block lists —
+	// every statement, or, past a bound, none of the answer's where that fits (`listedFor`); the requests are made of what it lists.
+	const listed = listedFor(t0, first.checks, first.statements, text);
+	const t = todayPrompt(input, listed.statements.map((s) => statementQuotation(s.text, QUOTED_STATEMENT_MAX).bytes));
 	const { checks, statements } = cutOf(t);
 	if (JSON.stringify([checks, statements]) !== JSON.stringify([first.checks, first.statements]))
 		throw new Error(SECTION_LAYOUT_REFUSAL);
-	// ⭐⭐ Package L9 — D64 (`REG-D-153`): the room checked first with every score at `0.00` (D52), and what the block lists —
-	// every statement, or, past a bound, none of the answer's where that fits (`listedFor`); the requests are made of what it lists.
-	const listed = listedFor(t, checks, statements, text);
 	const requests: IndicationRequest[] = [
 		...checks.map((c, i): IndicationRequest => ({ kind: 'check', key: keyOf('c', i), id: c.id, label: c.label })),
 		...listed.statements.map((s, i): IndicationRequest => ({ kind: 'statement', key: keyOf('s', i), statement: s.text }))

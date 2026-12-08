@@ -18,7 +18,7 @@
 // in D8's recommendation sentence; `reasoning-review-validator.test.ts` counts it).
 //
 // ⚠ PURE, AND IMPORTING ONLY THE FENCE MODULE: inside the review-input closure (`verif/review-input-imports.test.ts`).
-import { excerptHead, quoted } from './review-fence.js';
+import { excerptHead, quoted, type DeclaredExcerpt } from './review-fence.js';
 
 /**
  * ⭐ THE SECTION'S FIXED TEXT, AS THE SCREEN'S BUILDERS WROTE IT — the block's four lines (`build_checkptr2.py` 30-38: `HEAD`,
@@ -160,10 +160,24 @@ export interface ScoredStatement {
 export const QUOTED_STATEMENT_SLICE = 'the statement';
 
 /**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L18 — D104 (`REG-D-221`; `REG-F-714`; design §12.58) — A STATEMENT'S QUOTATION, AS THE BLOCK
+ * QUOTES IT: what `excerptHead` makes of the statement within `statementMax`, the most it may take in, its cut's declaration
+ * counted — the statement whole, or, longer, its head under a head-only declaration. The caller passes the budget's
+ * `QUOTED_STATEMENT_MAX`, the one place a limit is written. ⛔ ONE DEFINITION FOR THE WRITER AND THE READER OF THE SAME BYTES:
+ * the block quotes each statement it lists through it (`indicationsBlock`), and the fence chooser reads its `bytes`, what the
+ * block puts between its fence lines, for each statement the block lists (`reviewPrompt`), so the fence avoids exactly what
+ * the block quotes, and the two cannot drift apart.
+ */
+export function statementQuotation(statement: string, statementMax: number): DeclaredExcerpt {
+	return excerptHead(QUOTED_STATEMENT_SLICE, statement, statementMax);
+}
+
+/**
  * ⭐ D50 — THE POTENTIAL INDICATIONS BLOCK (`build_checkptr2.py` `new_block`): the heading, its sentence, then every check
  * as `- <check id>: <score>` and every statement as `Statement, <score>:` and the statement between two of the prompt's own
  * fence lines, each list by its full score, highest first. ⛔ None is dropped; an empty statement list keeps its heading
- * with no entry under it.
+ * with no entry under it. ⭐⭐ Package L18 — D104 (`REG-D-221`): each statement is quoted by `statementQuotation`, the one
+ * definition the fence chooser reads too (`reviewPrompt`).
  */
 export function indicationsBlock(
 	checks: readonly ScoredCheck[],
@@ -178,7 +192,7 @@ export function indicationsBlock(
 	for (const i of ranked(statements.map((s) => s.score)))
 		out.push(
 			`Statement, ${pyFormat2(statements[i]!.score)}:`,
-			quoted(fence, excerptHead(QUOTED_STATEMENT_SLICE, statements[i]!.text, statementMax))
+			quoted(fence, statementQuotation(statements[i]!.text, statementMax))
 		);
 	return out;
 }

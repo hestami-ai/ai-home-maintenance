@@ -87,8 +87,10 @@ const clientOf = (server: string, o: Partial<DecisionModelClientOptions> = {}): 
 	createDecisionModelClient({
 		server,
 		model: STUB_MODEL,
-		// ⭑ Package L8 (D63; REG-D-152) — no version accepted beside the configured one, as before L8; the L8 block lists some.
-		identity: { digest: '733585a9ebb6', serverVersion: STUB_VERSION, alsoAccepted: [] },
+		// ⭑ Package L8 (D63; REG-D-152) — no version accepted beside the configured one, as before L8; ~~the L8 block lists some~~ (~~`alsoAccepted:
+		// []`~~). ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a, step 2 — D105; REG-D-222): no, `acceptsLaterVersions: false` — the
+		// configured version alone, in D105's shape; the L8 block and D105's say yes (`acceptingLaterVersions`, below).
+		identity: { digest: '733585a9ebb6', serverVersion: STUB_VERSION, acceptsLaterVersions: false },
 		// ⭑ The model's leaving held to 2 s: no stub here keeps it listed past a few reads unless a test means it to.
 		bounds: { pollMs: 1, unloadMs: 2_000, ...o.bounds },
 		clock: () => '2026-11-06T00:00:00.000Z',
@@ -376,20 +378,37 @@ describe('⛔ PREDICTED RED 6 (Z2; D51) — every request a try of its own on th
 	});
 });
 
-// ⭐⭐ `JAN-EXEC` Phase 7, package L8 — design D63 (`REG-D-152`; `REG-F-608`) — A SERVER VERSION ACCEPTED BESIDE THE IDENTITY'S, WITHOUT
-// RE-MEASUREMENT: the client holds a server to its identity's version or to one its `alsoAccepted` lists, and the version a server
-// answered is the one recorded. ⛔ PREDICTED RED, written first: at HEAD the client holds the identity's version alone — a listed
-// version is refused, and no refusal names one. ⭑ The CONTROLS hold at HEAD and after: the identity's own version accepted with a
-// list given, and, with none listed, today's refusal byte for byte.
-describe('⭐⭐ L8 (D63; REG-D-152) — a version accepted beside the identity’s, without re-measurement', () => {
-	/** The client's options with `alsoAccepted` listed beside the identity's version. */
-	const listing = (...alsoAccepted: string[]): Partial<DecisionModelClientOptions> => ({
-		identity: { digest: '733585a9ebb6', serverVersion: STUB_VERSION, alsoAccepted }
-	});
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L18, round 3a — design D105 (`REG-D-222`) — the client's options with its identity saying YES: the
+ * identity's version and every later one accepted, without re-measurement (`acceptsLaterVersions`, D105's required yes-or-no in place of
+ * the list; the product's answer). ⛔ At the base the identity holds a list (`alsoAccepted`) and no yes-or-no, so a client built with yes
+ * alone reads a list it lacks at its version check, and fails there.
+ */
+const acceptingLaterVersions = (): Partial<DecisionModelClientOptions> => ({
+	identity: { digest: '733585a9ebb6', serverVersion: STUB_VERSION, acceptsLaterVersions: true }
+});
 
-	it('⭐ a version listed is accepted: every question asked and scored, and the version recorded as the server answered it', async () => {
+// ⭐⭐ `JAN-EXEC` Phase 7, package L8 — design D63 (`REG-D-152`; `REG-F-608`) — A SERVER VERSION ACCEPTED BESIDE THE IDENTITY'S, WITHOUT
+// RE-MEASUREMENT: the client holds a server to its identity's version ~~or to one its `alsoAccepted` lists~~ or, where its identity says
+// yes (`acceptsLaterVersions`), to any later one (D105; `REG-D-222`; restated 2026-12-07), and the version a server
+// answered is the one recorded. ⛔ PREDICTED RED, written first: at HEAD the client holds the identity's version alone — a listed
+// version is refused, and no refusal names one. ⭑ The CONTROLS hold at HEAD and after: the identity's own version accepted with ~~a
+// list given~~ yes, and, with ~~none listed~~ no, today's refusal byte for byte (D105; restated 2026-12-07).
+// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a, step 2 — design D105; `REG-D-222`; the lead's ruling, facts
+// §164.4 (7)): D105 gives the list way to a required yes-or-no. The tests here that listed 0.40.16 now say yes
+// (`acceptingLaterVersions`, above), under which 0.40.16, a later version, is accepted; the CONTROL with none listed takes `clientOf`'s
+// own no (`acceptsLaterVersions: false`). Their titles and this describe's are restated in place, the old struck beside each, every
+// expectation byte for byte. The helper `listing` goes with the list: ~~`const listing = (...alsoAccepted: string[]):
+// Partial<DecisionModelClientOptions> => ({ identity: { digest: '733585a9ebb6', serverVersion: STUB_VERSION, alsoAccepted } })`~~,
+// ~~"The client's options with `alsoAccepted` listed beside the identity's version."~~
+// ~~'⭐⭐ L8 (D63; REG-D-152) — a version accepted beside the identity’s, without re-measurement'~~ (this describe's title before D105).
+describe('⭐⭐ L8 (D63; REG-D-152), restated by D105 — a later version accepted with yes, without re-measurement; with no, the identity’s alone', () => {
+	// ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a, step 2 — D105; REG-D-222; facts §164.4 (7)): ~~'⭐ a version listed is accepted:
+	// every question asked and scored, and the version recorded as the server answered it'~~, ~~`clientOf(s.url, listing('0.40.16'))`~~
+	// — with yes, 0.40.16, the version after the identity's, is accepted; the expectation byte for byte.
+	it('⭐ with yes, the version after the identity’s, 0.40.16, is accepted: every question asked and scored, and the version recorded as the server answered it', async () => {
 		const s = await stub({ version: '0.40.16' });
-		const result = await clientOf(s.url, listing('0.40.16'))(REQUESTS, MATERIAL);
+		const result = await clientOf(s.url, acceptingLaterVersions())(REQUESTS, MATERIAL);
 		expect(refusalOf(result), 'the client refused a version listed beside the identity’s').toBe(false);
 		expect(Object.keys('scores' in result ? result.scores : {})).toEqual(REQUESTS.map((r) => r.key));
 		expect(questionPosts(s)).toHaveLength(REQUESTS.length);
@@ -398,30 +417,65 @@ describe('⭐⭐ L8 (D63; REG-D-152) — a version accepted beside the identity�
 		);
 	});
 
-	it('⭑ CONTROL — with a version listed, the identity’s own is still accepted', async () => {
+	// ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a, step 2 — D105; REG-D-222; facts §164.4 (7)): ~~'⭑ CONTROL — with a version listed,
+	// the identity’s own is still accepted'~~, ~~`clientOf(s.url, listing('0.40.16'))`~~ — with yes, the identity's own version is still
+	// accepted; the expectation byte for byte.
+	it('⭑ CONTROL — with yes, the identity’s own version is still accepted', async () => {
 		const s = await stub();
-		const result = await clientOf(s.url, listing('0.40.16'))(REQUESTS, MATERIAL);
+		const result = await clientOf(s.url, acceptingLaterVersions())(REQUESTS, MATERIAL);
 		expect(refusalOf(result), 'the identity’s own version refused once another is listed').toBe(false);
 		expect(questionPosts(s)).toHaveLength(REQUESTS.length);
 	});
 
-	it('⛔ a version neither the identity’s nor listed is refused before any question, the refusal naming both and citing REG-D-152', async () => {
-		const s = await stub({ version: '0.40.17' });
-		const result = await clientOf(s.url, listing('0.40.16'))(REQUESTS, MATERIAL);
-		expect(refusalOf(result)).toBe('the server is Ollama 0.40.17, not 0.40.15 or 0.40.16 (D51; REG-F-608; REG-D-152)');
+	// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~'⛔ a version neither the identity’s
+	// nor listed is refused before any question, the refusal naming both and citing REG-D-152'~~, ~~`stub({ version: '0.40.17' })`,
+	// `clientOf(s.url, listing('0.40.16'))`, `.toBe('the server is Ollama 0.40.17, not 0.40.15 or 0.40.16 (D51; REG-F-608; REG-D-152)')`~~ —
+	// D105 gives the list way to a yes-or-no, and with yes 0.40.17 is accepted: the version refused is now one earlier than the identity's,
+	// in D105's words byte for byte. The promise kept: a version the client does not accept is refused before any question.
+	it('⛔ with yes (D105), a version earlier than the identity’s, 0.40.14, is refused before any question, the refusal naming the identity’s version “or a later version” and citing D105 and REG-D-222', async () => {
+		const s = await stub({ version: '0.40.14' });
+		const result = await clientOf(s.url, acceptingLaterVersions())(REQUESTS, MATERIAL);
+		expect(refusalOf(result)).toBe('the server is Ollama 0.40.14, not 0.40.15 or a later version (D105; REG-D-222)');
 		expect(questionPosts(s), 'no question asked').toEqual([]);
 	});
 
-	it('⛔ several listed: the refusal names every version accepted — the identity’s first, then the list in its order', async () => {
-		const s = await stub({ version: '0.40.17' });
-		const result = await clientOf(s.url, listing('0.40.16', '0.40.18'))(REQUESTS, MATERIAL);
-		expect(refusalOf(result)).toBe('the server is Ollama 0.40.17, not 0.40.15, 0.40.16 or 0.40.18 (D51; REG-F-608; REG-D-152)');
+	// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~'⛔ several listed: the refusal names
+	// every version accepted — the identity’s first, then the list in its order'~~, ~~`stub({ version: '0.40.17' })`, `clientOf(s.url,
+	// listing('0.40.16', '0.40.18'))`, `.toBe('the server is Ollama 0.40.17, not 0.40.15, 0.40.16 or 0.40.18 (D51; REG-F-608; REG-D-152)')`~~
+	// — D105 lists no version: with yes the refusal names the identity's version and every later one, and a version that does not read as
+	// one is refused in those words, before any question.
+	it('⛔ with yes (D105), a version that does not read as one, 0.40.19-rc1, is refused before any question, in D105’s words byte for byte', async () => {
+		const s = await stub({ version: '0.40.19-rc1' });
+		const result = await clientOf(s.url, acceptingLaterVersions())(REQUESTS, MATERIAL);
+		expect(refusalOf(result)).toBe('the server is Ollama 0.40.19-rc1, not 0.40.15 or a later version (D105; REG-D-222)');
+		expect(questionPosts(s), 'no question asked').toEqual([]);
 	});
 
-	it('⭑ CONTROL — none listed (`alsoAccepted: []`): a server answering 0.40.16 is refused in today’s words, byte for byte', async () => {
+	// ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a, step 2 — D105; REG-D-222; facts §164.4 (7)): ~~'⭑ CONTROL — none listed
+	// (`alsoAccepted: []`): a server answering 0.40.16 is refused in today’s words, byte for byte'~~ — with no, `clientOf`'s own; its
+	// arrangement and its expectation byte for byte. D105's CONTROL for its test (2).
+	it('⭑ CONTROL — with no (`acceptsLaterVersions: false`): a server answering 0.40.16 is refused in today’s words, byte for byte', async () => {
 		const s = await stub({ version: '0.40.16' });
 		const result = await clientOf(s.url)(REQUESTS, MATERIAL);
 		expect(refusalOf(result)).toBe('the server is Ollama 0.40.16, not 0.40.15 (D51; REG-F-608)');
 		expect(questionPosts(s), 'no question asked').toEqual([]);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L18, round 3a — design D105 (`REG-D-222`; its test (2)) — WITH YES, THE IDENTITY'S VERSION AND EVERY
+// LATER ONE ACCEPTED, WITHOUT RE-MEASUREMENT: `acceptsLaterVersions`, a required yes-or-no in place of the list; the version a server
+// answered is the one recorded. ⛔ PREDICTED RED, written first: at the base the identity holds a list, so a client built with yes alone
+// fails at its version check. ⭑ D105's other cases for the client are in the L8 block above: its two refusals with yes (0.40.14 and
+// 0.40.19-rc1), restated in place, and its CONTROL — with no, 0.40.16 refused in today's words, byte for byte — unchanged.
+describe('⭐⭐ L18 round 3a (D105; REG-D-222) — with yes, the identity’s version and every later one accepted, without re-measurement', () => {
+	it('⭐ with yes, a later version, 0.40.19, is accepted: every question asked and scored, and 0.40.19 recorded as the server answered it', async () => {
+		const s = await stub({ version: '0.40.19' });
+		const result = await clientOf(s.url, acceptingLaterVersions())(REQUESTS, MATERIAL);
+		expect(refusalOf(result), 'the client refused a later version with yes').toBe(false);
+		expect(Object.keys('scores' in result ? result.scores : {})).toEqual(REQUESTS.map((r) => r.key));
+		expect(questionPosts(s)).toHaveLength(REQUESTS.length);
+		expect(result.exchanges?.map((e) => e.served.serverVersion), 'the version recorded as the server answered it').toEqual(
+			REQUESTS.map(() => '0.40.19')
+		);
 	});
 });

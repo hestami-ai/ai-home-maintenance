@@ -14,19 +14,33 @@
 //   · ⛔ Each file's `IDENTITY` line is read first; the files must agree on model, digest and server version, and that identity must
 //     be the one the product is held to (`DECISION_MODEL_RECORDS_IDENTITY`) — records of any other identity are refused, never read.
 // ⭐ The source reports that identity (`DecisionModelRecords.identity`), which the RUN line records beside the candidate.
-//   · ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — §20 (the sponsor's choice, *"Record on 0.40.16, labelled"*): BESIDE THE ORIGINAL FILES, ONE
+//   · ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — §20 (the sponsor's choice, *"Record on 0.40.16, labelled"*): ~~BESIDE THE ORIGINAL FILES, ONE
 //     FILE MORE, `probes-0.40.16.ndjson`, read under its OWN identity — the records' model and digest on server version 0.40.16, which its
 //     name labels — and refused, never read, where its identity is any other, where it holds a body another file holds, or where a
-//     further file appears in the folder. The originals are read as before, under `DECISION_MODEL_RECORDS_IDENTITY`. Each score the
+//     further file appears in the folder.~~ The originals are read as before, under `DECISION_MODEL_RECORDS_IDENTITY`. Each score the
 //     reader gives carries the server version of the file that holds it (`DecisionModelRecords.scoreVersions`). ⭐ §24 ruling 1: the
-//     second file gives the reader BODIES ALONE — its scores and its refused requests — its lines joining neither `entries` nor
-//     `refusedEntries`; and it is the probes' file, so a line of any other kind refuses the read.
+//     ~~second file gives~~ labelled files give the reader BODIES ALONE — its scores and its refused requests — its lines joining neither
+//     `entries` nor `refusedEntries`; and it is the probes' file, so a line of any other kind refuses the read.
+//   · ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`) — ONE LABELLED FILE PER SERVER
+//     VERSION: beside the originals, any number of files named `probes-<version>.ndjson`, each for a version the one rule accepts
+//     (`isSameOrLaterVersion`) other than the records' own — `labelledRecordsFiles`, the one definition the records script's list of
+//     committed files uses too. The originals are read first, `v13.ndjson` then `probes.ndjson`, under the records' identity; the
+//     labelled files follow in ascending version order by the one rule, never by their names' text, each under its own identity — the
+//     records' model and digest, on its name's version. ⛔ Each of these refuses the whole read, naming the file: an `.ndjson` file
+//     named otherwise; a labelled file whose version is not accepted, or is the records' own; a labelled file whose identity line is
+//     not its name's; ~~a body any two files hold, originals or labelled, scored or refused~~ ⭐ RESTATED 2026-12-08 (package L18's landing
+//     round; the review's finding `L18-01`, facts §184.3): a body a labelled file holds, scored or refused, that an original or an earlier
+//     labelled file holds — the originals read together, as before D105 (D54; §20): a body they hold more than once is tallied once, and
+//     one they score two ways, or score and refuse, or refuse with two answers, refuses the review that asks it (`recordedIndications`),
+//     not the read; a labelled file holding a line that is not a probe's. What the reader returns lists the labelled files it read, in that
+//     order (`DecisionModelRecords.labelled`).
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
 	DECISION_MODEL_RECORDS_IDENTITY,
 	identityWords,
+	isSameOrLaterVersion,
 	type DecisionModelRecordsIdentity
 } from '../../apps/rph-demo/src/lib/server/assurance/decision-model-identity.js';
 import { refusedRequestReason } from '../../apps/rph-demo/src/lib/server/assurance/decision-model-client.js';
@@ -37,17 +51,72 @@ import type { IndicationsSource } from '../../apps/rph-demo/src/lib/server/assur
 export const RECORDS_FOLDER = 'docs/tracking/reviewer-qualification/decision-model/';
 export const RECORDS_FILES = ['v13.ndjson', 'probes.ndjson'] as const;
 /**
- * ⭐⭐ §20 — THE RECORDS' SECOND FILE: the probe questions no original file holds, recorded on server version 0.40.16 (`REG-D-152`'s
- * server) by the records script's `probes-0.40.16` set, labelled by its name. One file, one version: any further file is refused.
+ * ~~⭐⭐ §20 — THE RECORDS' SECOND FILE: the probe questions no original file holds, recorded on server version 0.40.16 (`REG-D-152`'s
+ * server) by the records script's `probes-0.40.16` set, labelled by its name. One file, one version: any further file is refused.~~
+ * ~~`export const LABELLED_RECORDS_FILE = 'probes-0.40.16.ndjson';`~~ ~~`export const LABELLED_RECORDS_SERVER_VERSION = '0.40.16';`~~
+ * ⭐⭐ RETIRED 2026-12-06 (package L18, round 3a — D105; `REG-D-222`): ONE LABELLED FILE PER SERVER VERSION, each named
+ * `probes-<version>.ndjson` for a version the one rule accepts other than the records' own (`labelledRecordsFiles`): the probe
+ * questions no other records file holds, recorded on that version by the records script's `probes-<version>` set.
  */
-export const LABELLED_RECORDS_FILE = 'probes-0.40.16.ndjson';
-export const LABELLED_RECORDS_SERVER_VERSION = '0.40.16';
-/** The identity the second file must hold: the records' model and digest, on its label's server version alone. */
-export const labelledRecordsIdentity = (records: DecisionModelRecordsIdentity = DECISION_MODEL_RECORDS_IDENTITY): DecisionModelRecordsIdentity => ({
+const LABELLED_PREFIX = 'probes-';
+const LABELLED_SUFFIX = '.ndjson';
+/**
+ * The identity a labelled file must hold: the records' model and digest, on its label's server version alone. ⭐⭐ D105 — ~~on
+ * `LABELLED_RECORDS_SERVER_VERSION`~~ on the version its name labels, given (`labelOf`).
+ */
+export const labelledRecordsIdentity = (
+	serverVersion: string,
+	records: DecisionModelRecordsIdentity = DECISION_MODEL_RECORDS_IDENTITY
+): DecisionModelRecordsIdentity => ({
 	model: records.model,
 	digest: records.digest,
-	serverVersion: LABELLED_RECORDS_SERVER_VERSION
+	serverVersion
 });
+
+/** A records file's own name: its name after the last `/`, its folder aside. */
+const ownName = (name: string): string => name.slice(name.lastIndexOf('/') + 1);
+
+/**
+ * ⭐⭐ D105 — A FILE'S LABEL: the text its own name holds between `probes-` and `.ndjson` (`probes-0.40.16.ndjson` → `0.40.16`) — or
+ * `undefined` where its name is not so made. Whether the label reads as a version, and as one the records accept, is the one rule's to
+ * say (`isLabelledVersion`), never this.
+ */
+export function labelOf(fileName: string): string | undefined {
+	if (!fileName.startsWith(LABELLED_PREFIX) || !fileName.endsWith(LABELLED_SUFFIX)) return undefined;
+	const label = fileName.slice(LABELLED_PREFIX.length, -LABELLED_SUFFIX.length);
+	return label === '' ? undefined : label;
+}
+
+/**
+ * ⭐⭐ D105 — WHETHER `label` IS A LABELLED FILE'S VERSION: one the one rule accepts (`isSameOrLaterVersion`) against the records'
+ * version, other than the records' own — probes made on that belong in `probes.ndjson`.
+ */
+export const isLabelledVersion = (
+	label: string | undefined,
+	recordsVersion: string = DECISION_MODEL_RECORDS_IDENTITY.serverVersion
+): label is string => label !== undefined && label !== recordsVersion && isSameOrLaterVersion(label, recordsVersion);
+
+/** Two labelled files' versions in ascending order by the one rule, never by their text: `0.40.16` before `0.40.100`. */
+const byVersion = (a: string, b: string): number => {
+	if (a === b) return 0;
+	return isSameOrLaterVersion(a, b) ? 1 : -1;
+};
+
+/**
+ * ⭐⭐ D105 — THE LABELLED FILES AMONG `names` (each a file's name, its folder before it or not): each whose own name is
+ * `probes-<version>.ndjson` for a version `isLabelledVersion` accepts, in ascending version order by the one rule. THE ONE DEFINITION of
+ * the labelled files in the records folder: the reader reads these (`readDecisionModelRecords`; D53's evidence, `committedRecordsOnFile`),
+ * and the records script's labelled set holds their bodies as committed (`labelledSetCommittedFiles`).
+ */
+export function labelledRecordsFiles(names: readonly string[], recordsVersion: string = DECISION_MODEL_RECORDS_IDENTITY.serverVersion): string[] {
+	return names
+		.flatMap((name) => {
+			const label = labelOf(ownName(name));
+			return isLabelledVersion(label, recordsVersion) ? [{ name, label }] : [];
+		})
+		.sort((a, b) => byVersion(a.label, b.label))
+		.map((f) => f.name);
+}
 
 /** The records, read: their one identity, each body's score, and the bodies two records score differently. */
 export interface DecisionModelRecords {
@@ -68,8 +137,12 @@ export interface DecisionModelRecords {
 	readonly refusedEntries: ReadonlyMap<string, string>;
 	/** ⭐⭐ §20 — each scored body's server version: the version of the file that holds it. */
 	readonly scoreVersions: ReadonlyMap<string, string>;
-	/** ⭐⭐ §20 — the second file, read beside the originals under its own identity, where there is one: its name and that identity. */
-	readonly labelled?: { readonly name: string; readonly identity: DecisionModelRecordsIdentity };
+	/**
+	 * ⭐⭐ §20 — ~~the second file, read beside the originals under its own identity, where there is one: its name and that identity.~~
+	 * ⭐⭐ D105 — the labelled files read beside the originals, each under its own identity, where there is one: each by its name and that
+	 * identity, in the order they were read — ascending version order (`labelledRecordsFiles`).
+	 */
+	readonly labelled?: readonly { readonly name: string; readonly identity: DecisionModelRecordsIdentity }[];
 }
 export type RecordsRead = DecisionModelRecords | { readonly refusal: string };
 
@@ -193,16 +266,45 @@ function tallyScores(
 		}
 }
 
+/** ⭐⭐ D105 — files beside the originals that are no labelled file's, by name: the read refused, none of them read (D54; §20). */
+const furtherFilesRefusal = (names: readonly string[]): string =>
+	`the records folder holds a further file: ${names.join(', ')} — beside ${RECORDS_FILES.join(', ')} and the files named probes-<version>.ndjson no records file is read (D54; §20; D105)`;
+
+/**
+ * ⭐⭐ D105 — THE FILES BESIDE THE ORIGINALS, BY NAME, BEFORE ANY FILE IS READ: each not among the labelled files (`read`, which
+ * `labelledRecordsFiles` gives) refuses the whole read — every one whose own name is not `probes-<version>.ndjson`, together, as a further
+ * file; else the first named for the records' own version, or for one the one rule does not accept, in the lead's words (facts §164.5
+ * (c)). `undefined` where every file beside the originals is a labelled file. ⭐⭐ The one check of those names: `committedRecords`
+ * makes it before it opens any file in the folder, and the reader makes it again for its direct callers (the lead's amendment of round
+ * 3a, step 2, facts §168.4 (1)).
+ */
+function besideRefusal(names: readonly string[], read: ReadonlySet<string>, recordsVersion: string): string | undefined {
+	const refused = names.filter((name) => !read.has(name)).map((name) => ({ name, label: labelOf(ownName(name)) }));
+	const further = refused.filter((f) => f.label === undefined).map((f) => f.name);
+	if (further.length > 0) return furtherFilesRefusal(further);
+	const [first] = refused;
+	if (first?.label === undefined) return undefined;
+	if (first.label === recordsVersion) return `${first.name} is labelled ${first.label}, the records’ own version: probes made on it belong in probes.ndjson (D105)`;
+	return `${first.name} is labelled ${first.label}, not a version later than the records’ ${recordsVersion}: a labelled file holds probes made on a later version (D105; REG-D-222)`;
+}
+
 /**
  * ⭐ READ RECORDS FILES (their text, by name) — held to `expected`, the identity the product is held to. Every file's identity line
  * is read before any of its scores, and records of another identity are refused, never read.
+ * ⭐⭐ D105 — AND `beside`, THE FILES BESIDE THE ORIGINALS: their names checked first, before any file is read (`besideRefusal`); then,
+ * after the originals, each labelled file in ascending version order (`labelledRecordsFiles`), under its own identity
+ * (`withLabelledFiles`). ~~`labelled?: { name, text }`, the one second file~~
  */
 export function readDecisionModelRecords(
 	files: readonly { readonly name: string; readonly text: string }[],
 	expected: DecisionModelRecordsIdentity = DECISION_MODEL_RECORDS_IDENTITY,
-	labelled?: { readonly name: string; readonly text: string }
+	beside: readonly { readonly name: string; readonly text: string }[] = []
 ): RecordsRead {
 	if (files.length === 0) return { refusal: 'no decision-model records were found (D54)' };
+	const names = beside.map((f) => f.name);
+	const inOrder = labelledRecordsFiles(names, expected.serverVersion);
+	const misnamed = besideRefusal(names, new Set(inOrder), expected.serverVersion);
+	if (misnamed !== undefined) return { refusal: misnamed };
 	const read = files.map((f) => ({ name: f.name, file: parsed(f.name, f.text) }));
 	const bad = read.find((r) => typeof r.file === 'string');
 	if (bad) return { refusal: bad.file as string };
@@ -232,7 +334,9 @@ export function readDecisionModelRecords(
 	// ⭐⭐ §20 — each score's server version: the originals', the one they share.
 	const scoreVersions = new Map([...scores.keys()].map((sha) => [sha, first.serverVersion]));
 	const originals: DecisionModelRecords = { identity: first, scores, contradicted, refused, refusalContradicted, entries, refusedEntries, scoreVersions };
-	return labelled === undefined ? originals : withLabelledFile(originals, ok, labelled, expected);
+	// ⭐⭐ D105 — ~~`labelled === undefined ? originals : withLabelledFile(originals, ok, labelled, expected)`~~ the labelled files, in version order.
+	const byName = new Map(beside.map((f) => [f.name, f]));
+	return withLabelledFiles(originals, ok, inOrder.map((name) => byName.get(name)!), expected);
 }
 
 /** An identity in words with its digest WHOLE: a digest that differs past its first twelve characters is named so. */
@@ -255,9 +359,30 @@ const bodiesHeld = (file: { readonly questions: readonly { sha: string }[]; read
 ];
 
 /**
- * ⭐⭐ §20 — THE SECOND FILE, READ BESIDE THE ORIGINALS, UNDER ITS OWN IDENTITY: the records' model and digest on its label's server version
- * (`labelledRecordsIdentity`). ⛔ Refused, never read: another identity; a body another file holds (each body is held by one file, so no
- * score is read on two versions at once). Its questions and refusals are tallied as the originals' are, its scores carrying its version.
+ * ⭐⭐ D105 — THE LABELLED FILES, READ AFTER THE ORIGINALS, EACH IN TURN IN THE ORDER GIVEN — `labelledRecordsFiles`' order, ascending by
+ * version — under its own identity (`withLabelledFile`). Every body the originals hold is held from the start, and each labelled file's
+ * bodies join them once it is read, so ~~a body any two files hold~~ ⭐ (RESTATED 2026-12-08, `L18-01`, facts §184.3) a body a labelled file
+ * holds that the originals or an earlier labelled file hold refuses the read, naming the later file and the earlier that holds it. A body
+ * both originals hold is no refusal here: they are read together, as before D105 (`readDecisionModelRecords`). The first refusal is the
+ * read's.
+ */
+function withLabelledFiles(
+	originals: DecisionModelRecords,
+	read: readonly { readonly name: string; readonly file: Exclude<ReturnType<typeof parsed>, string> }[],
+	labelled: readonly { readonly name: string; readonly text: string }[],
+	expected: DecisionModelRecordsIdentity
+): RecordsRead {
+	const holders = new Map<string, string>();
+	for (const r of read) for (const sha of bodiesHeld(r.file)) if (!holders.has(sha)) holders.set(sha, r.name);
+	return labelled.reduce<RecordsRead>((records, file) => ('refusal' in records ? records : withLabelledFile(records, holders, file, expected)), originals);
+}
+
+/**
+ * ⭐⭐ §20 — ~~THE SECOND FILE~~ ⭐⭐ D105 — A LABELLED FILE, READ BESIDE THE ORIGINALS, UNDER ITS OWN IDENTITY: the records' model and digest
+ * on its label's server version (`labelledRecordsIdentity`, ~~`LABELLED_RECORDS_SERVER_VERSION`~~ the version its name labels). ⛔ Refused,
+ * never read: another identity; a body another file holds (each body is held by one file, so no score is read on two versions at once) —
+ * ⭐⭐ D105 — `holders`, each body held by the originals and the labelled files read before it, with the file that holds it, which this
+ * file's bodies join once it is read. Its questions and refusals are tallied as the originals' are, its scores carrying its version.
  * ⭐ §24 ruling 1 — AND IT GIVES BODIES ALONE. A line of it records requests, not a review: its set asks only the bodies no file holds, and
  * each body once across entries, so no record tells whether a line holds its entry's whole review. So its lines join neither `entries`
  * nor `refusedEntries` — those are the originals' alone — and whether a review is refused, and where, stays the static source's decision,
@@ -266,13 +391,14 @@ const bodiesHeld = (file: { readonly questions: readonly { sha: string }[]; read
  */
 function withLabelledFile(
 	originals: DecisionModelRecords,
-	read: readonly { readonly name: string; readonly file: Exclude<ReturnType<typeof parsed>, string> }[],
+	holders: Map<string, string>,
 	labelled: { readonly name: string; readonly text: string },
 	expected: DecisionModelRecordsIdentity
 ): RecordsRead {
 	const file = parsed(labelled.name, labelled.text);
 	if (typeof file === 'string') return { refusal: file };
-	const own = labelledRecordsIdentity(expected);
+	// ⭐⭐ D105 — ~~`labelledRecordsIdentity(expected)`~~ on the version its name labels: a labelled file's, `readDecisionModelRecords` has checked.
+	const own = labelledRecordsIdentity(labelOf(ownName(labelled.name))!, expected);
 	if (!sameIdentity(file.identity, own))
 		return {
 			refusal: `${labelled.name} was made on ${wholeIdentityWords(file.identity)}, not the identity its label names: ${wholeIdentityWords(own)} — the records’ model and digest, on another server version alone (D54; §20)`
@@ -282,13 +408,13 @@ function withLabelledFile(
 		return {
 			refusal: `${labelled.name} line ${foreign.line} is a ${foreign.kind} line: the second file holds probe questions alone, and every case is scored from the originals (D54; §24 ruling 1)`
 		};
-	const holders = new Map<string, string>();
-	for (const r of read) for (const sha of bodiesHeld(r.file)) if (!holders.has(sha)) holders.set(sha, r.name);
 	const repeated = bodiesHeld(file).find((sha) => holders.has(sha));
 	if (repeated !== undefined)
 		return {
 			refusal: `${labelled.name} holds a body another file holds: ${repeated.slice(0, 12)}… in ${holders.get(repeated)} — each body is held by one file (D54; §20)`
 		};
+	// ⭐⭐ D105 — read: its bodies are held from here on, so a later labelled file holding one is refused, naming this one.
+	for (const sha of bodiesHeld(file)) holders.set(sha, labelled.name);
 	const scores = new Map(originals.scores);
 	const contradicted = new Set(originals.contradicted);
 	tallyScores([{ file }], scores, contradicted);
@@ -309,11 +435,13 @@ function withLabelledFile(
 		contradicted,
 		refused,
 		refusalContradicted,
-		// ⭐ §24 ruling 1 — the originals' alone: a line of the second file records requests, not its entry's review.
+		// ⭐ §24 ruling 1 — the originals' alone: a line of ~~the second file~~ a labelled file records requests, not its entry's review (D105;
+		// restated 2026-12-07).
 		entries: originals.entries,
 		refusedEntries: originals.refusedEntries,
 		scoreVersions,
-		labelled: { name: labelled.name, identity: own }
+		// ⭐⭐ D105 — ~~`labelled: { name: labelled.name, identity: own }`~~ the labelled files read: those before it, then this one.
+		labelled: [...(originals.labelled ?? []), { name: labelled.name, identity: own }]
 	};
 }
 
@@ -351,43 +479,57 @@ export interface RecordsOnFile {
 	readonly files: readonly { readonly name: string; readonly sha256: string }[];
 }
 
-/** ⭐ Z3 — D53 — the committed records under `root`, with their files' sha256 (`RecordsOnFile`). */
+/**
+ * ⭐ Z3 — D53 — the committed records under `root`, with their files' sha256 (`RecordsOnFile`). ⭐⭐ D105 — ~~the originals and
+ * `LABELLED_RECORDS_FILE`~~ every file the read uses, in its order: the originals, then the labelled files in ascending version order
+ * (`labelledRecordsFiles`), each where it is on file.
+ */
 export function committedRecordsOnFile(root: URL): RecordsOnFile {
-	const files = [...RECORDS_FILES, LABELLED_RECORDS_FILE].flatMap((f) => {
+	const files = [...RECORDS_FILES, ...labelledRecordsFiles(besideTheOriginals(root))].flatMap((f) => {
 		const path = fileURLToPath(new URL(`${RECORDS_FOLDER}${f}`, root));
 		return existsSync(path) ? [{ name: f, sha256: createHash('sha256').update(readFileSync(path)).digest('hex') }] : [];
 	});
 	return { read: committedRecords(root), files };
 }
 
-/** ⭐⭐ §20 — the records files in the folder under `root` beside the originals and the second file: each refused, never read. */
-function furtherRecordsFiles(root: URL): string[] {
+/**
+ * ⭐⭐ §20 — ~~`furtherRecordsFiles`: the records files in the folder under `root` beside the originals and the second file: each refused,
+ * never read.~~ ⭐⭐ D105 — the records files (`.ndjson`) in the folder under `root` beside the originals, by name, in their text's order:
+ * the labelled files, and any other, which ~~the reader refuses~~ `committedRecords` refuses by its name before it opens any file
+ * (`besideRefusal`; RESTATED 2026-12-07, the lead's amendment of round 3a, step 2, facts §168.4 (1)).
+ */
+function besideTheOriginals(root: URL): string[] {
 	const folder = fileURLToPath(new URL(RECORDS_FOLDER, root));
 	if (!existsSync(folder)) return [];
-	const known = new Set<string>([...RECORDS_FILES, LABELLED_RECORDS_FILE]);
+	const originals = new Set<string>(RECORDS_FILES);
 	return readdirSync(folder)
-		.filter((f) => f.endsWith('.ndjson') && !known.has(f))
+		.filter((f) => f.endsWith('.ndjson') && !originals.has(f))
 		.sort((a, b) => Number(a > b) - Number(a < b));
 }
 
 /**
  * ⭐ The committed records under `root` (a `file:` URL ending in `/`): both files, read and held to the product's identity — ⭐⭐ (§20) and
- * the second file beside them where it is committed, read under its own identity; a further file refused, never read.
+ * ~~the second file beside them where it is committed, read under its own identity; a further file refused, never read.~~ ⭐⭐ (D105) ~~every
+ * other records file in the folder, handed to the reader beside them: each labelled file read under its own identity, in version order;
+ * any other refusing the read, its records never read.~~ ⭐⭐ RESTATED 2026-12-07 (the lead's amendment of round 3a, step 2; facts §168.2
+ * and §168.4 (1)) — the names of the records files beside them checked first, before any file in the folder is opened, the originals
+ * included, by the one definition and in the reader's words (`besideRefusal`): a file named otherwise, or labelled for a version the
+ * records do not accept, refuses the whole read by its name, never opened, as before D105. Then the originals are read, and the labelled
+ * files alone are handed to the reader beside them, in the one definition's order (`labelledRecordsFiles`), each read under its own
+ * identity.
  */
 export function committedRecords(root: URL): RecordsRead {
-	const further = furtherRecordsFiles(root);
-	if (further.length > 0)
-		return {
-			refusal: `the records folder holds a further file: ${further.map((f) => `${RECORDS_FOLDER}${f}`).join(', ')} — beside ${[...RECORDS_FILES, LABELLED_RECORDS_FILE].join(', ')} no records file is read (D54; §20)`
-		};
+	const besideNames = besideTheOriginals(root).map((f) => `${RECORDS_FOLDER}${f}`);
+	const labelledNames = labelledRecordsFiles(besideNames, DECISION_MODEL_RECORDS_IDENTITY.serverVersion);
+	const refusedBeside = besideRefusal(besideNames, new Set(labelledNames), DECISION_MODEL_RECORDS_IDENTITY.serverVersion);
+	if (refusedBeside !== undefined) return { refusal: refusedBeside };
 	const files: { name: string; text: string }[] = [];
 	for (const f of RECORDS_FILES) {
 		const path = fileURLToPath(new URL(`${RECORDS_FOLDER}${f}`, root));
 		if (!existsSync(path)) return { refusal: `the committed decision-model records are absent: ${RECORDS_FOLDER}${f} (D54)` };
 		files.push({ name: `${RECORDS_FOLDER}${f}`, text: readFileSync(path, 'utf8') });
 	}
-	const second = fileURLToPath(new URL(`${RECORDS_FOLDER}${LABELLED_RECORDS_FILE}`, root));
-	const labelled = existsSync(second) ? { name: `${RECORDS_FOLDER}${LABELLED_RECORDS_FILE}`, text: readFileSync(second, 'utf8') } : undefined;
+	const labelled = labelledNames.map((name) => ({ name, text: readFileSync(fileURLToPath(new URL(name, root)), 'utf8') }));
 	return readDecisionModelRecords(files, DECISION_MODEL_RECORDS_IDENTITY, labelled);
 }
 

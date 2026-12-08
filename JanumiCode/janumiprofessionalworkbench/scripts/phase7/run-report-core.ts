@@ -433,6 +433,8 @@ export type CellValue = (typeof CELL_VALUES)[number];
  * accepts a server version the reviewer was not measured with.
  * ⭐⭐ `JAN-EXEC` Phase 7, package L9 — design D64 (`REG-D-153`): and REG-D-153's — a review whose answer's statements do not fit
  * lists none of them, which the sponsor accepted without re-measurement.
+ * ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`): ~~REG-D-152's~~ REG-D-222's line, in
+ * REG-D-152's place — the decision model's client accepts the records' version, 0.40.15, and every later version, unmeasured.
  */
 export const ALWAYS_STATED = [
 	// ⛔ RESTATED 2026-11-11 (`JAN-EXEC` Phase 7, package L7 — design D62; `REG-D-151` (2)): ~~'REG-F-510: the PWA had to name
@@ -443,7 +445,11 @@ export const ALWAYS_STATED = [
 	// accept.
 	"REG-F-521: the executor's commands run unconfined: each runs as the server's user and can read or change what that account can; the paid runs accept it (REG-D-102 (3), REG-D-151 (2)).",
 	// ⭐⭐ Package L8 — D63 (`REG-D-152`; the lead's addition) — the decision model's client accepts 0.40.16, unmeasured.
-	"REG-D-152: the decision model's client also accepts Ollama 0.40.16, which the sponsor accepted without re-measurement; the reviewer was measured with indications served by Ollama 0.40.15, and REG-F-608 measured scores moving between two earlier server versions.",
+	// ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a — design D105; `REG-D-222`), D105's words exactly: ~~"REG-D-152: the decision
+	// model's client also accepts Ollama 0.40.16, which the sponsor accepted without re-measurement; the reviewer was measured with
+	// indications served by Ollama 0.40.15, and REG-F-608 measured scores moving between two earlier server versions."~~ — the client
+	// accepts the records' 0.40.15 and every later version, unmeasured.
+	"REG-D-222: the decision model's client accepts Ollama 0.40.15, the server version the reviewer was measured with, and every later version, which the sponsor accepted without re-measurement (REG-D-152 for 0.40.16); REG-F-608 measured scores moving between two earlier server versions, and each request records the version that served it.",
 	// ⭐⭐ Package L9 — D64 (`REG-D-153`) — a review whose prompt, listing every statement, would pass a bound lists none of the
 	// answer's statements, unmeasured.
 	"REG-D-153: a work product's review whose prompt, listing every statement, would pass a bound lists none of the answer's statements and asks the decision model none of them; the reviewer reads the answer itself, its indications covering the checks and the producer's account; the sponsor accepted this without re-measurement."

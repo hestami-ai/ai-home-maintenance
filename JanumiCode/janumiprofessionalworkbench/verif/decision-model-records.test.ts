@@ -7,11 +7,12 @@
 //   · step 1's controls asked twice, exactly equal — and a repeat that differs stops the run;
 //   · another model loaded refuses the start; a server version changed between entries stops it; a stopped entry writes nothing.
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SEEDED_REASONING_REVIEW_CRITERIA, type ReasoningReviewInput } from '@janumipwb/rph-assurance';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	scoredAnswer,
 	startDecisionModelStub,
@@ -243,7 +244,8 @@ describe('⛔ PREDICTED RED (Z2b phase 1b; D54 restated) — a request the serve
 });
 
 // ⭐⭐ `JAN-EXEC` Phase 7, package L8 — design D63 (`REG-D-152`) — THE RECORDS ARE MADE ON ONE VERSION, AND THEIR CLIENT ACCEPTS NONE
-// BESIDE IT (`alsoAccepted: []`), though the product's now accepts 0.40.16 beside 0.40.15. ⭑ Seen in behaviour: the run reads the
+// BESIDE IT ~~(`alsoAccepted: []`), though the product's now accepts 0.40.16 beside 0.40.15~~ (`acceptsLaterVersions: false`), though the
+// product's now accepts 0.40.15 and every later version (D105; `REG-D-222`; restated 2026-12-07). ⭑ Seen in behaviour: the run reads the
 // server's identity itself before each entry and stops on a change, but the server can be updated between that read and the client's
 // own — and then the client is what refuses it. ⭑ A GUARD, green at HEAD and after: a client accepting 0.40.16 would score the entry on
 // it, and the file would hold it under its 0.40.15.
@@ -359,5 +361,376 @@ describe('⭐⭐ L17b2 (§20) — the second file’s set asks only the bodies n
 		const again = await labelledRun(s.url, [probe('C', C), probe('C-again', C)], file).go();
 		expect.soft([first.made, first.stopped], 'the first run').toEqual([1, undefined]);
 		expect.soft([again.made, posts(s).length - before, again.stopped], 'the second run').toEqual([0, 0, undefined]);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L18, round 3a — design D105 (`REG-D-222`; its test (5)) — THE LABELLED SET IS NAMED BY ITS VERSION,
+// `--set probes-<version>`: any version the one rule accepts but the records' own may be named; any other — an earlier version, the
+// records' own, or one that does not read as a version — is refused with the usage line, exit 2, before any request. At the start the run
+// stops unless the server answers exactly the set's version; its own client accepts no version but its file's; it asks ~~each probe
+// question no committed file holds by body~~ ⭐⭐ (RESTATED 2026-12-07, D105 amended; `REG-F-715`; the tests at this block's end) each
+// probe's questions in order, up to the first a file holds refused, each that no file holds by body — the originals, every other labelled
+// file, and the file itself — and writes `probes-<version>.ndjson` under that version's identity: the records' model and digest, on that
+// version.
+// ⭑ The builder's readings, named (round 3a, step 1): the run's version is read from its set, `probes-<version>`, as `--set` names it, so
+// the L17b2 block above drives `probes-0.40.16` unchanged; and the usage line names the labelled set `probes-<version>` in place of
+// `probes-0.40.16`, its other words as today.
+// ⛔ PREDICTED RED, written first: at the base the labelled set is `probes-0.40.16` alone, its identity fixed to that version
+// (`labelledRecordsIdentity`), and the usage line names it.
+// ⛔ No real server, and nothing written to the committed folder: the CLI is driven only where it stops before any write — at the usage
+// line; or, for an accepted set, at a model, a digest and a server version none of which is the records' — and the committed folder is
+// listed before and after each such run, to show it as it was.
+describe('⭐⭐ L18 round 3a (D105; REG-D-222) — the labelled set named by its version, made on that version alone', () => {
+	const RECORDS = DECISION_MODEL_RECORDS_IDENTITY;
+	const C = answer('{"summary":"The log holds 4 records, all read."}');
+	const D = answer('{"summary":"The log holds 5 records, none read."}');
+	const probe = (id: string, input: ReasoningReviewInput): RecordsEntry => ({ kind: 'PROBE', id, input });
+	/** The usage line, the labelled set named by its version (the builder's words, where D105 leaves them open). */
+	const USAGE =
+		'usage: decision-model-records.ts --server <address> --model <name> --digest <hex> [--set v13|probes|both|probes-<version>] (no default model: REG-D-052)';
+	/** The committed records: an original holding A, on the records' identity; `probes-0.40.16.ndjson` holding C, on 0.40.16. */
+	const committed = { original: '', labelled16: '' };
+	beforeAll(async () => {
+		const at15 = await startDecisionModelStub({ digest: RECORDS.digest });
+		const at16 = await startDecisionModelStub({ digest: RECORDS.digest, version: '0.40.16' });
+		try {
+			const original = runOf(at15.url, { entries: [ENTRIES[0]!], controls: [] });
+			const labelled16 = join(DIR, 'd105-probes-0.40.16.ndjson');
+			const made = [
+				await original.go(),
+				await makeRecords({
+					server: at16.url,
+					model: STUB_MODEL,
+					digest: '733585a9ebb6',
+					file: labelled16,
+					set: 'probes-0.40.16',
+					entries: [probe('C', C)],
+					controls: [],
+					log: () => undefined,
+					bounds: { pollMs: 1 }
+				})
+			];
+			const stopped = made.find((m) => m.stopped !== undefined)?.stopped;
+			if (stopped !== undefined) throw new Error(stopped);
+			Object.assign(committed, { original: original.file, labelled16 });
+		} finally {
+			await at15.close();
+			await at16.close();
+		}
+	});
+	/** Every body a records file holds. */
+	const bodiesIn = (file: string): string[] =>
+		linesOf(file)
+			.slice(1)
+			.flatMap((l) => ((l.questions ?? []) as { bodySha256: string }[]).map((q) => q.bodySha256));
+	/** A run of the labelled set `probes-0.40.19` against `server`, into a file of its own, beside `committedFiles`. */
+	function at19(server: string, entries: readonly RecordsEntry[], committedFiles: readonly string[]) {
+		const log: string[] = [];
+		const file = join(DIR, `probes-0.40.19-${(n += 1)}.ndjson`);
+		return {
+			file,
+			log,
+			go: () =>
+				recordsScript.makeLabelledRecords({
+					server,
+					model: STUB_MODEL,
+					digest: '733585a9ebb6',
+					file,
+					set: 'probes-0.40.19',
+					entries,
+					controls: [],
+					log: (line) => log.push(line),
+					bounds: { pollMs: 1 },
+					committed: committedFiles
+				})
+		};
+	}
+	/** The CLI, its console held: its exit code, and the lines it wrote to standard error. */
+	async function cli(argv: readonly string[]): Promise<{ code: number; errors: string[] }> {
+		const errors: string[] = [];
+		const err = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => {
+			errors.push(a.map(String).join(' '));
+		});
+		const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+		try {
+			return { code: await recordsScript.main(argv), errors };
+		} finally {
+			err.mockRestore();
+			log.mockRestore();
+		}
+	}
+	/** The committed records folder, listed: the CLI runs below must leave it as it was. */
+	const COMMITTED_FOLDER = fileURLToPath(new URL('../docs/tracking/reviewer-qualification/decision-model/', import.meta.url));
+	const committedListing = (): string[] => readdirSync(COMMITTED_FOLDER).sort((a, b) => Number(a > b) - Number(a < b));
+
+	it('⛔ RED FIRST (D105) — `probes-0.40.19`, against a server answering 0.40.19: its file made under that version’s identity, asking only the bodies no committed file holds — the original’s A and the C of `probes-0.40.16.ndjson` asked of none, D asked', async () => {
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.19' });
+		const r = at19(s.url, [probe('A', ENTRIES[0]!.input), probe('C', C), probe('D', D)], [committed.original, committed.labelled16]);
+		const out = await r.go();
+		const d = (await plannedRequests(D)).length;
+		expect.soft(out.stopped, 'stopped').toBeUndefined();
+		expect.soft(posts(s).length, 'the requests sent: D’s alone').toBe(d);
+		expect.soft([out.made, out.requests], 'entries made, requests counted').toEqual([1, d]);
+		const [head, ...rest] = existsSync(r.file) ? linesOf(r.file) : [];
+		expect.soft(head, 'its identity: the records’ model and digest, on 0.40.19').toMatchObject({
+			kind: 'IDENTITY',
+			set: 'probes-0.40.19',
+			model: RECORDS.model,
+			digest: RECORDS.digest,
+			serverVersion: '0.40.19'
+		});
+		expect.soft(rest.map((l) => [l.kind, l.id, (l.questions as unknown[]).length]), 'its lines').toEqual([['PROBE', 'D', d]]);
+		const held = new Set([...bodiesIn(committed.original), ...bodiesIn(committed.labelled16)]);
+		const asked = ((rest[0]?.questions ?? []) as { bodySha256: string }[]).map((q) => q.bodySha256);
+		expect.soft(asked.filter((b) => held.has(b)), 'a body a committed file holds, asked again').toEqual([]);
+		expect.soft(r.log[0] ?? '', 'the plan, before the first request, on 0.40.19').toMatch(
+			new RegExp(`^probes-0\\.40\\.19: ${STUB_MODEL} 733585a9ebb6 on Ollama 0\\.40\\.19; .*; ${d} requests to make, about `)
+		);
+	});
+
+	it('⛔ RED FIRST (D105) — `probes-0.40.19` stops at the start on a server answering a later version, 0.40.20: no request, no file', async () => {
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.20' });
+		const r = at19(s.url, [probe('D', D)], [committed.original]);
+		const out = await r.go();
+		expect.soft(out.stopped ?? '', 'at the start').toMatch(/^STOPPED: at the start, the server is Ollama 0\.40\.20, not its file’s 0\.40\.19/);
+		expect.soft([posts(s).length, existsSync(r.file)], 'no request, no file').toEqual([0, false]);
+	});
+
+	it('⛔ RED FIRST (D105) — the labelled set’s own client accepts no version but its file’s: the server updated to 0.40.20 between the run’s read before D and the client’s, the client refuses it, and nothing of D is written', async () => {
+		let reads = 0;
+		// ⭑ read at the start and by the run before D, as 0.40.19; then the server is updated, before the client reads it for D.
+		const s = await stub({ digest: RECORDS.digest, version: () => ((reads += 1) > 2 ? '0.40.20' : '0.40.19') });
+		const r = at19(s.url, [probe('D', D)], [committed.original]);
+		const out = await r.go();
+		expect.soft(out.stopped, 'the client’s refusal, in its words for a client that accepts no later version').toBe(
+			'STOPPED: D: the client refused its review: the server is Ollama 0.40.20, not 0.40.19 (D51; REG-F-608)'
+		);
+		expect.soft(existsSync(r.file) ? linesOf(r.file).map((l) => l.kind) : [], 'nothing of D written').toEqual(['IDENTITY']);
+		expect.soft(posts(s), 'no question asked').toEqual([]);
+	});
+
+	it('⛔ RED FIRST (D105) — `--set probes-0.40.19`, an accepted version but the records’ own, passes the usage check: the run starts and stops at its own checks, exit 1, no usage line, the committed folder as it was', async () => {
+		// ⛔ Three stops before any write, none of them the records': another model, another digest, a server on another version.
+		const s = await stub({ version: '0.40.20' });
+		const before = committedListing();
+		const r = await cli(['--server', s.url, '--model', 'other:1b', '--digest', 'abcdef012345', '--set', 'probes-0.40.19']);
+		expect.soft(r.code, 'stopped by the run, not refused at the usage line').toBe(1);
+		expect.soft(r.errors, 'no usage line').toEqual([]);
+		expect(committedListing(), 'the committed folder, as it was').toEqual(before);
+	});
+
+	it('⛔ RED FIRST (D105) — `--set probes-0.40.15`, the records’ own version, is refused with the usage line, exit 2, before any request', async () => {
+		// ⭑ A server serving the records' model and digest on another version: were the set let through, its requests would show, and the
+		// run would stop at the start, before any write.
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.20' });
+		const before = committedListing();
+		const r = await cli(['--server', s.url, '--model', STUB_MODEL, '--digest', '733585a9ebb6', '--set', 'probes-0.40.15']);
+		expect.soft(r.code, 'exit 2').toBe(2);
+		expect.soft(r.errors, 'the usage line').toEqual([USAGE]);
+		expect.soft(s.requests, 'no request').toEqual([]);
+		expect(committedListing(), 'the committed folder, as it was').toEqual(before);
+	});
+
+	it('⛔ RED FIRST (D105) — `--set probes-0.40.14`, an earlier version, is refused with the usage line, exit 2, before any request', async () => {
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.20' });
+		const before = committedListing();
+		const r = await cli(['--server', s.url, '--model', STUB_MODEL, '--digest', '733585a9ebb6', '--set', 'probes-0.40.14']);
+		expect.soft(r.code, 'exit 2').toBe(2);
+		expect.soft(r.errors, 'the usage line').toEqual([USAGE]);
+		expect.soft(s.requests, 'no request').toEqual([]);
+		expect(committedListing(), 'the committed folder, as it was').toEqual(before);
+	});
+
+	it('⛔ RED FIRST (D105) — `--set probes-0.40.019`, which does not read as a version, is refused with the usage line, exit 2, before any request', async () => {
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.20' });
+		const before = committedListing();
+		const r = await cli(['--server', s.url, '--model', STUB_MODEL, '--digest', '733585a9ebb6', '--set', 'probes-0.40.019']);
+		expect.soft(r.code, 'exit 2').toBe(2);
+		expect.soft(r.errors, 'the usage line').toEqual([USAGE]);
+		expect.soft(s.requests, 'no request').toEqual([]);
+		expect(committedListing(), 'the committed folder, as it was').toEqual(before);
+	});
+
+	// ⭐⭐ The lead's amendment before step 2 (facts §164.5 (b); the lead's name) — THE LABELLED SET'S COMMITTED FILES, BY A FUNCTION A TEST
+	// CAN CALL: `labelledSetCommittedFiles(folder, set)` gives the paths of the two originals, then of every other labelled file the folder
+	// holds — `probes-<version>.ndjson` of an accepted version other than the records' own, the files the reader reads — in version order,
+	// each a path in the folder; the set's own file is left out. In step 2 `main`'s labelled branch takes its `committed` from it, where
+	// today it builds the originals' paths inline. It reads names alone, so the files here are empty.
+	// ⛔ PREDICTED RED, written first: at the base the script has no such export, so the call throws before any check of what it gives.
+	it('⛔ RED FIRST (D105) — `labelledSetCommittedFiles` for `probes-0.40.19`: the originals, then every other labelled file in version order, each a path in the folder; its own file, an earlier version and a file named otherwise left out', () => {
+		const folder = mkdtempSync(join(DIR, 'd105-committed-'));
+		const names = [
+			'v13.ndjson',
+			'probes.ndjson',
+			'probes-0.40.100.ndjson',
+			'probes-0.40.16.ndjson',
+			'probes-0.40.19.ndjson',
+			'probes-0.40.14.ndjson',
+			'notes.txt'
+		];
+		for (const name of names) writeFileSync(join(folder, name), '');
+		expect(readdirSync(folder).sort(), 'arrangement: the seven files').toEqual([...names].sort());
+		const listed: readonly string[] = recordsScript.labelledSetCommittedFiles(folder, 'probes-0.40.19');
+		expect(
+			listed.map((p) => basename(p)),
+			'by name, in order: the originals, then the other labelled files, 0.40.16 before 0.40.100'
+		).toEqual(['v13.ndjson', 'probes.ndjson', 'probes-0.40.16.ndjson', 'probes-0.40.100.ndjson']);
+		expect(
+			listed.map((p) => relative(folder, p)),
+			'each a path in the folder, whichever way its slashes lean'
+		).toEqual(listed.map((p) => basename(p)));
+	});
+
+	// ⭐⭐ The lead's amendment of step 2 (facts §168.3 (6); §168.4 (1)) — A SET THAT NAMES NO LABELLED VERSION STOPS THE RUN BEFORE ANY
+	// REQUEST: `makeLabelledRecords`, called directly with `probes-0.40.14`, an earlier version (the CLI refuses it at the usage line, before
+	// it is called), stops in `labelledSetIdentity`'s words; the stub is asked nothing and no file is written. ⭑ The stub serves the
+	// records' model and digest on 0.40.14, the set's own version: were the set let through, the run would ask D's questions and write its
+	// file. A GUARD, green at once.
+	it('⭐ (D105; facts §168.4 (1), T4) — `makeLabelledRecords` with a set that names no labelled version, `probes-0.40.14`, against the stub: stopped in `labelledSetIdentity`’s words, the stub asked nothing, no file', async () => {
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.14' });
+		const file = join(DIR, `probes-0.40.14-${(n += 1)}.ndjson`);
+		const out = await recordsScript.makeLabelledRecords({
+			server: s.url,
+			model: STUB_MODEL,
+			digest: '733585a9ebb6',
+			file,
+			set: 'probes-0.40.14',
+			entries: [probe('D', D)],
+			controls: [],
+			log: () => undefined,
+			bounds: { pollMs: 1 },
+			committed: [committed.original]
+		});
+		expect.soft(out.stopped, 'stopped in labelledSetIdentity’s words').toBe(
+			'STOPPED: probes-0.40.14 names no labelled version: a labelled set is probes-<version>, a version the one rule accepts but the records’ own (D105)'
+		);
+		expect.soft(s.requests, 'the stub asked nothing').toEqual([]);
+		expect.soft(existsSync(file), 'no file').toBe(false);
+	});
+
+	// ⭐⭐ D105 AMENDED 2026-12-07 (`REG-F-715`; the lead's; round 3a, step 4) — THE PLAN STOPS WHERE THE READER STOPS: each probe's questions
+	// in the order its review asks them, up to the first whose body a committed file or the set's own file holds refused, and none from
+	// that question on — the reader refuses the review there and reads none after it (`recordedIndications`). A body held scored, or
+	// planned already, is not asked again, as before. ⭑ ONE DEFINITION: the plan is `labelledRecordsPlan`, which `makeLabelledRecords`
+	// calls after its identity checks, and which the lead's check before round 3b's run calls too.
+	// ⭑ Each committed file here is made as the records are made — the records script against the stub, the stub refusing a request at
+	// 413 where a test says so, as the server refused `W-OVERSIZE-EDGES`' first (facts §172.4) — and then, where a test says so, its line
+	// is cut by hand: test (2)'s loses its one answered question, so that no file holds the probe's first question and one holds its
+	// second refused; test (3)'s keeps its second question alone, scored.
+	// ⛔ PREDICTED RED, written first (round 3a, step 4): at the base the plan asks every question no file holds by body, past a held
+	// refusal, so (1) and (2) are red at the plan's count, the requests sent and the lines written; and the script exports no
+	// `labelledRecordsPlan`, so (4) throws at its call. (3), the CONTROL, is green before and after.
+	/** Ollama's answer to a request past its limit, as the 413 block above holds it (`d46-facts-verbatim.md` V19). */
+	const TOO_LARGE = { status: 413, json: { error: 'text and schema must not exceed 64 KiB' } } as const;
+	const E = answer('{"summary":"The log holds 6 records, the first unread."}');
+	const F = answer('{"summary":"The log holds 7 records, the last unread."}');
+	const G = answer('{"summary":"The log holds 8 records, each read twice."}');
+	/**
+	 * A committed file holding one entry, made by the records script against a stub serving the records' model and digest — the stub
+	 * refusing its request `refuse` (counted from 1) at 413 where given — its line then `edit`ed by hand where given: the file, and the
+	 * sha256 of each body the stub was sent, in order.
+	 */
+	async function committedHolding(
+		entry: RecordsEntry,
+		o: { readonly refuse?: number; readonly edit?: (line: Record<string, unknown>) => Record<string, unknown> } = {}
+	): Promise<{ readonly file: string; readonly sent: readonly string[] }> {
+		const s = await stub({ digest: RECORDS.digest, answer: ({ body, parsed, n }) => (n === o.refuse ? TOO_LARGE : scoredAnswer(body, parsed)) });
+		const r = runOf(s.url, { entries: [entry], controls: [] });
+		const out = await r.go();
+		if (out.stopped !== undefined) throw new Error(out.stopped);
+		if (o.edit !== undefined) {
+			const [head, line] = readFileSync(r.file, 'utf8').trimEnd().split('\n');
+			writeFileSync(r.file, `${head}\n${JSON.stringify(o.edit(JSON.parse(line!) as Record<string, unknown>))}\n`, 'utf8');
+		}
+		return { file: r.file, sent: posts(s).map((p) => sha256(p.body)) };
+	}
+	/** Test (2)'s cut: the line's answered questions taken out, its refused request kept. */
+	const noneAnswered = (line: Record<string, unknown>) => ({ ...line, questions: [] });
+	/** Test (3)'s cut: the line's second question kept alone. */
+	const secondAlone = (line: Record<string, unknown>) => ({ ...line, questions: (line.questions as unknown[]).slice(1, 2) });
+	/** The count a run's plan line prints — its first line — or NaN where it printed none. */
+	const countIn = (log: readonly string[]): number => Number(/; (\d+) requests to make, about /.exec(log[0] ?? '')?.[1] ?? Number.NaN);
+	/** A file's entry lines: each one's kind, id and number of questions. */
+	const entryLines = (file: string) => (existsSync(file) ? linesOf(file).slice(1).map((l) => [l.kind, l.id, (l.questions as unknown[]).length]) : []);
+
+	it('⛔ RED FIRST (D105 amended; REG-F-715), test (1) — a probe whose first question a committed file holds refused at 413: the plan holds nothing for that probe, and the stub is asked nothing for it', async () => {
+		const held = await committedHolding(probe('E', E), { refuse: 1 });
+		expect(linesOf(held.file)[1], 'arrangement: the committed file holds E’s first question refused at 413, and nothing else of E').toMatchObject({
+			kind: 'PROBE',
+			id: 'E',
+			questions: [],
+			refusedRequest: { key: 'c00', bodySha256: held.sent[0], status: 413 }
+		});
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.19' });
+		const r = at19(s.url, [probe('E', E), probe('D', D)], [held.file]);
+		const out = await r.go();
+		const d = (await plannedRequests(D)).length;
+		expect.soft(out.stopped, 'stopped').toBeUndefined();
+		expect.soft(countIn(r.log), 'the plan’s count: D’s questions alone, none of E’s').toBe(d);
+		expect.soft(posts(s).length, 'the requests sent: D’s alone, none of E’s').toBe(d);
+		expect.soft(entryLines(r.file), 'its lines: D’s alone').toEqual([['PROBE', 'D', d]]);
+	});
+
+	it('⛔ RED FIRST (D105 amended; REG-F-715), test (2) — a probe whose first question no file holds and whose second a file holds refused: the plan holds its first question alone, and the stub is asked that one alone', async () => {
+		const held = await committedHolding(probe('F', F), { refuse: 2, edit: noneAnswered });
+		expect(linesOf(held.file)[1], 'arrangement: the committed file holds F’s second question refused at 413, and nothing else of F').toEqual({
+			kind: 'PROBE',
+			id: 'F',
+			questions: [],
+			refusedRequest: { key: 'c01', kind: 'check', bodySha256: held.sent[1], status: 413, response: JSON.stringify(TOO_LARGE.json) }
+		});
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.19' });
+		const r = at19(s.url, [probe('F', F)], [held.file]);
+		const out = await r.go();
+		expect.soft(out.stopped, 'stopped').toBeUndefined();
+		expect.soft(countIn(r.log), 'the plan’s count: F’s first question alone').toBe(1);
+		expect.soft(
+			posts(s).map((p) => sha256(p.body)),
+			'the requests sent: F’s first question alone'
+		).toEqual([held.sent[0]]);
+		expect.soft(entryLines(r.file), 'its lines: F’s, its first question alone').toEqual([['PROBE', 'F', 1]]);
+	});
+
+	it('⭐ CONTROL (D105 amended; REG-F-715), test (3), green before and after — a probe with no question held refused, its second held scored: the plan holds every question no file holds, in order, as today', async () => {
+		const held = await committedHolding(probe('G', G), { edit: secondAlone });
+		const [, line] = linesOf(held.file);
+		expect(line, 'arrangement: the committed file holds G’s second question scored, and nothing else of G').toMatchObject({
+			kind: 'PROBE',
+			id: 'G',
+			questions: [{ key: 'c01', bodySha256: held.sent[1] }]
+		});
+		expect('refusedRequest' in line!, 'arrangement: nothing of G held refused').toBe(false);
+		expect(held.sent.length, 'arrangement: G asks a question after its second').toBeGreaterThan(2);
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.19' });
+		const r = at19(s.url, [probe('G', G)], [held.file]);
+		const out = await r.go();
+		const unheld = held.sent.filter((_, i) => i !== 1);
+		expect.soft(out.stopped, 'stopped').toBeUndefined();
+		expect.soft(countIn(r.log), 'the plan’s count: every question of G but its second').toBe(unheld.length);
+		expect.soft(
+			posts(s).map((p) => sha256(p.body)),
+			'the requests sent: G’s first, then its third onward, in order'
+		).toEqual(unheld);
+		expect.soft(entryLines(r.file), 'its lines: G’s, every question but its second').toEqual([['PROBE', 'G', unheld.length]]);
+	});
+
+	it('⛔ RED FIRST (D105 amended; REG-F-715), test (4) — one definition: the count `makeLabelledRecords` prints in its plan line equals `labelledRecordsPlan`’s count for the same inputs', async () => {
+		// ⭑ Every case above at once: A held scored by the original; E's first question held refused; F's second; G's second held scored; D
+		// held by no file.
+		const files = [
+			committed.original,
+			(await committedHolding(probe('E', E), { refuse: 1 })).file,
+			(await committedHolding(probe('F', F), { refuse: 2, edit: noneAnswered })).file,
+			(await committedHolding(probe('G', G), { edit: secondAlone })).file
+		];
+		const entries = [probe('A', ENTRIES[0]!.input), probe('E', E), probe('F', F), probe('G', G), probe('D', D)];
+		const s = await stub({ digest: RECORDS.digest, version: '0.40.19' });
+		const r = at19(s.url, entries, files);
+		// ⭑ The same inputs as the run's: its entries, the committed files, the set's own file (absent until the run), the set's identity —
+		// the records' model and digest on 0.40.19 — and the model.
+		const planned = await recordsScript.labelledRecordsPlan(entries, files, r.file, { ...RECORDS, serverVersion: '0.40.19' }, STUB_MODEL);
+		const out = await r.go();
+		expect.soft(out.stopped, 'stopped').toBeUndefined();
+		expect(countIn(r.log), 'the count the plan line prints: labelledRecordsPlan’s').toBe(planned.count);
 	});
 });
