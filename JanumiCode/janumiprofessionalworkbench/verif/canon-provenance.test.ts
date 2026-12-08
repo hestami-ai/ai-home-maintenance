@@ -89,11 +89,13 @@ describe('P-2 — canon clause provenance and ratifying acts', () => {
 	});
 
 	// ── CONTROL: THE SYSTEMIC READING, WHICH IS THE POINT OF THE WHOLE EXERCISE ──────────────────────────────
-	// Of 69 indexed clauses, exactly TWO carry a clause-level ratifying act — and both got theirs today, from the
-	// repair that closed their divergences. For the other 67, B3 means the clause is defective-if-divergent and
-	// its source controls unless someone rules otherwise. That is a large claim, so it is asserted rather than
-	// left implicit, and the list is pinned BY NAME: a clause gaining an act is a governance event, and the next
-	// one must be explained rather than absorbed into a count.
+	// Of 69 indexed clauses, exactly ~~TWO~~ ⭐ FOUR carry a clause-level ratifying act — ~~and both got theirs today,
+	// from the repair that closed their divergences~~ ⭐ two from the repair that closed their divergences (ASR-14 and
+	// ASR-16, REG-D-036), and two from the sponsor's ratified text (STA-6 and STA-7, REG-D-208, 2026-12-04). For the
+	// other ~~67~~ ⭐ 65, B3 means the clause is defective-if-divergent and its source controls unless someone rules
+	// otherwise. That is a large claim, so it is asserted rather than left implicit, and the list is pinned BY NAME:
+	// a clause gaining an act is a governance event, and the next one must be explained rather than absorbed into a
+	// count.
 	it('CONTROL — which clauses carry a clause-level ratifying act, by name', () => {
 		const idx = provenanceIndex();
 		const withActs = [...idx.keys()].filter((c) => ratifyingActsFor(c).length > 0);
@@ -105,7 +107,17 @@ describe('P-2 — canon clause provenance and ratifying acts', () => {
 		// and this reader implements exactly that. So a FUTURE divergence of ASR-14 would read as permitted on the
 		// strength of the act that repaired it. B3 does not currently distinguish the two; that is a question for
 		// the sponsor, not a thing to paper over with a cleverer heuristic.
+		//
+		// ⭐ 2026-12-04, ~~`['ASR-14', 'ASR-16']`~~ ⭐ `['STA-6', 'STA-7', 'ASR-14', 'ASR-16']`, in the order the reader
+		// returns them (the DOC-003 sidecar lists STA-6 and STA-7 before ASR-14 and ASR-16). THE ACT: `REG-D-208`'s
+		// Merge target, naming the Intent row, STA-6 and STA-7 of JPWB-DOC-003 v1.4.0 and §7.2 of JPWB-DOC-001 v1.2.0:
+		// D95's canon text, ratified as written, entered in package L17b8a (design D102). WHY IT IS ANOTHER KIND OF
+		// ACT: it AUTHORISES new sentences beyond STA-6's and STA-7's sources, where REG-D-036's ALIGNED ASR-14 and
+		// ASR-16 with theirs — the very distinction the limitation above says B3 does not draw. The Intent row and §7.2
+		// are not keys of this index, so they carry the act unseen here.
 		expect(withActs, 'a clause gaining an act is a real event — say which act and why').toEqual([
+			'STA-6',
+			'STA-7',
 			'ASR-14',
 			'ASR-16'
 		]);

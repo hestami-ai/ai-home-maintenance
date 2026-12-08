@@ -71,7 +71,8 @@ describe('⭐ Z2a (D54) — the live check’s comparison: exact, both ways', ()
 });
 
 // ⭐⭐ `JAN-EXEC` Phase 7, package L8 — design D63 (`REG-D-152`) — THE LIVE CHECK IS MADE ON ONE VERSION, AND ITS CLIENT ACCEPTS NONE
-// BESIDE IT (`alsoAccepted: []`), though the product's now accepts 0.40.16 beside 0.40.15. ⭑ Seen in behaviour, through the canary: the
+// BESIDE IT ~~(`alsoAccepted: []`), though the product's now accepts 0.40.16 beside 0.40.15~~ (`acceptsLaterVersions: false`), though the
+// product's now accepts 0.40.15 and every later version (D105; `REG-D-222`; restated 2026-12-07). ⭑ Seen in behaviour, through the canary: the
 // check reads the server's identity itself before each case, but the server can be updated between that read and the client's own —
 // and then the client is what refuses it. ⭑ A GUARD, green at HEAD and after: a client accepting 0.40.16 would ask the case on it and
 // keep its answers, the check stopping only at its next read. ⛔ No step 1: either way the run ends before step 1's Python path is

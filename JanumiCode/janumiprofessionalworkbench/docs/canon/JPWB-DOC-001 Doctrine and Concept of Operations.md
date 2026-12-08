@@ -4,7 +4,7 @@ title: Doctrine and Concept of Operations
 layer: Doctrine
 settledness: PRESUMPTIVE
 status: OPERATIVE — ratified as drafted (wholesale interim, REG-D-010, 2026-07-24); Ratify Sheet R1 remains open for clause-level amendment
-version: 1.1.0 — B5 amendment REG-D-016 (sponsor-confirmed thesis package): §2.4 "Complex, not merely complicated"; §4 preamble names Complex ≠ Complicated as the family's root
+version: 1.2.0 — B5 amendment REG-D-016 (sponsor-confirmed thesis package): §2.4 "Complex, not merely complicated"; §4 preamble names Complex ≠ Complicated as the family's root; B5 amendment REG-D-208 (D95: an amendment a person approved in advance, applied by a run's harness — §7.2 → 1.2.0)
 date: 2026-07-16
 governs:
   - Why the Janumi system exists as a coherent whole: the theory of professional work that generates the canonical vocabulary
@@ -207,7 +207,7 @@ The separation of the last two is deliberate and load-bearing: the Assurance con
 
 ### 7.2 Participants and authority
 
-**Humans** hold the decisions that constitute governance: approve intent, resolve material ambiguity, accept risk, grant waivers, approve material shape changes, promote Baselines. Humans exercising authority are served, not queued: a governance decision arrives as a synthesized review package — objective, evidence, assumptions, attempted tactics, remaining uncertainty, options, recommendation, consequences of delay — never as an obligation to reconstruct history from raw object graphs or transcripts.
+**Humans** hold the decisions that constitute governance: approve intent, resolve material ambiguity, accept risk, grant waivers, approve material shape changes, promote Baselines. Humans exercising authority are served, not queued: a governance decision arrives as a synthesized review package — objective, evidence, assumptions, attempted tactics, remaining uncertainty, options, recommendation, consequences of delay — never as an obligation to reconstruct history from raw object graphs or transcripts. (Sponsor-ruled — REG-D-208.) An amendment a person approved in advance, in the plan of a run they launch, may be applied by the run's harness at the point the plan names, under the harness's own labelled actor; its record cites the approval, and never shows it as the person's decision in the moment.
 
 **Agents** are Participants with explicit professional contracts. Every agent execution receives a delegation envelope — objective, scope, non-goals, authority, constraints, inputs, expected outputs, completion conditions, escalation conditions — and its permissible actions are constrained by its assigned mode. Agent output is proposed state by default; material AI contributions carry visible provenance (agent, role, model, execution context, tools, Evidence, Assumptions, limitations, disposition). An agent MUST NOT silently broaden scope, substitute a different Intent, approve its own material work, infer human approval, or claim outcome achievement from artifact production. When an agent cannot continue responsibly — insufficient authority, insufficient evidence, unresolvable ambiguity — it escalates; it does not fabricate a conclusion. AI participation is contribution inside the reasoning flow, never invisible automation: professionals continuously see what was concluded, why, from which evidence, under which assumptions, with what confidence.
 

@@ -268,11 +268,16 @@ vi.mock('../assurance/decision-model.js', async (importOriginal) => {
 import { readFileSync } from 'node:fs';
 import { getObject, listByType, listPwus } from '@janumipwb/rph-engine';
 import type { Workspace } from '@janumipwb/rph-ports';
+// ⭐ L17b8b round 3 (D103) — the store the app's engine reads, its class: a link no command writes is written into it by hand (`engineStoreByHand`).
+import { SqliteStorageAdapter } from '@janumipwb/rph-persistence';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actions as undertakings } from '../../../routes/undertakings/+page.server.js';
 import { actions as unitPage, load as unitLoad } from '../../../routes/undertakings/[id]/+page.server.js';
 import { noProgramsDirectory } from '../assurance/no-programs.testing.js';
-import { dispatch, getArtifactStore, getEngine, mintUiId, resetEngine } from '../workbench.js';
+// ⭐ L17b8b (D103) — ~~`import { dispatch, getArtifactStore, getEngine, mintUiId, resetEngine } from '../workbench.js';`~~: and the person's session,
+// whose actor a Decision made by hand names (`criteria-and-rework.route.test.ts`'s `personsReplan`).
+import { actingActor } from '../identity.js';
+import { dispatch, getArtifactStore, getEngine, mintUiId, resetEngine, uiSession } from '../workbench.js';
 import { resolveUndertakingSandbox } from './workspace-host.js';
 // ⭐ L17b2, Stage 3 — the offer itself, for its direct test (the test the mutants owed `P6X-L17A-M33`, below).
 import { sendBackOffer } from './send-back.js';
@@ -1022,6 +1027,234 @@ describe('⭐⭐ L17a (D72) — after the act, every reader follows the links', 
 			[oldSource, oldTests].map((w) => (review?.content ?? '').includes(documentOf(w.bytes))),
 			'its declared review is shown a superseded child’s work'
 		).toEqual([false, false]);
+	});
+});
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended 2026-12-05 (`DESIGN-data-flow-order-and-deliverable-review.md` §12.57, "D95's
+// act reads it" and "Its tests"; `REG-D-218` (2); `REG-F-711`) — END TO END: THE INTENT IN FORCE, AFTER THE UNDERTAKING'S INTENT IS SUPERSEDED ──────
+//
+// ⛔ WHAT WAS WRONG. The act's successors copy the old unit's recorded Intent (`replacementPlan`, `intentId: old.intentId`), so after the Intent
+// the units record is superseded, `ProposePwu` refuses each in the batch and the act cannot run; and the kernel admits a successor under any
+// Intent (`REG-F-711`), so a successor proposed by hand under the superseded Intent, before the supersession, is accepted.
+// ⭑ WHAT MUST HOLD (the lead's, D103): the act proposes each successor under the Intent in force of its old unit's Intent, by the one definition
+// (`effectiveIntentOf`); with no supersession that is the old unit's own, so D72's replacement is unchanged (its act's test above pins each new
+// unit's `intentId` to its old one's, `shapeOf`); and the kernel refuses a successor under any other Intent, naming the Intents.
+// ⭑ THE ARRANGEMENT: this file's — the ninth run's shape, Verification rejected, its round's stage run first where the act is pressed — and the
+// supersession MADE BY HAND (D95's act is not built, package L17b8c): a new Intent approved by the five commands the Undertaking's creation drives,
+// then `SupersedeIntent` from the Intent the units record to it, through the page's own `dispatch`.
+/** ⭐ L17b8b (D103) — the Intent every unit of the Undertaking records, superseded BY HAND by a new APPROVED Intent; both ids. */
+function intentSupersededByHand(u: Fixture): { readonly superseded: string; readonly inForce: string } {
+	const recorded = [...new Set(listPwus(getEngine(), u.undertakingId).map((p) => String((p.state.intentId ?? '') as string)))];
+	expect(recorded.length, 'arrangement: the Undertaking’s units record one Intent').toBe(1);
+	const superseded = recorded[0]!;
+	const old = getObject(getEngine(), superseded) ?? {};
+	const inForce = mintUiId('int');
+	const objective = 'The objective, amended: the reader also reads a pipe.';
+	for (const [commandType, payload] of [
+		['CaptureIntent', { intentId: inForce, originatingExpression: objective, ontologyId: String(old.ontologyId), ontologyVersion: String(old.ontologyVersion) }],
+		['BeginIntentDiscovery', {}],
+		['ProvisionIntent', { ambiguityIds: [] }],
+		[
+			'FormalizeIntent',
+			{
+				formalizedObjective: objective,
+				desiredOutcomes: [{ description: objective }],
+				successConditions: [{ statement: 'The amended objective is met' }],
+				nonGoals: [],
+				ambiguityIds: [],
+				constraintIds: [],
+				stakeholderIds: []
+			}
+		],
+		['ApproveIntent', { decisionId: mintUiId('dec'), approvedSemanticVersion: 1, approvalScope: 'full' }]
+	] as const) {
+		const r = dispatch(commandType, 'INTENT', inForce, payload);
+		expect(r.status, `arrangement: ${commandType} — ${r.error?.message ?? ''}`).toBe('ACCEPTED');
+	}
+	const supersession = dispatch('SupersedeIntent', 'INTENT', superseded, { supersedingIntentId: inForce });
+	expect(supersession.status, `arrangement: the supersession by hand — ${supersession.error?.message ?? ''}`).toBe('ACCEPTED');
+	return { superseded, inForce };
+}
+
+/** ⭐ L17b8b (D103) — a person's EFFECTIVE REPLAN naming `subject`, pinned at version 1, dispatched as the page's person makes one (`personsReplan`'s form). */
+function personsReplacement(subject: string): string {
+	const decisionId = mintUiId('dec');
+	const rationale = 'A person’s choice to replace the unit, made by hand for the kernel’s check.';
+	const proposed = dispatch('ProposeDecision', 'DECISION', decisionId, {
+		decisionType: 'REPLAN',
+		subjectObjectIds: [subject],
+		selectedOption: 'REPLACE_REACHED_WORK',
+		rationale,
+		authority: actingActor(uiSession()),
+		consideredObservationIds: []
+	});
+	expect(proposed.status, `arrangement: ProposeDecision — ${proposed.error?.message ?? ''}`).toBe('ACCEPTED');
+	const approved = dispatch('ApproveDecision', 'DECISION', decisionId, {
+		selectedOption: 'REPLACE_REACHED_WORK',
+		rationale,
+		consideredEvidenceIds: [],
+		consideredObservationIds: [],
+		subjectSemanticVersions: { [subject]: 1 }
+	});
+	expect(approved.status, `arrangement: ApproveDecision — ${approved.error?.message ?? ''}`).toBe('ACCEPTED');
+	return decisionId;
+}
+
+describe('⭐⭐ L17b8b (D103) — after the Undertaking’s Intent is superseded, the replacement reads the Intent in force, and the kernel holds it', () => {
+	it('⛔ RED FIRST — after a supersession made by hand, the act proposes each successor under the Intent in force, and the kernel accepts them', async () => {
+		const r = await verificationRejected();
+		await stageFirst(r.u, r.ids.verification);
+		const { superseded, inForce } = intentSupersededByHand(r.u);
+		expect(getObject(getEngine(), r.ids.source)?.intentId, 'arrangement: the old Source records the superseded Intent').toBe(superseded);
+
+		const sent = await sendBackToSource(r);
+
+		expect(sent.error, `the act was refused after the supersession — ${sent.error ?? ''}`).toBeUndefined();
+		expect(sent.advanced, 'the act did not send the work back').toBe('work-sent-back');
+		const successors = ['Build', 'Verification', 'Source', 'Tests'].map((t) => currentOf(r.u, t));
+		expect(
+			successors.map((s) => s.state.intentId),
+			'a successor is not proposed under the Intent in force'
+		).toEqual([inForce, inForce, inForce, inForce]);
+		expect(
+			[r.ids.build, r.ids.verification, r.ids.source, r.ids.tests].map((id) => [
+				getObject(getEngine(), id)?.workLifecycleState,
+				getObject(getEngine(), id)?.supersedingWorkUnitId
+			]),
+			'the kernel did not accept each old unit’s supersession by its successor'
+		).toEqual(successors.map((s) => ['SUPERSEDED', s.id]));
+	});
+
+	it('⛔ RED FIRST — a successor proposed by hand under the superseded Intent, before the supersession, is refused by the kernel, naming the Intent in force', async () => {
+		const r = await verificationRejected();
+		const old = getObject(getEngine(), r.ids.source) ?? {};
+		const byHand = mintUiId('pwu');
+		// ⭑ A successor of the old Source's type, Undertaking and shape, as `replacementPlan` copies one — under the Intent the units record, BEFORE it
+		// is superseded: proposed after it, `ProposePwu` would refuse it (STA-6 (d)).
+		const proposed = dispatch('ProposePwu', 'PROFESSIONAL_WORK_UNIT', byHand, {
+			pwuId: byHand,
+			pwuKind: old.pwuKind,
+			title: old.title,
+			description: old.description,
+			intentId: old.intentId,
+			parentWorkUnitId: old.parentWorkUnitId,
+			boundaries: old.boundaries,
+			obligationIds: old.obligationIds,
+			constraintIds: old.constraintIds,
+			assumptionIds: old.assumptionIds,
+			expectedOutputs: ((old.expectedOutputs ?? []) as { outputId: string }[]).map((o) =>
+				o.outputId === `out_${r.ids.source}` ? { ...o, outputId: `out_${byHand}` } : o
+			),
+			assurancePolicyIds: old.assurancePolicyIds,
+			riskProfile: old.riskProfile,
+			undertakingId: old.undertakingId,
+			pwuTypeId: old.pwuTypeId,
+			isLocalExtension: old.isLocalExtension,
+			dependencyIds: old.dependencyIds,
+			inputRequirements: old.inputRequirements
+		});
+		expect(proposed.status, `arrangement: the successor proposed by hand — ${proposed.error?.message ?? ''}`).toBe('ACCEPTED');
+		const { superseded, inForce } = intentSupersededByHand(r.u);
+		const decisionId = personsReplacement(r.ids.source);
+		const before = getObject(getEngine(), r.ids.source);
+
+		const refused = dispatch('SupersedePwu', 'PROFESSIONAL_WORK_UNIT', r.ids.source, {
+			supersedingWorkUnitId: byHand,
+			supersessionDecisionId: decisionId
+		});
+
+		expect(
+			[refused.status, refused.error?.code],
+			`a successor under the superseded Intent was admitted: ${refused.error?.message ?? ''}`
+		).toEqual(['REJECTED', 'RPH_VALIDATION_SEMANTIC_FAILED']);
+		for (const [named, what] of [
+			[byHand, 'the successor'],
+			[superseded, 'the successor’s recorded Intent, the old unit’s too'],
+			[inForce, 'the Intent in force']
+		] as const)
+			expect(refused.error?.message ?? '', `the refusal does not name ${what}`).toContain(named);
+		expect(getObject(getEngine(), r.ids.source), 'the old Source moved').toEqual(before);
+	});
+});
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b, round 3 — design D103, "D95's act reads it" (`REG-D-218` (2); the lead's ruling on round 2's Q3,
+// `l17b4/l17b4-facts.md` §143.2) — THE ACT REFUSES, SAYING WHY, WHERE THE INTENT IN FORCE CANNOT BE READ ──────────────────────────────────────────
+//
+// ⭑ WHAT MUST HOLD (round 2's code, `replacementPlan`): where the walk from an old unit's Intent fails, the act is refused, naming the walk's reason,
+// before anything is dispatched. ⭑ THE ARRANGEMENT: this file's — the ninth run's shape, Verification rejected, its round's stage run first — and the
+// Intent the units record given the state a supersession leaves, its link naming nothing stored, WRITTEN BY HAND into the app engine's own store: no
+// command writes a link to nothing (`SupersedeIntent` refuses a successor not stored). The engine keeps its store to itself, so the store is reached
+// once through the engine's own read (`engineStoreByHand`). Green at round 2's code; its red is shown by its mutant, the act's refusal of a failed
+// walk dropped.
+/** ⭐ L17b8b round 3 — an id no object is stored under. */
+const NOWHERE = 'int_01ARZ3NDEKTSV4RRFFQ69G5NWZ';
+
+/** ⭐ L17b8b round 3 — the app engine's own store, reached by hand: one read through the engine, its adapter's `loadObject` spied for that read alone. */
+function engineStoreByHand(): SqliteStorageAdapter {
+	const read = vi.spyOn(SqliteStorageAdapter.prototype, 'loadObject');
+	try {
+		getEngine().loadObject(NOWHERE);
+		const [store] = read.mock.contexts;
+		expect(store, 'arrangement: the engine reads its objects through a SqliteStorageAdapter').toBeInstanceOf(SqliteStorageAdapter);
+		return store as SqliteStorageAdapter;
+	} finally {
+		read.mockRestore();
+	}
+}
+
+/** ⭐ L17b8b round 3 — the state a supersession leaves on `intentId`, its link naming `successorId`, written by hand into the engine's store, past the command path. */
+function intentLinkedByHand(intentId: string, successorId: string): void {
+	const store = engineStoreByHand();
+	const stored = store.loadObject(intentId);
+	expect(stored?.objectType, `arrangement: ${intentId} is a stored INTENT`).toBe('INTENT');
+	const written = store.commit({
+		aggregateType: 'INTENT',
+		aggregateId: intentId,
+		objectType: 'INTENT',
+		expectedRevision: stored!.revision,
+		newRevision: stored!.revision + 1,
+		newSemanticVersion: stored!.semanticVersion,
+		currentState: {
+			...(stored!.state as Record<string, unknown>),
+			lifecycleStatus: 'SUPERSEDED',
+			intentStatus: 'SUPERSEDED',
+			supersedingIntentId: successorId
+		},
+		events: [],
+		receipt: {
+			commandId: `fixture-d103-${intentId}`,
+			idempotencyKey: `fixture-d103-${intentId}`,
+			commandType: 'FixtureSeedIntentSupersessionLink',
+			targetAggregateId: intentId,
+			status: 'ACCEPTED',
+			producedEventIds: []
+		}
+	});
+	expect(written.ok, `arrangement: ${intentId} written by hand`).toBe(true);
+}
+
+describe('⭐⭐ L17b8b round 3 (D103) — the act refuses, saying why, where the Intent in force for the units’ Intent cannot be read', () => {
+	it('⛔ when the Intent the units record carries a link to nothing, written by hand into the engine’s store, the act is refused, naming the walk’s reason, and nothing moves', async () => {
+		const r = await verificationRejected();
+		await stageFirst(r.u, r.ids.verification);
+		const recorded = [...new Set(listPwus(getEngine(), r.u.undertakingId).map((p) => String((p.state.intentId ?? '') as string)))];
+		expect(recorded.length, 'arrangement: the Undertaking’s units record one Intent').toBe(1);
+		const intentId = recorded[0]!;
+		expect(getObject(getEngine(), NOWHERE), 'arrangement: the link names nothing stored').toBeUndefined();
+		intentLinkedByHand(intentId, NOWHERE);
+		const units = listPwus(getEngine(), r.u.undertakingId);
+		const events = eventCount();
+
+		const sent = await sendBackToSource(r);
+
+		expect(sent.advanced, 'the act sent the work back').toBeUndefined();
+		expect(sent.error ?? '', 'the act was not refused by its own reading of the Intent in force').toContain(
+			'Sending the work back refused: the Intent in force for '
+		);
+		expect(sent.error ?? '', 'the refusal does not name the units’ Intent').toContain(`'s Intent ${intentId} cannot be read: `);
+		expect(sent.error ?? '', 'the refusal does not name the walk’s reason: the id the link names').toContain(NOWHERE);
+		expect(eventCount(), 'the act dispatched something').toBe(events);
+		expect(listPwus(getEngine(), r.u.undertakingId), 'a unit moved, or a successor was proposed').toEqual(units);
 	});
 });
 

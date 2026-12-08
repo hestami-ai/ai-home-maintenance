@@ -31,14 +31,19 @@ import { DECISION_MODEL_RECORDS_IDENTITY } from './decision-model-identity.js';
 import type { IndicationsSource } from './reasoning-review-validator.js';
 
 /**
- * ⭐⭐ `JAN-EXEC` Phase 7, package L8 — D63 (`REG-D-152`) — THE SERVER VERSIONS THE PRODUCT'S REVIEWS ACCEPT BESIDE THE RECORDS'
+ * ~~⭐⭐ `JAN-EXEC` Phase 7, package L8 — D63 (`REG-D-152`) — THE SERVER VERSIONS THE PRODUCT'S REVIEWS ACCEPT BESIDE THE RECORDS'
  * (`DECISION_MODEL_RECORDS_IDENTITY.serverVersion`, 0.40.15), each accepted by the sponsor WITHOUT RE-MEASUREMENT: listed once, here,
- * beside the records' identity and not in it — the records, their identity and the scores the reviewer was measured with stay
- * 0.40.15's (`REG-F-608` measured scores moving between two earlier server versions). ⭑ The product's review path passes it
- * (`createFloorRegistry`, `index.ts`); D53's re-derivation passes none (`scripts/reviewer-qual/run.ts`): the re-measurement, on a
- * version nobody measured, refuses rather than re-derives on it (L8, the lead's decision (A)).
+ * beside the records' identity and not in it~~ (~~`DECISION_MODEL_ALSO_ACCEPTED`, `['0.40.16']`, frozen~~). ⭐⭐ RESTATED 2026-12-06
+ * (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`) — THE PRODUCT'S YES: its reviews accept the records' server
+ * version (`DECISION_MODEL_RECORDS_IDENTITY.serverVersion`, 0.40.15) and every later version, by the one rule
+ * (`isSameOrLaterVersion`), WITHOUT RE-MEASUREMENT — no per-version list, and no new ruling at the next later version; stated once,
+ * here, beside the records' identity and not in it — the records, their identity and the scores the reviewer was measured with stay
+ * 0.40.15's (`REG-F-608` measured scores moving between two earlier server versions). The model and the digest are held exactly.
+ * ⭑ The product's review path passes it (`createFloorRegistry`, `index.ts`); D53's re-derivation says no
+ * (`scripts/reviewer-qual/run.ts`): the re-measurement, on a version nobody measured, refuses rather than re-derives on it (L8, the
+ * lead's decision (A); D105).
  */
-export const DECISION_MODEL_ALSO_ACCEPTED: readonly string[] = Object.freeze(['0.40.16']);
+export const DECISION_MODEL_ACCEPTS_LATER_VERSIONS: boolean = true;
 
 /** ⭐ ~~The four settings~~ The two settings (Z2b), by what each configures. */
 export const DECISION_MODEL_VARIABLES = Object.freeze({
@@ -52,10 +57,13 @@ const listed = (names: readonly string[]): string =>
 
 /**
  * The decision model a real review asks, as configured: the client, a refusal naming what is missing, or none at all.
- * ⭐⭐ Package L8 — D63 (`REG-D-152`) — `alsoAccepted`, REQUIRED: the server versions the client accepts beside the records' own, so
- * each caller says which — the product's review path `DECISION_MODEL_ALSO_ACCEPTED`, D53's re-derivation `[]`.
+ * ⭐⭐ Package L8 — D63 (`REG-D-152`) — ~~`alsoAccepted`, REQUIRED: the server versions the client accepts beside the records' own, so
+ * each caller says which — the product's review path `DECISION_MODEL_ALSO_ACCEPTED`, D53's re-derivation `[]`.~~ ⭐⭐ RESTATED
+ * 2026-12-06 (package L18, round 3a — D105; `REG-D-222`): `acceptsLaterVersions`, REQUIRED: whether the client accepts a server of a
+ * later version than the records', so each caller says which — the product's review path `DECISION_MODEL_ACCEPTS_LATER_VERSIONS`
+ * (yes), D53's re-derivation `false`.
  */
-export function configuredIndications(alsoAccepted: readonly string[]): IndicationsSource | undefined {
+export function configuredIndications(acceptsLaterVersions: boolean): IndicationsSource | undefined {
 	const read = (name: string): string | undefined => process.env[name]?.trim() || undefined;
 	const server = read(DECISION_MODEL_VARIABLES.server);
 	const model = read(DECISION_MODEL_VARIABLES.model);
@@ -73,5 +81,5 @@ export function configuredIndications(alsoAccepted: readonly string[]): Indicati
 		const refusal = `the configured decision model is ${model}, not ${recorded.model}, the model D54’s records were made with (D51; REG-D-052)`;
 		return async () => ({ refusal });
 	}
-	return createDecisionModelClient({ server, model, identity: { digest: recorded.digest, serverVersion: recorded.serverVersion, alsoAccepted } });
+	return createDecisionModelClient({ server, model, identity: { digest: recorded.digest, serverVersion: recorded.serverVersion, acceptsLaterVersions } });
 }

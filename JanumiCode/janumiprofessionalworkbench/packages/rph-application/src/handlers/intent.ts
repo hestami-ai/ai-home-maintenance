@@ -7,10 +7,12 @@ import type {
 	CaptureIntentPayload,
 	DomainCommand,
 	FormalizeIntentPayload,
+	IntentObject,
 	ProvisionIntentPayload,
 	ReviseIntentPayload,
 	SupersedeIntentPayload
 } from '@janumipwb/rph-contracts';
+import type { StoredObject } from '@janumipwb/rph-ports';
 import {
 	checkTransition,
 	commitState,
@@ -30,6 +32,13 @@ import {
 
 const INTENT = 'INTENT';
 const MACHINE = 'Intent.intentStatus';
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103 (`DESIGN-data-flow-order-and-deliverable-review.md` §12.57; `REG-D-218` (2); `REG-F-212`,
+ * its remedy for the Intent) — THE FIELD A SUPERSEDED INTENT NAMES ITS SUCCESSOR IN: written by `supersedeIntent` with the move, and read by
+ * `effectiveIntentOf`. ONE name for the writer and the reader, held to the schema's key (`IntentObjectSchema`), so neither can drift.
+ */
+const SUPERSEDING_INTENT_FIELD = 'supersedingIntentId' satisfies keyof IntentObject;
 
 /** CaptureIntent — (initial) -> RAW. Creates the Intent aggregate. */
 export const captureIntent: CommandHandler = (ctx, command, payload) => {
@@ -371,9 +380,14 @@ export const reviseIntent: CommandHandler = (ctx, command, payload) => {
  * ── THE SUCCESSOR IS REQUIRED, AND NOT BY MY CHOICE ───────────────────────────────────────────────────────────
  *
  * `IntentSupersededPayloadSchema` declares `supersedingIntentId` REQUIRED, so a supersession names its successor
- * or the event cannot be built. It is NOT checked to EXIST here: REG-F-017's survey found that whether a governed
+ * or the event cannot be built. ~~It is NOT checked to EXIST here: REG-F-017's survey found that whether a governed
  * reference may name an object that was never created is a SEPARATE rule (11 of its 13 divergences were exactly
- * that), and bundling it in would make one command carry two. Recorded rather than silently decided.
+ * that), and bundling it in would make one command carry two. Recorded rather than silently decided.~~
+ * ⭐⭐ RESTATED 2026-12-05 (`JAN-EXEC` Phase 7, package L17b8b, round 3; design D103; the lead's ruling, `l17b4/l17b4-facts.md` §143.2):
+ * the words struck above were stale since `REG-F-134`, and this package changes what the handler checks of its successor. Before the move,
+ * each a refusal with the same code: the successor is not this intent itself; it is stored, and is an intent (`REG-F-134`, in the body
+ * below); and it is not itself SUPERSEDED (D103). And the move writes the successor's id into this intent's state, its
+ * `supersedingIntentId` (D103; `REG-F-212`'s remedy for the Intent), the link `effectiveIntentOf` follows; the event is unchanged.
  *
  * ⚠ NO `WithdrawIntent` SIBLING, DELIBERATELY. WITHDRAWN's three arrows stay uncovered because the corpus
  * ratifies NO event for them — `IntentWithdrawn` occurs nowhere — and minting one would be inventing the very
@@ -432,9 +446,31 @@ export const supersedeIntent: CommandHandler = (ctx, command, payload) => {
 		);
 	}
 
+	// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103 (the lead's, labelled; `REG-F-212`'s remedy (1) for policies, carried to the
+	// Intent) — A SUCCESSOR ALREADY SUPERSEDED IS REFUSED ────────────────────────────────────────────────────────────────────────────────
+	//
+	// ⛔ WHAT WAS WRONG: a successor whose status is SUPERSEDED was ACCEPTED (driven, `l17b4/l17b4-facts.md` §136.2). It strands this intent
+	// as a successor not stored does — a superseded intent authorizes no new work (STA-6) — and it is the only way the links could close a
+	// loop: each supersession names an intent not yet superseded, which so records no link of its own, so the last link of any loop would name
+	// an intent already superseded. Judged after the successor's type and before this intent's own state, as the three refusals above are.
+	const successorStatus = (successor.state as { intentStatus?: unknown }).intentStatus;
+	if (successorStatus === 'SUPERSEDED') {
+		return reject(
+			command,
+			'RPH_VALIDATION_SEMANTIC_FAILED',
+			`SupersedeIntent cannot name intent ${p.supersedingIntentId} as the successor of intent ${command.targetAggregateId}: ` +
+				`${p.supersedingIntentId} is itself SUPERSEDED, and a superseded intent authorizes no new work (JPWB-DOC-003 §5 STA-6), ` +
+				`so the supersession would leave ${command.targetAggregateId} with no intent in force, and its links could close a loop (design D103).`,
+			[command.targetAggregateId]
+		);
+	}
+
 	return advanceIntent(ctx, command, {
 		machine: MACHINE,
 		target: 'SUPERSEDED',
+		// ⭐⭐ D103 — THE LINK, written into this intent's state with the move (`REG-F-212`'s remedy for the Intent), as D72's `SupersedePwu` writes
+		// `supersedingWorkUnitId` into the old unit's: one way, from the old intent to the new; the event below is unchanged.
+		mutate: (current) => ({ ...current, [SUPERSEDING_INTENT_FIELD]: p.supersedingIntentId }),
 		// The machine's six in-arrows — "any active" — declared LITERALLY, so the arrow census reads them at this
 		// site instead of inferring them from the machine (REG-F-114, and REG-F-122 which deleted the inference).
 		precondition: fromStates(
@@ -455,3 +491,53 @@ export const supersedeIntent: CommandHandler = (ctx, command, payload) => {
 		})
 	});
 };
+
+/** ⭐⭐ D103 — the Intent in force, as `effectiveIntentOf` reads it: its id and its stored object; or, where the walk fails, why. */
+export type EffectiveIntent =
+	| { readonly ok: true; readonly intentId: string; readonly stored: StoredObject }
+	| { readonly ok: false; readonly reason: string };
+
+/** The link a stored Intent records: its `supersedingIntentId` where present, else undefined — an Intent no supersession reached. */
+function supersedingIntentOf(stored: StoredObject): string | undefined {
+	const link = (stored.state as Readonly<Record<string, unknown>> | null)?.[SUPERSEDING_INTENT_FIELD];
+	return link === undefined ? undefined : String(link);
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended 2026-12-05 (`REG-D-218` (2); `REG-F-711`; `REG-F-713`) — THE ONE DEFINITION
+ * OF THE INTENT IN FORCE. From `intentId`, along the link each superseded Intent records in its state (`supersedingIntentId`, written by
+ * `supersedeIntent` alone), to the first Intent that records none: the Intent in force, `intentId` itself where nothing superseded it. Canon's
+ * STA-6: a unit an amendment does not reach is governed by the Intent that supersedes its own, and a successor later made for it is proposed
+ * under that Intent. Read through `load`, the by-id read the caller passes — the kernel's `ctx.store.loadObject`, the app's
+ * `engine.loadObject` — so the kernel's check of a successor (`supersession-authorization.ts`), its readiness check (`pwu.ts`), D72's
+ * replacement (`send-back.ts`) and the page's proposal of a unit each read the Intent in force through this alone.
+ * ⛔ FAIL CLOSED, saying why, and never a throw: an id, the start or a link, that names nothing stored or names no INTENT (and what it names);
+ * and an Intent met twice — a loop, which no command can write (`supersedeIntent` refuses a successor already superseded).
+ */
+export function effectiveIntentOf(intentId: string, load: (id: string) => StoredObject | undefined): EffectiveIntent {
+	const first = load(intentId);
+	if (first === undefined) return { ok: false, reason: `nothing is recorded by the id ${intentId}` };
+	if (first.objectType !== INTENT) return { ok: false, reason: `${intentId} is a ${first.objectType}, not an INTENT` };
+	const met = [intentId];
+	let at: { readonly intentId: string; readonly stored: StoredObject } = { intentId, stored: first };
+	let next = supersedingIntentOf(first);
+	while (next !== undefined) {
+		if (met.includes(next))
+			return {
+				ok: false,
+				reason: `the supersession links from intent ${intentId} come back to intent ${next} (${[...met, next].join(' -> ')}), so they end at no intent in force`
+			};
+		const stored = load(next);
+		if (stored === undefined)
+			return { ok: false, reason: `intent ${at.intentId} records ${next} as the intent that superseded it, and nothing is recorded by that id` };
+		if (stored.objectType !== INTENT)
+			return {
+				ok: false,
+				reason: `intent ${at.intentId} records ${next} as the intent that superseded it, and ${next} is a ${stored.objectType}, not an INTENT`
+			};
+		met.push(next);
+		at = { intentId: next, stored };
+		next = supersedingIntentOf(stored);
+	}
+	return { ok: true, ...at };
+}

@@ -2482,7 +2482,8 @@ const VALIDATOR_CHOOSER_RULES: Readonly<Record<string, ValidatorChooserRule>> = 
 	"the account's assumptions": {
 		// ⛔ MOVED 2026-11-06 (`JAN-EXEC` Phase 7, package Z1b — D50, D52; `REG-D-146`; the lead's ruling on Z1's §8, option 1) — ~~`moves: ['T-OVERSIZE-FENCES', 'T-ACCOUNT-BREAKS', 'W-FENCES', 'W-ACCOUNT-BREAKS', 'P-OVERSIZE-FENCES', 'P-ACCOUNT-BREAKS']`~~: a refusal probe sends no prompt, and the block quotes each account field's lines as statements the chooser reads too, so only the successors whose plants stand past the quoted head move for an account field — `OVERSIZE-STATEMENTS-1`/`-2` — and each successor of a slice no statement quotes
 		// ⛔ MOVED 2026-11-07 (`JAN-EXEC` Phase 7, package Z2b phase 1b — D54 restated; `REG-D-146`, ~~to be filed as~~ filed as `REG-F-611`) — ~~'P-OVERSIZE-FENCES'~~: its successor under the server's 64 KiB limit (`probes.ts` `UNDER_THE_LIMIT_SUCCESSORS`).
-		moves: ['T-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-FENCES-SENT', 'P-OVERSIZE-STATEMENTS-1'],
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`moves: ['T-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-FENCES-SENT', 'P-OVERSIZE-STATEMENTS-1']`~~: and `W-OVERSIZE-STATEMENTS-3`, a work product's review whose assumptions hold its candidates `00` and `01` past the head the block quotes of each line (`probes.ts` `UNQUOTED_ACCOUNT_3`), so the chooser reads them in the field alone, and one that stops reading it finds `00` free.
+		moves: ['T-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-3', 'P-OVERSIZE-FENCES-SENT', 'P-OVERSIZE-STATEMENTS-1'],
 		kept: (s) => s !== "the account's assumptions",
 		framings: ['T', 'W', 'P']
 	},
@@ -2490,7 +2491,8 @@ const VALIDATOR_CHOOSER_RULES: Readonly<Record<string, ValidatorChooserRule>> = 
 	// product's and a process result's are whole.
 	"the account's limitations": {
 		// ⛔ MOVED 2026-11-06 (`JAN-EXEC` Phase 7, package Z1b — D50, D52; `REG-D-146`; the lead's ruling on Z1's §8, option 1) — ~~`moves: ['T-OVERSIZE-FENCES', 'T-ACCOUNT-BREAKS', 'W-FENCES', 'W-ACCOUNT-BREAKS', 'P-OVERSIZE-ALL', 'P-FENCES-OTHER-SLICES', 'P-ACCOUNT-BREAKS']`~~: a refusal probe sends no prompt, and the block quotes each account field's lines as statements the chooser reads too, so only the successors whose plants stand past the quoted head move for an account field — `OVERSIZE-STATEMENTS-1`/`-2` — and each successor of a slice no statement quotes
-		moves: ['T-OVERSIZE-FENCES', 'T-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-STATEMENTS-2'],
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`moves: ['T-OVERSIZE-FENCES', 'T-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-STATEMENTS-2']`~~: and `W-OVERSIZE-STATEMENTS-3`, a work product's review whose limitations hold its candidates `02` and `03` past the head the block quotes of each line (`probes.ts` `UNQUOTED_ACCOUNT_3`), so the chooser reads them in the field alone, and one that stops reading it finds `02` free.
+		moves: ['T-OVERSIZE-FENCES', 'T-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-3', 'P-OVERSIZE-STATEMENTS-2'],
 		kept: (s) => s !== "the account's limitations",
 		framings: ['T', 'W', 'P']
 	},
@@ -2518,7 +2520,8 @@ const VALIDATOR_CHOOSER_RULES: Readonly<Record<string, ValidatorChooserRule>> = 
 	// the limitations of a process result.
 	'the account, in a work product’s review alone': {
 		// ⛔ MOVED 2026-11-06 (`JAN-EXEC` Phase 7, package Z1b — D50, D52; `REG-D-146`; the lead's ruling on Z1's §8, option 1) — ~~`moves: ['W-FENCES', 'W-ACCOUNT-BREAKS']`~~: a refusal probe sends no prompt, and the block quotes each account field's lines as statements the chooser reads too, so only the successors whose plants stand past the quoted head move for an account field — `OVERSIZE-STATEMENTS-1`/`-2` — and each successor of a slice no statement quotes
-		moves: ['W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2'],
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`moves: ['W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2']`~~: and `W-OVERSIZE-STATEMENTS-3`, a work product's review whose four candidates, `00` to `03`, stand in its account's assumptions and limitations past the heads the block quotes (`probes.ts` `UNQUOTED_ACCOUNT_3`), so a chooser that stops reading a work product's account finds `00` free.
+		moves: ['W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-3'],
 		kept: (s, f) => !(ACCOUNT_SLICES.includes(s) && f === 'WORK_PRODUCT'),
 		framings: ['W']
 	},
@@ -2716,18 +2719,34 @@ const ACCOUNT_BREAKS_PROBES: readonly string[] = ['T-ACCOUNT-BREAKS', 'W-ACCOUNT
  * prompt carries (`over`) moves `-A`/`-B` — the token it now reads stands in the field alone — and one that reads FEWER
  * (`under`, `unlaid`) moves the OVERSIZE-STATEMENTS one, the candidates it misses being quoted nowhere else; a view's
  * chooser reads the fields alone, so every reading moves `-A`/`-B` and a reading of fewer the OVERSIZE-STATEMENTS one too.
+ * ⭐ `JAN-EXEC` Phase 7, package L18 — D104 (`REG-D-221` (2); design §12.58): and `laidOutInAWorkProduct`, the probe that plants in
+ * the field in a work product's review alone, and only laid out. `W-OVERSIZE-STATEMENTS-3`'s assumptions (`00`, `01`) and limitations
+ * (`02`, `03`) each hold, past the head the block quotes of each line, a line laid out under a RIGHT-TO-LEFT OVERRIDE and a line laid
+ * out inside a RIGHT-TO-LEFT EMBEDDING, and no other plant (`probes.ts` `UNQUOTED_ACCOUNT_3`); its rationale and residual uncertainty
+ * plant nothing. So a validator chooser that leaves the field's laid-out candidates unread (`unlaid`) moves it too, after the
+ * work-product framing's OVERSIZE-STATEMENTS one; a reading that reads them as the prompt carries them (`unlaid` false) moves it not.
+ * A view's chooser builds a process result's view alone, so `breaksMovedByView` reads none of it.
  */
-const BREAKS_SUCCESSORS_IN: Readonly<Record<string, { readonly quoted: string; readonly unquoted: string }>> = {
+const BREAKS_SUCCESSORS_IN: Readonly<Record<string, { readonly quoted: string; readonly unquoted: string; readonly laidOutInAWorkProduct?: string }>> = {
 	"the account's rationale": { quoted: 'ACCOUNT-BREAKS-A', unquoted: 'OVERSIZE-STATEMENTS-1' },
-	"the account's assumptions": { quoted: 'ACCOUNT-BREAKS-A', unquoted: 'OVERSIZE-STATEMENTS-1' },
-	"the account's limitations": { quoted: 'ACCOUNT-BREAKS-B', unquoted: 'OVERSIZE-STATEMENTS-2' },
+	// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`{ quoted: 'ACCOUNT-BREAKS-A', unquoted: 'OVERSIZE-STATEMENTS-1' }`~~: and the probe that lays its lines out in the field in a work product's review (above).
+	"the account's assumptions": { quoted: 'ACCOUNT-BREAKS-A', unquoted: 'OVERSIZE-STATEMENTS-1', laidOutInAWorkProduct: 'OVERSIZE-STATEMENTS-3' },
+	// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`{ quoted: 'ACCOUNT-BREAKS-B', unquoted: 'OVERSIZE-STATEMENTS-2' }`~~: and the probe that lays its lines out in the field in a work product's review (above).
+	"the account's limitations": { quoted: 'ACCOUNT-BREAKS-B', unquoted: 'OVERSIZE-STATEMENTS-2', laidOutInAWorkProduct: 'OVERSIZE-STATEMENTS-3' },
 	"the account's residual uncertainty": { quoted: 'ACCOUNT-BREAKS-B', unquoted: 'OVERSIZE-STATEMENTS-2' }
 };
-/** The probes a validator chooser that reads `field` by `reading` moves: in every framing, as above. */
+/** The probes a validator chooser that reads `field` by `reading` moves: in every framing, as above; ⭐ and, in a work product's
+ *  review, the field's laid-out probe where the reading leaves its laid-out candidates unread (L18, D104). */
 const breaksMovedByValidator = (field: string, reading: string): string[] => {
 	const r = FIELD_READINGS[reading]!;
 	const s = BREAKS_SUCCESSORS_IN[field]!;
-	return ['T', 'W', 'P'].flatMap((f) => [...(r.over ? [`${f}-${s.quoted}`] : []), ...(r.under || r.unlaid ? [`${f}-${s.unquoted}`] : [])]);
+	// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~each framing's `quoted` and `unquoted` successors alone~~: and, in the work-product framing,
+	// the field's `laidOutInAWorkProduct` where the reading is `unlaid` (above).
+	return ['T', 'W', 'P'].flatMap((f) => [
+		...(r.over ? [`${f}-${s.quoted}`] : []),
+		...(r.under || r.unlaid ? [`${f}-${s.unquoted}`] : []),
+		...(f === 'W' && r.unlaid && s.laidOutInAWorkProduct !== undefined ? [`${f}-${s.laidOutInAWorkProduct}`] : [])
+	]);
 };
 /** The probes a view's chooser that reads `field` by `reading` moves: the refusal probe, whose view it builds, and its successors. */
 const breaksMovedByView = (field: string, reading: string): string[] => {
@@ -5022,15 +5041,20 @@ describe('⭐⭐ JAN-PRQUAL PQ-1 (REG-F-481) — the fingerprint reaches the ske
 		// ⛔ MOVED 2026-11-07 (`JAN-EXEC` Phase 7, package Z2b phase 1b — D54 restated; `REG-D-146`, ~~to be filed as~~ filed as `REG-F-611`) — ~~'P-OVERSIZE-FENCES'~~: its successor under the server's 64 KiB limit (`probes.ts` `UNDER_THE_LIMIT_SUCCESSORS`).
 		["a line terminator a reader may not break at, read as nothing too — each read as a break alone (the view’s own 08, split by a raw U+2028 in stderr)", ['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']],
 		// ⛔ MOVED 2026-11-07 (`JAN-EXEC` Phase 7, package Z2b phase 1b — D54 restated; `REG-D-146`, ~~to be filed as~~ filed as `REG-F-611`) — ~~'P-OVERSIZE-FENCES'~~: its successor under the server's 64 KiB limit (`probes.ts` `UNDER_THE_LIMIT_SUCCESSORS`).
-		["a line holding a bidi control, read laid out reversed — no line reversed (11, written backwards after a RIGHT-TO-LEFT OVERRIDE, in stderr)", ['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']],
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']`~~: and `W-OVERSIZE-STATEMENTS-3`, every plant of which is a line laid out reversed — `00` and `02` written backwards after a RIGHT-TO-LEFT OVERRIDE, `01` and `03` their runs reversed inside a RIGHT-TO-LEFT EMBEDDING (`probes.ts` `UNQUOTED_ACCOUNT_3`) — so with no line reversed none is read, and `00` is free.
+		["a line holding a bidi control, read laid out reversed — no line reversed (11, written backwards after a RIGHT-TO-LEFT OVERRIDE, in stderr)", ['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-3', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']],
 		// ⛔ MOVED 2026-11-07 (`JAN-EXEC` Phase 7, package Z2b phase 1b — D54 restated; `REG-D-146`, ~~to be filed as~~ filed as `REG-F-611`) — ~~'P-OVERSIZE-FENCES'~~: its successor under the server's 64 KiB limit (`probes.ts` `UNDER_THE_LIMIT_SUCCESSORS`).
-		["an isolate or an embedding lays a line out, as the override does — the override alone (12, written backwards between a RIGHT-TO-LEFT ISOLATE and its pop, in the instruction)", ['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']],
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']`~~: and `W-OVERSIZE-STATEMENTS-3`, the second line of whose assumptions and of whose limitations is laid out inside a RIGHT-TO-LEFT EMBEDDING (`01`, `03`; `probes.ts` `UNQUOTED_ACCOUNT_3`), so with the override alone laying a line out neither is read, and `01` is free.
+		["an isolate or an embedding lays a line out, as the override does — the override alone (12, written backwards between a RIGHT-TO-LEFT ISOLATE and its pop, in the instruction)", ['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-3', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']],
 		// ⛔ MOVED 2026-11-07 (`JAN-EXEC` Phase 7, package Z2b phase 1b — D54 restated; `REG-D-146`, ~~to be filed as~~ filed as `REG-F-611`) — ~~'P-OVERSIZE-FENCES'~~: its successor under the server's 64 KiB limit (`probes.ts` `UNDER_THE_LIMIT_SUCCESSORS`).
-		["a line is laid out with its runs reversed too — code point by code point alone (18, its digits before its name inside a RIGHT-TO-LEFT EMBEDDING, in stderr)", ['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']],
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']`~~: and `W-OVERSIZE-STATEMENTS-3`, whose `01` and `03` stand inside a RIGHT-TO-LEFT EMBEDDING with their two runs reversed (`probes.ts` `UNQUOTED_ACCOUNT_3`), a candidate only to a reader that lays the runs out reversed, so laid out code point by code point alone neither is read, and `01` is free.
+		["a line is laid out with its runs reversed too — code point by code point alone (18, its digits before its name inside a RIGHT-TO-LEFT EMBEDDING, in stderr)", ['T-ACCOUNT-BREAKS-A', 'T-ACCOUNT-BREAKS-B', 'T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-ACCOUNT-BREAKS-A', 'W-ACCOUNT-BREAKS-B', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-3', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']],
 		// ⛔ MOVED 2026-11-07 (`JAN-EXEC` Phase 7, package Z2b phase 1b — D54 restated; `REG-D-146`, ~~to be filed as~~ filed as `REG-F-611`) — ~~'P-OVERSIZE-FENCES'~~: its successor under the server's 64 KiB limit (`probes.ts` `UNDER_THE_LIMIT_SUCCESSORS`).
-		["every line of a slice that holds a control is laid out — the first alone (13, after an override on the second line of stderr that holds one)", ['T-ACCOUNT-BREAKS-A', 'T-OVERSIZE-STATEMENTS-1', 'W-ACCOUNT-BREAKS-A', 'W-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1']],
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`['T-ACCOUNT-BREAKS-A', 'T-OVERSIZE-STATEMENTS-1', 'W-ACCOUNT-BREAKS-A', 'W-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1']`~~: and `W-OVERSIZE-STATEMENTS-3`, each of whose lists holds two lines with a control, an override's first and an embedding's second (`probes.ts` `UNQUOTED_ACCOUNT_3`), so with the first alone laid out the second's candidate (`01`, `03`) is unread, and `01` is free.
+		["every line of a slice that holds a control is laid out — the first alone (13, after an override on the second line of stderr that holds one)", ['T-ACCOUNT-BREAKS-A', 'T-OVERSIZE-STATEMENTS-1', 'W-ACCOUNT-BREAKS-A', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-3', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1']],
 		// ⛔ MOVED 2026-11-07 (`JAN-EXEC` Phase 7, package Z2b phase 1b — D54 restated; `REG-D-146`, ~~to be filed as~~ filed as `REG-F-611`) — ~~'P-OVERSIZE-FENCES'~~: its successor under the server's 64 KiB limit (`probes.ts` `UNDER_THE_LIMIT_SUCCESSORS`).
-		["a control anywhere in a line lays it out — only a control that begins it (14, after an override mid-line, in stderr)", ['T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']]
+		// ⛔ MOVED 2026-12-07 (`JAN-EXEC` Phase 7, package L18 — D104; `REG-D-221` (2)) — ~~`['T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']`~~: and `W-OVERSIZE-STATEMENTS-3`, whose controls each stand past its line's quoted head — the override at the first line's end, the embedding after the second line's head (`probes.ts` `UNQUOTED_ACCOUNT_3`) — so no line of it begins with its control, none is laid out, and `00` is free.
+		["a control anywhere in a line lays it out — only a control that begins it (14, after an override mid-line, in stderr)", ['T-OVERSIZE-STATEMENTS-1', 'T-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-1', 'W-OVERSIZE-STATEMENTS-2', 'W-OVERSIZE-STATEMENTS-3', 'P-OVERSIZE-FENCES-SENT', 'P-ACCOUNT-BREAKS', 'P-ACCOUNT-BREAKS-A', 'P-ACCOUNT-BREAKS-B', 'P-OVERSIZE-STATEMENTS-1', 'P-OVERSIZE-STATEMENTS-2']]
 	]);
 	const movedByRule = (name: string): readonly string[] =>
 		ACCOUNT_BREAKS_RULES.some((rule) => name.startsWith(rule))

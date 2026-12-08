@@ -301,9 +301,11 @@ async function d53Prechecks(
 	say(`D53 — D54’s records hold ${cases.length} of the ${cases.length} current cases, none refused (${recordFiles})`);
 	// D53 — the decision model, for the live re-derivation.
 	const { configuredIndications } = await import('../../apps/rph-demo/src/lib/server/assurance/decision-model.js');
-	// ⭐⭐ Package L8 — D63 (`REG-D-152`; the lead's decision (A)): held to the records' version alone, `[]` — though the product's
-	// reviews accept 0.40.16 — since D53 is the re-measurement: on a version nobody measured it refuses, and never re-derives on it.
-	const live = configuredIndications([]);
+	// ⭐⭐ Package L8 — D63 (`REG-D-152`; the lead's decision (A)): held to the records' version alone, ~~`[]`~~ — though the product's
+	// reviews accept ~~0.40.16~~ — since D53 is the re-measurement: on a version nobody measured it refuses, and never re-derives on it.
+	// ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a — D105; `REG-D-222`): `false`, the no — though the product's reviews accept every
+	// version later than the records' — for the same reason.
+	const live = configuredIndications(false);
 	if (live === undefined)
 		return 'REFUSED (D53): the live re-derivation asks the decision model, and it is not configured (JPWB_DECISION_MODEL_SERVER and JPWB_DECISION_MODEL). Nothing was run.';
 	return {

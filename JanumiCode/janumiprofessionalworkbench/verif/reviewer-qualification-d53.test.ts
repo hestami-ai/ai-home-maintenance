@@ -13,10 +13,10 @@
 // ⛔ No devin and no model: devin is its exec seam; the decision model is Z2a's stub server; the records are made here, each
 //   score the stub's own for its body (`stubScore`), as the product's client would have read it.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DECISION_MODEL_RECORDS_IDENTITY } from '../apps/rph-demo/src/lib/server/assurance/decision-model-identity.js';
 import { decisionModelBody } from '../apps/rph-demo/src/lib/server/assurance/decision-model-request.js';
@@ -289,7 +289,10 @@ describe('⛔ D53’s refusals before a paid call — each against doubles', () 
 		expect(r.said, 'past the records, at the decision model').toContain('REFUSED (D53): the live re-derivation asks the decision model, and it is not configured');
 		// ~~`['v13.ndjson', 'probes.ndjson']`~~ ⭐ RESTATED under §24 ruling 2 (`JAN-EXEC` Phase 7, package L17b2): the committed records are
 		// three files since the second, `probes-0.40.16.ndjson` (§20) — D53's evidence names every file its read uses.
-		expect(committed.files.map((f) => f.name)).toEqual(['v13.ndjson', 'probes.ndjson', 'probes-0.40.16.ndjson']);
+		// ~~`['v13.ndjson', 'probes.ndjson', 'probes-0.40.16.ndjson']`~~ ⭐ RESTATED (`JAN-EXEC` Phase 7, package L18 — D105; `REG-D-222`;
+		// facts §178.5): the committed records are four files since the fourth, `probes-0.40.19.ndjson` (§178), read after the originals
+		// with the labelled files in ascending version order (D105) — D53's evidence names every file its read uses, in that order.
+		expect(committed.files.map((f) => f.name)).toEqual(['v13.ndjson', 'probes.ndjson', 'probes-0.40.16.ndjson', 'probes-0.40.19.ndjson']);
 		// ⛔ THE CONTROL: the committed v13 file without one case’s line.
 		const short = await d53({ records: onFile(text, 'P12-RR-07-CUT') });
 		expect(short.code).toBe(2);
@@ -449,5 +452,32 @@ describe('⛔ PREDICTED RED (Z3; the lead’s ruling) — D53’s re-derivation 
 			'usage: --mode rederive is D53’s pass before its devin runs: --transport devin'
 		);
 		expect(await said({ extra: ['--mode', 'twice'] })).toContain('usage: --mode is run or rederive');
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L18, round 3a — design D105 (`REG-D-222`; its test (4)) — D53'S EVIDENCE NAMES EVERY RECORDS FILE ITS READ
+// USES, IN THE READER'S ORDER: the originals, `v13.ndjson` then `probes.ndjson`, then each labelled file `probes-<version>.ndjson` in
+// ascending version order by the one rule, never by its name's text — each with its sha256, as today (`committedRecordsOnFile`).
+// ⛔ PREDICTED RED, written first (round 3a, step 1): at the base the evidence lists the originals and `probes-0.40.16.ndjson` alone, and
+// the read refuses the folder for its further file. ⭑ The files are written by hand, each body its own, so the read is the folder's alone.
+describe('⭐⭐ L18 round 3a (D105; REG-D-222) — D53’s evidence names every records file the read uses, in the reader’s order', () => {
+	it('⛔ RED FIRST (D105) — the originals, then the labelled files by version, 0.40.16 before 0.40.100 though their names’ text sorts them the other way, each with its sha256; and the read is of those files', () => {
+		const root = scratch('d105-evidence');
+		const folder = join(root, ...RECORDS_FOLDER.split('/').filter((s) => s !== ''));
+		mkdirSync(folder, { recursive: true });
+		const fileOn = (serverVersion: string, kind: 'CASE' | 'PROBE', id: string) =>
+			`${JSON.stringify({ kind: 'IDENTITY', set: 'by-hand', ...DECISION_MODEL_RECORDS_IDENTITY, serverVersion })}\n` +
+			`${JSON.stringify({ kind, id, questions: [{ key: 'c00', kind: 'check', bodySha256: sha256(`d105-evidence-${id}`), score: 0.5 }] })}\n`;
+		const files: readonly (readonly [name: string, text: string])[] = [
+			['v13.ndjson', fileOn('0.40.15', 'CASE', 'A')],
+			['probes.ndjson', fileOn('0.40.15', 'PROBE', 'P')],
+			['probes-0.40.16.ndjson', fileOn('0.40.16', 'PROBE', 'L16')],
+			['probes-0.40.100.ndjson', fileOn('0.40.100', 'PROBE', 'L100')]
+		];
+		for (const [name, text] of files) writeFileSync(join(folder, name), text, 'utf8');
+		const evidence = committedRecordsOnFile(pathToFileURL(`${root}/`));
+		expect.soft(evidence.files.map((f) => f.name), 'every file read, in the reader’s order').toEqual(files.map(([name]) => name));
+		expect.soft(evidence.files.map((f) => f.sha256), 'each with its sha256').toEqual(files.map(([, text]) => sha256(text)));
+		expect.soft('refusal' in evidence.read ? evidence.read.refusal : 'read', 'the read, of those files').toBe('read');
 	});
 });

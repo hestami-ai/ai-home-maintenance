@@ -962,10 +962,17 @@ describe('SLICE E2E-003 — a material assumption is falsified after the archite
 		// `/supersed/i` and not the wider filter above, because on the Intent the wider one also catches
 		// `successConditions` — a §6 outcome field that has nothing to do with succession. The narrower probe is
 		// the one whose hit means what the sentence says it means.
+		// ⭐⭐ RESTATED 2026-12-05 (package L17b8b — design D103, `REG-D-218` (2); `REG-F-212`, its remedy for the Intent): the Intent carries its
+		// successor now, and the pin turns with it — ~~'THE SEARCH RUN THE OTHER WAY: a sibling aggregate DOES carry a succession field, so the
+		// absence above is specific to the PWU rather than a property of the ontology — the general claim was too strong'~~,
+		// ~~`.toEqual(['supersedesIntentId'])`~~. `SupersedeIntent` writes `supersedingIntentId` into the superseded Intent's state with the move,
+		// as D72's `SupersedePwu` writes `supersedingWorkUnitId` into the old unit's; the declared `supersedesIntentId`, a pointer from the new
+		// Intent back to the old, stays unwritten (D103: named, not changed), so the link points one way, from the old Intent to the new. The
+		// two names in the schema's order, the new field after the declared one in the vocabulary.
 		expect(
 			Object.keys(IntentObjectSchema.shape).filter((k) => /supersed/i.test(k)),
-			'THE SEARCH RUN THE OTHER WAY: a sibling aggregate DOES carry a succession field, so the absence above is specific to the PWU rather than a property of the ontology — the general claim was too strong'
-		).toEqual(['supersedesIntentId']);
+			'D103 — the Intent carries its successor, written into the superseded Intent’s state by SupersedeIntent, beside the declared pointer back, which nothing writes'
+		).toEqual(['supersedesIntentId', 'supersedingIntentId']);
 		// ~~(ii) And nothing checks that the successor EXISTS. The accepted supersession above named an id that
 		//     resolves to no object, exactly as the falsification did — the same unvalidated-forward-reference
 		//     shape, in a second place.~~

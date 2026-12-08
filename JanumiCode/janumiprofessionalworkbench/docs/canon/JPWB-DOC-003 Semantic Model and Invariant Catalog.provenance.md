@@ -17,7 +17,7 @@ Maps each major section/invariant to sources. Extract citations give the extract
 - LYR-3: extract-doc002-b.md (RPH Canonical Domain Model L2148); extract-doc007-a.md (RPH-DOC-007 L160-164); extract-doc007-b.md (Contract Package L2322); extract-doc008-b.md (L2011-2018, Property P8 L2346-2348). NON-EXAMPLE: NEW (P6).
 
 ## §3 Core objects and minimum rules
-- Object table: Guide §5.2 (L368-397), compressed; PWU definition also extract-doc002-a.md (RPH-DOC-002 L99-111); Artifact obligations extract-doc003-a.md (RPH-DOC-003 L1214-1223); raw-intent preservation extract-doc008-a.md RPH-INT-001 (L423-441).
+- Object table: Guide §5.2 (L368-397), compressed; PWU definition also extract-doc002-a.md (RPH-DOC-002 L99-111); Artifact obligations extract-doc003-a.md (RPH-DOC-003 L1214-1223); raw-intent preservation extract-doc008-a.md RPH-INT-001 (L423-441). The Intent row's sentences REG-D-208 adds (D95's 1 and 4): NEW — the sponsor's ratified D95 text (REG-D-208 (1)).
 - Common object contract: Guide §5.3 (L399-413); ID prefix registry explicitly ceded to repo (brief §6).
 - OBJ-1: extract-doc002-a.md (RPH-DOC-002 L152-164); extract-doc007-a.md (RPH-DOC-007 L94-105, L123-125, L302-306). NON-EXAMPLE from doc007 requiredness rule.
 - OBJ-2: extract-doc002-a.md (RPH-DOC-002 L331-333); extract-doc007-a.md (RPH-DOC-007 L361-366); extract-doc009-a.md (RPH-DOC-009 L254-256, L2523-2545); Guide §9.4 four-axis table (L1244-1252).
@@ -45,8 +45,8 @@ Maps each major section/invariant to sources. Extract citations give the extract
 - STA-3: extract-doc008-a.md RPH-PWU-006 (L640-670).
 - STA-4: extract-doc002-a.md illegal transitions (RPH-DOC-002 L645-655); Guide §6.5 (L613-622); extract-doc008-a.md RPH-PWU-010 (L706-720).
 - STA-5: extract-doc002-a.md (RPH-DOC-002 L661-676); Guide §6.1 (L464-475). NON-EXAMPLE (risk-relative sufficiency): extract-doc003-b.md (L1463-1467).
-- STA-6: extract-doc002-a.md (RPH-DOC-002 L472-477); Guide §6.5; exploratory bound: Guide §7.3 (L693) + extract-doc004-a.md POL-INTENT-COMPLETENESS (L889).
-- STA-7: extract-doc002-a.md exception routes (RPH-DOC-002 L629-641); extract-doc002-b.md invalidation first-class (L1738, L1785); Guide §6.5.
+- STA-6: extract-doc002-a.md (RPH-DOC-002 L472-477); Guide §6.5; exploratory bound: Guide §7.3 (L693) + extract-doc004-a.md POL-INTENT-COMPLETENESS (L889). The sentence REG-D-208 adds (D95's 3): NEW — the sponsor's ratified D95 text (REG-D-208 (1)).
+- STA-7: extract-doc002-a.md exception routes (RPH-DOC-002 L629-641); extract-doc002-b.md invalidation first-class (L1738, L1785); Guide §6.5. The sentence REG-D-208 adds (D95's 2): NEW — the sponsor's ratified D95 text (REG-D-208 (1)).
 
 ## §7 Decomposition and recomposition
 - Two-level recursion, sub-PWU non-entity, composition≠timing: Guide §6.2 (L477-529).
@@ -152,3 +152,6 @@ DOC-003 v1.2.0: PER-12 rewritten per the sponsor's restatement — retain WHERE 
 
 ## Amendment pass 8 (2026-07-24, REG-D-016: thesis sponsor-confirmed; the complexity stance merged)
 CON-000 v1.3.0: §3 thesis variant B verbatim (decomposable/recomposable pairing + complex-whole clause) + two-axis gloss (structural: irreversibility-of-reductionism test; temporal: path-dependence, the two questions). DOC-001 v1.1.0: new §2.4 'Complex, not merely complicated' (test, enumerated losses, producing-system-vs-artifact, two questions w/ assurance-weighted 'credibly') + §4 preamble roots the inequality family in Complex ≠ Complicated. DOC-002 v1.2.0: §3 Complicated/Complex entry + root guard. DOC-003 v1.3.0: Narrative Memory row gains its defining question. Sources: sponsor's three session statements (recorded in REG-E-001 evidence trail) + Complex Systems Management discussion (transplant with provenance). REG-E-001 CLOSED — all Section E items disposed.
+
+## Amendment pass 9 (2026-12-04, REG-D-208: D95's canon text — an Undertaking's objective is defeasible; package L17b8a, design D102)
+DOC-003 v1.4.0: the object table's Intent row gains D95's sentences 1 and 4 (an Undertaking's objective is defeasible, amended by a recorded Decision as a new approved Intent superseding the old; where a unit's instruction differs from the amended objective, the amended objective governs); STA-6 gains sentence 3 (a unit an amendment does not reach is governed by the superseding Intent, and a successor later made for it is proposed under it); STA-7 gains sentence 2 (an amendment is an upstream semantic change, the work resting on what it changes redone by replacement from the earliest unit a person names). DOC-001 v1.2.0: §7.2's paragraph on the decisions humans hold gains sentence 5 (an amendment a person approved in advance, in the plan of a run they launch, may be applied by the run's harness under its own labelled actor). Each sentence opened by the tag (Sponsor-ruled — REG-D-208.), at the end of the line it joins, so no line of canon moved. Source: NEW — the sponsor's ratified text (REG-D-208 (1)), from the sponsor's rulings REG-D-206 (3) and REG-D-207 and design D95 (DESIGN-data-flow-order-and-deliverable-review.md §12.49). The W-3b checklist gains the two pieces the amendment adds, limb:STA-6:4 and limb:STA-7:4, and a test that derives its lists from canon (REG-D-216; design D102).

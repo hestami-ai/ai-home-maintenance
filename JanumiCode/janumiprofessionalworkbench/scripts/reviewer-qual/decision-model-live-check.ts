@@ -281,7 +281,9 @@ export async function main(argv: readonly string[]): Promise<number> {
 	if (at.others.length > 0) return (console.error(`STOPPED: another model is loaded (${at.others.join(', ')}): the check is made with none`), 1);
 	console.log(`${model} ${at.digest.slice(0, 12)} on Ollama ${at.serverVersion}`);
 	// ⭐⭐ Package L8 — D63 (`REG-D-152`): held to the version the server answered when the check began, and none beside it.
-	const client = createDecisionModelClient({ server, model, identity: { digest, serverVersion: at.serverVersion, alsoAccepted: [] } });
+	// ⭐⭐ RESTATED 2026-12-06 (package L18, round 3a — D105; `REG-D-222`): ~~`alsoAccepted: []`~~ — no, `acceptsLaterVersions: false`:
+	// no later version either; the check is made on one version.
+	const client = createDecisionModelClient({ server, model, identity: { digest, serverVersion: at.serverVersion, acceptsLaterVersions: false } });
 	const product: Record<string, CaseAnswers> = {};
 	const times: number[] = [];
 	const run: LiveRun = { server, model, outDir, at, client, product, times };

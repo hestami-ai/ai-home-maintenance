@@ -341,3 +341,202 @@ describe('⭐⭐ L17a (D72) — the kernel’s readers of start readiness follow
 		expect(started.status, `the successor accepted: the step’s start was refused: ${started.error?.message ?? ''}`).toBe('ACCEPTED');
 	});
 });
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17b8b — design D103, as amended 2026-12-05 (`DESIGN-data-flow-order-and-deliverable-review.md` §12.57,
+// "The kernel's check"; `REG-D-218` (2); `REG-F-711`) — A SUCCESSOR ONLY UNDER THE INTENT IN FORCE FOR ITS PREDECESSOR'S ───────────────────────
+//
+// ⛔ WHAT WAS WRONG (`REG-F-711`, driven by package L17b8a's census): after `SupersedeIntent` from one Intent to a second, a successor proposed
+// under a third Intent, and one proposed under the superseded Intent before the supersession, are each accepted by `SupersedePwu`:
+// `successorRefusal` never reads the successor's Intent. Canon's STA-6 holds, since package L17b8a: "A unit an amendment does not reach is
+// governed by the Intent that supersedes its own, and a successor later made for it is proposed under that Intent."
+// ⭑ WHAT MUST HOLD (the lead's, D103): a limb after the successor's state and before another predecessor — the successor's recorded Intent must
+// be the Intent in force of the old unit's recorded Intent (the end of the supersession links, `effectiveIntentOf`); else refused, code
+// `RPH_VALIDATION_SEMANTIC_FAILED`, naming the successor, its recorded Intent, the Intent in force and the old unit's recorded Intent; where the
+// walk fails, its reason; a unit that records no Intent refused, fail closed.
+// ⭑ THE ARRANGEMENT: this file's harness, its one Intent (`INTENT`, PROVISIONAL), with the further Intents each case needs added in the same
+// form (`anotherIntent`) and superseded through the engine; a link the engine can never write — to nothing — and a unit that records no Intent
+// are written into the store by hand (`writeByHand`), as `seedLink` writes a unit's. The Decision each case cites is a person's EFFECTIVE
+// REPLAN naming the old unit (`decide`), so the Intent is the only thing the kernel can refuse.
+describe('⭐⭐ L17b8b (D103) — SupersedePwu admits a successor only under the Intent in force for its predecessor’s', () => {
+	const SECOND = 'int_01ARZ3NDEKTSV4RRFFQ69S0007';
+	const THIRD = 'int_01ARZ3NDEKTSV4RRFFQ69S0008';
+	const UNRELATED = 'int_01ARZ3NDEKTSV4RRFFQ69S0009';
+	/** An id no object is stored under. */
+	const NOWHERE = 'int_01ARZ3NDEKTSV4RRFFQ69S9995';
+
+	/** A further Intent in the harness's form for `INTENT`: captured, its discovery begun, provisioned. */
+	const anotherIntent = (h: ReturnType<typeof harness>, id: string): void => {
+		h.ok(h.d('CaptureIntent', id, 'INTENT', { intentId: id, originatingExpression: `the objective of ${id}`, ontologyId: 'o', ontologyVersion: '1' }), `capture ${id}`);
+		h.ok(h.d('BeginIntentDiscovery', id, 'INTENT', {}), `discover ${id}`);
+		h.ok(h.d('ProvisionIntent', id, 'INTENT', { ambiguityIds: [] }), `provision ${id}`);
+	};
+	/** `oldId` superseded by `successorId`, through the engine. */
+	const supersedeIntent = (h: ReturnType<typeof harness>, oldId: string, successorId: string): void =>
+		h.ok(h.d('SupersedeIntent', oldId, 'INTENT', { supersedingIntentId: successorId }), `${oldId} superseded by ${successorId}`);
+	/** An object's stored state replaced by hand with `next(state)` — a state no command writes, past the command path. */
+	const writeByHand = (h: ReturnType<typeof harness>, aggregateType: string, id: string, next: (state: Record<string, unknown>) => Record<string, unknown>) => {
+		const stored = h.store.loadObject(id)!;
+		const r = h.store.commit({
+			aggregateType,
+			aggregateId: id,
+			objectType: aggregateType,
+			expectedRevision: stored.revision,
+			newRevision: stored.revision + 1,
+			newSemanticVersion: stored.semanticVersion,
+			currentState: next(stored.state as Record<string, unknown>),
+			events: [],
+			receipt: {
+				commandId: `seed-d103-${id}-${stored.revision}`,
+				idempotencyKey: `seed-d103-${id}-${stored.revision}`,
+				commandType: 'FixtureSeedByHand',
+				targetAggregateId: id,
+				status: 'ACCEPTED',
+				producedEventIds: []
+			}
+		});
+		expect(r.ok, `arrangement: ${id} written by hand`).toBe(true);
+	};
+	/** The supersession `h.supersede` dispatched, read whole: refused with the successor limbs' code, naming each of `named`. */
+	const expectRefusedNaming = (r: ReturnType<ReturnType<typeof harness>['supersede']>, named: readonly (readonly [string, string])[]) => {
+		expect([r.status, r.error?.code], `the successor was admitted: ${r.error?.message ?? ''}`).toEqual(['REJECTED', 'RPH_VALIDATION_SEMANTIC_FAILED']);
+		for (const [id, what] of named) expect(r.error?.message ?? '', `the refusal does not name ${what}`).toContain(id);
+	};
+
+	it('⛔ RED FIRST — a successor under a third Intent is refused, naming the successor, its Intent, the Intent in force and the old unit’s Intent', () => {
+		const h = harness();
+		for (const id of [SECOND, UNRELATED]) anotherIntent(h, id);
+		h.ok(h.propose(OLD), 'the old unit, under INTENT');
+		supersedeIntent(h, INTENT, SECOND);
+		h.ok(h.propose(NEW, TYPE_A, { intentId: UNRELATED }), 'its successor, under an Intent neither superseded nor superseding');
+
+		const r = h.supersede(OLD, NEW, h.decide([OLD]));
+
+		expectRefusedNaming(r, [
+			[NEW, 'the successor'],
+			[UNRELATED, 'the successor’s recorded Intent'],
+			[SECOND, 'the Intent in force'],
+			[INTENT, 'the old unit’s recorded Intent']
+		]);
+		expect(h.stateOf(OLD).workLifecycleState, 'nothing moved').toBe('PROPOSED');
+	});
+
+	it('⛔ RED FIRST — a successor under the superseded Intent, proposed before the supersession, is refused, naming the Intent in force', () => {
+		const h = harness();
+		anotherIntent(h, SECOND);
+		h.ok(h.propose(OLD), 'the old unit, under INTENT');
+		h.ok(h.propose(NEW), 'its successor, under INTENT, proposed before the supersession');
+		supersedeIntent(h, INTENT, SECOND);
+
+		const r = h.supersede(OLD, NEW, h.decide([OLD]));
+
+		expectRefusedNaming(r, [
+			[NEW, 'the successor'],
+			[INTENT, 'the successor’s recorded Intent, the old unit’s too'],
+			[SECOND, 'the Intent in force']
+		]);
+		expect(h.stateOf(OLD).workLifecycleState, 'nothing moved').toBe('PROPOSED');
+	});
+
+	it('⛔ RED FIRST — after two supersessions a successor under the middle Intent, proposed before it was superseded, is refused, naming the last', () => {
+		const h = harness();
+		for (const id of [SECOND, THIRD]) anotherIntent(h, id);
+		h.ok(h.propose(OLD), 'the old unit, under INTENT');
+		supersedeIntent(h, INTENT, SECOND);
+		h.ok(h.propose(NEW, TYPE_A, { intentId: SECOND }), 'its successor, under the second Intent, proposed before it was superseded');
+		supersedeIntent(h, SECOND, THIRD);
+
+		const r = h.supersede(OLD, NEW, h.decide([OLD]));
+
+		expectRefusedNaming(r, [
+			[NEW, 'the successor'],
+			[SECOND, 'the successor’s recorded Intent'],
+			[THIRD, 'the Intent in force, the end of both links'],
+			[INTENT, 'the old unit’s recorded Intent']
+		]);
+		expect(h.stateOf(OLD).workLifecycleState, 'nothing moved').toBe('PROPOSED');
+	});
+
+	it('⭑ CONTROL — after two supersessions a successor under the last Intent is accepted, the link written', () => {
+		const h = harness();
+		for (const id of [SECOND, THIRD]) anotherIntent(h, id);
+		h.ok(h.propose(OLD), 'the old unit, under INTENT');
+		supersedeIntent(h, INTENT, SECOND);
+		supersedeIntent(h, SECOND, THIRD);
+		h.ok(h.propose(NEW, TYPE_A, { intentId: THIRD }), 'its successor, under the Intent in force');
+
+		const r = h.supersede(OLD, NEW, h.decide([OLD]));
+
+		expect(r.status, `a successor under the Intent in force was refused: ${r.error?.message ?? ''}`).toBe('ACCEPTED');
+		expect([h.stateOf(OLD).workLifecycleState, h.stateOf(OLD).supersedingWorkUnitId]).toEqual(['SUPERSEDED', NEW]);
+	});
+
+	it('⛔ RED FIRST — a link to nothing written by hand on the old unit’s Intent refuses the supersession, naming the id the link names', () => {
+		const h = harness();
+		h.ok(h.propose(OLD), 'the old unit, under INTENT');
+		h.ok(h.propose(NEW), 'its successor, under INTENT');
+		writeByHand(h, 'INTENT', INTENT, (s) => ({ ...s, lifecycleStatus: 'SUPERSEDED', intentStatus: 'SUPERSEDED', supersedingIntentId: NOWHERE }));
+		expect(h.store.loadObject(NOWHERE), 'arrangement: the link names nothing stored').toBeUndefined();
+
+		const r = h.supersede(OLD, NEW, h.decide([OLD]));
+
+		expectRefusedNaming(r, [[NOWHERE, 'the walk’s reason: the id the link names']]);
+		expect(h.stateOf(OLD).workLifecycleState, 'nothing moved').toBe('PROPOSED');
+	});
+
+	it('⛔ RED FIRST — an old unit that records no Intent is refused by the check, fail closed, before the move', () => {
+		const h = harness();
+		h.ok(h.propose(OLD), 'the old unit');
+		h.ok(h.propose(NEW), 'its successor, under INTENT');
+		writeByHand(h, 'PROFESSIONAL_WORK_UNIT', OLD, (s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'intentId')));
+		expect(h.stateOf(OLD).intentId, 'arrangement: the old unit records no Intent').toBeUndefined();
+
+		const r = h.supersede(OLD, NEW, h.decide([OLD]));
+
+		expect(r.status, 'an old unit that records no Intent was admitted').toBe('REJECTED');
+		// ⭑ Its code read alone, so a refusal of the move's own commit (`commitState`'s schema check: a unit's `intentId` is required) is told
+		// from the check's: the limb refuses before the move, with the successor limbs' code.
+		expect(r.error?.code, `an old unit that records no Intent was not refused by the check: ${r.error?.message ?? ''}`).toBe(
+			'RPH_VALIDATION_SEMANTIC_FAILED'
+		);
+		expect(h.stateOf(OLD).workLifecycleState, 'nothing moved').toBe('PROPOSED');
+	});
+
+	it('⭑ CONTROL — a successor under the Intent that superseded the old unit’s is accepted, the link written', () => {
+		const h = harness();
+		anotherIntent(h, SECOND);
+		h.ok(h.propose(OLD), 'the old unit, under INTENT');
+		supersedeIntent(h, INTENT, SECOND);
+		h.ok(h.propose(NEW, TYPE_A, { intentId: SECOND }), 'its successor, under the Intent that superseded INTENT');
+
+		const r = h.supersede(OLD, NEW, h.decide([OLD]));
+
+		expect(r.status, `a successor under the Intent in force was refused: ${r.error?.message ?? ''}`).toBe('ACCEPTED');
+		expect([h.stateOf(OLD).workLifecycleState, h.stateOf(OLD).supersedingWorkUnitId]).toEqual(['SUPERSEDED', NEW]);
+	});
+
+	// ⭑ ROUND 2's FIRST TEST (the lead's ruling on round 1's Q4, `l17b4/l17b4-facts.md` §141.3): "records no Intent" read the other way — the key
+	// present and the empty string. The schema admits it (`intentId` is a string), so at HEAD the move commits and the old unit is superseded.
+	it('⛔ RED FIRST — an old unit whose recorded Intent is the empty string is refused by the check, fail closed, before the move', () => {
+		const h = harness();
+		h.ok(h.propose(OLD), 'the old unit');
+		h.ok(h.propose(NEW), 'its successor, under INTENT');
+		writeByHand(h, 'PROFESSIONAL_WORK_UNIT', OLD, (s) => ({ ...s, intentId: '' }));
+		expect(h.stateOf(OLD).intentId, 'arrangement: the old unit records the empty string as its Intent').toBe('');
+		const decision = h.decide([OLD]);
+		const before = h.store.loadObject(OLD);
+
+		const r = h.supersede(OLD, NEW, decision);
+
+		expect(
+			[r.status, r.error?.code],
+			`an old unit whose recorded Intent is the empty string was not refused by the check: ${r.error?.message ?? ''}`
+		).toEqual(['REJECTED', 'RPH_VALIDATION_SEMANTIC_FAILED']);
+		// ⭐ ROUND 4 (the lead's ruling on round 3's Q3, `l17b4/l17b4-facts.md` §144.5): the refusal pinned by its words, not its code alone. The empty
+		// string is a unit that records no Intent, refused in the limb's own words; read as a recorded Intent (`|| recorded === ''` dropped), it is
+		// walked, and the walk's start refuses it with the same code in other words.
+		expect(r.error?.message ?? '', 'the refusal is not the limb’s own: the empty string was walked as a recorded Intent').toContain(
+			'this unit records no Intent, so the Intent in force its successor must be proposed under cannot be read'
+		);
+		expect(h.store.loadObject(OLD), 'the old unit moved').toEqual(before);
+	});
+});

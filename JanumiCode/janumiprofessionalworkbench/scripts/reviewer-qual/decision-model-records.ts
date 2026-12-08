@@ -25,15 +25,27 @@
 // the time they take at 16.3 s a request (the later check's median on Ollama 0.40.15).
 //
 // usage: bun --conditions=source scripts/reviewer-qual/decision-model-records.ts --server <address> --model <name>
-//          --digest <12 or more hexadecimal characters> [--set v13|probes|both|probes-0.40.16]
+//          --digest <12 or more hexadecimal characters> [--set v13|probes|both|~~probes-0.40.16~~probes-<version>]
 // ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — §20 (the sponsor's choice, *"Record on 0.40.16, labelled"*) — `--set probes-0.40.16`, THE
 // RECORDS' SECOND FILE (`makeLabelledRecords`): only the probe questions no committed file holds BY BODY are asked, through the product's
 // client unchanged (D63), into `probes-0.40.16.ndjson`, its identity the records' model and digest on server version 0.40.16; it prints
 // its plan before the first request, and stops on any served digest but the records' or any server version but its own file's, read at
 // the start, before each entry it asks and after the last.
+// ⭐⭐ RESTATED 2026-12-06 (`JAN-EXEC` Phase 7, package L18, round 3a — design D105; `REG-D-222`) — `--set probes-<version>`, A LABELLED
+// SET NAMED BY ITS VERSION: any version the one rule accepts (`isSameOrLaterVersion`) but the records' own; any other set is refused with
+// the usage line, exit 2, before any request. The run is made on its set's version alone: its file `probes-<version>.ndjson`, its
+// identity the records' model and digest on that version, and its own client accepting no version but its file's
+// (`acceptsLaterVersions: false`). ~~It asks each probe question no committed file holds by body — the originals and every other labelled
+// file (`labelledSetCommittedFiles`, by the reader's one definition of them) — nor the file itself.~~
+// ⭐⭐ RESTATED 2026-12-07 (`JAN-EXEC` Phase 7, package L18, round 3a, step 4 — design D105 amended; `REG-F-715`) — THE PLAN STOPS WHERE
+// THE READER STOPS, BY ONE DEFINITION (`labelledRecordsPlan`, which the lead's check before a run calls too): it asks each probe's
+// questions in the order its review asks them, each that no committed file — the originals and every other labelled file
+// (`labelledSetCommittedFiles`, by the reader's one definition of them) — nor the file itself holds by body; and it stops a probe at the
+// first question a file holds refused, that question and every later one left out, since the reader refuses the review there and reads
+// none after it.
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ReasoningReviewInput } from '@janumipwb/rph-assurance';
 import {
@@ -49,8 +61,10 @@ import {
 } from '../../apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.js';
 import { decisionModelBody } from '../../apps/rph-demo/src/lib/server/assurance/decision-model-request.js';
 import {
-	LABELLED_RECORDS_FILE,
+	isLabelledVersion,
+	labelledRecordsFiles,
 	labelledRecordsIdentity,
+	labelOf,
 	MALFORMED_REFUSED_REQUEST,
 	RECORDS_FILES,
 	refusedRequestOf,
@@ -156,8 +170,9 @@ async function ask(
 	const client = createDecisionModelClient({
 		server: run.server,
 		model: run.model,
-		// ⭐⭐ Package L8 — D63 (`REG-D-152`): the version the file is made on, and none beside it.
-		identity: { digest: identity.digest, serverVersion: identity.serverVersion, alsoAccepted: [] },
+		// ⭐⭐ Package L8 — D63 (`REG-D-152`): the version the file is made on, and none beside it. ⭐⭐ D105 (`REG-D-222`) — no
+		// ~~`alsoAccepted: []`~~: no later version either (`acceptsLaterVersions: false`).
+		identity: { digest: identity.digest, serverVersion: identity.serverVersion, acceptsLaterVersions: false },
 		...(run.bounds ? { bounds: run.bounds } : {})
 	});
 	let kinds = new Map<string, 'check' | 'statement'>();
@@ -310,13 +325,35 @@ export async function makeRecords(run: RecordsRun): Promise<{ readonly made: num
 	}
 }
 
-/** ⭐⭐ §20 — a run of the records' second file's set: a records run, and the committed files whose bodies it does not ask again. */
+/**
+ * ⭐⭐ §20 — a run of ~~the records' second file's set~~ a labelled set (D105): a records run, and the committed files whose bodies it does
+ * not ask again.
+ */
 export interface LabelledRecordsRun extends RecordsRun {
 	readonly committed: readonly string[];
 }
 
-/** The second file's set, by name. */
-export const LABELLED_SET = 'probes-0.40.16';
+/**
+ * ~~The second file's set, by name.~~ ~~`export const LABELLED_SET = 'probes-0.40.16';`~~ ⭐⭐ RETIRED 2026-12-06 (D105; `REG-D-222`): a
+ * labelled set is named by its version, `probes-<version>`, and its file is `probes-<version>.ndjson`.
+ * ⭐⭐ D105 — THE VERSION A LABELLED SET IS NAMED BY: its file's label (`labelOf`), where `isLabelledVersion` accepts it — a version the one
+ * rule accepts, other than the records' own — or `undefined` for any other set.
+ */
+export const labelledSetVersion = (set: string): string | undefined => {
+	const version = labelOf(`${set}.ndjson`);
+	return isLabelledVersion(version) ? version : undefined;
+};
+
+/**
+ * ⭐⭐ D105 (facts §164.5 (b), the lead's name) — THE LABELLED SET'S COMMITTED FILES: the paths, in `folder`, of the two originals, then of
+ * every other labelled file the folder holds — the files the reader reads (`labelledRecordsFiles`, their one definition), in version
+ * order — the set's own file left out. It reads names alone.
+ */
+export function labelledSetCommittedFiles(folder: string, set: string): readonly string[] {
+	const own = `${set}.ndjson`;
+	const others = labelledRecordsFiles(readdirSync(folder)).filter((f) => f !== own);
+	return [...RECORDS_FILES, ...others].map((f) => join(folder, f));
+}
 
 /** ⭐ §20 — a review's requests and its material, asked of no model, with each request's body hash: none where it makes no request. */
 async function questionsOf(
@@ -336,10 +373,15 @@ async function questionsOf(
 }
 
 /**
- * ⭐ §20 — every body a records file holds, scored or refused, and the ids of its entries — or, where `own` is given and the file's
- * identity line is another, the stop. A refused request out of its form stops the run, as the original set's resume does.
+ * ⭐ §20 — every body a records file holds, ~~scored or refused,~~ ⭐⭐ (RESTATED 2026-12-07, D105 amended; `REG-F-715`) the scored kept
+ * apart from the refused, so the plan can stop at a refused one (`labelledRecordsPlan`); and the ids of its entries — or, where `own` is
+ * given and the file's identity line is another, the stop. A refused request out of its form stops the run, as the original set's resume
+ * does.
  */
-function heldBy(file: string, own?: RecordsIdentity): { readonly bodies: readonly string[]; readonly ids: readonly string[] } {
+function heldBy(
+	file: string,
+	own?: RecordsIdentity
+): { readonly scored: readonly string[]; readonly refused: readonly string[]; readonly ids: readonly string[] } {
 	const lines = readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() !== '');
 	const head = JSON.parse(lines[0] ?? '{}') as Partial<RecordsIdentity> & { kind?: string };
 	if (own !== undefined && (head.kind !== 'IDENTITY' || head.model !== own.model || head.digest !== own.digest || head.serverVersion !== own.serverVersion))
@@ -347,16 +389,18 @@ function heldBy(file: string, own?: RecordsIdentity): { readonly bodies: readonl
 			`STOPPED: ${file} was made on ${head.model} ${String(head.digest).slice(0, 12)} on Ollama ${head.serverVersion}, not its set's ` +
 				`${own.model} ${own.digest.slice(0, 12)} on Ollama ${own.serverVersion} (REG-F-608)`
 		);
-	const bodies: string[] = [];
+	const scored: string[] = [];
+	const refused: string[] = [];
 	const ids: string[] = [];
 	for (const [k, text] of lines.slice(1).entries()) {
 		const line = JSON.parse(text) as { kind?: string; id?: string; questions?: readonly RecordedQuestion[]; refusedRequest?: unknown };
 		const refusal = refusedRequestOf(line);
 		if (refusal === null) throw new Stopped(`STOPPED: ${file} line ${k + 2} ${MALFORMED_REFUSED_REQUEST}`);
-		bodies.push(...(line.questions ?? []).map((q) => q.bodySha256), ...(refusal ? [refusal.bodySha256] : []));
+		scored.push(...(line.questions ?? []).map((q) => q.bodySha256));
+		if (refusal) refused.push(refusal.bodySha256);
 		if (typeof line.id === 'string') ids.push(line.id);
 	}
-	return { bodies, ids };
+	return { scored, refused, ids };
 }
 
 /** ⭐ §20 — the questions `toAsk` of one review asked through the product's client, held to the file's identity alone: its record. */
@@ -370,8 +414,9 @@ async function askUnheld(
 	const client = createDecisionModelClient({
 		server: run.server,
 		model: run.model,
-		// ⭐⭐ D63 (`REG-D-152`): the version its file is made on, and none beside it.
-		identity: { digest: own.digest, serverVersion: own.serverVersion, alsoAccepted: [] },
+		// ⭐⭐ D63 (`REG-D-152`): the version its file is made on, and none beside it. ⭐⭐ D105 (`REG-D-222`) — ~~`alsoAccepted: []`~~ no
+		// later version either: the set's own version alone (`acceptsLaterVersions: false`).
+		identity: { digest: own.digest, serverVersion: own.serverVersion, acceptsLaterVersions: false },
 		...(run.bounds ? { bounds: run.bounds } : {})
 	});
 	const kinds = new Map(toAsk.map((r) => [r.key, r.kind]));
@@ -392,16 +437,84 @@ async function askUnheld(
 }
 
 /**
- * ⭐⭐ §20 — MAKE THE RECORDS' SECOND FILE: each entry's questions that no committed file — nor the file itself — holds by body, asked in
- * order, a body asked once; an entry the file holds by id, or with nothing unheld, asks nothing. Stops — writing nothing for the entry it
- * stopped at — on another model loaded, a served model or digest other than the records', a server version other than its file's, a
- * refusal but a 413. Its identity: `labelledRecordsIdentity()`, the records' model and digest on the label's version.
+ * ⭐⭐ D105 — a labelled set's identity: the records' model and digest, on the version its name gives (`labelledSetVersion`) — or the run
+ * stopped before any request, for a set that names no labelled version.
+ */
+function labelledSetIdentity(set: string): RecordsIdentity {
+	const version = labelledSetVersion(set);
+	if (version === undefined)
+		throw new Stopped(`STOPPED: ${set} names no labelled version: a labelled set is probes-<version>, a version the one rule accepts but the records’ own (D105)`);
+	return labelledRecordsIdentity(version);
+}
+
+/**
+ * ⭐⭐ D105 AMENDED 2026-12-07 (`REG-F-715`; the lead's; package L18, round 3a, step 4) — A LABELLED SET'S PLAN, BY ITS ONE DEFINITION:
+ * what `makeLabelledRecords` asks, called after its identity checks, and what the lead's check before a run counts, given the run's
+ * `entries`, its `committed` files, the set's own `file`, the set's identity `own` and the `model` — the inputs `main` gives the run.
+ *   · What is held: every body the committed files hold, and the own file's bodies and entries where it exists, held to `own` — each
+ *     file read by `heldBy`, whose stops are the plan's — the refused bodies kept apart from the scored ones.
+ *   · Then each entry the own file does not hold by id: its questions in the order its review asks them, each body as the script sends
+ *     it (`questionsOf`: the product's `reviewPrompt` and `decisionModelBody`, by `model`), up to the first whose body a file holds
+ *     refused — that question and every later one left out, as the reader refuses the review there and reads none after it
+ *     (`recordedIndications`); before it, a body held scored, or planned already, is not asked again. An entry with nothing to ask is not
+ *     in the plan.
+ * It returns each planned entry's questions to ask with its material, every body held (scored or refused, each once), and the count of
+ * the requests the plan makes.
+ */
+export async function labelledRecordsPlan(
+	entries: readonly RecordsEntry[],
+	committed: readonly string[],
+	file: string,
+	own: RecordsIdentity,
+	model: string
+): Promise<{
+	readonly plan: readonly { readonly entry: RecordsEntry; readonly toAsk: readonly IndicationRequest[]; readonly material: string }[];
+	readonly held: ReadonlySet<string>;
+	readonly count: number;
+}> {
+	// ⭑ What is held already: every body the committed files hold, and the file's own bodies and entries — the refused kept apart.
+	const holdings = committed.map((f) => heldBy(f));
+	const own0 = existsSync(file) ? heldBy(file, own) : { scored: [], refused: [], ids: [] };
+	const every = [...holdings, own0];
+	const refused = new Set(every.flatMap((h) => h.refused));
+	const held = new Set([...every.flatMap((h) => h.scored), ...refused]);
+	const done = new Set(own0.ids);
+	// ⭑ The plan, before the first request: each entry's questions in order, up to the first a file holds refused; before it, a body held
+	// scored or planned already skipped, a body planned once.
+	const planned = new Set(held);
+	const plan: { readonly entry: RecordsEntry; readonly toAsk: readonly IndicationRequest[]; readonly material: string }[] = [];
+	for (const e of entries) {
+		if (done.has(e.id)) continue;
+		const q = await questionsOf(e.input, model);
+		const toAsk: IndicationRequest[] = [];
+		for (const [i, request] of q.requests.entries()) {
+			const body = q.bodies[i]!;
+			// ⭐ Where the reader stops: a body a file holds refused — it, and every question after it, left out.
+			if (refused.has(body)) break;
+			if (planned.has(body)) continue;
+			planned.add(body);
+			toAsk.push(request);
+		}
+		if (toAsk.length > 0) plan.push({ entry: e, toAsk, material: q.material });
+	}
+	return { plan, held, count: plan.reduce((sum, p) => sum + p.toAsk.length, 0) };
+}
+
+/**
+ * ⭐⭐ §20 — MAKE THE RECORDS' ~~SECOND FILE~~ LABELLED FILE OF A SET (D105): ~~each entry's questions that no committed file — nor the
+ * file itself — holds by body, asked in order, a body asked once; an entry the file holds by id, or with nothing unheld, asks nothing.~~
+ * ⭐⭐ RESTATED 2026-12-07 (D105 amended; `REG-F-715`) — the questions its plan holds (`labelledRecordsPlan`, called after its identity
+ * checks): each entry's questions in order, up to the first a file holds refused, a body held scored or planned already not asked again;
+ * an entry the file holds by id, or with nothing to ask, asks nothing. Stops — writing nothing for the entry it stopped at — on another
+ * model loaded, a served model or digest other than the records', a server version other than its file's, a refusal but a 413. Its
+ * identity: ~~`labelledRecordsIdentity()`, the records' model and digest on the label's version~~ ⭐⭐ D105 — the records' model and
+ * digest on the version its set is named by (`labelledSetIdentity`).
  */
 export async function makeLabelledRecords(run: LabelledRecordsRun): Promise<{ readonly made: number; readonly requests: number; readonly stopped?: string }> {
 	let made = 0;
 	let requests = 0;
-	const own = labelledRecordsIdentity();
 	try {
+		const own = labelledSetIdentity(run.set);
 		if (run.model !== own.model) throw new Stopped(`STOPPED: ${run.set} is made of the records’ model ${own.model}, not ${run.model} (D54; §20)`);
 		if (!/^[0-9a-f]{12,64}$/.test(run.digest) || !own.digest.startsWith(run.digest))
 			throw new Stopped(`STOPPED: ${JSON.stringify(run.digest)} is not the records’ digest ${own.digest} (D54; §20)`);
@@ -411,26 +524,11 @@ export async function makeLabelledRecords(run: LabelledRecordsRun): Promise<{ re
 			throw new Stopped(`STOPPED: at the start, the server is Ollama ${served.serverVersion}, not its file’s ${own.serverVersion} (REG-F-608; §20)`);
 		const others = await othersLoaded(run.server, run.model);
 		if (others.length > 0) throw new Stopped(`STOPPED: another model is loaded (${others.join(', ')}): the records are made with none`);
-		// ⭑ What is held already: every body the committed files hold, and the file's own bodies and entries.
-		const held = new Set<string>();
-		for (const f of run.committed) for (const b of heldBy(f).bodies) held.add(b);
-		const own0 = existsSync(run.file) ? heldBy(run.file, own) : { bodies: [], ids: [] };
-		for (const b of own0.bodies) held.add(b);
-		const done = new Set(own0.ids);
-		// ⭑ The plan, before the first request: each entry's unheld questions, in order, a body planned once.
-		const planned = new Set(held);
-		const plan: { readonly entry: RecordsEntry; readonly toAsk: readonly IndicationRequest[]; readonly material: string }[] = [];
-		for (const e of run.entries) {
-			if (done.has(e.id)) continue;
-			const q = await questionsOf(e.input, run.model);
-			const toAsk = q.requests.filter((_, i) => {
-				const unheld = !planned.has(q.bodies[i]!);
-				planned.add(q.bodies[i]!);
-				return unheld;
-			});
-			if (toAsk.length > 0) plan.push({ entry: e, toAsk, material: q.material });
-		}
-		const count = plan.reduce((sum, p) => sum + p.toAsk.length, 0);
+		// ⭑ ~~What is held already: every body the committed files hold, and the file's own bodies and entries.~~ ~~The plan, before the
+		// first request: each entry's unheld questions, in order, a body planned once.~~ ⭐⭐ RESTATED 2026-12-07 (D105 amended; `REG-F-715`)
+		// — the plan, before the first request, by its one definition, the lead's check's too (`labelledRecordsPlan`): what is held, and each
+		// entry's questions in order up to the first a file holds refused, a body asked once.
+		const { plan, held, count } = await labelledRecordsPlan(run.entries, run.committed, run.file, own, run.model);
 		run.log(
 			`${run.set}: ${run.model} ${own.digest.slice(0, 12)} on Ollama ${own.serverVersion}; ${run.entries.length} entries, ${held.size} bodies held by ` +
 				`the committed files and this one; ${count} requests to make, about ${((count * SECONDS_A_REQUEST) / 3600).toFixed(1)} h at ${SECONDS_A_REQUEST} s a request`
@@ -495,9 +593,12 @@ export async function main(argv: readonly string[]): Promise<number> {
 	const model = a.get('model');
 	const digest = a.get('digest');
 	const set = a.get('set') ?? 'both';
-	if (!server || !model || !digest || !['v13', 'probes', 'both', LABELLED_SET].includes(set)) {
+	// ⭐⭐ D105 — ~~`['v13', 'probes', 'both', LABELLED_SET].includes(set)`~~ a labelled set is any `probes-<version>` the one rule accepts
+	// but the records' own (`labelledSetVersion`); ~~`[--set v13|probes|both|${LABELLED_SET}]`~~ the usage line names it so.
+	const labelled = labelledSetVersion(set) !== undefined;
+	if (!server || !model || !digest || (!['v13', 'probes', 'both'].includes(set) && !labelled)) {
 		console.error(
-			`usage: decision-model-records.ts --server <address> --model <name> --digest <hex> [--set v13|probes|both|${LABELLED_SET}] (no default model: REG-D-052)`
+			'usage: decision-model-records.ts --server <address> --model <name> --digest <hex> [--set v13|probes|both|probes-<version>] (no default model: REG-D-052)'
 		);
 		return 2;
 	}
@@ -506,14 +607,18 @@ export async function main(argv: readonly string[]): Promise<number> {
 	const { caseReviewInput } = await import('./materialize.js');
 	const { FINGERPRINT_PROBES } = await import('./probes.js');
 	const folder = new URL('docs/tracking/reviewer-qualification/decision-model/', root);
-	// ⭐⭐ §20 — the second file's set alone: the probes, each question no committed file holds by body, into its own file.
-	if (set === LABELLED_SET) {
+	// ⭐⭐ §20 — the second file's set alone: the probes, ~~each question no committed file holds by body,~~ ⭐⭐ (RESTATED 2026-12-07, D105
+	// amended; `REG-F-715`) each probe's questions up to the first a file holds refused, none a file holds by body (`labelledRecordsPlan`),
+	// into its own file. ⭐⭐ D105 — a labelled set, ~~`set === LABELLED_SET`~~ named by its version: its file ~~`LABELLED_RECORDS_FILE`~~
+	// `probes-<version>.ndjson`, and ~~the originals' paths~~ the committed files whose bodies it does not ask again from
+	// `labelledSetCommittedFiles`.
+	if (labelled) {
 		const out = await makeLabelledRecords({
 			server,
 			model,
 			digest,
 			set,
-			file: fileURLToPath(new URL(LABELLED_RECORDS_FILE, folder)),
+			file: fileURLToPath(new URL(`${set}.ndjson`, folder)),
 			entries: FINGERPRINT_PROBES.map((p) => ({
 				kind: 'PROBE' as const,
 				id: p.id,
@@ -521,7 +626,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 			})),
 			controls: [],
 			log: (line) => console.log(line),
-			committed: RECORDS_FILES.map((f) => fileURLToPath(new URL(f, folder)))
+			committed: labelledSetCommittedFiles(fileURLToPath(folder), set)
 		});
 		return out.stopped ? 1 : 0;
 	}
