@@ -837,12 +837,17 @@ function unexpectedOf(c: SweepContext, mode: SweepReport['mode'], check: ReturnT
 	return { code: EXIT.UNEXPECTED, report: { outcome: 'unexpected', mode, reasons: check.problems, files, timedOut: check.unexpected.every((u) => u.timedOut), afterScan: true } };
 }
 
+/** The run not as the rules expect (F-10), as `judgedRun` finds it: its check, printed and reported (exit 4) only once the tree is known not to have moved since the runner's count (`readAfterScan`). */
+interface NotAsExpected {
+	readonly check: ReturnType<typeof notAnalysedCheck>;
+}
+
 /**
  * The run as the runner left it in its folder, judged after the scan, as --first and --write judge it (Design F §5.2,
- * §5.4; R12): its tree first (the worktree's refusal), then its files not analysed by their kind (exit 4, that outcome
+ * §5.4; R12): its tree first (the worktree's refusal), then its files not analysed by their kind (exit 4: that check
  * returned), then its own record; what it holds, read once, for the record's files.
  */
-function judgedRun(c: SweepContext, mode: SweepReport['mode'], ready: Core, dir: string): Scanned | Outcome {
+function judgedRun(c: SweepContext, ready: Core, dir: string): Scanned | NotAsExpected {
 	const raw = readJson<Readonly<Record<string, unknown>>>(join(dir, 'run.json'));
 	const run = raw as RunFile;
 	const results = readJson<RunResults>(join(dir, 'results.json'));
@@ -850,10 +855,49 @@ function judgedRun(c: SweepContext, mode: SweepReport['mode'], ready: Core, dir:
 	if (tree.length > 0) throw new SweepRefusal(`after its scan, ${tree.join('; ')}`, { worktree: true, afterScan: true });
 	const listed = ready.census.files.map((file) => ({ file, bytes: statSync(join(c.root, file)).size }));
 	const check = notAnalysedCheck(listed, results);
-	if (check.problems.length > 0) return unexpectedOf(c, mode, check, dir);
+	if (check.problems.length > 0) return { check };
 	const own = runRecordProblems(run, ready.head);
 	if (own.length > 0) throw new SweepRefusal(`after its scan, ${own.join('; ')}`, AFTER_SCAN);
 	return { raw, results, listed, why: check.notAnalysed };
+}
+
+/**
+ * The tree against the commit swept once more, once the sweep has read it after the runner's last count (F-R3-2,
+ * F-R3-3): HEAD, and §5.1's one count, which the runner's record of its tree and the sweep before its scan call too.
+ * Each way it moved, in the worktree refusal's words; none while it is still the commit swept.
+ */
+function movedSinceCount(port: GitPort, head: string): string[] {
+	const out: string[] = [];
+	const now = port.out(['rev-parse', 'HEAD']).trim();
+	if (now !== head) out.push(`HEAD moved to ${now} after the runner's count, from ${head}, the commit swept: a record names a commit`);
+	const dirty = core.countUncommitted((args) => port.status(args), core.JPWB_PREFIX, (rel) => port.readWorkTree(rel));
+	if (dirty.length > 0) out.push(`the tree had ${dirty.length} uncommitted path(s) after the runner's count (${dirty.join(', ')}): a record names a commit`);
+	return out;
+}
+
+/** The worktree's refusal after the scan, where the tree moved since the runner's count (`movedSinceCount`). */
+function refuseIfMoved(c: SweepContext, head: string): void {
+	const moved = movedSinceCount(gitPort(c.root), head);
+	if (moved.length > 0) throw new SweepRefusal(`after its scan, ${moved.join('; ')}`, { worktree: true, afterScan: true });
+}
+
+/**
+ * The sweep's reads after the runner's last count of the tree (Design F §5.2: KEPT counts a file's lines at the commit
+ * swept, S5's scan reads its markers, the page its cycle lines; F-R3-2, F-R3-3): the work tree is the commit swept only
+ * while nothing moves it, so the tree is asked again once the reads are done, or have failed, and a tree that moved is
+ * the worktree's refusal after the scan, in place of what the reads made or met: a change made during the scan is never
+ * a defect, nor a record.
+ */
+function readAfterScan<T>(c: SweepContext, head: string, read: () => T): T {
+	let made: T;
+	try {
+		made = read();
+	} catch (e) {
+		if (!(e instanceof SweepRefusal && e.how.worktree === true)) refuseIfMoved(c, head);
+		throw e;
+	}
+	refuseIfMoved(c, head);
+	return made;
 }
 
 /** A parsed JSON value that is an object. */
@@ -1313,22 +1357,36 @@ function notesField(notes: readonly string[]): Pick<SweepReport, 'notes'> {
 	return notes.length > 0 ? { notes } : {};
 }
 
-/**
- * --first after its scan, from the runner's folder (Design F §5.2, §5.4, §5.5): the run's tree first (the worktree's
- * refusal), then the files not analysed by their kind (exit 4), then the run's own record; the record's files, guarded
- * and checked as its own; the baseline and the page; then the writes, and its report with its notes.
- */
-function afterFirstScan(c: SweepContext, clock: Clock, ready: Ready, dir: string): Outcome {
-	const judged = judgedRun(c, 'first', ready, dir);
-	if ('report' in judged) return judged;
+/** What a sweep makes after the runner's count, before it writes (Design F §5.2): the record's four files, its own record, the baseline and the page. */
+interface Made {
+	readonly texts: RecordTexts;
+	readonly rec: SweepRecord;
+	readonly derived: { readonly baseline: string; readonly page: string };
+}
+
+/** --first's reads after the runner's count: the run judged; the record's files, guarded and checked as its own; the baseline and the page. */
+function firstMade(c: SweepContext, clock: Clock, ready: Ready, dir: string): NotAsExpected | Made {
+	const judged = judgedRun(c, ready, dir);
+	if ('check' in judged) return judged;
 	const { names } = ready;
 	const { texts } = recordTexts(c, ready.folder, judged, names, (run, results) => ({ rec: firstRecordOf(clock, ready.head, run, results, judged.listed) }));
 	ownChecks(texts, ready.folder, names);
 	const rec = JSON.parse(texts['sweep.json']) as SweepRecord;
-	const derived = derivedTexts(c.root, ready.folder, rec);
-	writeRecorded(c, clock, ready.folder, texts, derived);
+	return { texts, rec, derived: derivedTexts(c.root, ready.folder, rec) };
+}
+
+/**
+ * --first after its scan, from the runner's folder (Design F §5.2, §5.4, §5.5): the run's tree first (the worktree's
+ * refusal), then the files not analysed by their kind (exit 4), then the run's own record; the record's files, guarded
+ * and checked as its own; the baseline and the page; the tree asked again (`readAfterScan`); then the writes, and its
+ * report with its notes.
+ */
+function afterFirstScan(c: SweepContext, clock: Clock, ready: Ready, dir: string): Outcome {
+	const made = readAfterScan(c, ready.head, () => firstMade(c, clock, ready, dir));
+	if ('check' in made) return unexpectedOf(c, 'first', made.check, dir);
+	writeRecorded(c, clock, ready.folder, made.texts, made.derived);
 	c.out(`sonar:sweep --first: wrote ${RECORDS_DIR}/${ready.folder}/, ${BASELINE_FILE} and the cycle lines of ${OPERATIONS_PAGE}; commit them with BASE-001's item naming ${ready.folder} (the data commit)\n`);
-	const notes = notesField(notesOf(ready.register, [], rec));
+	const notes = notesField(notesOf(ready.register, [], made.rec));
 	return { code: EXIT.WRITTEN, report: { outcome: 'written', mode: 'first', record: `${RECORDS_DIR}/${ready.folder}`, newFindings: 0, reasons: [], ...notes } };
 }
 
@@ -1404,34 +1462,49 @@ function writeSaid(c: SweepContext, rec: SweepRecord, comparison: Comparison, en
 	}
 }
 
+/** --write's made: --first's, with the run's provenance and what its record shows against the records before it. */
+interface WriteMade extends Made, Omit<MadeRecord, 'rec'> {
+	readonly ran: RecordProvenance;
+}
+
 /**
- * --write after its scan, from the runner's folder (Design F §5.1, §5.2, §5.4, §5.5): the run judged as --first's is;
- * then its own engine, rule set and scope settings against the approved record's again (R17: a refusal after the scan
- * that names no file), and a Node not the approved record's reported, never refused; its record, made over the previous
- * record and every proper version, guarded and checked as its own; the baseline and the page; then the writes. Exit 1
- * when its record holds anything new (F-31: the marked sites past their term among it), 0 otherwise.
+ * --write's reads after the runner's count: the run judged; its engine against the approved record's again (R17); KEPT
+ * and S5's markers read from the work tree; the record's files, guarded and checked as its own; the baseline and the page.
  */
-function afterWriteScan(c: SweepContext, clock: Clock, ready: WriteReady, dir: string): Outcome {
-	const judged = judgedRun(c, 'write', ready, dir);
-	if ('report' in judged) return judged;
+function writeMade(c: SweepContext, clock: Clock, ready: WriteReady, dir: string): NotAsExpected | WriteMade {
+	const judged = judgedRun(c, ready, dir);
+	if ('check' in judged) return judged;
 	const ran = runProvenance(judged.raw as RunFile);
 	const again = approvedEngineProblems(ready.approved, ran);
 	if (again.length > 0) throw new SweepRefusal(`after its scan, ${again.join('; ')}`, AFTER_SCAN);
-	if (ran.node !== ready.approved.node) c.out(`note: the approved record was taken on Node ${ready.approved.node}, and this sweep's run on Node ${ran.node}: Node is not the engine J3 binds, so it is reported, never refused\n`);
 	const { names } = ready;
 	const textOf = workTreeText(c.root);
 	const markers = scanScope(ready.census.files.map((path) => ({ path, text: textOf(path) }))).markers;
 	const made = (run: RunFile, results: RunResults) =>
 		writeRecordOf({ date: clock.date, startedAt: clock.startedAt, head: ready.head, run, results, listed: judged.listed, previous: ready.previous, evidence: ready.evidence, register: ready.register, markers, textOf });
-	const { texts, comparison, entryRules } = recordTexts(c, ready.folder, judged, names, made);
+	const { texts, ...shown } = recordTexts(c, ready.folder, judged, names, made);
 	ownChecks(texts, ready.folder, names);
 	const rec = JSON.parse(texts['sweep.json']) as SweepRecord;
-	const derived = derivedTexts(c.root, ready.folder, rec);
-	writeRecorded(c, clock, ready.folder, texts, derived);
+	return { texts, rec, derived: derivedTexts(c.root, ready.folder, rec), ran, ...shown };
+}
+
+/**
+ * --write after its scan, from the runner's folder (Design F §5.1, §5.2, §5.4, §5.5): the run judged as --first's is;
+ * then its own engine, rule set and scope settings against the approved record's again (R17: a refusal after the scan
+ * that names no file); its record, made over the previous record and every proper version, guarded and checked as its
+ * own; the baseline and the page; the tree asked again (`readAfterScan`); a Node not the approved record's reported,
+ * never refused; then the writes. Exit 1 when its record holds anything new (F-31: the marked sites past their term
+ * among it), 0 otherwise.
+ */
+function afterWriteScan(c: SweepContext, clock: Clock, ready: WriteReady, dir: string): Outcome {
+	const made = readAfterScan(c, ready.head, () => writeMade(c, clock, ready, dir));
+	if ('check' in made) return unexpectedOf(c, 'write', made.check, dir);
+	if (made.ran.node !== ready.approved.node) c.out(`note: the approved record was taken on Node ${ready.approved.node}, and this sweep's run on Node ${made.ran.node}: Node is not the engine J3 binds, so it is reported, never refused\n`);
+	writeRecorded(c, clock, ready.folder, made.texts, made.derived);
 	c.out(`sonar:sweep --write: wrote ${RECORDS_DIR}/${ready.folder}/, ${BASELINE_FILE} and the cycle lines of ${OPERATIONS_PAGE}; commit them in their own commit\n`);
-	writeSaid(c, rec, comparison ?? NO_COMPARISON, entryRules);
-	const newFindings = rec.outcome.new;
-	const notes = notesField(notesOf(ready.register, ready.evidence, rec));
+	writeSaid(c, made.rec, made.comparison ?? NO_COMPARISON, made.entryRules);
+	const newFindings = made.rec.outcome.new;
+	const notes = notesField(notesOf(ready.register, ready.evidence, made.rec));
 	return { code: newFindings > 0 ? EXIT.NEW_FINDINGS : EXIT.WRITTEN, report: { outcome: 'written', mode: 'write', record: `${RECORDS_DIR}/${ready.folder}`, newFindings, reasons: [], ...notes } };
 }
 

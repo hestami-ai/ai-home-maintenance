@@ -47,7 +47,7 @@ import {
 	type StrayVerdict
 } from '../scripts/sonar/baseline-history.js';
 import { gitPort } from '../scripts/sonar/census.js';
-import { REGISTER_FILE, type Entry, type Pinned, type Register } from '../scripts/sonar/exceptions.js';
+import { main as exceptionsMain, PAGE_FILE, REGISTER_FILE, renderPage, RULINGS_FILE, type Entry, type Pinned, type Register } from '../scripts/sonar/exceptions.js';
 import { comparisonOf, EXIT, type Spawn } from '../scripts/sonar/sweep.js';
 import {
 	analysedResult,
@@ -384,6 +384,48 @@ describe("clause 7, S5's part: S5's form and its pinned join on the day the CONT
 		expect(last, "on P1's expiry, a fixture the check passes").toEqual([]);
 		expect(checkOn(R, '2026-12-02'), 'the day after: the same verdict').toEqual(last);
 	});
+
+	it("F-R4-3 BOTH CHECKS ONE FIXTURE — one checkout both checks pass, the records' own fixture with the decision register and the exceptions page beside it, holding a pinned entry and a marked entry that each expire on 2026-12-01: the day moved to 2026-12-02 changes neither the CONTROL's verdict nor --check's problems or exit code, and --check notes both expiries as passed (Design F §5.3, F:L396-399; the lead's first condition on (n))", () => {
+		const marked = exceptionEntry('EXC-002', { locations: [{ path: 'src/m.ts', markers: 1 }] }, { temporary: true, expiry: '2026-12-01' });
+		const markedFile = '// eslint-disable-next-line sonarjs/fixture-rule -- EXC-002 a fixture exception\nlet m = 0;\n';
+		const { R } = twoPins('nboth', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W, 'src/m.ts': markedFile }, [P1, marked]);
+		const rulings = [
+			'# A decision register (a fixture)',
+			'',
+			'## Rulings',
+			'',
+			'### REG-D-990 — SPONSOR RULING: the engine baseline',
+			'',
+			'BASE-001, the engine baseline, is approved.',
+			'',
+			'### REG-D-900 — SPONSOR RULING: two exceptions',
+			'',
+			'EXC-001 and EXC-002 are approved until 2026-12-01.',
+			''
+		].join('\n');
+		R.write(RULINGS_FILE, rulings);
+		R.write(PAGE_FILE, renderPage(JSON.parse(R.read(REGISTER_FILE) ?? '{}') as Register));
+		R.commit('the decision register and the exceptions page', [RULINGS_FILE, PAGE_FILE]);
+		const both = (day: string): { readonly control: string[]; readonly exit: number; readonly err: string[]; readonly notes: string[] } => {
+			const out: string[] = [];
+			const err: string[] = [];
+			const exit = exceptionsMain(['--check', `--root=${R.root}`], (s) => out.push(s), (s) => err.push(s), () => new Date(`${day}T12:00:00Z`));
+			return { control: checkOn(R, day), exit, err, notes: out.filter((s) => s.startsWith('note:')) };
+		};
+		const last = both('2026-12-01');
+		const after = both('2026-12-02');
+		expect(last, "on the expiries' own day: a fixture both checks pass, nothing passed").toEqual({ control: [], exit: 0, err: [], notes: [] });
+		expect(after.notes, '--check reads the day it is given: the day after, both expiries have passed').toEqual(['note: EXC-001: its expiry, 2026-12-01, has passed\n', 'note: EXC-002: its expiry, 2026-12-01, has passed\n']);
+		expect({ control: after.control, exit: after.exit, err: after.err }, 'the day after: the same verdicts').toEqual({ control: last.control, exit: last.exit, err: last.err });
+	});
+
+	it("F-R3-1 CONTROL REVIEW DATE — the CONTROL on a fixture it passes, holding a pinned entry whose term has a review date and no expiry: its verdict is the same on the review date and on the day after, a review date turning nothing red (Design F §5.3, F:L397-399; the CONTROL alike)", () => {
+		const reviewed: Entry = { ...pinEntry('EXC-001', 'src/p.ts', LINE_W, 1, '2026-12-01'), term: { temporary: true, review: '2026-12-01' } };
+		const { R } = twoPins('nreview', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W }, [reviewed]);
+		const last = checkOn(R, '2026-12-01');
+		expect(last, 'on its review date, a fixture the check passes').toEqual([]);
+		expect(checkOn(R, '2026-12-02'), 'the day after: the same verdict').toEqual(last);
+	});
 });
 
 describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CONTROL once a proper version exists (S4; Design F §5.3, §6.7)', () => {
@@ -448,6 +490,16 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		]);
 	});
 
+	it("F-R4-4 R-EXP RULE — R-EXP compares an entry's rule with its record's item: an expired pin whose rule alone is changed (typescript:S7 to typescript:S1), its path, code, ruling and expiry the item's, is red, one red naming the record, never one of the items; which form is a design question (F:L418-420 gives the second; the code the third), so its words are not pinned here (Design F §5.3, F:L406-424)", () => {
+		const files = { 'src/p.ts': `${LINE_W}${LINE_W}${LINE_K}`, 'src/q.ts': LINE_W };
+		const two = pinEntry('EXC-001', 'src/p.ts', LINE_W, 2, '2026-12-01');
+		const first = sweptRecord('first', SWEPT_AT, files);
+		const passed = sweptRecord('write', WRITE_AT, files, [two]);
+		const prefix = `EXC-001 was expired by ${passed.folder}`;
+		const red = rExpProblems([first, passed], registerOf([{ ...two, rule: { ...two.rule, key: 'typescript:S1' } }]), (path) => path === 'src/p.ts' || path === 'src/q.ts', () => 'EXC-042');
+		expect(red.map((r) => (r.startsWith(prefix) ? prefix : r)), 'its rule alone changed: one red, naming the record').toEqual([prefix]);
+	});
+
 	it("§6.7 R-EXP — clause 7 runs R-EXP once a proper version exists, REGISTER:, after BASE-001 and S5's join: an expired pin renewed, raised, or reused by a marked entry is red, naming the record that expired it, the marked entry's way out printing --next-id's answer from the register's history and the records; put back as the record gives it, or removed, it is green; and two ways out in one run ask git the register's history once (ENV-2)", () => {
 		const { R } = twoPins('rexp', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W }, [P1]);
 		const { folder } = writeCommitted(R, WRITE_AT);
@@ -488,6 +540,23 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 			questions.filter((q, i) => questions.indexOf(q) !== i),
 			'no question twice'
 		).toEqual([]);
+	});
+
+	it("F-R4-6 CASE RENAME — an expired pin's file renamed in case alone after its term (git mv src/p.ts src/P.ts), the entry pointed at the new path and committed: no file stands at the record's path, so R-EXP's first form (its file moved), never the third, on a case-blind file system as on any other (Design F §5.3, F:L414-417)", () => {
+		const { R } = twoPins('rexpcase', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W }, [P1]);
+		const { folder } = writeCommitted(R, WRITE_AT);
+		R.git('mv', 'src/p.ts', 'src/P.ts');
+		setExceptions(R, [pinEntry('EXC-001', 'src/P.ts', LINE_W, 1, '2026-12-01')]);
+		R.commit('p.ts renamed in case alone after its term, and the expired entry pointed at the new path', ['src/P.ts', REGISTER_FILE]);
+		expect(
+			R.git('ls-files', '--', 'src/')
+				.split('\n')
+				.filter((p) => p !== ''),
+			"git's index after the rename"
+		).toEqual(['src/P.ts', 'src/q.ts']);
+		expect(control(R), 'its file renamed in case alone after the record').toEqual([
+			`REGISTER: EXC-001 was expired by ${folder} as src/p.ts; the entry now names src/P.ts (its file moved after that record): put the record's path back, or remove the entry (limit 11)`
+		]);
 	});
 
 	it("§6.7 R-EXP EVIDENCE — clause 7's R-EXP reads every proper version, whether HEAD's tree holds its folder or not and whether or not a commit holds it whole, and no version that is not proper: the expired EXC-001 renewed while the record that expired it is out of the tree (its sweep's commit reverted) is red beside RECORDS STAY and the baseline; a running pin whose id only a version that is not proper lists, its folder removed, is green; and the expired EXC-001 renewed while the record that expired it is a sweep.json committed alone, which no commit holds whole, then removed as 6.2b says, is red alone (F:L135-137, L164-166, L345-346, L589-591, L695-697, L761, L772-773)", () => {
@@ -758,6 +827,13 @@ describe("the notes: what a sweep leaves the running entries, listed in its repo
 		]);
 		const passed = sweptRecord('write', WRITE_AT, files, [P1]);
 		expect(notes([first.rec, passed.rec], [repinned(P1, { findings: 3 })]), 'an entry a record has expired is not running').toEqual([]);
+	});
+
+	it("F-C-2 NOTES BY FILE AND IDENTITY — the third kind of note sums per file and identity: two running entries in one file, each pinning its own identity and naming the one finding the sweep found of it there, give no note (Design F §5.3, F:L454-455; B6-10, F:L1349)", () => {
+		const first = sweptRecord('first', SWEPT_AT, { 'src/p.ts': `${LINE_W}${LINE_K}` });
+		const records = [first.rec];
+		const entries = [pinEntry('EXC-001', 'src/p.ts', LINE_W, 1, '2027-06-01'), pinEntry('EXC-002', 'src/p.ts', LINE_K, 1, '2027-06-01')];
+		expect(runningNotes(records, registerOf(entries), heldCount(records), first.rec), 'two identities in one file, each pinned once and found once').toEqual([]);
 	});
 
 	it("§5.3 NOTES REPORT — --first's report and --write's list in `notes` what each sweep leaves the running entries, and nothing fails on them: EXC-001 naming two of p.ts's one finding, both sweeps written and the check green; a sweep that leaves nothing to note reports no notes", () => {
@@ -1892,7 +1968,7 @@ describe("Step 11's part e: which versions each reader of the records reads, eac
 		};
 		const besideReds = (at: string): string[] => {
 			const folder = wholeRecord('write', at, fx, XY_RESULTS).folder;
-			const other = fourPaths(folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(fx), 'work')));
+			const other = fourPaths(folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(fx), 'refs/heads/work')));
 			const second = fourPaths(probe.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.secondFirst));
 			return [
 				...(byCodePoint(folder, probe.folder) < 0 ? [...other, ...second] : [...second, ...other]),

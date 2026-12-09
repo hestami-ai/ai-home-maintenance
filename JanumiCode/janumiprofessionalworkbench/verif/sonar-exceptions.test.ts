@@ -946,6 +946,29 @@ describe("S4: S5's form, its join on the day, and its approval of an expiry, eac
 		expect(check('2026-12-01'), 'on its last day').toEqual({ exit: 1, err: [`${red}\n`], problems: [red] });
 		expect(check('2026-12-02'), 'the day after').toEqual({ exit: 0, err: [], problems: [] });
 	});
+
+	it("F-R3-1 CHECK PAST DATES — on the fixture unchanged, its marked entry's expiry (EXC-003, 2027-06-30) and its pinned entry's review date (EXC-002, 2027-01-01), each passed in turn: neither problemsOf nor `sonar:exceptions --check` changes its verdict, its problems or its exit code on the expiry's last day or the day after, and --check notes each date it reads as passed (Design F §4, F:L397-399; (n))", () => {
+		const f = fixture();
+		const dir = checkout(f);
+		const check = (day: string): { exit: number; out: string[]; err: string[]; problems: string[] } => {
+			const out: string[] = [];
+			const err: string[] = [];
+			const exit = main(['--check', `--root=${dir}`], (s) => out.push(s), (s) => err.push(s), () => new Date(`${day}T12:00:00Z`));
+			return { exit, out, err, problems: problems(f, day) };
+		};
+		const last = check('2027-06-30');
+		const after = check('2027-07-01');
+		expect([last.out.filter((s) => s.startsWith('note:')), after.out.filter((s) => s.startsWith('note:'))], 'the dates --check reads as passed, each day').toEqual([
+			['note: EXC-002: its review date, 2027-01-01, has passed\n'],
+			['note: EXC-002: its review date, 2027-01-01, has passed\n', 'note: EXC-003: its expiry, 2027-06-30, has passed\n']
+		]);
+		for (const [day, c] of [
+			['2027-06-30', last],
+			['2027-07-01', after]
+		] as const) {
+			expect([c.exit, c.err, c.problems], `${day}: --check's exit and problems, and problemsOf's`).toEqual([0, [], []]);
+		}
+	});
 });
 
 // ── V-9's lint channel, live ─────────────────────────────────────────────────────────────────────────────────────

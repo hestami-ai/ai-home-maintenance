@@ -204,6 +204,7 @@ import {
 	recordOf,
 	recordsStay,
 	REDACT_SAYS,
+	redactOn,
 	reportedFolder,
 	RULES_FILE,
 	runFinding,
@@ -827,6 +828,48 @@ describe("the writer: the first record's found is the run's, and a later write h
 			{ path: 'src/a.ts', key: 'typescript:S1', code: 'constx=1;//@S1', count: 1, perLine: 1 }
 		]);
 		expect([o.code, rec.outcome.kept, rec.outcome.fallen, heldNow(R)], "held as kept, and the deleted file's finding fallen").toEqual([EXIT.WRITTEN, 1, 1, { [HELD_X]: 1 }]);
+	});
+
+	it("F-R3-2 READ AFTER COUNT — the sweep's reads after the runner's last count of the tree: a file the sweep did not analyse, edited after that count and before the sweep reads its lines, is the worktree's refusal after the scan, never a record whose kept the edit wrote (Design F §5.2, F:L320, F:L108, F:L330-331)", () => {
+		const { R } = started('readaftercount', { 'src/a.ts': LINE_X });
+		R.write('src/a.ts', `${LINE_X}${PAST_SONARJS}`);
+		R.commit("a.ts grown past SonarJS's limit");
+		const o = commandOn(R, ['--write'], seamsAt(R, WRITE_AT, { after: () => R.write('src/a.ts', PAST_SONARJS) }));
+		const record = o.report?.record;
+		const kept = record === undefined ? 'no record' : recordFile<SweepRecord>(R, record.slice(RECORDS_DIR.length + 1), 'sweep.json').kept;
+		expect([o.report?.outcome, o.report?.worktree, o.report?.afterScan, kept], "an edit after the runner's last count: the worktree's, after the scan, and no record").toEqual(['refused', true, true, 'no record']);
+	});
+
+	it("F-R3-3 PAGE AFTER COUNT — the operations page edited after the runner's last count, its two markers lost, is an edit made while the sweep ran: the worktree's refusal after the scan, so the monthly step's claim takes the cause worktree and holds nothing, as the operations page says (Design F §5.4, F:L478-481; sonarqube.md's monthly step: 'for an edit or a commit made while it ran, nothing')", () => {
+		const { R } = started('pageaftercount', { 'src/a.ts': LINE_X });
+		const page = R.read(OPERATIONS_PAGE) ?? '';
+		const markerless = page.replace(`${RECORDS_END}\n`, '');
+		expect(markerless, 'the page as the fixture writes it holds its end marker').not.toBe(page);
+		const o = commandOn(R, ['--write'], seamsAt(R, WRITE_AT, { after: () => R.write(OPERATIONS_PAGE, markerless) }));
+		const cause = o.report === undefined ? 'no report' : causeOf(o.report, () => ({}));
+		expect([o.report?.outcome, o.report?.worktree, o.report?.afterScan, cause], "the page's markers lost after the runner's last count: the worktree's, after the scan, its claim's cause worktree").toEqual(['refused', true, true, 'worktree']);
+	});
+
+	it("F-R3-2 COMMIT AFTER COUNT — the sweep's reads after the runner's last count of the tree: a file the sweep did not analyse, edited and committed after that count, moves HEAD off the commit swept: the worktree's refusal after the scan, never a record whose kept the commit wrote (Design F §5.2, F:L320, F:L330-331)", () => {
+		const { R } = started('commitaftercount', { 'src/a.ts': LINE_X });
+		R.write('src/a.ts', `${LINE_X}${PAST_SONARJS}`);
+		R.commit("a.ts grown past SonarJS's limit");
+		const after = (): void => {
+			R.write('src/a.ts', PAST_SONARJS);
+			R.commit('a.ts edited and committed while the sweep ran', ['src/a.ts']);
+		};
+		const o = commandOn(R, ['--write'], seamsAt(R, WRITE_AT, { after }));
+		const record = o.report?.record;
+		const kept = record === undefined ? 'no record' : recordFile<SweepRecord>(R, record.slice(RECORDS_DIR.length + 1), 'sweep.json').kept;
+		expect([o.report?.outcome, o.report?.worktree, o.report?.afterScan, kept], "a commit after the runner's last count: the worktree's, after the scan, and no record").toEqual(['refused', true, true, 'no record']);
+	});
+
+	it("F-R3-2 SIZE AFTER COUNT — a file the sweep analysed, grown past SonarJS's limit after the runner's last count of the tree, is the worktree's refusal after the scan: a change made during the scan is never a defect, nor a record (Design F §5.2, F:L330-336)", () => {
+		const { R } = started('sizeaftercount', { 'src/a.ts': LINE_X });
+		const o = commandOn(R, ['--write'], seamsAt(R, WRITE_AT, { after: () => R.write('src/a.ts', PAST_SONARJS) }));
+		const record = o.report?.record;
+		const kept = record === undefined ? 'no record' : recordFile<SweepRecord>(R, record.slice(RECORDS_DIR.length + 1), 'sweep.json').kept;
+		expect([o.report?.outcome, o.report?.worktree, o.report?.afterScan, kept], "a file grown after the runner's last count: the worktree's, after the scan, and no record").toEqual(['refused', true, true, 'no record']);
 	});
 
 	it("PREDICTED RED (F-16) — in a file the JS/TS analyzer skipped, its JS/TS counts are kept and another sensor's are compared: a new secret is new: --write over a file grown past SonarJS's 1,000,000 bytes keeps its TypeScript finding, and the secret the text-and-secrets sensor finds there is found, and new", () => {
@@ -2534,6 +2577,29 @@ describe("Design F's shared pieces on git: the real layout, the one count of unc
 		expect(cli.treeState(R.root), 'a staged prose edit of the page').toEqual({ head, uncommitted: [OPERATIONS_PAGE] });
 	});
 
+	it("F-R5-3 RUN TREE AT EACH WRITE — run.json's tree is the one count at each write, never the first write's kept: a Run over a clean committed root writes running, then a file is staged and the run writes complete; run.json's tree is then the count at that write, the staged file named (Design F §5.2, F:L330-331, F:L133)", () => {
+		const R = jpwbRepo('runtreewrites');
+		R.write('src/a.ts', 'export const a = 1;\n');
+		R.commit('code', ['src/a.ts']);
+		const censusText = R.read(CENSUS_FILE) ?? '';
+		const rulesText = R.read(RULES_FILE) ?? '';
+		const census = core.parseCensus(censusText);
+		const ruleSet = core.parseRuleSet(rulesText);
+		const record = { engine: { ...ENGINE }, ruleSet: { file: RULES_FILE, sha256: core.sha256(rulesText) }, census: { file: CENSUS_FILE, sha256: core.sha256(censusText) } };
+		const plan = { root: R.root, pins: {}, ruleSet, census, files: [...census.files], record, earlier: undefined };
+		const dir = scratchPath('runtreewrites-out');
+		mkdirSync(dir, { recursive: true });
+		const run = new cli.Run({ out: dir, all: true, files: undefined, resume: false, rules: join(R.root, RULES_FILE), maxWaitMs: 4_000 }, plan as never);
+		const head = R.head();
+		const treeOf = (): unknown => (JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8')) as { tree: unknown }).tree;
+		run.write('running');
+		expect(treeOf(), 'the first write: a clean tree').toEqual({ head, uncommitted: [] });
+		R.write('src/late.ts', 'export const late = 1;\n');
+		R.git('add', '--', 'src/late.ts');
+		run.write('complete');
+		expect(treeOf(), 'the last write: the one count at it, the staged file named').toEqual({ head, uncommitted: ['src/late.ts'] });
+	});
+
 	it("ENV-5 runner — the runner asks git in git's environment for the tooling: handed GIT_INDEX_FILE, pointing at a missing file, and GIT_ICASE_PATHSPECS=1, it still records a clean tree as clean", () => {
 		const R = jpwbRepo('runnerenv');
 		const head = R.head();
@@ -2751,6 +2817,41 @@ describe("the record schema, and the history's pure parts: the held count, F-16'
 		const lowered = sweepRecord('write', '2027-01-18T09:00:00.000Z', { found: foundW('src/p.ts', 'src/r.ts', 'src/s.ts'), expired: [exc1] });
 		expect(nStar([b, two, lowered]), 'an item listed again naming fewer counts at its largest named').toEqual(new Map([[W, 2]]));
 		expect(heldOver([b, two, lowered]), 'so 3 - 2 = 1').toEqual({ [W]: 1 });
+	});
+
+	it("F-C-1 ITEM BY CODE AND BY RULE — an expired item is told from another by its whole pin, its code and its rule among it: two lines each pin a line of p.ts under EXC-001, one ruling and one expiry (limit 14's coincidence), one `let w = 0;`, the other `let v = 9;`, and each line's sweep lists its own item: N* is 1 for each identity, each held 0; and one line flagged under two rules, each so pinned, the same (Design F §3, F:L212-213, F:L167-168, F:L958-959)", () => {
+		const START = '2026-11-18T09:00:00.000Z';
+		const AFTER = '2026-12-18T09:00:00.000Z';
+		/** `let w = 0;`'s code, as W keys it. */
+		const W_CODE = 'letw=0;';
+		const passedW = pinOfW('EXC-001', 'src/p.ts', 'REG-D-900', '2026-12-01');
+		const V_CODE = 'letv=9;';
+		const V = `S1 ${V_CODE}`;
+		const byCode = [...foundW('src/p.ts'), { rule: 'S1', code: V_CODE, at: [{ path: 'src/p.ts', line: 2, key: 'typescript:S1' }] }];
+		const codeBase = sweepRecord('first', START, { found: byCode });
+		const onW = sweepRecord('write', AFTER, { found: byCode, expired: [passedW] });
+		const onV = sweepRecord('write', AFTER, { found: byCode, expired: [{ ...passedW, code: V_CODE }] });
+		expect([heldOver([codeBase]), nStar([codeBase, onW, onV]), heldOver([codeBase, onW, onV])], 'two items told apart by their code alone: N* 1 for each, each held 0').toEqual([
+			{ [W]: 1, [V]: 1 },
+			new Map([
+				[W, 1],
+				[V, 1]
+			]),
+			{}
+		]);
+		const S2W = `S2 ${W_CODE}`;
+		const byRule = [...foundW('src/p.ts'), { rule: 'S2', code: W_CODE, at: [{ path: 'src/p.ts', line: 1, key: 'typescript:S2' }] }];
+		const ruleBase = sweepRecord('first', START, { found: byRule });
+		const onS1 = sweepRecord('write', AFTER, { found: byRule, expired: [passedW] });
+		const onS2 = sweepRecord('write', AFTER, { found: byRule, expired: [{ ...passedW, key: 'typescript:S2' }] });
+		expect([heldOver([ruleBase]), nStar([ruleBase, onS1, onS2]), heldOver([ruleBase, onS1, onS2])], 'two items told apart by their rule alone: N* 1 for each, each held 0').toEqual([
+			{ [W]: 1, [S2W]: 1 },
+			new Map([
+				[W, 1],
+				[S2W, 1]
+			]),
+			{}
+		]);
 	});
 
 	it("F-16 SELECTION — found holds every finding of a file the analyzer analysed; of a file the JS/TS analyzer took none of (bridgeTookNone), another sensor's, which read it, and none of its JavaScript or TypeScript rules; of a file the server dropped (noFile) or did not index (notIndexed), none; one entry per identity, by (rule, code), its places by (path, line, key)", () => {
@@ -4385,9 +4486,9 @@ describe("6.2a, COMMITTED: the stray rule in Design F's order, its helpers, and 
 		R.write('notes.txt', 'an untracked note outside the folder\n');
 		expect(strayOf(R, rec.folder), "git staged it: its blob is one side's commit adds there").toEqual({ kind: 'commit', words: STRAY_SAYS.commitStaged });
 		R.git('rm', '-q', '--cached', '--', recordPath(rec.folder, 'README.md'));
-		expect(strayOf(R, rec.folder), 'one file untracked: the sweep of the line that holds its commit').toEqual({ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'side') });
+		expect(strayOf(R, rec.folder), 'one file untracked: the sweep of the line that holds its commit').toEqual({ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'refs/heads/side') });
 		R.git('config', 'status.showUntrackedFiles', 'no');
-		expect(strayOf(R, rec.folder), 'one file untracked, under status.showUntrackedFiles=no (F-39): the same').toEqual({ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'side') });
+		expect(strayOf(R, rec.folder), 'one file untracked, under status.showUntrackedFiles=no (F-39): the same').toEqual({ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'refs/heads/side') });
 	});
 
 	it("§6.2a STRAY OTHER LINE — case 8: a proper write record of a commit some local line holds (git for-each-ref --contains <commit> refs/heads/ refs/wip/) is that line's sweep: commit it on its swept commit, then bring that commit to its line, never here, naming every such ref, and for a branch checked out in another worktree, that worktree (CARRIED's, WIPCARRY's and B7-9's units)", () => {
@@ -4395,15 +4496,32 @@ describe("6.2a, COMMITTED: the stray rule in Design F's order, its helpers, and 
 		const fx = lineCommit(R, 'work');
 		const rec = wholeRecord('write', WRITE_AT, fx, X_ONLY);
 		writeRecord(R, rec);
-		expect(strayOf(R, rec.folder), "work's record, carried across the checkout").toEqual({ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'work') });
+		expect(strayOf(R, rec.folder), "work's record, carried across the checkout").toEqual({ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'refs/heads/work') });
 		R.git('update-ref', 'refs/wip/lane', fx);
 		const wt = scratchPath('strayotherwt');
 		R.git('worktree', 'add', '-q', wt, 'work');
 		const printed = worktreeAt(R, wt.split(/[\\/]/).at(-1) ?? '');
 		expect(strayOf(R, rec.folder), 'every ref that holds it, and the worktree that holds the branch').toEqual({
 			kind: 'there',
-			words: STRAY_SAYS.otherLine(short(fx), `work, wip/lane; work in the worktree ${printed}`)
+			words: STRAY_SAYS.otherLine(short(fx), `refs/heads/work, refs/wip/lane; refs/heads/work in the worktree ${printed}`)
 		});
+	});
+
+	it("F-R2-2 HOLDERS BY FULL REF — case 8's red names each ref that holds the swept commit by its full name, so a branch wip/lane and the wip ref refs/wip/lane are told apart, and with them the way out (git merge --ff-only for a branch, git update-ref for a wip ref): the branch alone, both, the wip ref alone (Design F §6.2a, F:L729-733)", () => {
+		const { R } = dataCommitted('strayfullref');
+		const fx = lineCommit(R, 'wip/lane');
+		const rec = wholeRecord('write', WRITE_AT, fx, X_ONLY);
+		writeRecord(R, rec);
+		const branchAlone = strayOf(R, rec.folder);
+		R.git('update-ref', 'refs/wip/lane', fx);
+		const both = strayOf(R, rec.folder);
+		R.git('branch', '-q', '-D', 'wip/lane');
+		const wipAlone = strayOf(R, rec.folder);
+		expect([branchAlone, both, wipAlone], 'the branch wip/lane; it and the wip ref refs/wip/lane; the wip ref alone').toEqual([
+			{ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'refs/heads/wip/lane') },
+			{ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'refs/heads/wip/lane, refs/wip/lane') },
+			{ kind: 'there', words: STRAY_SAYS.otherLine(short(fx), 'refs/wip/lane') }
+		]);
 	});
 
 	it("§6.2a STRAY NO LINE — case 9: a proper write record of a commit no local line holds (its branch deleted; a remote-tracking ref is no local line) is a probe's or a moved commit's: delete the folder, never commit it (STRAYGONE's unit)", () => {
@@ -4607,14 +4725,14 @@ describe("6.2a, COMMITTED: the stray rule in Design F's order, its helpers, and 
 		const rec = wholeRecord('write', WRITE_AT, fx, X_ONLY);
 		writeRecord(R, rec);
 		expect(committedOf(R), "beside another line's sweep").toEqual([
-			...fourPaths(rec.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(fx), 'work'))),
+			...fourPaths(rec.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(fx), 'refs/heads/work'))),
 			STRAY_SAYS.uncommitted(BASELINE_FILE, STRAY_SAYS.baseline.there),
 			STRAY_SAYS.uncommitted(OPERATIONS_PAGE, STRAY_SAYS.page.there)
 		]);
 		writeRecord(R, probe);
 		expect(committedOf(R), "beside both, a stray to delete and another line's sweep: the stray's words, so that no stray's output is stashed and carried to another line").toEqual([
 			...fourPaths(probe.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.secondFirst)),
-			...fourPaths(rec.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(fx), 'work'))),
+			...fourPaths(rec.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(fx), 'refs/heads/work'))),
 			STRAY_SAYS.uncommitted(BASELINE_FILE, STRAY_SAYS.baseline.stray),
 			STRAY_SAYS.uncommitted(OPERATIONS_PAGE, STRAY_SAYS.page.stray)
 		]);
@@ -4639,7 +4757,7 @@ describe("6.2a, COMMITTED: the stray rule in Design F's order, its helpers, and 
 		writeRecord(T, carried);
 		T.write(BASELINE_FILE, '{}\n');
 		expect(committedOf(T), "beside another line's sweep, HEAD holding no baseline").toEqual([
-			...fourPaths(carried.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(tx), 'work'))),
+			...fourPaths(carried.folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(tx), 'refs/heads/work'))),
 			STRAY_SAYS.uncommitted(BASELINE_FILE, STRAY_SAYS.baseline.thereNone)
 		]);
 	});
@@ -5106,7 +5224,7 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 		nothingWritten('not as the rules expect');
 	});
 
-	it("§5.2 RUN AFTER SCAN — the run's own tree and record, and the page, judged after the scan and before anything is written: a commit made during the scan is the worktree's refusal, never a defect of the sweep; a run.json with no list of its tree's uncommitted paths, or one that says its run did not finish, is the run's own refusal; the page without its markers once the runner has counted the tree is refused after the scan", () => {
+	it("§5.2 RUN AFTER SCAN — the run's own tree and record, and the page, judged after the scan and before anything is written: a commit made during the scan is the worktree's refusal, never a defect of the sweep; a run.json with no list of its tree's uncommitted paths, or one that says its run did not finish, is the run's own refusal; the page without its markers once the runner has counted the tree is an edit made while the sweep ran: the worktree's refusal after the scan (restated under F-R3-3)", () => {
 		const R = jpwbRepo('runafter');
 		R.write('src/a.ts', LINE_X);
 		const code = R.commit('code', ['src/a.ts']);
@@ -5168,10 +5286,11 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 		nothingWritten('a run.json that says its run did not finish');
 		const markerless = FIXTURE_PAGE.replace(`${RECORDS_END}\n`, '');
 		const lost = firstOn(R, seamsAt(R, '2026-11-18T09:03:00.000Z', { after: () => R.write(OPERATIONS_PAGE, markerless) }));
-		expect(lost.report, 'the page without its markers, once the runner has counted the tree').toEqual({
+		expect(lost.report, "the page without its markers, once the runner has counted the tree: an edit made while the sweep ran, the worktree's (F-R3-3)").toEqual({
 			outcome: 'refused',
 			mode: 'first',
-			reasons: [`after its scan, ${OPERATIONS_PAGE} has lost its two markers: put them back where they were, and sweep again`],
+			reasons: [`after its scan, the tree had 1 uncommitted path(s) after the runner's count (${OPERATIONS_PAGE}): a record names a commit`],
+			worktree: true,
 			afterScan: true
 		});
 		expect(R.read(OPERATIONS_PAGE), 'the page as the change during the scan left it').toBe(markerless);
@@ -5219,30 +5338,53 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 		expect([readdirSync(join(R.root, RECORDS_DIR)), existsSync(join(R.root, BASELINE_FILE)), R.git('status', '--porcelain', '--untracked-files=all')], 'none writes anything').toEqual([['cycle-6'], false, '']);
 	});
 
-	it("§5.2 READ AFTER SCAN — a reading git cannot give after the scan, which the history reader raises only when a use of its reading asks WHOLE at a candidate, refuses the sweep after its scan with its READ: words, never a crash, and writes nothing: another day's first record, committed and then deleted from the tree during the scan, its run.json's blob lost from the object store", () => {
-		const R = jpwbRepo('readafter');
-		R.write('src/a.ts', LINE_X);
-		const code = R.commit('code', ['src/a.ts']);
-		const other = wholeRecord('first', '2026-11-17T09:00:00.000Z', code, { 'src/a.ts': analysedResult(runFinding('typescript:S1', 1, 'const x = 1; // @S1')) });
-		let blob = '';
-		const after = (): void => {
-			writeRecord(R, other);
-			const added = R.commit("another day's first record", [`${RECORDS_DIR}/${other.folder}`]);
-			blob = R.git('rev-parse', `${added}:./${RECORDS_DIR}/${other.folder}/run.json`).trim();
-			R.git('rm', '-r', '-q', '--', `${RECORDS_DIR}/${other.folder}`);
-			R.commitIndex('its folder deleted');
-			rmSync(join(R.top, '.git', 'objects', blob.slice(0, 2), blob.slice(2)));
-		};
-		const o = firstOn(R, seamsAt(R, SWEPT_AT, { after }));
-		expect(o.code, `refused, never crashed: ${o.refused}`).toBe(EXIT.REFUSED);
-		expect(R.tryGit('cat-file', '-e', blob).status, "its run.json's blob is lost").not.toBe(0);
-		expect(o.report, 'refused after its scan, with its READ: words').toEqual({
+	it("§5.2 READ AFTER SCAN — a reading git cannot give after the scan, which the history reader raises only when a use of its reading asks WHOLE at a candidate, refuses the sweep after its scan with its READ: words, never a crash, and writes nothing: --write over a first record whose results.json --redact rewrote after its data commit, so that WHOLE alone reads the data commit's own results.json, that blob lost from the object store after the runner's last count, HEAD and the tree as they were; and a reading lost by commits made after that count (another day's first record, committed and then deleted from the tree, its run.json's blob lost) is the worktree's refusal, since the tree is asked again before the read's own error is reported (restated under F-R3-2 and F-R3-3: a first sweep's history holds no blob its reading reads after the scan, so for --first only a commit after the count could lose one)", () => {
+		const { R, folder, data } = started('readafter', { 'src/a.ts': LINE_X });
+		const at = `${RECORDS_DIR}/${folder}/results.json`;
+		const blob = R.git('rev-parse', `${data}:./${at}`).trim();
+		const results = JSON.parse(R.read(at) ?? '{}') as Record<string, { findings: { message: string }[] }>;
+		const [x] = results['src/a.ts']?.findings ?? [];
+		if (x === undefined) throw new Error('the fixture holds a finding in src/a.ts');
+		x.message = `${x.message}; declared in ${['C:', 'x', 'lib.d.ts'].join('/')}`;
+		R.write(at, recordJson(results));
+		R.commit('a machine path in a message of the first record', [at]);
+		expect(redactOn(R).code, '--redact rewrites it').toBe(EXIT.WRITTEN);
+		R.commitIndex("--redact's output");
+		expect([control(R), R.git('rev-parse', `HEAD:./${at}`).trim() === blob], "the check green, and HEAD's results.json not the data commit's: WHOLE alone reads that one").toEqual([[], false]);
+		const lost = commandOn(R, ['--write'], seamsAt(R, WRITE_AT, { after: () => rmSync(join(R.top, '.git', 'objects', blob.slice(0, 2), blob.slice(2))) }));
+		expect(lost.code, `refused, never crashed: ${lost.refused}`).toBe(EXIT.REFUSED);
+		expect(R.tryGit('cat-file', '-e', blob).status, "the data commit's results.json's blob is lost").not.toBe(0);
+		expect(lost.report, 'refused after its scan, with its READ: words').toEqual({
 			outcome: 'refused',
-			mode: 'first',
+			mode: 'write',
 			reasons: [`after its scan, the baseline cannot be computed: READ: git cannot give the blob ${blob}: it answered "${blob} missing"; nothing is written`],
 			afterScan: true
 		});
-		expect([existsSync(join(R.root, RECORDS_DIR, recordFolderName('2026-11-18', code))), existsSync(join(R.root, BASELINE_FILE))], 'nothing written').toEqual([false, false]);
+		expect([readdirSync(join(R.root, RECORDS_DIR)).sort(byCodePoint), R.git('status', '--porcelain', '--untracked-files=all')], 'nothing written').toEqual([['cycle-6', folder].sort(byCodePoint), '']);
+		const F = jpwbRepo('readaftercommit');
+		F.write('src/a.ts', LINE_X);
+		const code = F.commit('code', ['src/a.ts']);
+		const other = wholeRecord('first', '2026-11-17T09:00:00.000Z', code, { 'src/a.ts': analysedResult(runFinding('typescript:S1', 1, 'const x = 1; // @S1')) });
+		let otherBlob = '';
+		let deleted = '';
+		const after = (): void => {
+			writeRecord(F, other);
+			const added = F.commit("another day's first record", [`${RECORDS_DIR}/${other.folder}`]);
+			otherBlob = F.git('rev-parse', `${added}:./${RECORDS_DIR}/${other.folder}/run.json`).trim();
+			F.git('rm', '-r', '-q', '--', `${RECORDS_DIR}/${other.folder}`);
+			deleted = F.commitIndex('its folder deleted');
+			rmSync(join(F.top, '.git', 'objects', otherBlob.slice(0, 2), otherBlob.slice(2)));
+		};
+		const moved = firstOn(F, seamsAt(F, SWEPT_AT, { after }));
+		expect(F.tryGit('cat-file', '-e', otherBlob).status, "the other record's run.json's blob is lost").not.toBe(0);
+		expect(moved.report, "a reading lost by commits made after the runner's count: the worktree's, asked before the read's own error").toEqual({
+			outcome: 'refused',
+			mode: 'first',
+			reasons: [`after its scan, HEAD moved to ${deleted} after the runner's count, from ${code}, the commit swept: a record names a commit`],
+			worktree: true,
+			afterScan: true
+		});
+		expect([existsSync(join(F.root, RECORDS_DIR, recordFolderName('2026-11-18', code))), existsSync(join(F.root, BASELINE_FILE))], 'nothing written').toEqual([false, false]);
 	});
 
 	it("§5.1 BEFORE THE SCAN — --first refuses before its scan, in §5.1's order, each with its way out (S5's form with the faults it names), and never starts the build: one state holds an uncommitted path, a stale census, a rule set the runner cannot use (Design F 8.2), the check red, S5's form and its pinned join on the sweep's day and the page without its two markers, its shallow clone the environment too, and each is refused before every one after it, then put right in turn; then S5's join beside a proper record, before it, and a proper record already", () => {

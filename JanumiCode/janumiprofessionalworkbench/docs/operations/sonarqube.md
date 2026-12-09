@@ -309,12 +309,13 @@ whose date the monthly step's due date comes from; and the files that sweep did 
 checkout that leaves out the page, the baseline or the records folder); then an operation or a bisect in progress,
 named alone, each with its own way out, "finish it first: a record names a commit" (the lead's ruling of 2026-11-29);
 a scope file with the assume-unchanged or skip-worktree bit; any uncommitted path, "commit it, or `git checkout HEAD --
-<it>`" (the baseline and this page count only when their text, read as LF, differs from `HEAD`'s); a stale census; the
-check (below) red, any clause; a folder of today's record name already in the work tree; a census path or scope
-setting that is not a repository path; an ignore rule that would leave a file of the record out of its commit; an
-engine, rule set or scope settings that are not the approved record's (a re-baseline, which needs its own ruling and
-its own package, D-4); no account name the redaction can use; a record of today's name; `--first` or `--write` where
-the records forbid it (above); and this page without its two markers.
+<it>`" (the baseline and this page count only when their text, read as LF, differs from `HEAD`'s); a stale census; a
+rule set the runner would refuse (`rules.json`'s text, judged by the runner's own judge, in its words); the check
+(below) red, any clause; a folder of today's record name already in the work tree; a census path or scope setting that
+is not a repository path; an ignore rule that would leave a file of the record out of its commit; an engine, rule set or
+scope settings that are not the approved record's (a re-baseline, which needs its own ruling and its own package, D-4);
+no account name the redaction can use; a record of today's name; `--first` or `--write` where the records forbid it
+(above); and this page without its two markers.
 
 **What is analysed.** A file counts as analysed only when the JS/TS analyzer's own line names it and no failure line
 does ("Failed to parse file", "Failed to analyze file", or "Failed to save issue in", which drops one finding), and
@@ -332,13 +333,14 @@ writes nothing and exits 4, and the runner's own folder keeps the run for the ma
 its own rule beside the three, with its ruling, or a fix to the file. A runner or a build that fails is no refusal: the
 sweep exits 5, crashed, and the next gate tries again.
 
-**After the scan.** A path changed while the scan ran refuses the sweep, as the worktree's doing. The sweep writes
-nothing until its own output passes the record's machine-path guard and its own PROPER and WHOLE: a failure is a
-defect of the sweep. Then it writes the record, renamed into place from its run folder (tried again for 10 seconds
-while another process, a virus scanner or an indexer, holds a file open), then the baseline and the page, each written
-beside itself and renamed into place. If the record's rename still fails, the report names the checked record in the
-run folder: move it into place by hand, commit it, then `--fit`, then commit what it staged. A crash before that
-rename leaves nothing the check reads.
+**After the scan.** A path changed, or a commit made, while the scan ran refuses the sweep, as the worktree's doing; so
+does one made after the runner's last count of the tree and before the sweep has read what it needs, since it asks the
+tree again, `HEAD` and the one count, once those reads are done or have failed. The sweep writes nothing until its own
+output passes the record's machine-path guard and its own PROPER and WHOLE: a failure is a defect of the sweep. Then it
+writes the record, renamed into place from its run folder (tried again for 10 seconds while another process, a virus
+scanner or an indexer, holds a file open), then the baseline and the page, each written beside itself and renamed into
+place. If the record's rename still fails, the report names the checked record in the run folder: move it into place by
+hand, commit it, then `--fit`, then commit what it staged. A crash before that rename leaves nothing the check reads.
 
 **Exceptions past their term** (§8). A pinned entry, for a file whose bytes a test pins, names its finding's path,
 rule and line; the baseline holds that finding while the entry's term runs. The first `--write` past its expiry lists

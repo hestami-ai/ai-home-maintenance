@@ -234,7 +234,7 @@ describe("6.2a's scenarios, first group: the status, ignore and stray scenarios 
 		const folder = sweptNotCommitted(R);
 		R.git('stash', 'push', '-q', '--', BASELINE_FILE, OPERATIONS_PAGE);
 		R.git('checkout', '-q', 'main');
-		expect(control(R), "on main with the experiment's uncommitted output").toEqual(fourPaths(folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(exp), 'exp'))));
+		expect(control(R), "on main with the experiment's uncommitted output").toEqual(fourPaths(folder).map((p) => STRAY_SAYS.uncommitted(p, STRAY_SAYS.otherLine(short(exp), 'refs/heads/exp'))));
 		R.git('checkout', '-q', 'exp');
 		R.git('stash', 'pop', '-q');
 		R.commit('the experiment keeps its own sweep', [recordPath(folder), BASELINE_FILE, OPERATIONS_PAGE]);
@@ -420,7 +420,7 @@ describe("6.2a's scenarios, second group: the operation, version 6 and 7 stray, 
 		const folder = sweptNotCommitted(R);
 		R.git('stash', 'push', '-q', '--', BASELINE_FILE, OPERATIONS_PAGE);
 		R.git('checkout', '-q', 'main');
-		expect(control(R), "on main, work's uncommitted record carried across the checkout").toEqual(eachFile(folder, STRAY_SAYS.otherLine(short(fix), 'work')));
+		expect(control(R), "on main, work's uncommitted record carried across the checkout").toEqual(eachFile(folder, STRAY_SAYS.otherLine(short(fix), 'refs/heads/work')));
 		R.git('checkout', '-q', 'work');
 		R.git('stash', 'pop', '-q');
 		R.commit('the record committed on its own line, as the check says', [recordPath(folder), BASELINE_FILE, OPERATIONS_PAGE]);
@@ -593,7 +593,7 @@ describe("6.2a's scenarios, second group: the operation, version 6 and 7 stray, 
 		const folder = sweptNotCommitted(R);
 		R.git('stash', 'push', '-q', '--', BASELINE_FILE, OPERATIONS_PAGE);
 		R.git('checkout', '-q', 'main');
-		expect(control(R), "on main, the wip lane's uncommitted record carried across the checkout").toEqual(eachFile(folder, STRAY_SAYS.otherLine(short(lane), 'wip/lane')));
+		expect(control(R), "on main, the wip lane's uncommitted record carried across the checkout").toEqual(eachFile(folder, STRAY_SAYS.otherLine(short(lane), 'refs/wip/lane')));
 		R.git('checkout', '-q', '--detach', lane);
 		R.git('stash', 'pop', '-q');
 		const swept = R.commit('the record committed on its swept commit, as the check says', [recordPath(folder), BASELINE_FILE, OPERATIONS_PAGE]);
@@ -633,6 +633,35 @@ describe("6.2a's scenarios, second group: the operation, version 6 and 7 stray, 
 		expect(control(R), "--fit's repair of a folder HEAD's tree holds, before its commit").toEqual([STRAY_SAYS.uncommitted(recordPath(folder, 'sweep.json'), STRAY_SAYS.fitOutput), notListed(folder), PAGE_LINES]);
 		R.commitIndex("--fit's repair, committed");
 		expect(control(R), 'committed').toEqual([]);
+	});
+
+	it("F-R2-1 NOTLISTEDNONE — a record folder of HEAD's tree, proper and whole, whose sweep.json blob no commit added at that path and whose only listed version is improper, is named with 2b's way out for a folder no proper version names, git rm -r it; that way followed, then --fit's output committed: green (Design F §6.2b, F:L764-773)", () => {
+		const { R } = started('notlistednone', { 'src/a.ts': LINE_X });
+		const b = sweptNotCommitted(R);
+		const rec = recordFile<SweepRecord>(R, b, 'sweep.json');
+		R.write(recordPath(b, 'sweep.json'), recordJson({ ...rec, previous: 'C:/Users/someone/x' }));
+		R.commit('a later record, its sweep.json improper', [recordPath(b), BASELINE_FILE, OPERATIONS_PAGE]);
+		R.write(recordPath(b, 'sweep.json'), recordJson(rec));
+		R.commit('its sweep.json mended by hand', [recordPath(b, 'sweep.json')]);
+		expect(control(R), 'no proper version names it').toEqual([`RECORDS: ${b} in HEAD's tree is not as any commit added it at that path (the reading missed it, or a commit edited it): ${NAMED_BY_NONE}`]);
+		R.git('rm', '-q', '-r', '--', recordPath(b));
+		R.commitIndex('the folder no proper version names, removed');
+		fitCommitted(R, 'no proper version: removed');
+	});
+
+	it("F-R2-1 NOTLISTEDNOWHERE — a record folder of HEAD's tree, proper and whole, whose sweep.json blob no commit added at that path and whose proper version no listed commit holds whole (its sweep.json committed alone, then edited as the rest was added), is named with 2b's way out for that, git rm -r it and commit, then --fit; that way followed: green (Design F §6.2b, F:L764-773)", () => {
+		const { R: S } = started('notlistednowhere', { 'src/a.ts': LINE_X });
+		const c = sweptNotCommitted(S);
+		const its = recordFile<SweepRecord>(S, c, 'sweep.json');
+		S.git('reset', '-q');
+		S.write(recordPath(c, 'sweep.json'), `${JSON.stringify(its, null, 2)}\n`);
+		S.commit('its sweep.json alone, in another layout', [recordPath(c, 'sweep.json')]);
+		S.write(recordPath(c, 'sweep.json'), recordJson(its));
+		S.commit('the rest of the record, its sweep.json written again', [recordPath(c), BASELINE_FILE, OPERATIONS_PAGE]);
+		expect(control(S), 'a proper version, whole at no listed commit').toEqual([`RECORDS: ${c} in HEAD's tree is not as any commit added it at that path (the reading missed it, or a commit edited it): ${WHOLE_NOWHERE}`]);
+		S.git('rm', '-q', '-r', '--', recordPath(c));
+		S.commitIndex('the folder whole at no listed commit, removed');
+		fitCommitted(S, 'whole nowhere: removed');
 	});
 
 	it("W7-13 PENDINGDATA one — the data commit being made in one commit, the record --first wrote not yet committed: clause 1 says nothing, since 6.2a holds this tree's uncommitted first record, which it tells to commit (the data commit), and the baseline, HEAD holding none, to commit with it; committed: green (Design F §6.1, F:L606-610, §6.2a, F:L640-641)", () => {

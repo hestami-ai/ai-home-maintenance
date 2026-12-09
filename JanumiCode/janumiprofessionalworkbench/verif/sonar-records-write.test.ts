@@ -262,6 +262,31 @@ describe("what --write's record says of its run: the runner's kind and the serve
 		expect(heldNow(R), 'x fell').toEqual({});
 	});
 
+	it("F-R1-2 SAID REDACTED — the server texts the runner writes beside a finding's message, a not-analysed file's said in run.json and in results.json and the rule-set echo's ruleParameters, each holding the sweeping account's home folder, are redacted by the sweep before its guard: --write records, each with <home> in the home folder's place (Design F §5.5, F:L488-490)", () => {
+		const { R } = started('saidredacted', { 'src/a.ts': LINE_X, 'src/big.d.ts': 'const b = 1;\n' });
+		R.write('src/a.ts', 'const x = 1;\n');
+		R.commit('fix x', ['src/a.ts']);
+		const home = join(layoutScratch, 'home', 'someone');
+		const o = commandOn(
+			R,
+			['--write'],
+			seamsAt(R, WRITE_AT, {
+				runFiles: ({ run, results }) => {
+					for (const x of (run.files as { notAnalysed: { said?: string }[] }).notAnalysed) x.said = `${SERVER_SAID.notIndexed} under ${home}`;
+					(run.ruleSet as { echo: { ruleParameters: string } }).echo.ruleParameters = `x=${home}`;
+					(results['src/big.d.ts'] as { said?: string }).said = `${SERVER_SAID.notIndexed} under ${home}`;
+				}
+			})
+		);
+		expect(o.report?.outcome, `--write records: ${o.refused}`).toBe('written');
+		const folder = (o.report?.record ?? '').slice(RECORDS_DIR.length + 1);
+		const run = recordFile<RunFile>(R, folder, 'run.json');
+		expect(
+			[run.files?.notAnalysed?.map((x) => x.said), (run.ruleSet as { readonly echo?: { readonly ruleParameters?: string } } | undefined)?.echo?.ruleParameters, recordFile<RunResults>(R, folder, 'results.json')['src/big.d.ts']?.said],
+			"each server text, <home> in the home folder's place"
+		).toEqual([[`${SERVER_SAID.notIndexed} under <home>`], 'x=<home>', `${SERVER_SAID.notIndexed} under <home>`]);
+	});
+
 	it("CENSUS HASH sweep — one census, one scope-settings hash: run.json's census.scopeSettingsHash, which the runner writes, is the sweep's provenance hash in its record and in the baseline, at --first and at --write, and the one function's over the committed census; so --write's own half, its hash of that census before its scan, is the approved record's, and it writes (Design F §9, F:L912-915)", () => {
 		const { R, folder: first } = started('censushash', { 'src/a.ts': LINE_X });
 		const census = JSON.parse(R.read(CENSUS_FILE) ?? '{}') as Census;

@@ -1301,6 +1301,14 @@ describe("Design F §5.5: the record's machine-path guard — the forms, the red
 		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
 	});
 
+	it("F-R6-2 BEGINAFTERUNDERSCORE — the drive and file:/ begin after an underscore, a word character but no ASCII letter or digit: each found and written <machine path>, alone on its line (Design F §5.5, F:L519-521)", () => {
+		const samples: readonly PartSample[] = [
+			{ label: 'a drive after _', tail: `; see x_${fwd('D', 'work', 'x.ts')}`, want: '; see x_<machine path>' },
+			{ label: 'file:/ after _', tail: `; see x_${['file:', '', '', 'srv', 'app', 'x.ts'].join('/')}`, want: '; see x_<machine path>' }
+		];
+		expect(failingParts(samples), 'the parts whose sample the record still holds, the redaction did not write, or the guard refuses').toEqual([]);
+	});
+
 	it('§5.5 ESCAPEPARTS — each escape a form begins after decides on its own, alone on its line: each JSON escape of a letter, the escaped slash, \\u with hex digits of either case, a JSON escape and a JSON-escaped colour sequence whose backslash is itself escaped', () => {
 		const drive = fwd('D', 'work', 'x.ts');
 		const samples: readonly PartSample[] = [
@@ -1475,6 +1483,58 @@ describe("Design F §5.5: the record's machine-path guard — the forms, the red
 			'results.json: ["src/someone/x.ts"].findings[0].message: the account\'s name'
 		]);
 		expect(guardProblems(resultsWith("'tmp_someone' is assigned a value but never used."), CLAUSE_7), 'at clause 7, without the names').toEqual([]);
+	});
+
+	it("F-R1-1 KINDS BY ROW — each string field of run.json, results.json and sweep.json judged at the sweep by the kind Design F's list gives it (F:L553-566), each by three values alone in that field: a climb, a machine path and the account's name; a path refuses the first two, a server text the last two, any other text the machine path alone, and a code and the rule set's sent none of them; the schema fields, which choose the table, apart (Design F §5.5, F:L1121-1122, F:L1140-1141)", () => {
+		/** What the guard does with each value, by the field's kind: refused (true) or passed. */
+		const SAYS: Readonly<Record<string, readonly boolean[]>> = { path: [true, true, false], server: [false, true, true], text: [false, true, false], none: [false, false, false] };
+		const values = ['../x/y.ts', fwd('C', 'Users', 'someone', 'x.ts'), 'someone'];
+		/** Design F's kinds (F:L553-566): the path fields, the three server texts, code and sent judged not at all, and every other string text. */
+		const ROWS: readonly (readonly [string, string, string])[] = [
+			...(
+				[
+					['status', 'text'], ['refusal', 'text'], ['startedAt', 'text'], ['writtenAt', 'text'], ['tree.head', 'text'], ['tree.uncommitted[]', 'path'],
+					['node.version', 'text'], ['engine.extension', 'text'], ['engine.languageServer', 'text'], ['engine.sonarjs', 'text'], ['engine.jre', 'text'],
+					['engine.sonarjsLogged', 'text'], ['ruleSet.file', 'path'], ['ruleSet.sha256', 'text'], ['ruleSet.repositories[]', 'text'], ['ruleSet.sent', 'none'],
+					['ruleSet.echo.includedRules[]', 'text'], ['ruleSet.echo.excludedRules[]', 'text'], ['ruleSet.echo.ruleParameters', 'server'], ['census.file', 'path'],
+					['census.sha256', 'text'], ['census.files[]', 'path'], ['census.analyzerProperties{}', 'path'], ['census.testFilePattern', 'path'],
+					['census.scopeSettingsHash', 'text'], ['census.echo.analyzerProperties', 'path'], ['census.echo.testFilePattern', 'path'], ['census.tsconfigs[]', 'path'],
+					['census.serverTsconfigs[]', 'path'], ['files.notAnalysed[].file', 'path'], ['files.notAnalysed[].status', 'text'], ['files.notAnalysed[].kind', 'text'],
+					['files.notAnalysed[].said', 'server']
+				] as const
+			).map(([p, k]) => ['run.json', p, k] as const),
+			...(
+				[
+					['{key}', 'path'], ['{}.status', 'text'], ['{}.sha256', 'text'], ['{}.kind', 'text'], ['{}.said', 'server'], ['{}.findings[].rule', 'text'],
+					['{}.findings[].message', 'server'], ['{}.findings[].code', 'none']
+				] as const
+			).map(([p, k]) => ['results.json', p, k] as const),
+			...(
+				[
+					['kind', 'text'], ['date', 'text'], ['startedAt', 'text'], ['commit', 'text'], ['provenance.engine.extension', 'text'],
+					['provenance.engine.languageServer', 'text'], ['provenance.engine.sonarjs', 'text'], ['provenance.engine.jre', 'text'], ['provenance.node', 'text'],
+					['provenance.ruleSet', 'text'], ['provenance.census', 'text'], ['provenance.scopeSettings', 'text'], ['previous', 'path'], ['notAnalysed[].path', 'path'],
+					['notAnalysed[].kind', 'text'], ['found[].rule', 'text'], ['found[].code', 'none'], ['found[].at[].path', 'path'], ['found[].at[].key', 'text'],
+					['kept[].path', 'path'], ['kept[].key', 'text'], ['kept[].code', 'none'], ['expired[].entry', 'text'], ['expired[].ruling', 'text'],
+					['expired[].path', 'path'], ['expired[].key', 'text'], ['expired[].code', 'none'], ['expired[].expiry', 'text'], ['expiredMarked[].entry', 'text'],
+					['expiredMarked[].path', 'path']
+				] as const
+			).map(([p, k]) => ['sweep.json', p, k] as const)
+		];
+		/** A JSON value holding `value` alone at `pattern`: each `[]` an array of it, each `{}` a map from a repository path to it, `{key}` the map's key. */
+		const holding = (pattern: string, value: string): unknown =>
+			(pattern.match(/\{key\}|\{\}|\[\]|[A-Za-z_$][\w$]*/g) ?? []).reduceRight<unknown>((inner, step) => {
+				if (step === '[]') return [inner];
+				if (step === '{}') return { 'src/a.ts': inner };
+				if (step === '{key}') return { [value]: {} };
+				return { [step]: inner };
+			}, value);
+		const schemaOf: Readonly<Record<string, object>> = { 'run.json': { schema: core.RUN_SCHEMA }, 'results.json': {}, 'sweep.json': { schema: SWEEP_SCHEMA } };
+		const fileWith = (name: string, pattern: string, value: string) => [{ name, text: recordJson({ ...schemaOf[name], ...(holding(pattern, value) as object) }) }];
+		const wrong = ROWS.filter(([name, pattern, kind]) => JSON.stringify(values.map((v) => guardProblems(fileWith(name, pattern, v), SWEEP).length > 0)) !== JSON.stringify(SAYS[kind])).map(
+			([name, pattern, kind]) => `${name} ${pattern} (${kind})`
+		);
+		expect(wrong, "the fields the guard does not judge by Design F's kind").toEqual([]);
 	});
 
 	/** Every string a JSON value holds, each by its path from the top: its keys and its indices. */

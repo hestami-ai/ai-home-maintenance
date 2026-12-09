@@ -768,7 +768,7 @@ describe("Design F's --redact, through the command and with no scan: refused as 
 		expect(redactRefused(R, "work's fix and sweep picked with git cherry-pick -n"), 'a folder git staged').toBe(REDACT_SAYS.records(eachTold(swept.folder, STRAY_SAYS.commitStaged)));
 		R.git('reset', '-q', '--hard', 'HEAD');
 		writeRecord(R, swept);
-		expect(redactRefused(R, "work's sweep, untracked on main"), "another line's sweep").toBe(REDACT_SAYS.records(eachTold(swept.folder, STRAY_SAYS.otherLine(short(fx), 'work'))));
+		expect(redactRefused(R, "work's sweep, untracked on main"), "another line's sweep").toBe(REDACT_SAYS.records(eachTold(swept.folder, STRAY_SAYS.otherLine(short(fx), 'refs/heads/work'))));
 		// A later record committed without its README.md, then the README.md found.
 		const found = dataCommitted('redactotherfound');
 		const lost = wholeRecord('write', WRITE_AT, found.R.head(), XY_RESULTS);
@@ -1153,6 +1153,20 @@ describe("--redact over a record file that is not as the sweep writes it: a READ
 		R.commitIndex("--redact's output");
 		expect(control(R), 'committed: green').toEqual([]);
 		expect([R.bytes('show', `HEAD:./${at}`).toString('hex'), heldNow(R)], 'committed as --redact wrote it, and the record proper and whole').toEqual([want, XY_HELD]);
+	});
+
+	it("F-R1-6 REDACT PROTO KEY — a record's results.json committed by hand with a file-map key __proto__ (a repository path the PATH test passes) beside a finding's message holding a machine path: --redact cuts the message, and keeps every key, __proto__ among them (Design F §5.5, F:L599-600)", () => {
+		const { R, w } = dataCommitted('redactproto');
+		const at = recordPath(w.folder, 'results.json');
+		const results = JSON.parse(w.files['results.json'] ?? '{}') as Record<string, { findings: { message: string }[] }>;
+		const [x] = results['src/a.ts']?.findings ?? [];
+		if (x === undefined) throw new Error('the fixture holds a finding in src/a.ts');
+		x.message = `see ${fwd('C', 'x', 'lib.d.ts')}`;
+		R.write(at, recordJson(results).replace(/^\{\n/, '{\n "__proto__": {\n  "status": "ok",\n  "findings": []\n },\n'));
+		R.commit('a results.json holding a key __proto__ and a machine path', [recordPath(w.folder)]);
+		redactOn(R);
+		const index = JSON.parse(R.bytes('show', `:./${at}`).toString('utf8')) as Record<string, { findings: { message: string }[] }>;
+		expect([Object.keys(index), index['src/a.ts']?.findings[0]?.message], "the index's results.json after --redact: every key kept, the message cut").toEqual([['__proto__', 'src/a.ts'], 'see <machine path>']);
 	});
 
 	it("§6.7 GUARD UNPARSED — a record's results.json that does not parse, holding a machine path: the guard reads it line by line and names it, and since --redact cannot rewrite a JSON file that does not parse, its way out is 6.2b's, which names the folder not whole: --redact has nothing to rewrite; --fit puts the folder back from the listed commit that holds it whole, and, committed, both reds are gone (carry-later 96; Design F §5.5, §6.2b, F:L522-526, L695)", () => {

@@ -569,7 +569,9 @@ function redactedJson(rw: Rewrite, value: unknown, pattern: string | undefined):
 	const pathKeys = pattern !== undefined && rw.table.maps.has(pattern) && rw.table.rows.get(`${pattern}{key}`) === 'path';
 	const entries = Object.entries(value);
 	const taken = new Set(entries.map(([key]) => key).filter((key) => !pathKeys || core.isRepositoryPath(key)));
-	const out: Record<string, unknown> = {};
+	// Each key an own property of the object written, `__proto__` among them: `Object.fromEntries` defines it, where an
+	// assignment would set the object's prototype and drop the key from the file (F-R1-6).
+	const out: [string, unknown][] = [];
 	for (const [key, v] of entries) {
 		let written = key;
 		if (pathKeys && !core.isRepositoryPath(key)) {
@@ -577,9 +579,9 @@ function redactedJson(rw: Rewrite, value: unknown, pattern: string | undefined):
 			taken.add(written);
 			rw.changed = true;
 		}
-		out[written] = redactedJson(rw, v, stepPattern(rw.table, pattern, key));
+		out.push([written, redactedJson(rw, v, stepPattern(rw.table, pattern, key))]);
 	}
-	return out;
+	return Object.fromEntries(out);
 }
 
 /** The line end §2's splitter found at `at`: CR LF, a lone CR or LF, or none at the text's end. */

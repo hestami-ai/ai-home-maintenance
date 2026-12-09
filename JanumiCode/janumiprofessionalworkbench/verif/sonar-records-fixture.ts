@@ -641,7 +641,7 @@ export const notProperOrWhole = (folder: string, why: string, way: string): stri
 export const NAMED_BY_NONE = 'no proper version names it: git rm -r it';
 export const WHOLE_SOMEWHERE = `a listed commit holds a proper version of it whole: ${FIT_BACK}`;
 export const WHOLE_NOWHERE = 'no listed commit holds a proper version of it whole: git rm -r it and commit, then --fit (its evidence stays)';
-export const notListed = (folder: string): string => `RECORDS: ${folder} in HEAD's tree is not as any commit added it at that path (the reading missed it, or a commit edited it): ${FIT_BACK}`;
+export const notListed = (folder: string): string => `RECORDS: ${folder} in HEAD's tree is not as any commit added it at that path (the reading missed it, or a commit edited it): ${WHOLE_SOMEWHERE}`;
 export const recordsStay = (folder: string, adder: string): string => `RECORDS STAY: ${folder}, a proper, whole record (added by ${short(adder)}), has no proper version in HEAD's tree: ${FIT_BACK}`;
 export const textNotGiven = (difference: string): string => `BASELINE: its text is not as the records give it (${difference}): ${FIT_WRITE}`;
 export const blockNotGiven = (block: string, given: string): string => `BASELINE: its ${block} block is not as the records give it (they give ${given}): ${FIT_WRITE}`;

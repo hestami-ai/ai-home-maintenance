@@ -334,14 +334,31 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 		]);
 	});
 
-	it("§6.9 RUN FOLDER QUESTIONS — clause 9 asks git exactly this, each question once: on a green tree, check-ignore -q --no-index -- .sonar-remediation/x through the status wrapper, ls-files -z -- .sonar-remediation, ls-tree -r -z --name-only HEAD -- .sonar-remediation, and rev-list --full-history HEAD -- .sonar-remediation; where HEAD's history holds a path under it, then ls-tree -r -z --name-only <commit> -- .sonar-remediation for each commit rev-list lists, in its order (Design F §6.9, F:L740-743; the build plan's Step 13, :958-961; ENV-2)", () => {
+	it("F-R5-4 RUN FOLDER CASE — a file the runner writes, added by hand with its folder typed in another case (git add -f -- .Sonar-Remediation/sweeps/<run>/run.json, which a case-blind file system finds): the index holds it in that case, and clause 9 names it as it names the folder's own case, in the index, then, committed, in the index, HEAD's tree and HEAD's history (Design F §6.9, F:L828-832; (o), F:L1127-1128)", () => {
+		const R = jpwbRepo('runcase');
+		noUserExcludes(R);
+		R.write(RUN_JSON, SERVER_TEXT);
+		const typed = `.Sonar-Remediation${RUN_JSON.slice(RUN.length)}`;
+		R.git('add', '-f', '--', typed);
+		expect(
+			R.git('ls-files', '-z')
+				.split('\0')
+				.filter((p) => p.toLowerCase().startsWith(`${RUN}/`)),
+			'the index holds the path as it was typed'
+		).toEqual([typed]);
+		expect(control(R), 'in the index').toEqual([RUN_SAYS.index(typed)]);
+		const c1 = R.commitIndex("the runner's file, its folder typed in another case");
+		expect(control(R), 'committed').toEqual([RUN_SAYS.committed(typed, [c1])]);
+	});
+
+	it("§6.9 RUN FOLDER QUESTIONS — clause 9 asks git exactly this, each question once: on a green tree, check-ignore -q --no-index -- .sonar-remediation/x through the status wrapper, ls-files -z -- :(icase).sonar-remediation, ls-tree -r -z --name-only HEAD, and rev-list --full-history HEAD -- :(icase).sonar-remediation; where HEAD's history holds a path under it, then ls-tree -r -z --name-only <commit> for each commit rev-list lists, in its order: the folder's name in any case, and each tree listed whole, since git ls-tree refuses :(icase) (Design F §6.9, F:L740-743; the build plan's Step 13, :958-961; ENV-2; restated under F-R5-4)", () => {
 		const R = jpwbRepo('runquestions');
 		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
 		const four = [
 			{ kind: 'status', args: ['check-ignore', '-q', '--no-index', '--', PROBE], input: '' },
-			{ kind: 'bytes', args: ['ls-files', '-z', '--', RUN], input: '' },
-			{ kind: 'bytes', args: ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', RUN], input: '' },
-			{ kind: 'out', args: ['rev-list', '--full-history', 'HEAD', '--', RUN], input: '' }
+			{ kind: 'bytes', args: ['ls-files', '-z', '--', `:(icase)${RUN}`], input: '' },
+			{ kind: 'bytes', args: ['ls-tree', '-r', '-z', '--name-only', 'HEAD'], input: '' },
+			{ kind: 'out', args: ['rev-list', '--full-history', 'HEAD', '--', `:(icase)${RUN}`], input: '' }
 		];
 		expect(noThrow('a green tree: clause 9 throws nothing', () => runFolderProblems(recording(gitPort(R.root), asked))), 'a green tree').toEqual([]);
 		expect(asked, "a green tree's questions").toEqual(four);
@@ -353,7 +370,7 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 		expect(noThrow('a red tree: clause 9 throws nothing', () => runFolderProblems(recording(gitPort(R.root), asked))), "HEAD's history alone holds it").toEqual([RUN_SAYS.history(RUN_JSON, [c])]);
 		expect(asked, "a red tree's questions, each once").toEqual([
 			...four,
-			...[removal, c].map((commit) => ({ kind: 'bytes', args: ['ls-tree', '-r', '-z', '--name-only', commit, '--', RUN], input: '' }))
+			...[removal, c].map((commit) => ({ kind: 'bytes', args: ['ls-tree', '-r', '-z', '--name-only', commit], input: '' }))
 		]);
 	});
 

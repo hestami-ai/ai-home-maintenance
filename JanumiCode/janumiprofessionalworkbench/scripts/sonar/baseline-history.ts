@@ -19,7 +19,7 @@
  * over the nine clauses of §6.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareVersions } from '../toolchain/matrix.js';
 import {
@@ -1517,7 +1517,9 @@ function branchesElsewhere(port: GitPort): Map<string, string> {
 
 /**
  * The local lines that hold a commit (F:L653-659; `git for-each-ref --contains <commit> refs/heads/ refs/wip/`), as a red
- * names them: every such ref, then each branch of them checked out in another worktree, with that worktree; '' for none.
+ * names them: every such ref by its full name, so that a branch (`refs/heads/wip/x`) and a wip ref (`refs/wip/x`) are
+ * told apart, and with them the way out (`git merge --ff-only` for a branch, `git update-ref` for a wip ref), as
+ * `holdersOf` names them; then each branch of them checked out in another worktree, with that worktree; '' for none.
  */
 function lineHolders(port: GitPort, commit: string): string {
 	const refs = port
@@ -1525,13 +1527,12 @@ function lineHolders(port: GitPort, commit: string): string {
 		.split('\n')
 		.filter((r) => r !== '');
 	if (refs.length === 0) return '';
-	const name = (ref: string): string => (ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref.slice('refs/'.length));
 	const elsewhere = branchesElsewhere(port);
 	const worktrees = refs.flatMap((ref) => {
 		const at = elsewhere.get(ref);
-		return at === undefined ? [] : [`${name(ref)} in the worktree ${at}`];
+		return at === undefined ? [] : [`${ref} in the worktree ${at}`];
 	});
-	return [refs.map(name).join(', '), ...worktrees].join('; ');
+	return [refs.join(', '), ...worktrees].join('; ');
 }
 
 /**
@@ -2038,7 +2039,8 @@ function treeFolderReason(reading: Reading, folder: string, files: ReadonlyMap<s
 /**
  * 2b's judgement of one record folder of HEAD's tree (or of the index), from its regular files one deep (§6.2b): why it
  * is not proper or not whole as the tree holds it; or, where it is both, that its sweep.json blob is not one the history
- * lists at that path; undefined where it holds. The check's 2b names each with its way out, and `--fit` puts each back
+ * lists at that path; undefined where it holds. The check's 2b names each with its way out, by what the history holds
+ * of it (asAddedWay, one for both kinds: F:L764-773), and `--fit` puts back each that a listed commit holds whole
  * (§5.2): one judgement for both.
  */
 function asAddedFault(reading: Reading, folder: string, files: ReadonlyMap<string, string>): { readonly why: string } | { readonly unlisted: true } | undefined {
@@ -2076,10 +2078,11 @@ function asAddedProblems(port: GitPort, reading: Reading): string[] {
 		if (reading.irregular.has(folder)) continue;
 		const fault = asAddedFault(reading, folder, files);
 		if (fault === undefined) continue;
+		const way = asAddedWay(port, reading, folder);
 		out.push(
 			'why' in fault
-				? `RECORDS: ${folder} in HEAD's tree is not proper or not whole (${fault.why}): ${asAddedWay(port, reading, folder)}`
-				: `RECORDS: ${folder} in HEAD's tree is not as any commit added it at that path (the reading missed it, or a commit edited it): ${FIT_PUTS_BACK}`
+				? `RECORDS: ${folder} in HEAD's tree is not proper or not whole (${fault.why}): ${way}`
+				: `RECORDS: ${folder} in HEAD's tree is not as any commit added it at that path (the reading missed it, or a commit edited it): ${way}`
 		);
 	}
 	return out;
@@ -2280,6 +2283,20 @@ function nextIdWords(next: () => string): string {
 }
 
 /**
+ * Whether a file stands at a repository path in the work tree, as git names paths (F-R4-6): each segment found byte for
+ * byte in its folder's listing, then a file there. A read by the path opens `src/P.ts` for `src/p.ts` on a case-blind
+ * file system, where git's index holds `src/P.ts` alone.
+ */
+function fileStandsAt(root: string, path: string): boolean {
+	let at = root;
+	for (const segment of path.split('/')) {
+		if (statSync(at, { throwIfNoEntry: false })?.isDirectory() !== true || !readdirSync(at).includes(segment)) return false;
+		at = join(at, segment);
+	}
+	return statSync(at, { throwIfNoEntry: false })?.isFile() === true;
+}
+
+/**
  * Clause 7's R-EXP and R-RUN (§5.3, §6.7), once a proper version exists, over a register S5's form holds, each red
  * REGISTER:: R-EXP over every proper version, a file standing at a record's path where the work tree holds one there,
  * its ways out printing `--next-id`'s answer (`nextIdOf`, asked only by a red that prints it, and once in the run
@@ -2288,7 +2305,7 @@ function nextIdWords(next: () => string): string {
  */
 function registerRuleProblems(port: GitPort, reading: Reading, register: Register, registerJson: unknown, approvedHolds: boolean): string[] {
 	const versions = reading.proper();
-	const exists = (path: string): boolean => port.readWorkTree(path) !== undefined;
+	const exists = (path: string): boolean => fileStandsAt(port.root, path);
 	let answer: string | undefined;
 	const nextId = (): string => {
 		answer ??= nextIdWords(() => nextIdOf(port, registerJson, reading));
@@ -2645,15 +2662,28 @@ const RUN_FOLDER_PROBE = `${RUN_FOLDER}/x`;
 /** Clause 9's question of the rule (F:L740-741): whether git's rules ignore a path inside the run folder, by the rules alone (`--no-index`: to git a path the index holds is never ignored). */
 const RUN_FOLDER_RULE_ARGS: readonly string[] = ['check-ignore', '-q', '--no-index', '--', RUN_FOLDER_PROBE];
 
-/** Clause 9's question of the index (F:L742): each path the index holds under the run folder, NUL-separated (a path in conflict once a stage). */
-const RUN_FOLDER_INDEX_ARGS: readonly string[] = ['ls-files', '-z', '--', RUN_FOLDER];
+/**
+ * The run folder's name in clause 9's questions of the index and of HEAD's history: in any case (`:(icase)`, git's ASCII
+ * fold), since on a case-blind file system the runner writes into the folder in whatever case the work tree holds it, and
+ * `git add -f` keeps the case typed (F-R5-4). The wrappers leave out the variables that change what a pathspec means.
+ */
+const RUN_FOLDER_ANY_CASE = `:(icase)${RUN_FOLDER}`;
 
-/** Clause 9's question of HEAD's history (F:L742-743): each commit of it that changes a path under the run folder, every parent of a merge followed (`--full-history`: git's default follows only a parent whose tree there is the merge's). */
-const RUN_FOLDER_HISTORY_ARGS: readonly string[] = ['rev-list', '--full-history', 'HEAD', '--', RUN_FOLDER];
+/** Clause 9's question of the index (F:L742): each path the index holds under the run folder, in any case of its name, NUL-separated (a path in conflict once a stage). */
+const RUN_FOLDER_INDEX_ARGS: readonly string[] = ['ls-files', '-z', '--', RUN_FOLDER_ANY_CASE];
 
-/** Clause 9's question of a tree (F:L742-743): each path HEAD's tree, or a commit's, holds under the run folder, NUL-separated. */
+/** Clause 9's question of HEAD's history (F:L742-743): each commit of it that changes a path under the run folder, in any case of its name, every parent of a merge followed (`--full-history`: git's default follows only a parent whose tree there is the merge's). */
+const RUN_FOLDER_HISTORY_ARGS: readonly string[] = ['rev-list', '--full-history', 'HEAD', '--', RUN_FOLDER_ANY_CASE];
+
+/** Clause 9's question of a tree (F:L742-743): each path HEAD's tree, or a commit's, holds from the JPWB root, NUL-separated, for `underRunFolder` to keep (`git ls-tree` refuses `:(icase)`, measured on git 2.53.0). */
 function runFolderTreeArgs(treeish: string): string[] {
-	return ['ls-tree', '-r', '-z', '--name-only', treeish, '--', RUN_FOLDER];
+	return ['ls-tree', '-r', '-z', '--name-only', treeish];
+}
+
+/** Whether a path from the JPWB root is the run folder's or under it, its first segment the folder's name in any ASCII case, as `:(icase)` matches it (F-R5-4). */
+function underRunFolder(path: string): boolean {
+	const [first = ''] = path.split('/', 1);
+	return first.replace(/[A-Z]/g, (ch) => ch.toLowerCase()) === RUN_FOLDER;
 }
 
 /** git's `-z` answer of paths, as paths, each taken whole by the one path decoder, in git's order (`ls-files` lists a path in conflict once a stage). */
@@ -2695,10 +2725,10 @@ function heldRed(path: string, index: boolean, head: boolean, commits: readonly 
 export function runFolderProblems(port: GitPort): string[] {
 	const rule = yesOrNo(port, RUN_FOLDER_RULE_ARGS) ? [] : [RUN_FOLDER_UNIGNORED];
 	const index = new Set(zPaths(port.bytes(RUN_FOLDER_INDEX_ARGS)));
-	const head = new Set(zPaths(port.bytes(runFolderTreeArgs('HEAD'))));
+	const head = new Set(zPaths(port.bytes(runFolderTreeArgs('HEAD'))).filter(underRunFolder));
 	const commits = new Map<string, string[]>();
 	for (const commit of port.out(RUN_FOLDER_HISTORY_ARGS).split('\n').filter((c) => c !== '')) {
-		for (const path of zPaths(port.bytes(runFolderTreeArgs(commit)))) commits.set(path, [...(commits.get(path) ?? []), short(commit)]);
+		for (const path of zPaths(port.bytes(runFolderTreeArgs(commit))).filter(underRunFolder)) commits.set(path, [...(commits.get(path) ?? []), short(commit)]);
 	}
 	const paths = [...new Set([...index, ...head, ...commits.keys()])].sort(byCodePoint);
 	return [...rule, ...paths.map((path) => heldRed(path, index.has(path), head.has(path), commits.get(path) ?? []))];
