@@ -154,7 +154,7 @@ vi.mock('../execution/loop-rule.js', async (importOriginal) => {
 });
 
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -2017,5 +2017,65 @@ describe('⭐⭐ L17b7c (D101; REG-D-211 (2), (3)) — D84’s fourth role: the 
 		expect(hexOf(tree(roleFolderOf(s.folder, 'hypothesizer'))), 'the export step touched the Hypothesizer’s folder').toEqual(hexOf(hypothesizer));
 		expect(holding(s.folder, REQUEST_MARK), 'a full request is anywhere but the Unsticking Agent’s after/').toEqual(['roles/4-unsticking/after/request.json']);
 		expect(s.fake.calls(), 'the export step ran a program').toBe(calls);
+	});
+});
+
+/**
+ * ⭐ L17c-1 (`REG-F-662`) — every link and file under `root`, walked WITHOUT FOLLOWING A LINK: each by its `/`-separated path, in name order, a file with its
+ * text. A junction is a link to `lstat` (the lead's junction ruling, its measurement), so it is named, never entered; `tree` above would read it as a file.
+ */
+function walkedWithoutFollowing(root: string): { readonly links: string[]; readonly files: { readonly path: string; readonly text: string }[] } {
+	const links: string[] = [];
+	const files: { path: string; text: string }[] = [];
+	const visit = (dir: string, rel: string): void => {
+		for (const name of readdirSync(dir).sort((x, y) => Number(x > y) - Number(x < y))) {
+			const full = join(dir, name);
+			const path = rel === '' ? name : `${rel}/${name}`;
+			const stat = lstatSync(full);
+			if (stat.isSymbolicLink()) links.push(path);
+			else if (stat.isDirectory()) visit(full, path);
+			else files.push({ path, text: readFileSync(full, 'utf8') });
+		}
+	};
+	visit(root, '');
+	return { links, files };
+}
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-662` (the lead's junction ruling, part 1; the lead's answer 1 to round 1b: T5b) — D84 SHOWS A ROLE ON PI
+// THE COPY ITS HELPER IS OPENED IN, SO THE SAME RULE HOLDS THERE: A LINK IN THE SHARED WORKSPACE IS LEFT OUT. D84's preparation of a role called on Pi
+// (`prepareRoleInto` → `prepareHypothesizer` → `piRoleShown`) makes the copy it shows by `helperCopyOf`, whose `cpSync` follows a Windows junction (the
+// ruling's measurement A): the showing held the outside folder's file, for the person to approve and the role to be given. The junction is made in this
+// file's own temporary folder (`TMP`, removed after all), from the case's shared workspace to a folder beside it, outside it; the showing is walked
+// without following any link. ⭑ ITS CONTROL is the showing tests above, unchanged (T1, T12 and their kind): the Hypothesizer's and the Unsticking
+// Agent's copies, byte for byte the copies the stage opens Pi in. What the stage records of a link left out — the helper's limitations, recorded by the
+// stage's own part — is held where the helper is (`stage-helper-run.test.ts`), not here.
+describe('⭐⭐ L17c-1 (REG-F-662) — D84’s showing of a role on Pi leaves a link in the shared workspace out of the copy it shows', () => {
+	it('⛔ RED FIRST — L17c-1 (REG-F-662): D84’s preparation of the Hypothesizer over a shared workspace holding a junction to a folder outside it shows no entry at or under copy/src/outside-link and none of the outside folder’s content', async () => {
+		const OUTSIDE_TEXT = 'outside the shared workspace';
+		const c = await ninthRunCase();
+		const offer = assuranceStageOffer(getEngine(), c.ids.verification);
+		if ('refusedBecause' in offer) throw new Error(`arrangement: the stage is offered — ${offer.refusedBecause}`);
+		const at = { unitId: c.ids.verification, roundId: offer.roundId };
+		const { deps, shared } = driverDeps();
+		const outside = fresh('t5b-outside');
+		writeFileSync(join(outside, 'secret.txt'), OUTSIDE_TEXT);
+		const link = join(shared, 'src', 'outside-link');
+		symlinkSync(outside, link, 'junction');
+		expect(lstatSync(link).isSymbolicLink(), 'arrangement: the junction is a link to lstat, as the ruling measured').toBe(true);
+		const into = fresh('t5b-hypothesizer');
+
+		const prepared = await prepareRoleInto('hypothesizer', deps, at, into, async () => VERSION).catch((e: unknown) => ({ threw: e }));
+
+		// ⚠ NO MESSAGE QUOTES A PATH, A REASON OR AN ENTRY: a link's manifest entry holds its target, the temp folder's path, and so the account's name; a
+		// failure's first line is quoted where the mutants are recorded.
+		expect('manifest' in prepared, 'the Hypothesizer was not prepared, or its preparation threw').toBe(true);
+		const shown = walkedWithoutFollowing(into);
+		expect(shown.files.some((f) => f.path === 'copy/src/reader.ts'), 'arrangement: the shown copy holds the shared workspace’s own file').toBe(true);
+		const atTheLink = (path: string): boolean => path === 'copy/src/outside-link' || path.startsWith('copy/src/outside-link/');
+		expect
+			.soft('manifest' in prepared ? prepared.manifest.entries.filter((e) => atTheLink(e.path)).length : -1, 'the manifest lists an entry at or under copy/src/outside-link')
+			.toBe(0);
+		expect.soft([...shown.links, ...shown.files.map((f) => f.path)].filter(atTheLink).length, 'the shown folder holds an entry at or under copy/src/outside-link').toBe(0);
+		expect.soft(shown.files.filter((f) => f.text.includes(OUTSIDE_TEXT)).length, 'the shown folder holds the outside folder’s content').toBe(0);
 	});
 });

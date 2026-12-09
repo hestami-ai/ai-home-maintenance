@@ -7,14 +7,24 @@
 //   2. A COPY of the shared workspace, `<W>.<role>-<round id>`, beside it; a copy an earlier, killed press left is removed first and named, never
 //      reused. ⛔ The copy is NOT A SANDBOX: `run_command` runs any program as the server user (`execution-tool-surface.ts`) — the confinement of a
 //      unit's own executor, no more. So the shared workspace's manifest (`takeManifest`) is taken before the copy and after the answer, and any path
-//      added, changed or removed is returned for the caller to refuse the answer with.
+//      added, changed or removed is returned for the caller to refuse the answer with. ⭐ L17c-1 (`REG-F-662`; the lead's junction ruling, part 1):
+//      every link in the shared workspace is left out of the copy, never followed, and named in the helper's limitations (`helperCopyOf`).
 //   3. Its session: Pi's own file in `<D>.sessions/<role>/<round id>/`, its working folder the copy (D85), or in memory with no durable store.
 //   4. One turn. Its exchange recorded on the EXECUTION plane under a role of its own (`invokerId`), its subject the round's opening verdict — never
 //      the rejected unit, whose tries six readers count by subject (the lead's ruling on reading 8) — so it is no reviewer call.
 //   5. Its commands captured as a unit's are, through the evidence join's mint and evidence, WITHOUT the floor (`proposeHelperEvidence`).
 //   6. The copy removed after. Its process-output sibling, where its commands' captures lie, is kept, as the runner's captures are.
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import {
+	cpSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readlinkSync,
+	renameSync,
+	rmSync
+} from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { ArtifactStore, Workspace } from '@janumipwb/rph-ports';
 import type { RecordModelExchangePayload } from '@janumipwb/rph-contracts';
 import { captureTry, createExchangeSink } from './exchange-capture.js';
@@ -120,13 +130,88 @@ function asideLeftoverSession(folder: string): string[] {
 }
 
 /**
- * ⭐⭐ `JAN-EXEC` Phase 7 — design D84 (`REG-D-189` (2); `d84/d84-facts.md` §3.1; the lead's rulings r1) — A HELPER'S COPY, ONE DEFINITION: the shared
- * workspace's folder copied, links kept as links; its process-output folder beside it; and the record's files written into the copy through the port,
- * a file that cannot be written thrown. The helper (`runStageHelper`) makes its copy here, and so does D84's driver, which shows the Hypothesizer its
- * copy before its call. ⚠ `shared` is the helper's run's own: the copy is never written there.
+ * ⭐ L17c-1 (`REG-F-662`) — a link's target with Windows' long-path prefix read off, as `readlinkSync` can give it: `\\?\UNC\<server>\…` as
+ * `\\<server>\…`, `\\?\<drive>:\…` as `<drive>:\…`; any other target as given.
  */
-export async function helperCopyOf(run: Pick<HelperRun, 'undertakingId' | 'recordFiles' | 'shared'>, dir: string, copyDir: string): Promise<Workspace> {
-	cpSync(dir, copyDir, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+const withoutLongPrefix = (target: string): string => {
+	if (target.startsWith('\\\\?\\UNC\\')) return `\\\\${target.slice(8)}`;
+	return target.startsWith('\\\\?\\') ? target.slice(4) : target;
+};
+
+/**
+ * ⭐ L17c-1 (`REG-F-662`; roadmap L17c-1, row 5; the lead's answer 1 to round 2b) — A LINK THE COPY LEFT OUT: its path in the workspace, `/`-separated,
+ * and the limitation's words that name it (`linkLeftOut`).
+ */
+interface LinkLeftOut {
+	readonly path: string;
+	readonly words: string;
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-662` (the lead's junction ruling of 2026-11-19, part 1; roadmap L17c-1, row 5; the lead's answer 6 to
+ * round 1b) — A LINK THE COPY LEFT OUT, IN THE LIMITATION'S WORDS, the lead's: `the link <its path> was left out of the copy, never followed: its target
+ * is <its target>, inside the workspace`, or `… its target is outside the workspace`, then ` (REG-F-662; design D74)`. Its path is relative to the
+ * workspace, `/`-separated (`.` where the workspace's own folder is the link: the copy then holds none of it). Its target is `readlinkSync`'s, its
+ * long-path prefix read off (`withoutLongPrefix`), resolved against the link's own folder; it is compared with the workspace with both resolved, a
+ * step out of it read by either separator, and named relative to the workspace, `/`-separated (`.` for the workspace itself), where it lies inside
+ * it. ⛔ NEVER AN ABSOLUTE PATH: one can hold the account's name, and the run report writes nothing where its own scan finds one — a departure from
+ * the ruling's and design D74's "path and target", the lead's (answer 6), recorded at landing. ⭐ L17c-1 (the lead's answer 1 to round 2b) — given
+ * with its path beside its words, as the words name it (`LinkLeftOut`), for `helperCopyOf` to sort the links it names by.
+ */
+function linkLeftOut(workspace: string, link: string): LinkLeftOut {
+	const root = resolve(workspace);
+	const target = relative(root, resolve(dirname(link), withoutLongPrefix(readlinkSync(link))));
+	const steps = target.split(/[\\/]/);
+	const outside = isAbsolute(target) || steps[0] === '..';
+	const named = target === '' ? '.' : steps.join('/');
+	const at = relative(root, resolve(link));
+	const path = at === '' ? '.' : at.split(/[\\/]/).join('/');
+	const where = outside ? 'outside the workspace' : `${named}, inside the workspace`;
+	const words = `the link ${path} was left out of the copy, never followed: its target is ${where} (REG-F-662; design D74)`;
+	return { path, words };
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-662` (the junction ruling, part 1; roadmap L17c-1, row 5) — A HELPER'S COPY, AS MADE: the copy, and
+ * each link of the shared workspace it left out, in the limitation's words (`linkLeftOut`), ~~in the order the copy met them~~ ⭐ in code-unit order of
+ * their paths (L17c-1, the lead's answer 1 to round 2b). `runStageHelper` names them in the helper's limitations; D84's driver shows the copy and names
+ * none (the lead's answer (d) to round 1b: a stated limit; the record of its call names them).
+ */
+export interface HelperCopy {
+	readonly copy: Workspace;
+	readonly linksLeftOut: readonly string[];
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7 — design D84 (`REG-D-189` (2); `d84/d84-facts.md` §3.1; the lead's rulings r1) — A HELPER'S COPY, ONE DEFINITION: the shared
+ * workspace's folder copied, ~~links kept as links~~ ⭐ (L17c-1, `REG-F-662`; the junction ruling, part 1) every link left out, never followed, and
+ * named in what it returns (`HelperCopy`); its process-output folder beside it; and the record's files written into the copy through the port, a file
+ * that cannot be written thrown. The helper (`runStageHelper`) makes its copy here, and so does D84's driver, which shows the Hypothesizer its copy
+ * before its call. ⚠ `shared` is the helper's run's own: the copy is never written there.
+ */
+export async function helperCopyOf(run: Pick<HelperRun, 'undertakingId' | 'recordFiles' | 'shared'>, dir: string, copyDir: string): Promise<HelperCopy> {
+	// ⭐ L17c-1 (`REG-F-662`; the junction ruling, part 1) — ~~`{ recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false }`~~, under which
+	// this Node's `cpSync` FOLLOWED a Windows junction (the ruling's measurement A): the copy held the outside folder's file, for a model to be shown, and
+	// nothing was recorded. The filter is shown each entry before anything below it, so a link — `lstat`'s, a junction among them — is left out whole,
+	// never followed and never made again (as the ruling's measurement C measured the filter), and named. `verbatimSymlinks`, which says how a link is
+	// made, is dropped: no link reaches the copy.
+	const linksMet: LinkLeftOut[] = [];
+	cpSync(dir, copyDir, {
+		recursive: true,
+		errorOnExist: true,
+		force: false,
+		filter: (source) => {
+			if (!lstatSync(source).isSymbolicLink()) return true;
+			linksMet.push(linkLeftOut(dir, source));
+			return false;
+		}
+	});
+	// ⭐ L17c-1 (`REG-F-662`; the lead's answer 1 to round 2b) — the links named in code-unit order of their paths, never in the order the copy met them,
+	// the folder's, which NTFS keeps case-insensitively; by the path alone, never the whole sentence, which sorts otherwise where one path begins another
+	// (`a`, `a b`).
+	const linksLeftOut = linksMet
+		.sort((a, b) => Number(a.path > b.path) - Number(a.path < b.path))
+		.map((l) => l.words);
 	mkdirSync(`${copyDir}.process-output`, { recursive: true });
 	const copy = createFilesystemWorkspace({
 		ownerKind: 'UNDERTAKING',
@@ -140,7 +225,7 @@ export async function helperCopyOf(run: Pick<HelperRun, 'undertakingId' | 'recor
 		const written = await copy.writeFile(f.path, f.text);
 		if (!written.written) throw new Error(`the record file ${f.path} could not be written into its copy: ${written.refusedBecause}`);
 	}
-	return copy;
+	return { copy, linksLeftOut };
 }
 
 /** ⭐⭐ D74, D75 — RUN ONE HELPER: see the header for its order. */
@@ -183,8 +268,10 @@ export async function runStageHelper(run: HelperRun, deps: HelperDeps): Promise<
 		}
 		const before = await takeManifest(run.shared);
 		// ⭐ D84 — the copy, its process-output folder and the record's files, made by the one definition D84's driver shows the copy by
-		// (`helperCopyOf`), in the order they were made here.
-		const copy = await helperCopyOf(run, dir, copyDir);
+		// (`helperCopyOf`), in the order they were made here. ⭐ L17c-1 (`REG-F-662`; the junction ruling, part 1) — and each link the copy left out
+		// named in the helper's limitations, as soon as the copy is made.
+		const { copy, linksLeftOut } = await helperCopyOf(run, dir, copyDir);
+		limitations.push(...linksLeftOut);
 		const output = createFilesystemWorkspace({
 			ownerKind: 'UNDERTAKING',
 			ownerId: run.undertakingId,

@@ -7,7 +7,12 @@
 // a 500, a step left RUNNING with no failure recorded.
 // ⭑ ITS USERS: the step's end, its notes and the annotator, the session place's refusal and package N's two failure reasons (`runModelUnit`, the
 // Undertaking page); the assurance stage's narrative writer and its shared workspace (`assurance-stage.ts`); a helper's turn, its failure, its session's
-// close and its copy's removal (`stage-helper-run.ts`); and the session reader's two refusals (`executor-session.ts`).
+// close and its copy's removal (`stage-helper-run.ts`); and the session reader's two refusals (`executor-session.ts`)~~.~~ ⭐ (L17c-1; the lead's
+// answer 4 to round 2b: every importer named) — and, not named here before: the Historian's failure and its folder's write (`historian-part.ts`); a
+// tried answer the store could not give (`narrative-chapter.ts`); a turn's dropped replies whose record is refused (`dropped-replies.ts`); the earlier
+// attempt's reader — a reference, its dropped replies, a request item and a comparison that cannot be read, shown or made — and its reads' record
+// (`earlier-attempt-record.ts`); the Historian's copy of the shared workspace, its listing and its files, and its folders' removal
+// (`devin-historian.ts`); and a value that cannot be written (`written-value.ts`).
 
 /**
  * A thrown value, described: an `Error`'s message, any other value as a string. ⛔ It cannot throw: a value that cannot be described is said to be

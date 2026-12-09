@@ -17,11 +17,12 @@
 // ⛔ NO PROGRAM IS RUN HERE, and nothing stipulates: the gate's own rehearsal of the turn, with the mock agent, is
 // `apps/rph-demo/e2e/phase7-half-b.e2e.ts` (`REG-F-477`: stipulations live under `e2e/`, never `e2e-live/`).
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { policyApplicability } from '@janumipwb/rph-domain';
 import { OUTSIDE_INPUT, readinessUnitOf, startReadiness, unitDependencies } from '@janumipwb/rph-projections';
 import { createSqliteDriver, SCHEMA_SQL } from '@janumipwb/rph-persistence';
@@ -59,6 +60,8 @@ import {
 } from '../apps/rph-demo/e2e-live-exec/lane-config.js';
 import {
 	acceptedHashOf,
+	// ⭐⭐ Package L17c-1 — the form action a POST's URL carries, as the lane logs it (`logPosts`).
+	actionOfUrl,
 	bootOf,
 	candidateOf,
 	COUNTED_AHEAD,
@@ -4681,6 +4684,207 @@ describe('⭐⭐ L7 (§9) — PROMPT-LENGTH counts the run’s Undertaking', () 
 		).toBe(GIVEN);
 		expect(lengthFindings(checks!).map((f) => [f.typeName, f.detail])).toEqual([['Specify wordfreq', counted(GIVEN)]]);
 	});
+});
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — design D81's byte-for-byte control, its form (a) (the lead's ruling on the survey's question 5,
+// 2026-12-08): THE GOLDEN REPORTS OF A HALF-B RUN ─────────────────────────────────────────────────────────────────────────────────────────────
+//
+// ⭑ Two of the golden reports (the others, `aRun`'s default and that run with its presses, are in `verif/phase7-run-report.test.ts`, with the rule
+// they keep): a complete half-B run, with no loop and no pause — the PWA authored and published, each of its four units run, as C5's `ALL_RAN` has it —
+// reported as at `b369669c` (the code of `4d51fece`), kept as the two files the command line writes (`scripts/phase7/run-report.ts`) under
+// `verif/fixtures/phase7-report-golden/`: `half-b`, its lane's files as `halfBLaneRows` gives them; and `half-b-as-recorded` (the lead's answer of
+// 2026-12-08), its lane's files as the operator records a run since package M (`halfBAsRecorded`). They are here because this file builds the run
+// (`halfBStore`, `halfBLaneRows`, `halfBLane`). ⛔ The test reads the files and never writes them: a file missing, or different by one byte, fails it.
+// ⭑ `half-b-as-recorded` has two CONTROLs (the lead's answer of 2026-12-08, part 5): the writer and the readers, over the lane the operator writes at
+// each run of the test; and the readers alone, over that lane's files as the operator and this test wrote them at `b369669c`, frozen under its `run/`.
+// Design D81's form (a) controls the readers. A change of what the writer writes for this run reddens the first alone; a change of a reader that this
+// run reaches reddens the second, and the first with it. So the second's red says a reader moved, and the first's red alone says the writer did.
+
+/** The lane's server, as `playwright.live-exec.config.ts` names it (its `baseURL`): where each POST of a run is sent. */
+const LANE_ORIGIN = 'http://127.0.0.1:4322';
+/**
+ * Where each POST the half-B hands send before the presses goes, by the call `halfBLane` logs for it: the draft PWA (the home page's form), the request
+ * sent to the agent (the turn's own endpoint, with no form action), the acceptance of the candidate and the three designer acts (the PWA's page), and
+ * the Undertaking (the portfolio's form) — each as `phase7.live.ts`'s hands send it.
+ */
+const SET_UP_POSTS: Readonly<Partial<Record<string, string>>> = {
+	'author.createDraft': '/?/create',
+	'author.send': `/pwa/${PWA_ID}/agent`,
+	'author.accept': `/pwa/${PWA_ID}?/acceptAgentCandidate`,
+	'author.submitForReview': `/pwa/${PWA_ID}?/submitForReview`,
+	'author.validate': `/pwa/${PWA_ID}?/validate`,
+	'author.publish': `/pwa/${PWA_ID}?/publish`,
+	'author.createUndertaking': '/undertakings?/create'
+};
+
+/**
+ * The lane's files of the run folder `runFolder`, read as the command line reads them: by its own reader, `readLane`, run in bun, which alone loads it
+ * (its module imports bun:sqlite), the stores named as read from `06-final`, as the half-B golden's.
+ */
+function readLaneInBun(runFolder: string): LaneRows {
+	const reader =
+		`const { readLane } = await import(${JSON.stringify(pathToFileURL(RUN_REPORT).href)});\n` +
+		`process.stdout.write(JSON.stringify(readLane(${JSON.stringify(runFolder)}, '06-final')));`;
+	const read = spawnSync('bun', ['--eval', reader], { cwd: REPO, encoding: 'utf8', timeout: 120_000 });
+	expect(read.status, 'arrangement: the command line’s reader of the lane did not run in bun').toBe(0);
+	return JSON.parse(read.stdout) as LaneRows;
+}
+
+/**
+ * ⭑ What the lane of the half-B run as recorded takes from this test and not from its writer, given it once `readLane` has read it — the same for the
+ * lane the writer writes at each run of the test and for its files frozen at `b369669c`, so that the two CONTROLs read it alike: the boot
+ * `halfBLaneRows` gives, so that the run's start, mode, half and store read as the half-B golden's (the stand-in boots with no server config, and its
+ * overlay names no store, which a paid run's always does: `bootOf` refuses one that is not the run folder's); and the run's end stamped a minute after
+ * its last POST, not by the clock, which differs at each run (no reader of the report reads it at `b369669c`).
+ */
+function withTestBootAndEnd(lane: LaneRows): LaneRows {
+	const run = lane.run as RunRecord;
+	const lastPost: unknown = lane.posts?.at(-1);
+	const at = (lastPost as { readonly at?: unknown } | undefined)?.at;
+	expect(typeof at, 'arrangement: the lane’s last POST holds no time to stamp its run’s end after').toBe('string');
+	const endedAt = new Date(Date.parse(at as string) + 60_000).toISOString();
+	return { ...lane, run: { ...run, end: run.end === null ? null : { ...run.end, at: endedAt } }, boot: halfBLaneRows().boot };
+}
+
+/**
+ * The complete half-B run as its lane records it (the lead's answer of 2026-12-08): every unit accepted at its first sign-off — no loop, no pause, no
+ * refusal (D81's form (a)) — and no slug holding a digit. `runTheLane` itself, on `halfBLane`'s hands with every unit signed off, writes `lane/run.json`
+ * — each unit's record with its press, its limit checks and its sign-off record (`SignOffRecord`); the authoring record; and the order, what each unit
+ * waits for, by slug, and each press's slug as it was pressed, the root's last — `lane/boot.json`, from the stand-in's boot, and an action file for
+ * each act it pressed (`actionFile`; the authoring's `00-authoring-<act>.json`). It takes no archive: the stand-in's hand records the call alone, as
+ * the half-B golden holds none. `lane/posts.jsonl`, which the stand-in has no page to log, is written as `logPosts` writes it: a line for each POST
+ * the hands sent, in the order the lane called them — the set-up's (`SET_UP_POSTS`), then each press on the Undertaking's page — numbered in that
+ * order, answered a minute apart after the boot's start, its URL on the lane's server, its form action as the lane reads it (`actionOfUrl`), and
+ * status 200: each act's form is enhanced, and the agent's turn answers with its stream. The lane is then read by the command line's reader
+ * (`readLaneInBun`) and given this test's boot and end (`withTestBootAndEnd`).
+ * ⭑ What the writer and the store cannot give is this test's choice: 100 reviewer calls spent before the run, so that each limit check's sum shows
+ * them, and what `withTestBootAndEnd` gives. The store is `halfBStore`'s, as the half-B golden's: it records no reviewer call, as the stand-in's
+ * records none, so each limit check counts none recorded.
+ */
+async function halfBAsRecorded(): Promise<{ readonly record: RunRecord; readonly runFolder: string; readonly lane: LaneRows }> {
+	const l = halfBLane({ paid: true, signOffs: ALL_SIGNED_OFF, prior: 100 });
+	const record = await l.run();
+	const startedAt = Date.parse((halfBLaneRows().boot as { readonly startedAt: string }).startedAt);
+	const urls = l.calls.flatMap((call) => {
+		const press = /^(beginExecute|recordAssurance|markSatisfied) /.exec(call)?.[1];
+		const path = press === undefined ? SET_UP_POSTS[call] : `/undertakings/und_1?/${press}`;
+		return path === undefined ? [] : [`${LANE_ORIGIN}${path}`];
+	});
+	writeFileSync(
+		l.lane.posts,
+		urls
+			.map((url, i) => {
+				const at = new Date(startedAt + (i + 1) * 60_000).toISOString();
+				return `${JSON.stringify({ seq: i + 1, at, url, action: actionOfUrl(url), status: 200 })}\n`;
+			})
+			.join(''),
+		{ flag: 'wx' }
+	);
+	const runFolder = dirname(l.lane.lane);
+	return { record, runFolder, lane: withTestBootAndEnd(readLaneInBun(runFolder)) };
+}
+
+/** Each file under `dir`, by its path from `dir` (`/` between its folders), and the sha256 of its bytes. */
+function filesOf(dir: string): Record<string, string> {
+	return Object.fromEntries(
+		readdirSync(dir, { recursive: true, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => {
+				const file = join(entry.parentPath, entry.name);
+				return [relative(dir, file).split('\\').join('/'), createHash('sha256').update(readFileSync(file)).digest('hex')];
+			})
+	);
+}
+
+describe('⭐⭐ L17c-1 (D81, its byte-for-byte control) — the golden report of a half-B run: a run with no loop and no pause is reported byte for byte as recorded', () => {
+	const GOLDEN = join(REPO, 'verif', 'fixtures', 'phase7-report-golden');
+	/** The half-B run's units as its goldens' store holds them: each run, the root by the press and each other by a model, as C5's `ALL_RAN` has it. */
+	const ran = { pwu_r: 'press', pwu_s: 'model', pwu_b: 'model', pwu_v: 'model' } as const;
+	/** The lane's files of the half-B run as recorded, frozen: its run folder as `readLane` reads it, as the operator and this test wrote it at `b369669c`. */
+	const FROZEN = join(GOLDEN, 'half-b-as-recorded', 'run');
+	/**
+	 * Each frozen file, by its path from the run folder: each file of the run's lane that `readLane` reads — the run record, the boot, the POSTs and each
+	 * act's file. Its `lane/archive` is not among them: empty in the run, it is a folder git cannot hold, and `readLane` reads an absent one as it reads
+	 * an empty one, as no archive.
+	 */
+	const FROZEN_FILES: readonly string[] = [
+		'lane/run.json',
+		'lane/boot.json',
+		'lane/posts.jsonl',
+		...['acceptAgentCandidate', 'publish', 'submitForReview', 'validate'].map((act) => `lane/actions/00-authoring-${act}.json`),
+		...['01-root', '02-specify-wordfreq', '03-build-wordfreq', '04-verify-wordfreq-end-to-end'].flatMap((unit) =>
+			['beginExecute', 'markSatisfied', 'recordAssurance'].map((act) => `lane/actions/${unit}-${act}.json`)
+		)
+	];
+	/** `report` as the command line writes it, against the golden files of `set`: read, never written; as text, then as bytes. */
+	const expectGolden = (set: string, report: RunReport): void => {
+		const written: Readonly<Record<string, string>> = {
+			'report.md': renderMarkdown(report),
+			'report.json': `${JSON.stringify(report, null, '\t')}\n`
+		};
+		for (const [name, text] of Object.entries(written)) {
+			const file = join(GOLDEN, set, name);
+			// A missing file fails by its name here, not by the read's error, which would print the checkout's path.
+			expect(existsSync(file), `${set}/${name} is missing`).toBe(true);
+			const golden = readFileSync(file);
+			expect(text, `${set}/${name} is not the golden one`).toBe(golden.toString('utf8'));
+			expect(Buffer.from(text, 'utf8').equals(golden), `${set}/${name} differs from the golden one in its bytes`).toBe(true);
+		}
+	};
+
+	it('⭑ CONTROL — a complete half-B run renders report.md and report.json, as the command line writes them, byte for byte as the golden files of verif/fixtures/phase7-report-golden/half-b; a file missing or different fails', () => {
+		expectGolden('half-b', buildRunReport(halfBStore({ ran }), halfBLaneRows(), { accountNames: NAMES }).report);
+	});
+
+	it(
+		'⭑ CONTROL, the writer and the readers — the same half-B run as its lane records it — the run record the operator writes, with each unit’s sign-off record, the authoring record and the press order, and its action files and posts.jsonl, each unit accepted at its first sign-off — renders report.md and report.json byte for byte as the golden files of verif/fixtures/phase7-report-golden/half-b-as-recorded; a file missing or different fails',
+		async () => {
+			const { record, lane } = await halfBAsRecorded();
+			const report = buildRunReport(halfBStore({ ran }), lane, { accountNames: NAMES }).report;
+			expect(record.end?.reason, 'arrangement: the run did not end complete').toBe('complete');
+			expect(
+				report.units.map((u) => u.slug).filter((slug) => /\d/.test(slug)),
+				'arrangement: a slug of the run holds a digit, whose reading changes by design'
+			).toEqual([]);
+			// ⭑ No loop, no pause, no refusal: the lane pressed the authoring's four acts and each unit's first Begin & Execute, Record Assurance and Mark
+			// Satisfied, each once, and each was answered success.
+			expect(
+				lane.actions.map((a) => `${a.file} ${a.envelopeType}`).sort(),
+				'arrangement: an act of the run was refused, pressed again, or not one of a first sign-off'
+			).toEqual(
+				[
+					...['acceptAgentCandidate', 'submitForReview', 'validate', 'publish'].map((act) => `00-authoring-${act}.json success`),
+					...record.units.flatMap((u) =>
+						['beginExecute', 'recordAssurance', 'markSatisfied'].map((act) => `${String(u.order).padStart(2, '0')}-${u.slug}-${act}.json success`)
+					)
+				].sort()
+			);
+			const pressed = record.order?.pressed ?? [];
+			expect(pressed.length, 'arrangement: the lane recorded no press of a unit of the run').toBe(record.units.length);
+			expect(
+				renderMarkdown(report)
+					.split('\n')
+					.filter((line) => line.startsWith('- **Press order:**')),
+				'arrangement: the report’s press-order line does not read the order the lane recorded'
+			).toEqual([`- **Press order:** ${pressed.join(', ')} — as the lane recorded it (lane/run.json \`order.pressed\`).`]);
+			expectGolden('half-b-as-recorded', report);
+		},
+		120_000
+	);
+
+	it(
+		'⭑ CONTROL, the readers alone, over the lane’s files as recorded at b369669c — the same half-B run’s lane/run.json, boot.json, posts.jsonl and action files, as the operator and this test wrote them, frozen under verif/fixtures/phase7-report-golden/half-b-as-recorded/run, read by the command line’s reader and given the same boot and end — renders report.md and report.json byte for byte as the golden files of verif/fixtures/phase7-report-golden/half-b-as-recorded; a file missing or different fails',
+		() => {
+			// A missing file fails by its name here, not by the reader's account of a lane without it.
+			for (const name of FROZEN_FILES) expect(existsSync(join(FROZEN, name)), `half-b-as-recorded/run/${name} is missing`).toBe(true);
+			const before = filesOf(FROZEN);
+			expect(Object.keys(before).sort(), 'the frozen lane holds a file it was not recorded with').toEqual([...FROZEN_FILES].sort());
+			const lane = withTestBootAndEnd(readLaneInBun(FROZEN));
+			expect(filesOf(FROZEN), 'the command line’s reader wrote into the frozen lane').toEqual(before);
+			expectGolden('half-b-as-recorded', buildRunReport(halfBStore({ ran }), lane, { accountNames: NAMES }).report);
+		},
+		120_000
+	);
 });
 
 // ── ⭐⭐ `JAN-EXEC` Phase 7, package L17a — design D72 (`REG-D-166` (1)) — THE LANE READS THE CURRENT COMPOSITION, SO A REPLACEMENT MADE ON THE

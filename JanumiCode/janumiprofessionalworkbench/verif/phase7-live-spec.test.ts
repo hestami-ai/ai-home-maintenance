@@ -13,7 +13,7 @@
 // dropped, each passing every test here.
 // ⛔ NO PROGRAM BUT NODE ITSELF IS RUN HERE: the readiness check's runner is injected, and the real runner is driven on
 // `process.execPath`. No browser, no server and no model.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +38,8 @@ import {
 	PHASE7_PAID_VARIABLE,
 	PHASE7_PRIOR_CALLS_VARIABLE,
 	PHASE7_RECORD_ASSURANCE_MS,
+	// ⭐⭐ L17c-1 (row 38; the lead's ruling N9 (b)) — the cap the lane arms no wait above, to which the boot holds the Historian's time bound.
+	PHASE7_TIMEOUT_CEILING_MS,
 	PHASE7_UNIT_ALLOWANCE_MS,
 	PHASE7_UNIT_REVIEWER_CALLS,
 	// ⭐ L17b2 (ruling 15; the lead's §16) — the run plan's workhorse, by this PWA's type.
@@ -1304,8 +1306,9 @@ describe('⭐ D3 — the boot: what the run starts from, and EVERY reason it may
 	// ⭐⭐ L17b2, Stage 3 — a test the mutants owed (the boot's refusal of a time bound the product does not take survived every test: each boot test hands the
 	// server '600000' or no bound at all) — A PAID BOOT WHOSE SERVER WAS HANDED A HISTORIAN TIME BOUND THE PRODUCT DOES NOT TAKE IS REFUSED AS AN UNSET ONE IS:
 	// not a positive whole number of milliseconds, or above Node's largest timer (`historianCallBound`, the product's own reader), the value as handed and the
-	// product's why named. ⭑ The largest bound the product takes is not refused.
-	it('⛔ a paid boot whose server was handed a Historian time bound the product does not take — not a positive whole number of milliseconds, or above Node’s largest timer — is refused, the value and the product’s why named; ⭑ CONTROL: the largest it takes is not refused', async () => {
+	// product's why named. ⭑ The largest bound the product takes is ~~not refused~~ ⭐ not refused as one it does not take: it is refused once, for the
+	// stage's wait alone (L17c-1, row 38).
+	it('⛔ a paid boot whose server was handed a Historian time bound the product does not take — not a positive whole number of milliseconds, or above Node’s largest timer — is refused, the value and the product’s why named; ⭑ CONTROL: the largest it takes is ~~not refused~~ ⭐ not refused as one it does not take: it is refused once, for the stage’s wait alone (L17c-1, row 38)', async () => {
 		const store = join(folder('historian-boot-bound'), 'demo.sqlite');
 		writeFileSync(store, '');
 		const boot = (bound: string) =>
@@ -1330,7 +1333,74 @@ describe('⭐ D3 — the boot: what the run starts from, and EVERY reason it may
 				)
 				.toBe(1);
 		}
-		expect.soft(bounds((await boot('2147483647')).refusals), '⭑ CONTROL — the largest bound the product takes was refused').toEqual([]);
+		// ~~expect.soft(bounds((await boot('2147483647')).refusals), '⭑ CONTROL — the largest bound the product takes was refused').toEqual([]);~~
+		// ⭐ L17c-1 (row 38): refused once, by the lane's check of the stage's wait, never as a bound the product does not take, naming the lane's cap — read
+		// by booleans, as the RED below reads its refusal: a boot refusal can name the store's path.
+		expect
+			.soft(
+				bounds((await boot('2147483647')).refusals).map((r) => [
+					r.includes('is not a positive whole number of milliseconds'),
+					r.includes('is above 2147483647 ms'),
+					r.includes(String(PHASE7_TIMEOUT_CEILING_MS))
+				]),
+				'⭑ CONTROL — the largest bound the product takes was not refused once, for the stage’s wait alone, naming the lane’s cap'
+			)
+			.toEqual([[false, false, true]]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 38 (the lead's rulings C6 (a) and N9 (b), 2026-12-08; `REG-F-670`, `REG-F-622`) — A PAID BOOT REFUSES A
+	// HISTORIAN TIME BOUND WHOSE STAGE WAIT WOULD PASS THE LANE'S CAP. The lane waits for the round's stage `phase7AssuranceStageMs(h)` and for the Historian
+	// asked again `phase7HistorianAgainMs(h)`, each armed with no further term, and arms no wait above `PHASE7_TIMEOUT_CEILING_MS`; the stage's wait is the
+	// larger, so the largest h the boot admits is the cap less the stage's wait at 0 (2,146,201,647 ms at `b369669c`). The pair at that edge is computed
+	// from those definitions, never typed. ⭑ The check reads only a bound the product takes (`historianCallBound` ok): one the product refuses is refused
+	// once, as the test above has it; and a dry boot, which makes no paid call, is refused for neither.
+	/** The smallest Historian time bound the paid boot refuses for the stage's wait: the cap, less the stage's wait at 0, and one more. */
+	const SMALLEST_REFUSED_BOUND = PHASE7_TIMEOUT_CEILING_MS - phase7AssuranceStageMs(0) + 1;
+	/** A boot whose server was handed `bound` as the Historian's time bound, devin at the measured version: clean, but for what the bound brings. */
+	const historianBoot = (paid: boolean, bound: string) => {
+		const store = join(folder('historian-boot-cap'), 'demo.sqlite');
+		writeFileSync(store, '');
+		return bootOf({
+			paid,
+			env: { ...keys, [PHASE7_PRIOR_CALLS_VARIABLE]: '3' },
+			serverEnv: { RPH_DEMO_MODE: 'server', JPWB_HARNESS: '1', JPWB_SEED: 'empty', JPWB_DEMO_DB: store, JPWB_HISTORIAN_CALL_MS: bound },
+			store,
+			run: scripted({ ...READY, '--version': { exitCode: 0, stdout: 'devin 3000.11.234 (92c83011d113)\n' } }).run
+		});
+	};
+	/** The refusals naming the Historian's time bound. */
+	const boundRefusals = (refusals: readonly string[]) => refusals.filter((r) => r.includes('JPWB_HISTORIAN_CALL_MS'));
+
+	it('⛔ RED FIRST — a paid boot whose server was handed the smallest Historian time bound whose stage wait would pass the lane’s cap is refused once, the value, the stage’s wait and the cap named', async () => {
+		const refusals = (await historianBoot(true, String(SMALLEST_REFUSED_BOUND))).refusals;
+		expect(
+			boundRefusals(refusals).map((r) => [
+				r.includes(`JPWB_HISTORIAN_CALL_MS=${JSON.stringify(String(SMALLEST_REFUSED_BOUND))}`),
+				r.includes(String(phase7AssuranceStageMs(SMALLEST_REFUSED_BOUND))),
+				r.includes(String(PHASE7_TIMEOUT_CEILING_MS))
+			]),
+			'a paid boot whose Historian time bound makes the stage’s wait pass the lane’s cap was not refused once, the value, the stage’s wait and the cap named'
+		).toEqual([[true, true, true]]);
+	});
+
+	it('⭑ CONTROL — the edge: a paid boot handed one less, the largest Historian time bound the stage’s wait admits, refuses nothing', async () => {
+		// Each refusal is read by whether it names the Historian's time bound, never quoted: another boot refusal can name the store's path.
+		expect(
+			(await historianBoot(true, String(SMALLEST_REFUSED_BOUND - 1))).refusals.map((r) =>
+				r.includes('JPWB_HISTORIAN_CALL_MS') ? 'a refusal naming JPWB_HISTORIAN_CALL_MS' : 'another refusal'
+			),
+			'the largest Historian time bound admitted was refused'
+		).toEqual([]);
+	});
+
+	it('⭑ CONTROL — a Historian time bound the product does not take is refused once, as before: the stage’s check reads only a bound the product takes', async () => {
+		const counted: number[] = [];
+		for (const bound of ['abc', '0', '2147483648']) counted.push(boundRefusals((await historianBoot(true, bound)).refusals).length);
+		expect(counted, 'a Historian time bound the product refuses was refused other than once').toEqual([1, 1, 1]);
+	});
+
+	it('⭑ CONTROL — a dry boot handed the smallest bound the paid boot refuses is not refused for it: a dry run makes no paid call', async () => {
+		expect(boundRefusals((await historianBoot(false, String(SMALLEST_REFUSED_BOUND))).refusals), 'a dry boot was refused for the Historian’s time bound').toEqual([]);
 	});
 
 	// ⭐⭐ L17b4 — design D93 widened to the lane's boot (the lead's §15.5 (a); `L4C-A01`; `REG-D-198`, the sponsor's "Mend in L17b4") — THE BOOT RECORD KEEPS
@@ -5015,5 +5085,187 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 			[record.end?.reason, record.units[2]!.signOff?.afterRerun?.afterRerun?.afterRerun?.markSatisfied?.after],
 			'a round’s file collided, or the unit was not accepted at its fourth sign-off'
 		).toEqual(['complete', SATISFIED]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4 (`REG-F-677`, as restated 2026-11-21: "the lane keeps each press it pays for") — A SECOND PRESS OF
+	// ONE ACT IN ONE ROUND, KEPT UNDER A NAME OF ITS OWN. The round's loop asks the Historian again each time the page offers it (a `for (;;)`), and each
+	// press is paid for before its file is written; at `b369669c` the second press of one round takes the first's name, `writeOnce` refuses it (`EEXIST`,
+	// phase7-operator.ts 3385) after the call was paid for, and the catch (3716 to 3724) ends the run `lane-error`. The lead's decision for this package:
+	// the k-th press (k ≥ 2) of one act in one round on one unit is kept as `<NN>-<slug>-<action><roundSuffix>-<k>.json`, its record's `action` still
+	// `<action><roundSuffix>`, with `press: k`; the first press's file and record stay byte for byte as they were, with no `press`.
+	/** Design's record of a press answered with success, its fields in the order the lane writes them (`actionRecordOf`), written out here. */
+	const designPress = (action: string) => {
+		const design = PHASE7_ARCHIVE_UNITS.find((u) => u.slug === 'design')!;
+		return {
+			unit: { order: design.order, slug: design.slug, title: design.title, unitId: 'pwu_design' },
+			action,
+			status: 200,
+			envelopeType: 'success',
+			timedOutAfterMs: null,
+			requestFailure: null,
+			rawBody: '{"type":"success"}',
+			decoded: {}
+		};
+	};
+	/** That record's bytes as the lane writes a file (`writeOnce`): JSON, tab-indented, one newline after. */
+	const designPressBytes = (action: string): string => `${JSON.stringify(designPress(action), null, '\t')}\n`;
+	/** One round its declared reviews reject: its stage, the Historian asked again `asks` times, then D71's re-run, then `again`, the round after it. */
+	const askedAgain = (asks: number, again: SignOffScript): SignOffScript => ({
+		ra: answered('failure'),
+		raAfter: REJECTED,
+		calls: 12,
+		loop: {
+			stage: STAGED,
+			offers: [...Array.from({ length: asks }, () => ({ historianAgain: { outcome: answered('success'), calls: 1 } })), { rerun: true }]
+		},
+		rejected: { offered: true, outcome: answered('success'), after: COMPLETED, calls: 6, again }
+	});
+	/** A paid run whose design is signed off as `design` says, every other unit accepted at its first sign-off. */
+	const designLane = (design: SignOffScript) =>
+		laneOf({ paid: true, presses: ALL_COMPLETE, signOffs: { root: GREEN, requirements: GREEN, design, implementation: GREEN, 'end-to-end': GREEN } });
+	/**
+	 * The run, as these tests read it: whether it threw, and its record — what it returned, or, where it threw, the record it wrote, or null where it
+	 * wrote none. Never the read's error or the run's: each would name the run's folder, which holds the account's name.
+	 */
+	const ranOf = async (l: ReturnType<typeof designLane>): Promise<{ readonly threw: boolean; readonly record: RunRecord | null }> => {
+		try {
+			return { threw: false, record: await l.run() };
+		} catch {
+			return { threw: true, record: existsSync(l.lane.run) ? l.written() : null };
+		}
+	};
+	/**
+	 * A run's end as a failure message says it: its reason, then, of its detail, the error's code and the last file it names, by its base name alone —
+	 * never the detail itself, whose error names the file by its path (at `b369669c`: "lane-error, EEXIST, 03-design-rerunHistorian.json").
+	 */
+	const endSaid = (end: { readonly reason: string; readonly detail?: string } | null | undefined): string => {
+		if (end === null || end === undefined) return 'none';
+		const detail = end.detail ?? '';
+		const code = /\b(E[A-Z]+): /.exec(detail)?.[1];
+		const file = detail.match(/[^\\/'"\s]+\.json/g)?.at(-1);
+		return [end.reason, code, file].filter((x): x is string => x !== undefined).join(', ');
+	};
+
+	it('⛔ RED FIRST — the Historian asked again twice in one round keeps both presses: the first as named before, byte for byte, the second as …-2.json, its record the same act with press: 2 — and the run does not end lane-error', async () => {
+		const l = designLane(askedAgain(2, GREEN));
+		const { record } = await ranOf(l);
+		const read = (name: string) => (l.action(name) ? readFileSync(join(l.lane.actions, `${name}.json`), 'utf8') : null);
+		const second = read('03-design-rerunHistorian-2');
+		expect(l.only('rerunHistorian'), 'arrangement: the hands offered the re-ask twice in one round, and the lane pressed it twice').toEqual([
+			'rerunHistorian design',
+			'rerunHistorian design'
+		]);
+		expect(
+			[record?.end?.reason, read('03-design-rerunHistorian'), second === null ? null : JSON.parse(second)],
+			`the second press of one act in one round was not kept under a name of its own, or the run ended lane-error (its end: ${endSaid(record?.end)})`
+		).toEqual(['complete', designPressBytes('rerunHistorian'), { ...designPress('rerunHistorian'), press: 2 }]);
+	});
+
+	it('⭑ CONTROL — one re-ask in a round, in the first round and in the round after the first re-run, keeps one file each, named by its round and written byte for byte as before, and no file of a later press', async () => {
+		const l = designLane(askedAgain(1, askedAgain(1, GREEN)));
+		const { threw, record } = await ranOf(l);
+		const read = (name: string) => (l.action(name) ? readFileSync(join(l.lane.actions, `${name}.json`), 'utf8') : null);
+		expect(
+			[
+				threw,
+				record?.end?.reason,
+				read('03-design-rerunHistorian'),
+				read('03-design-rerunHistorianAfterRerun'),
+				existsSync(l.lane.actions) ? readdirSync(l.lane.actions).filter((f) => /-\d+\.json$/.test(f)) : null
+			],
+			`a single re-ask’s file was not as before, a later press’s file was written, or the run threw (its end: ${endSaid(record?.end)})`
+		).toEqual([false, 'complete', designPressBytes('rerunHistorian'), designPressBytes('rerunHistorianAfterRerun'), []]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4 (round 2e; the lead's check, 2026-12-08) — A THIRD PRESS, NUMBERED ON FROM WHAT THE FOLDER HOLDS:
+	// `pressFile` gives a later press the first name not yet written, so the third press of one act in one round is `…-3.json`. T4 presses twice, so a
+	// pick that always gave `-2` would pass it; here the third press would take the second's name, `writeOnce` would refuse it as written before, and
+	// the run would end lane-error.
+	it('⛔ the Historian asked again three times in one round keeps every press: the first and the second as T4 has them, the third as …-3.json, byte for byte the same act with press: 3 — and the run completes', async () => {
+		const l = designLane(askedAgain(3, GREEN));
+		const { record } = await ranOf(l);
+		const read = (name: string) =>
+			l.action(name) ? readFileSync(join(l.lane.actions, `${name}.json`), 'utf8') : null;
+		const second = read('03-design-rerunHistorian-2');
+		expect(
+			l.only('rerunHistorian'),
+			'arrangement: the hands offered the re-ask three times in one round, and the lane pressed it three times'
+		).toEqual(['rerunHistorian design', 'rerunHistorian design', 'rerunHistorian design']);
+		expect(
+			[
+				endSaid(record?.end),
+				read('03-design-rerunHistorian'),
+				second === null ? null : JSON.parse(second),
+				read('03-design-rerunHistorian-3')
+			],
+			'a third press of one act in one round was not kept under a name of its own, byte for byte, or the run did not complete'
+		).toEqual([
+			'complete',
+			designPressBytes('rerunHistorian'),
+			{ ...designPress('rerunHistorian'), press: 2 },
+			`${JSON.stringify({ ...designPress('rerunHistorian'), press: 3 }, null, '\t')}\n`
+		]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4 (round 2e; the lead's check, 2026-12-08) — THE ONE WRITER, BY CENSUS: every unit writer keeps its
+	// press through `keepPress`, so the operator calls `writeOnce` in four places alone — `keepPress`, with the file `pressFile` picked; the two
+	// authoring acts' (`00-authoring-…`), which are no unit's; and the boot record — and names an action file (`actionFile`) in `pressFile` alone.
+	// Seven of the eight unit writers press once a round, so a writer put back to `writeOnce(actionFile(…), actionRecordOf(…))` would pass every test
+	// that presses; it reddens this.
+	/**
+	 * Where `sf` writes a lane file and where it names an action file, read as code: each call of `writeOnce`, by the function it sits in
+	 * (`enclosingFunction`) and its first argument's text, whitespace collapsed; and each call of `actionFile`, by the function it sits in. One reader,
+	 * for the operator and for its CONTROL's fixture alike.
+	 */
+	const laneFileWrites = (sf: ts.SourceFile) => {
+		const calls = (name: string) =>
+			nodes(sf, ts.isCallExpression).filter(
+				(c) => ts.isIdentifier(c.expression) && c.expression.text === name
+			);
+		return {
+			writeOnce: calls('writeOnce').map((c) => [
+				enclosingFunction(c) ?? 'no function',
+				c.arguments[0] === undefined ? '' : flat(sf, c.arguments[0])
+			]),
+			actionFile: calls('actionFile').map((c) => enclosingFunction(c) ?? 'no function')
+		};
+	};
+
+	it('⛔ the one writer, by census: the operator calls writeOnce in four places alone — keepPress’s file, the two authoring acts’ and the boot record’s — and actionFile in pressFile alone', () => {
+		expect(
+			laneFileWrites(parsed(OPERATOR)),
+			'a lane file is written, or an action file named, somewhere other than the one writer'
+		).toEqual({
+			writeOnce: [
+				['keepPress', 'file'],
+				['authorThePwa', "join(lane.actions, '00-authoring-acceptAgentCandidate.json')"],
+				['authorThePwa', 'join(lane.actions, `00-authoring-${act}.json`)'],
+				['runTheLane', 'lane.boot']
+			],
+			actionFile: ['pressFile', 'pressFile']
+		});
+	});
+
+	it('⭑ CONTROL — the census’s own reader lists a unit writer that writes its action file itself: a fixture’s writeOnce(actionFile(…), actionRecordOf(…)) for Begin & Execute is read as that call, in its function', () => {
+		const fixture = ts.createSourceFile(
+			'fixture.ts',
+			[
+				'export async function runTheLane(lane: unknown, unit: unknown): Promise<void> {',
+				'\tconst beginExecute = async (outcome: unknown): Promise<void> => {',
+				"\t\twriteOnce(actionFile(lane, unit, 'beginExecute'), actionRecordOf(unit, 'beginExecute', outcome));",
+				'\t};',
+				'\tawait beginExecute(null);',
+				'}'
+			].join('\n'),
+			ts.ScriptTarget.Latest,
+			true
+		);
+		expect(
+			laneFileWrites(fixture),
+			'the census’s reader did not list a unit writer’s own write of its action file'
+		).toEqual({
+			writeOnce: [['beginExecute', "actionFile(lane, unit, 'beginExecute')"]],
+			actionFile: ['beginExecute']
+		});
 	});
 });

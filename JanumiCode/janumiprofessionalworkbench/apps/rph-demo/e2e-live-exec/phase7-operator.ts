@@ -92,6 +92,9 @@ import {
 	// ⭐⭐ L17b2 (D82; §18) — the loop's press bounds, from the Historian's time bound the boot recorded.
 	phase7AssuranceStageMs,
 	phase7HistorianAgainMs,
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 38 (the lead's ruling N9 (b); `REG-F-622`) — the cap the lane holds a wait under, which the paid boot
+	// holds those press bounds to.
+	PHASE7_TIMEOUT_CEILING_MS,
 	PHASE7_NEGATIVE_CONTROL_RESERVE,
 	PHASE7_INTROSPECT_MS,
 	PHASE7_PAID_LIMIT,
@@ -465,14 +468,17 @@ function allowanceRefusal(
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — the lead's ruling 6 (C), with rulings 2 (A) and 16 (§15.3 (7), accepted at §16; §18 (6)) — WHY A PAID RUN MAY
  * NOT GO ON FOR ITS JUDGE: the Historian, which judges a unit its declared reviews reject (D73, D86), could not run in it — and a paid run that cannot run
- * its judge must not find that out at its first rejection. Each refusal names what was found, in the product's own words, read by the product's own
- * readers (`src/lib/server/tools/devin-historian.ts`), never a second wording of either rule:
+ * its judge must not find that out at its first rejection. ~~Each refusal names~~ ⭐ Each of its first two refusals names what was found, in the product's
+ * own words, read by the product's own readers (`src/lib/server/tools/devin-historian.ts`), never a second wording of either rule:
  *   · its time bound as the server was handed it (the overlay's `JPWB_HISTORIAN_CALL_MS`, required, with no default) not one the product takes
  *     (`historianCallBound`: unset — `HISTORIAN_BOUND_UNSET`, "its time bound is not set: design D84 measures it" — not a positive whole number of
  *     milliseconds, or above Node's largest timer);
  *   · devin's version, as the readiness read it, not the one whose tools were measured (~~`historianVersionRefusal`~~ ⭐ `historianVersionRefusalOf`, L17b4
  *     §15.5 (b), from the version the record keeps and the reply's length — naming both versions, or the reply's length where it holds none) — read only
  *     where `devin --version` exited 0: one that failed is refused once, by the readiness, naming that failure, never a second time (§18 (6)).
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 38 (the lead's rulings C6 (a) and N9 (b), 2026-12-08; `REG-F-670`; `REG-F-622`) — and a third, the lane's
+ * own rule, worded here: a time bound the product takes whose wait the lane would arm past its cap (`stageWaitPastTheCap`), refused once, naming the
+ * value as handed, the round's stage's wait and the cap. One the product does not take is refused once, by the first, and never by this.
  * ⚠ A reviewer that is not devin is refused at every boot already (`reviewerUnderTest`). A dry run is refused for none of these: it makes no paid call.
  */
 function historianRefusals(paid: boolean, overlay: Overlay, readiness: Readiness | null): string[] {
@@ -489,10 +495,35 @@ function historianRefusals(paid: boolean, overlay: Overlay, readiness: Readiness
 			: historianVersionRefusalOf({ version: readiness.devinVersion.version ?? undefined, length: readiness.devinVersion.stdoutLength });
 	const cannot = 'the Historian could not run in this paid run, so a unit its declared reviews reject could not be judged (L17b2 ruling 6 (C)): ';
 	const handedAs = handed === null ? `no ${HISTORIAN_CALL_MS_VARIABLE}` : `${HISTORIAN_CALL_MS_VARIABLE}=${JSON.stringify(handed)}`;
+	// ⭐⭐ L17c-1 — row 38 — read only where the product takes the bound: the lane's waits are computed from that bound alone.
+	const stageWait = bound.ok ? stageWaitPastTheCap(bound.ms) : null;
 	return [
 		...(bound.ok ? [] : [`${cannot}the server was handed ${handedAs} — ${bound.why}`]),
+		...(stageWait === null
+			? []
+			: [
+					`${cannot}the server was handed ${handedAs} — the lane would wait ${stageWait} ms for the round’s assurance stage (phase7AssuranceStageMs), ` +
+						`past the cap of ${PHASE7_TIMEOUT_CEILING_MS} ms it holds a wait under (PHASE7_TIMEOUT_CEILING_MS), one second below Node’s largest timer, ` +
+						'past which a timer is set to 1 ms and fires at once (REG-F-622; REG-F-670)'
+				]),
 		...(version === undefined ? [] : [`${cannot}${version}`])
 	];
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 38 (the lead's rulings C6 (a) and N9 (b), 2026-12-08; `REG-F-670`; `REG-F-622`) — THE ROUND'S STAGE'S WAIT
+ * FOR A HISTORIAN TIME BOUND `ms` THE PRODUCT TAKES, WHERE A WAIT THE LANE ARMS FOR THE HISTORIAN WOULD PASS ITS CAP; null where neither would. Each wait
+ * is the lane's own, by the one definition it waits by (`loopRound`): the round's assurance stage's, `phase7AssuranceStageMs`, and the Historian asked
+ * again's, `phase7HistorianAgainMs` — so the waits and this check share one definition each. The cap is `PHASE7_TIMEOUT_CEILING_MS`, the one the lane
+ * holds its timeout under (`REG-F-622`). The stage's wait is the longer by those definitions — the writer's call and a second helper turn beside the
+ * re-ask's terms — so where either passes the cap, it does, and it is the wait the refusal names. ⚠ The check holds only where a wait is armed with no
+ * further term (design D82, as amended 2026-12-08).
+ */
+function stageWaitPastTheCap(ms: number): number | null {
+	const stage = phase7AssuranceStageMs(ms);
+	return stage > PHASE7_TIMEOUT_CEILING_MS || phase7HistorianAgainMs(ms) > PHASE7_TIMEOUT_CEILING_MS
+		? stage
+		: null;
 }
 
 /**
@@ -605,6 +636,28 @@ export function writeRunRecord(paths: LanePaths, record: RunRecord): void {
 /** `lane/actions/<NN>-<slug>-<action>.json`. */
 export const actionFile = (paths: LanePaths, unit: ArchiveUnit, action: string): string =>
 	join(paths.actions, `${archiveName(unit.order, unit.slug)}-${action}.json`);
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4 (`REG-F-677`, as restated 2026-11-21: "the lane keeps each press it pays for"; the lead's decision,
+ * `l17c/l17c-facts.md` §7.1 (1)) — WHERE ONE PRESS OF AN ACT ON A UNIT IS KEPT, PICKED BEFORE IT IS WRITTEN: the first name not yet written in the
+ * actions folder, in order — the plain name (`actionFile`), then `<NN>-<slug>-<action>-2.json`, `-3`, and so on — and the press's number, null for the
+ * plain name. `action` carries its round's suffix (`roundSuffix`), so a press is numbered among the presses of one act in one round on one unit. The
+ * name rests on what the folder holds, never on what the lane remembers: a lane started over a folder that already holds presses (D79's continued run)
+ * numbers on from them. ⛔ Never picked by catching `EEXIST`: `writeOnce` still refuses a file written before, so a name taken between the pick and the
+ * write is refused, never written over. Every unit writer keeps its press through it (`keepPress`).
+ */
+export function pressFile(
+	paths: LanePaths,
+	unit: ArchiveUnit,
+	action: string
+): { readonly file: string; readonly press: number | null } {
+	const plain = actionFile(paths, unit, action);
+	if (!existsSync(plain)) return { file: plain, press: null };
+	for (let press = 2; ; press += 1) {
+		const file = actionFile(paths, unit, `${action}-${press}`);
+		if (!existsSync(file)) return { file, press };
+	}
+}
 
 // ── THE RUN RECORD ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1953,7 +2006,9 @@ export const AFTER_RERUN = 'AfterRerun';
  * ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — D82 (§18 (5); §17.13 (5)) — WRITE-ONCE ACROSS ROUNDS: the suffix of the action files of a unit's sign-off after the
  * n-th re-run of its work — none for its first (today's names), `AfterRerun` after the first re-run (D71's `AFTER_RERUN`, which the run report reads),
  * and `AfterRerun<n>` after the n-th — so a later round's files never collide with an earlier one's (`writeOnce` refuses a file written before), and
- * every act of every round is kept. ⚠ The run report's audit reads the first two (`AFTER_RERUN_SUFFIX`); a later round's are design D81's to read.
+ * every act of every round is kept. ~~⚠ The run report's audit reads the first two (`AFTER_RERUN_SUFFIX`); a later round's are design D81's to read.~~
+ * ⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 31 (design D81): the run report's audit reads every round's, each act's round from its record's `action`
+ * (`roundOf`, `scripts/phase7/run-report-core.ts`). ⭐ And row 4: a later press of one act in one round is kept under a name of its own (`pressFile`).
  */
 export function roundSuffix(n: number): string {
 	if (n === 0) return '';
@@ -1986,6 +2041,19 @@ export const actionRecordOf = (unit: RunUnit, action: string, o: ActionOutcome) 
 	rawBody: o.rawBody,
 	decoded: o.decoded
 });
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4 (`REG-F-677`, as restated 2026-11-21; the lead's decision, `l17c/l17c-facts.md` §7.1 (1)) — ONE PRESS
+ * OF `action` ON `unit`, KEPT: its record (`actionRecordOf`) written once (`writeOnce`) under the name `pressFile` picks before the write. The first
+ * press's file and record are byte for byte as before, with no `press`; the k-th (k ≥ 2) of one act in one round on one unit is `…-<k>.json`, its
+ * record's `action` the same, and `press: k` after its other fields. So a press the lane paid for is never refused as written before, and the run
+ * never ends `lane-error` for it. The one writer of every unit's action files: Begin & Execute, the recovery acts, each act of a sign-off's round.
+ */
+function keepPress(paths: LanePaths, unit: RunUnit, action: string, o: ActionOutcome): void {
+	const { file, press } = pressFile(paths, unit, action);
+	const record = actionRecordOf(unit, action, o);
+	writeOnce(file, press === null ? record : { ...record, press });
+}
 
 // ── ⭐⭐ `JAN-EXEC` Phase 7 completion programme, E3 — HALF B: THE PWA AUTHORED THROUGH THE PAGE ─────────────────────────
 // (`docs/_working/DESIGN-phase-7-completion.md` §4 C1 to C4, C6; `REG-D-109`, `REG-D-110` (4); `REG-F-506`'s remedy 1.)
@@ -3001,7 +3069,7 @@ export async function runTheLane(r: {
 			planBefore: string | null
 		): Promise<RunEnd | null> => {
 			const outcome = await hands.recover(unit, act);
-			writeOnce(actionFile(lane, unit, act), actionRecordOf(unit, act, outcome));
+			keepPress(lane, unit, act, outcome);
 			reached.end = unansweredEnd(unit.title, outcome, act);
 			const answered = reached.end === null;
 			// ⛔ E12's polish (the confirm's F1 residue, its general form) — THE ACT IS KEPT BEFORE THE STORE IS READ, as `run` keeps
@@ -3111,10 +3179,7 @@ export async function runTheLane(r: {
 		/** Begin & Execute on `unit`, then its state and its archive; the end it reached, if it reached one. */
 		const run = async (unit: RunUnit): Promise<RunEnd | null> => {
 			const outcome = await hands.beginExecute(unit);
-			writeOnce(
-				actionFile(lane, unit, 'beginExecute'),
-				actionRecordOf(unit, 'beginExecute', outcome)
-			);
+			keepPress(lane, unit, 'beginExecute', outcome);
 			unit.beginExecute = {
 				status: outcome.status,
 				envelopeType: outcome.envelopeType,
@@ -3246,10 +3311,7 @@ export async function runTheLane(r: {
 			round: SignOffRound
 		): Promise<{ act: SignOffAct; refused: SignOffRecord['refused'] }> => {
 			const green = await hands.markSatisfied(unit);
-			writeOnce(
-				actionFile(lane, unit, `markSatisfied${round.suffix}`),
-				actionRecordOf(unit, `markSatisfied${round.suffix}`, green)
-			);
+			keepPress(lane, unit, `markSatisfied${round.suffix}`, green);
 			reached.end = unansweredEnd(unit.title, green, 'Mark Satisfied');
 			const refused: SignOffRecord['refused'] =
 				green.envelopeType === 'success' ? null : { act: 'Mark Satisfied', reason: refusalOf(green) };
@@ -3272,10 +3334,7 @@ export async function runTheLane(r: {
 			}
 			const assured = await hands.recordAssurance(unit, pressMs);
 			if (assured === null) return { ...none, offered: false, limitCheck: check };
-			writeOnce(
-				actionFile(lane, unit, `recordAssurance${round.suffix}`),
-				actionRecordOf(unit, `recordAssurance${round.suffix}`, assured)
-			);
+			keepPress(lane, unit, `recordAssurance${round.suffix}`, assured);
 			const refusedAssurance = { act: 'Record Assurance' as const, reason: refusalOf(assured) };
 			/** ⭐ E12's polish — the sign-off as it stands with Record Assurance: kept on the unit before each store read after it. */
 			const assuredRecord = (act: SignOffAct): SignOffRecord => ({
@@ -3313,10 +3372,7 @@ export async function runTheLane(r: {
 			const rerunCheck = rerun.check;
 			if (!rerunCheck.allowed) return { ...asRefused, rerunLimitCheck: rerunCheck, notPressed: overLimit(rerunCheck) };
 			const again = await hands.rerunDeclared(unit, rerun.pressMs);
-			writeOnce(
-				actionFile(lane, unit, `rerunDeclaredReviews${round.suffix}`),
-				actionRecordOf(unit, `rerunDeclaredReviews${round.suffix}`, again)
-			);
+			keepPress(lane, unit, `rerunDeclaredReviews${round.suffix}`, again);
 			/** ⭐ E12's polish — and as it stands with the rule's re-run: kept on the unit before each store read after it. */
 			const rerunRecord = (act: SignOffAct): SignOffRecord => ({
 				...asRefused,
@@ -3366,7 +3422,8 @@ export async function runTheLane(r: {
 		 * first, its worst case counted (refused: nothing pressed, its note recorded, and the run ends `paid-limit` by `limitStopped`); the press, waited for
 		 * the bound its caller computed; kept before the store is read (`actOf`), its action file the round's own (`<action><suffix>`). Answered with success,
 		 * the page is loaded afresh, as the rule's reads are; refused, or with no answer, the round stops there, the refusal standing (its act's name the
-		 * page's), and an act with no answer sets the run's end (D4).
+		 * page's), and an act with no answer sets the run's end (D4). ⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4 (`REG-F-677`, as restated 2026-11-21) — and
+		 * a later press of one act in the round, the Historian asked again a second time, kept under a name of its own, `<action><suffix>-<k>` (`keepPress`).
 		 */
 		const loopPress = async (
 			unit: RunUnit,
@@ -3382,7 +3439,7 @@ export async function runTheLane(r: {
 					rec: { ...before, ...p.fields(check), notPressed: `the limit: ${check.total} of ${check.limit} reviewer calls, ${p.countedNote} counted (D8; REG-D-135 (4); D82)` }
 				};
 			const outcome = await p.press();
-			writeOnce(actionFile(lane, unit, `${p.action}${round.suffix}`), actionRecordOf(unit, `${p.action}${round.suffix}`, outcome));
+			keepPress(lane, unit, `${p.action}${round.suffix}`, outcome);
 			const pressed = (act: SignOffAct): SignOffRecord => ({
 				...before,
 				...p.fields(check, act),
@@ -3403,7 +3460,7 @@ export async function runTheLane(r: {
 		 */
 		const sendBack = async (unit: RunUnit, before: SignOffRecord, round: SignOffRound, target: SendBackOption): Promise<SignOffRecord> => {
 			const sent = await hands.sendWorkBack(unit, target.id);
-			writeOnce(actionFile(lane, unit, `sendWorkBack${round.suffix}`), actionRecordOf(unit, `sendWorkBack${round.suffix}`, sent));
+			keepPress(lane, unit, `sendWorkBack${round.suffix}`, sent);
 			const withSent = (act: SignOffAct): SignOffRecord => ({
 				...before,
 				sendBack: { targetId: target.id, targetTitle: target.title, act },
@@ -3503,10 +3560,7 @@ export async function runTheLane(r: {
 					notPressed: `the limit: ${check.total} of ${check.limit} reviewer calls, the re-run's whole press counted (D8; REG-D-135 (4); REG-D-163 (2))`
 				};
 			const again = await hands.rerunRejectedWork(unit);
-			writeOnce(
-				actionFile(lane, unit, `rerunRejectedWork${round.suffix}`),
-				actionRecordOf(unit, `rerunRejectedWork${round.suffix}`, again)
-			);
+			keepPress(lane, unit, `rerunRejectedWork${round.suffix}`, again);
 			const pressedRecord = (act: SignOffAct): SignOffRecord => ({
 				...asRefused,
 				rejectedRerunLimitCheck: check,

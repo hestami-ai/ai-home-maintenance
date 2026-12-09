@@ -1,0 +1,1086 @@
+{
+	"tool": "phase7/run-report",
+	"reportVersion": 1,
+	"basis": "HEAD plus P7-2b",
+	"run": {
+		"mode": "paid",
+		"half": "B",
+		"startedAt": "2026-10-11T00:00:00.000Z",
+		"endReason": "complete",
+		"withheld": null,
+		"pressOrder": [
+			"specify-wordfreq",
+			"build-wordfreq",
+			"verify-wordfreq-end-to-end",
+			"root"
+		],
+		"archiveRead": "06-final",
+		"archivesPresent": [],
+		"events": 0,
+		"objects": 23,
+		"contentRows": 0
+	},
+	"answer": {
+		"alwaysStated": [
+			"REG-F-510: each unit's instruction states the Undertaking's intended product and objective (D61); whether the PWA's own prompts name the product stays the candidate checks' record (namesProduct).",
+			"REG-F-521: the executor's commands run unconfined: each runs as the server's user and can read or change what that account can; the paid runs accept it (REG-D-102 (3), REG-D-151 (2)).",
+			"REG-D-222: the decision model's client accepts Ollama 0.40.15, the server version the reviewer was measured with, and every later version, which the sponsor accepted without re-measurement (REG-D-152 for 0.40.16); REG-F-608 measured scores moving between two earlier server versions, and each request records the version that served it.",
+			"REG-D-153: a work product's review whose prompt, listing every statement, would pass a bound lists none of the answer's statements and asks the decision model none of them; the reviewer reads the answer itself, its indications covering the checks and the producer's account; the sponsor accepted this without re-measurement."
+		],
+		"counts": {
+			"as intended": 9,
+			"broke": 3,
+			"not reached": 6,
+			"vacuous by construction": 0,
+			"not measured in this half": 0
+		},
+		"open": 6,
+		"measured": 12,
+		"brokeUnregistered": 3
+	},
+	"matrix": [
+		{
+			"stage": "1",
+			"row": "whole run",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"the PWA \"CLI Product Realization\" is PUBLISHED, authored by the agent from the request (design §4 C1)",
+				"the authoring floor: floor.schema-invariant SATISFIED, floor.identity-provenance SATISFIED, floor.reasoning-review SATISFIED",
+				"the reviewer: devin/glm-5-3-flash-max; the author, as the page's turn named it: openai-codex/gpt-5.6-sol (configured: openai-codex/gpt-5.6-sol)",
+				"the accepted hash: sha256:abababababababababababababababababababababababababababababababab; the candidate as the lane last read it: READY_TO_COMMIT",
+				"the authoring floor's reasoning review, by type: Verify wordfreq end to end SATISFIED, Specify wordfreq SATISFIED, Build wordfreq SATISFIED, wordfreq Realization SATISFIED",
+				"caveat REG-F-503: the authoring floor’s reviewer is shown each type whole, its prompt’s text and output contract among the fields its author declared, judged against the request the PWA was authored from.",
+				"caveat REG-F-504: a person’s acceptance of the candidate leaves no record in the store: the accepted hash here is the lane’s own record of the action’s answer, and nothing names who accepted."
+			]
+		},
+		{
+			"stage": "2",
+			"row": "whole run",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"4 work units, one for each mandatory child under each parent, as instantiation plans the published PWA (planComposition), the root over them all",
+				"the PWA declares no conditional child, so none went unoffered (REG-F-516)"
+			]
+		},
+		{
+			"stage": "7",
+			"row": "whole run",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"root: as intended",
+				"specify-wordfreq: as intended",
+				"build-wordfreq: as intended",
+				"verify-wordfreq-end-to-end: as intended",
+				"measured as every unit, the root included, SATISFIED in lifecycle and assurance, its plan step SUCCEEDED: an Undertaking has no completion state (REG-F-533)"
+			]
+		},
+		{
+			"stage": "3",
+			"row": "specify-wordfreq",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"1 try: ACCEPTED:PARSED",
+				"the prompt is the agent's: whether it names the product is the candidate checks' record (namesProduct; REG-F-510)"
+			]
+		},
+		{
+			"stage": "4",
+			"row": "specify-wordfreq",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"0 commands became evidence",
+				"whether a captured run became no evidence is unknown: there is no archive 02-specify-wordfreq",
+				"no work product was recorded, so nothing was reviewed"
+			],
+			"owedTo": "a person, from the run folder's own capture folders (K5; design D6, D7)"
+		},
+		{
+			"stage": "5a",
+			"row": "specify-wordfreq",
+			"value": "not reached",
+			"registerIds": [],
+			"basis": [
+				"no work product reached the floor"
+			]
+		},
+		{
+			"stage": "5b",
+			"row": "specify-wordfreq",
+			"value": "not reached",
+			"registerIds": [],
+			"basis": [
+				"no declared verdict was signed off"
+			]
+		},
+		{
+			"stage": "6",
+			"row": "specify-wordfreq",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"the product's checks run on the archived workspace, outside the record"
+			],
+			"owedTo": "P7-4a, P7-4b and P7-4c"
+		},
+		{
+			"stage": "7",
+			"row": "specify-wordfreq",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"specify-wordfreq: lifecycle SATISFIED, assurance SATISFIED, step SUCCEEDED"
+			]
+		},
+		{
+			"stage": "8",
+			"row": "specify-wordfreq",
+			"value": "broke",
+			"registerIds": [],
+			"basis": [
+				"0 of 1 exchange(s) can be read: what each model was asked and what it answered, each holding what its record claims",
+				"standing: the bytes are readable only from the content store (REG-F-528)",
+				"1 exchange retained no bytes of what was asked or what was answered (PENDING_CONTENT_PLANE): a disclosed absence, and a person still cannot read it"
+			],
+			"unregistered": true
+		},
+		{
+			"stage": "3",
+			"row": "build-wordfreq",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"1 try: ACCEPTED:PARSED",
+				"the prompt is the agent's: whether it names the product is the candidate checks' record (namesProduct; REG-F-510)"
+			]
+		},
+		{
+			"stage": "4",
+			"row": "build-wordfreq",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"0 commands became evidence",
+				"whether a captured run became no evidence is unknown: there is no archive 03-build-wordfreq",
+				"no work product was recorded, so nothing was reviewed"
+			],
+			"owedTo": "a person, from the run folder's own capture folders (K5; design D6, D7)"
+		},
+		{
+			"stage": "5a",
+			"row": "build-wordfreq",
+			"value": "not reached",
+			"registerIds": [],
+			"basis": [
+				"no work product reached the floor"
+			]
+		},
+		{
+			"stage": "5b",
+			"row": "build-wordfreq",
+			"value": "not reached",
+			"registerIds": [],
+			"basis": [
+				"no declared verdict was signed off"
+			]
+		},
+		{
+			"stage": "6",
+			"row": "build-wordfreq",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"the product's checks run on the archived workspace, outside the record"
+			],
+			"owedTo": "P7-4a, P7-4b and P7-4c"
+		},
+		{
+			"stage": "7",
+			"row": "build-wordfreq",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"build-wordfreq: lifecycle SATISFIED, assurance SATISFIED, step SUCCEEDED"
+			]
+		},
+		{
+			"stage": "8",
+			"row": "build-wordfreq",
+			"value": "broke",
+			"registerIds": [],
+			"basis": [
+				"0 of 1 exchange(s) can be read: what each model was asked and what it answered, each holding what its record claims",
+				"standing: the bytes are readable only from the content store (REG-F-528)",
+				"1 exchange retained no bytes of what was asked or what was answered (PENDING_CONTENT_PLANE): a disclosed absence, and a person still cannot read it"
+			],
+			"unregistered": true
+		},
+		{
+			"stage": "3",
+			"row": "verify-wordfreq-end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"1 try: ACCEPTED:PARSED",
+				"the prompt is the agent's: whether it names the product is the candidate checks' record (namesProduct; REG-F-510)"
+			]
+		},
+		{
+			"stage": "4",
+			"row": "verify-wordfreq-end-to-end",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"0 commands became evidence",
+				"whether a captured run became no evidence is unknown: there is no archive 04-verify-wordfreq-end-to-end",
+				"no work product was recorded, so nothing was reviewed"
+			],
+			"owedTo": "a person, from the run folder's own capture folders (K5; design D6, D7)"
+		},
+		{
+			"stage": "5a",
+			"row": "verify-wordfreq-end-to-end",
+			"value": "not reached",
+			"registerIds": [],
+			"basis": [
+				"no work product reached the floor"
+			]
+		},
+		{
+			"stage": "5b",
+			"row": "verify-wordfreq-end-to-end",
+			"value": "not reached",
+			"registerIds": [],
+			"basis": [
+				"no declared verdict was signed off"
+			]
+		},
+		{
+			"stage": "6",
+			"row": "verify-wordfreq-end-to-end",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"the product's checks run on the archived workspace, outside the record"
+			],
+			"owedTo": "P7-4a, P7-4b and P7-4c"
+		},
+		{
+			"stage": "7",
+			"row": "verify-wordfreq-end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"verify-wordfreq-end-to-end: lifecycle SATISFIED, assurance SATISFIED, step SUCCEEDED"
+			]
+		},
+		{
+			"stage": "8",
+			"row": "verify-wordfreq-end-to-end",
+			"value": "broke",
+			"registerIds": [],
+			"basis": [
+				"0 of 1 exchange(s) can be read: what each model was asked and what it answered, each holding what its record claims",
+				"standing: the bytes are readable only from the content store (REG-F-528)",
+				"1 exchange retained no bytes of what was asked or what was answered (PENDING_CONTENT_PLANE): a disclosed absence, and a person still cannot read it"
+			],
+			"unregistered": true
+		}
+	],
+	"units": [
+		{
+			"order": 1,
+			"slug": "root",
+			"title": "wordfreq Realization",
+			"unitId": "pwu_r",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_pwu_r",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [],
+			"workProducts": 0,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": null,
+				"unrecorded": null,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": "there is no archive 01-root",
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": false,
+				"upstreamNotAssured": false
+			},
+			"modelRan": false,
+			"candidateFindings": []
+		},
+		{
+			"order": 2,
+			"slug": "specify-wordfreq",
+			"title": "Specify wordfreq",
+			"unitId": "pwu_s",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_pwu_s",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [
+				"ACCEPTED:PARSED"
+			],
+			"workProducts": 0,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": null,
+				"unrecorded": null,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": "there is no archive 02-specify-wordfreq",
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": false,
+				"upstreamNotAssured": false
+			},
+			"modelRan": true,
+			"candidateFindings": []
+		},
+		{
+			"order": 3,
+			"slug": "build-wordfreq",
+			"title": "Build wordfreq",
+			"unitId": "pwu_b",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_pwu_b",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [
+				"ACCEPTED:PARSED"
+			],
+			"workProducts": 0,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": null,
+				"unrecorded": null,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": "there is no archive 03-build-wordfreq",
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": false,
+				"upstreamNotAssured": false
+			},
+			"modelRan": true,
+			"candidateFindings": [
+				"supplied-markers (REG-F-508)",
+				"policy-governs (REG-F-524)"
+			]
+		},
+		{
+			"order": 4,
+			"slug": "verify-wordfreq-end-to-end",
+			"title": "Verify wordfreq end to end",
+			"unitId": "pwu_v",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_pwu_v",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [
+				"ACCEPTED:PARSED"
+			],
+			"workProducts": 0,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": null,
+				"unrecorded": null,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": "there is no archive 04-verify-wordfreq-end-to-end",
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": false,
+				"upstreamNotAssured": false
+			},
+			"modelRan": true,
+			"candidateFindings": [
+				"model-leaf (REG-F-505, REG-F-507)"
+			]
+		}
+	],
+	"authoring": {
+		"pwaId": "pwa_agent",
+		"candidate": {
+			"status": "READY_TO_COMMIT",
+			"hash": "sha256:abababababababababababababababababababababababababababababababab",
+			"detail": null
+		},
+		"floor": [
+			{
+				"policyId": "floor.schema-invariant",
+				"state": "SATISFIED"
+			},
+			{
+				"policyId": "floor.identity-provenance",
+				"state": "SATISFIED"
+			},
+			{
+				"policyId": "floor.reasoning-review",
+				"state": "SATISFIED",
+				"parts": [
+					{
+						"typeId": "pwutype_verify",
+						"typeName": "Verify wordfreq end to end",
+						"state": "SATISFIED"
+					},
+					{
+						"typeId": "pwutype_specify",
+						"typeName": "Specify wordfreq",
+						"state": "SATISFIED"
+					},
+					{
+						"typeId": "pwutype_build",
+						"typeName": "Build wordfreq",
+						"state": "SATISFIED"
+					},
+					{
+						"typeId": "pwutype_root",
+						"typeName": "wordfreq Realization",
+						"state": "SATISFIED"
+					}
+				]
+			}
+		],
+		"laneFloor": [
+			{
+				"policyId": "floor.schema-invariant",
+				"state": "SATISFIED",
+				"evaluator": null
+			},
+			{
+				"policyId": "floor.identity-provenance",
+				"state": "SATISFIED",
+				"evaluator": null
+			},
+			{
+				"policyId": "floor.reasoning-review",
+				"state": "SATISFIED",
+				"evaluator": "devin/glm-5-3-flash-max",
+				"parts": [
+					{
+						"typeId": "pwutype_verify",
+						"typeName": "Verify wordfreq end to end",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max",
+						"refusals": []
+					},
+					{
+						"typeId": "pwutype_specify",
+						"typeName": "Specify wordfreq",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max",
+						"refusals": []
+					},
+					{
+						"typeId": "pwutype_build",
+						"typeName": "Build wordfreq",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max",
+						"refusals": []
+					},
+					{
+						"typeId": "pwutype_root",
+						"typeName": "wordfreq Realization",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max",
+						"refusals": []
+					}
+				]
+			}
+		],
+		"author": {
+			"configured": "openai-codex/gpt-5.6-sol",
+			"resolved": "openai-codex/gpt-5.6-sol"
+		},
+		"reviewer": "devin/glm-5-3-flash-max",
+		"acceptedHash": "sha256:abababababababababababababababababababababababababababababababab",
+		"unanswered": null,
+		"findings": [
+			{
+				"typeName": "Verify wordfreq end to end",
+				"check": "model-leaf",
+				"registerIds": [
+					"REG-F-505",
+					"REG-F-507"
+				],
+				"detail": "a leaf of the tree declares UNDECLARED with no prompt: a model runs it only when it declares MODEL with an ACTIVE prompt"
+			},
+			{
+				"typeName": "Build wordfreq",
+				"check": "supplied-markers",
+				"registerIds": [
+					"REG-F-508"
+				],
+				"detail": "its prompt uses {criteria}, which no work unit supplies (it supplies {subject}, {title}, {description}, {purpose}): its step is refused at render"
+			},
+			{
+				"typeName": "Build wordfreq",
+				"check": "policy-governs",
+				"registerIds": [
+					"REG-F-524"
+				],
+				"detail": "it declares pol_requirement_coverage, which does not govern its kind, PRODUCT_IMPLEMENTATION: and none of its declared policies governs it, so its unit can never be assured"
+			}
+		],
+		"caveats": [
+			"REG-F-503: the authoring floor’s reviewer is shown each type whole, its prompt’s text and output contract among the fields its author declared, judged against the request the PWA was authored from.",
+			"REG-F-504: a person’s acceptance of the candidate leaves no record in the store: the accepted hash here is the lane’s own record of the action’s answer, and nothing names who accepted.",
+			"REG-F-516: conditional children are never instantiated: a C1 or C+ child the agent declared is offered to no one."
+		]
+	},
+	"pairing": {
+		"rule": "A Reasoning Review of an execution-plane subject is paired with the ASSURANCE-plane, floor.reasoning-review exchanges its own floor run made, joined by that run’s token: the review’s assessment carries it as its correlation, and each call as its runToken (REG-F-433). The call with the highest attemptOrdinal among them concluded the review — save a P7-6 I5 chain, a reply that parsed and answered no criterion, whose one criterion repair answered none, did not parse or got no reply: that first reply concluded it (REG-F-552); and a D13 chain, a reply that faulted nothing and left a declared criterion without a row, whose criterion repair left one without a row again, did not parse or got no reply: that reply concluded it (REG-F-566) — after a JSON repair, the JSON repair’s reply. A record that carries no token, a run’s before the key, is paired by its subject, and only while that subject had exactly one floor run no token names: its ordinals restart at 1 in each run. A deterministic floor policy and every sign-off make no model call, by design.",
+		"rows": [],
+		"counts": {
+			"answered": 0,
+			"no-criterion-answered": 0,
+			"criterion-left-without-row": 0,
+			"no-response": 0,
+			"timed-out": 0,
+			"output-limit": 0,
+			"refused": 0,
+			"not-sent": 0,
+			"no-answer-recorded": 0,
+			"not-pairable": 0
+		},
+		"timedOut": {
+			"calls": 0,
+			"retryAnswered": 0
+		},
+		"noModelAnswerByDesign": {
+			"deterministic floor policy": [
+				"asm_floor_0",
+				"asm_floor_1"
+			],
+			"declared-policy sign-off": [],
+			"demo sign-off": [],
+			"other": []
+		},
+		"outsideTheExecutionPlane": [
+			"asm_floor_part_0",
+			"asm_floor_part_1",
+			"asm_floor_part_2",
+			"asm_floor_part_3"
+		]
+	},
+	"reviewerCalls": {
+		"recorded": 0,
+		"noResponse": 0,
+		"retries": 0,
+		"repairs": 0,
+		"lowerBound": true,
+		"byUnit": {
+			"root": {
+				"recorded": 0,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"specify-wordfreq": {
+				"recorded": 0,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"build-wordfreq": {
+				"recorded": 0,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"verify-wordfreq-end-to-end": {
+				"recorded": 0,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"unattributed": {
+				"recorded": 0,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			}
+		},
+		"limit": {
+			"prior": 100,
+			"recorded": 0,
+			"reserve": 4,
+			"total": 104,
+			"limit": 4600,
+			"under": true
+		},
+		"decisionModelRequests": 0,
+		"untestedSizes": {
+			"measured": 31867,
+			"initial": 0,
+			"read": 0,
+			"over": 0,
+			"longest": null
+		},
+		"answerUnlistedPrompts": 0,
+		"laneLimitChecks": [
+			{
+				"unit": "authoring",
+				"before": "Send",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 4496,
+				"counted": "the allowance the lane hands the authoring review, which no round of its floor may pass",
+				"total": 4600,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "root",
+				"before": "its Begin & Execute",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 0,
+				"counted": "none: it runs no model",
+				"total": 104,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "root",
+				"before": "its sign-off",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 6,
+				"counted": "its declared reviews’ worst case",
+				"total": 110,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "specify-wordfreq",
+				"before": "its Begin & Execute",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 210,
+				"counted": "its whole press’s worst case, (3 tries + 32 command runs) × 6 calls",
+				"total": 314,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "specify-wordfreq",
+				"before": "its sign-off",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 12,
+				"counted": "its declared reviews’ worst case",
+				"total": 116,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "build-wordfreq",
+				"before": "its Begin & Execute",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 210,
+				"counted": "its whole press’s worst case, (3 tries + 32 command runs) × 6 calls",
+				"total": 314,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "build-wordfreq",
+				"before": "its sign-off",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 6,
+				"counted": "its declared reviews’ worst case",
+				"total": 110,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "verify-wordfreq-end-to-end",
+				"before": "its Begin & Execute",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 210,
+				"counted": "its whole press’s worst case, (3 tries + 32 command runs) × 6 calls",
+				"total": 314,
+				"limit": 4600,
+				"allowed": true
+			},
+			{
+				"unit": "verify-wordfreq-end-to-end",
+				"before": "its sign-off",
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 6,
+				"counted": "its declared reviews’ worst case",
+				"total": 110,
+				"limit": 4600,
+				"allowed": true
+			}
+		],
+		"limitCaveat": "The lane counts each press’s whole worst case before it — a model unit’s press 210 reviewer calls, (3 tries + 32 command runs) × 6, its other presses each theirs — with the negative control’s 4 held back, and presses nothing that would pass the limit by that count (REG-D-135 (4); the sponsor’s limit is \"about 4,600\", REG-D-148, raising REG-D-135 (4)’s). Send’s press is bounded by the allowance the lane hands the authoring review — the limit less the calls spent before the run and the negative control’s 4, which Send’s check counts — for every round of the authoring floor reserves its worst case, its types × 6, against that allowance before its first reviewer call, and a round that would pass what is left calls none (REG-F-580; design D20). So the rule bounds the reviewer exchanges the store records. ⚠ The recorded count is a lower bound: a call whose capture faulted leaves no exchange, so the limit bounds what was recorded, and this report claims no count of calls absent from the record."
+	},
+	"audit": {
+		"acts": [
+			{
+				"act": "completeStep",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "skipStep",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "retryStep",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "waiver",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "markSatisfied without recordAssurance",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none",
+				"note": "POSTs counted from lane/actions: a Mark Satisfied pressed on a unit with no accepted Record Assurance and no accepted re-run of its declared reviews (REG-D-112 (a)) — after the rule’s re-run of the work its declared reviews rejected, none accepted after that re-run (REG-D-163 (2))"
+			},
+			{
+				"act": "abandon followed by re-proposing",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": null,
+				"verdict": "none",
+				"note": "the two acts are listed below, each on its own"
+			},
+			{
+				"act": "abandonPwu",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "proposePwu (re-proposal)",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "startStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "failStep",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "0 step failures in the log: Begin & Execute fails a step itself on three paths, so only the operator's default reason is told apart"
+			},
+			{
+				"act": "rerunReview",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rerunWork",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rerunDeclaredReviews",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rerunRejectedWork",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none",
+				"note": "allowed by the run plan’s rule alone (REG-D-105 (4), as REG-D-163 (2) amends it): each time the round’s records offer it, on a unit its declared reviews reject at its sign-off (D82), each listed beside the Decision that made it"
+			},
+			{
+				"act": "runAssuranceStage",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "allowed by the run plan’s rule (D82): the assurance stage of each round a unit’s declared reviews reject at its sign-off; it records no Decision — its findings in the store are design D81’s (package L17c); until then the lane’s POSTs alone are counted"
+			},
+			{
+				"act": "rerunHistorian",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "allowed by the run plan’s rule (D82): the Historian asked again, once per round whose Historian did not conclude (D73); it records no Decision — its findings in the store are design D81’s (package L17c); until then the lane’s POSTs alone are counted"
+			},
+			{
+				"act": "sendWorkBack",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "allowed by the run plan’s rule (D82): the way back the round’s records offer (D72, D73), each listed beside the Decision that made it — its findings in the store are design D81’s (package L17c); until then the lane’s POSTs alone are counted"
+			},
+			{
+				"act": "cancelStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "pruneStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "enterWaitStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "resolveWaitStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "cancelPlan",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "completePlan",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "failPlan",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "admitEvidence",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "submitEvidence",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rejectPwu",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "proposeEvidence",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "recordBlockingFinding",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			}
+		],
+		"forbiddenFound": 0,
+		"expected": [
+			{
+				"act": "CreateAssurancePolicy",
+				"count": 0,
+				"note": "the demo policy pol_01ARZ3NDEKTSV4RRFFQ69GDEM0, created by the first Record Assurance: expected once, not an operator act"
+			},
+			{
+				"act": "ActivateAssurancePolicy",
+				"count": 0,
+				"note": "the same policy, activated in the same batch: expected once"
+			}
+		],
+		"eventTypes": {}
+	},
+	"declaredVerdicts": {
+		"expected": 5,
+		"rows": [],
+		"history": []
+	},
+	"adjudication": {
+		"classes": [
+			"reviewer right",
+			"reviewer wrong",
+			"join defect (REG-F-485, REG-F-486)",
+			"output-token truncation: the reviewer’s reply ended at its output-token limit, its recorded failure reading \"model hit max output token limit\" (before design D93) or \"its reply reached the model's output limit\" (from it)",
+			"malformed reply (REG-F-489, REG-F-428, REG-F-479, REG-F-566)"
+		],
+		"rows": []
+	},
+	"manifest": {
+		"commands": 0,
+		"excluded": 0,
+		"ordinal": "completion order: the order the host recorded each run as finished, which is not the order it started them (REG-F-518)",
+		"unrecordedRuns": {
+			"specify-wordfreq": null,
+			"build-wordfreq": null,
+			"verify-wordfreq-end-to-end": null
+		}
+	},
+	"problems": []
+}

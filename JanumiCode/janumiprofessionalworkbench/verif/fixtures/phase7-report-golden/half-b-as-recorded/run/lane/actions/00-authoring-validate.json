@@ -1,0 +1,9 @@
+{
+	"action": "validate",
+	"status": 200,
+	"envelopeType": "success",
+	"rawBody": "{\"type\":\"success\",\"status\":200,\"data\":\"[{}]\"}",
+	"decoded": {},
+	"timedOutAfterMs": null,
+	"requestFailure": null
+}

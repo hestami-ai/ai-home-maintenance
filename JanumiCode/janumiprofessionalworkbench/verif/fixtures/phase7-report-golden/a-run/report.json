@@ -1,0 +1,1454 @@
+{
+	"tool": "phase7/run-report",
+	"reportVersion": 1,
+	"basis": "HEAD plus P7-2b",
+	"run": {
+		"mode": "paid",
+		"half": "A",
+		"startedAt": "2026-10-09T12:00:00.000Z",
+		"endReason": "complete",
+		"withheld": null,
+		"pressOrder": null,
+		"archiveRead": "06-final",
+		"archivesPresent": [
+			"01-root",
+			"02-requirements",
+			"03-design",
+			"04-implementation",
+			"05-end-to-end"
+		],
+		"events": 150,
+		"objects": 62,
+		"contentRows": 16
+	},
+	"answer": {
+		"alwaysStated": [
+			"REG-F-510: each unit's instruction states the Undertaking's intended product and objective (D61); whether the PWA's own prompts name the product stays the candidate checks' record (namesProduct).",
+			"REG-F-521: the executor's commands run unconfined: each runs as the server's user and can read or change what that account can; the paid runs accept it (REG-D-102 (3), REG-D-151 (2)).",
+			"REG-D-222: the decision model's client accepts Ollama 0.40.15, the server version the reviewer was measured with, and every later version, which the sponsor accepted without re-measurement (REG-D-152 for 0.40.16); REG-F-608 measured scores moving between two earlier server versions, and each request records the version that served it.",
+			"REG-D-153: a work product's review whose prompt, listing every statement, would pass a bound lists none of the answer's statements and asks the decision model none of them; the reviewer reads the answer itself, its indications covering the checks and the producer's account; the sponsor accepted this without re-measurement.",
+			"UNIT_PURPOSE framing: the declared reviews of a unit composed of others (root: 2) were made in it — the unit’s own purpose, judged over the work it and every unit below it produced (REG-D-111 (2)) — and no reviewer-qualification case measures it: every declared case is in the PRODUCING_PROMPT framing."
+		],
+		"counts": {
+			"as intended": 26,
+			"broke": 0,
+			"not reached": 0,
+			"vacuous by construction": 0,
+			"not measured in this half": 1
+		},
+		"open": 4,
+		"measured": 26,
+		"brokeUnregistered": 0
+	},
+	"matrix": [
+		{
+			"stage": "1",
+			"row": "whole run",
+			"value": "not measured in this half",
+			"registerIds": [],
+			"basis": [
+				"the PWA \"CLI Product Realization\" is PUBLISHED, typed by the operator",
+				"the authoring floor and the publish gate are half B (P7-7): half A authors no candidate"
+			]
+		},
+		{
+			"stage": "2",
+			"row": "whole run",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"five work units, one per mandatory type, the four phases children of the root",
+				"every child is M1, so the conditional children REG-F-516 names were never offered"
+			]
+		},
+		{
+			"stage": "7",
+			"row": "whole run",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"root: as intended",
+				"requirements: as intended",
+				"design: as intended",
+				"implementation: as intended",
+				"end-to-end: as intended",
+				"measured as every unit, the root included, SATISFIED in lifecycle and assurance, its plan step SUCCEEDED: an Undertaking has no completion state (REG-F-533)"
+			]
+		},
+		{
+			"stage": "3",
+			"row": "requirements",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"1 try: ACCEPTED:PARSED",
+				"the prompt names the product, as §3.3 records (REG-F-510)"
+			]
+		},
+		{
+			"stage": "4",
+			"row": "requirements",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"0 commands became evidence",
+				"1 review, each answered SATISFIED"
+			]
+		},
+		{
+			"stage": "5a",
+			"row": "requirements",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"the step SUCCEEDED and all 3 floor assessments are SATISFIED"
+			]
+		},
+		{
+			"stage": "5b",
+			"row": "requirements",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"2 declared verdicts, each with every criterion of its policy answered and its verdict the one its answers give (REG-D-110 (3))",
+				"verdicts: pol_requirement_coverage SATISFIED; pol_intent_preservation SATISFIED"
+			]
+		},
+		{
+			"stage": "6",
+			"row": "requirements",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"the product's checks run on the archived workspace, outside the record"
+			],
+			"owedTo": "P7-4a, P7-4b and P7-4c"
+		},
+		{
+			"stage": "7",
+			"row": "requirements",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"requirements: lifecycle SATISFIED, assurance SATISFIED, step SUCCEEDED"
+			]
+		},
+		{
+			"stage": "8",
+			"row": "requirements",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"2 of 2 exchange(s) can be read: what each model was asked and what it answered, each holding what its record claims",
+				"standing: the bytes are readable only from the content store (REG-F-528)"
+			]
+		},
+		{
+			"stage": "3",
+			"row": "design",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"1 try: ACCEPTED:PARSED",
+				"the prompt names the product, as §3.3 records (REG-F-510)"
+			]
+		},
+		{
+			"stage": "4",
+			"row": "design",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"0 commands became evidence",
+				"1 review, each answered SATISFIED"
+			]
+		},
+		{
+			"stage": "5a",
+			"row": "design",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"the step SUCCEEDED and all 3 floor assessments are SATISFIED"
+			]
+		},
+		{
+			"stage": "5b",
+			"row": "design",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"4 declared verdicts, each with every criterion of its policy answered and its verdict the one its answers give (REG-D-110 (3))",
+				"verdicts: pol_assumption_disclosure SATISFIED; pol_decomposition_coverage SATISFIED; pol_architecture_coverage SATISFIED; pol_intent_preservation SATISFIED"
+			]
+		},
+		{
+			"stage": "6",
+			"row": "design",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"the product's checks run on the archived workspace, outside the record"
+			],
+			"owedTo": "P7-4a, P7-4b and P7-4c"
+		},
+		{
+			"stage": "7",
+			"row": "design",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"design: lifecycle SATISFIED, assurance SATISFIED, step SUCCEEDED"
+			]
+		},
+		{
+			"stage": "8",
+			"row": "design",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"2 of 2 exchange(s) can be read: what each model was asked and what it answered, each holding what its record claims",
+				"standing: the bytes are readable only from the content store (REG-F-528)"
+			]
+		},
+		{
+			"stage": "3",
+			"row": "implementation",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"1 try: ACCEPTED:PARSED",
+				"the prompt names the product, as §3.3 records (REG-F-510)"
+			]
+		},
+		{
+			"stage": "4",
+			"row": "implementation",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"0 commands became evidence",
+				"1 review, each answered SATISFIED"
+			]
+		},
+		{
+			"stage": "5a",
+			"row": "implementation",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"the step SUCCEEDED and all 3 floor assessments are SATISFIED"
+			]
+		},
+		{
+			"stage": "5b",
+			"row": "implementation",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"3 declared verdicts, each with every criterion of its policy answered and its verdict the one its answers give (REG-D-110 (3))",
+				"verdicts: pol_assumption_disclosure SATISFIED; pol_test_adequacy SATISFIED; pol_intent_preservation SATISFIED"
+			]
+		},
+		{
+			"stage": "6",
+			"row": "implementation",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"the product's checks run on the archived workspace, outside the record"
+			],
+			"owedTo": "P7-4a, P7-4b and P7-4c"
+		},
+		{
+			"stage": "7",
+			"row": "implementation",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"implementation: lifecycle SATISFIED, assurance SATISFIED, step SUCCEEDED"
+			]
+		},
+		{
+			"stage": "8",
+			"row": "implementation",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"2 of 2 exchange(s) can be read: what each model was asked and what it answered, each holding what its record claims",
+				"standing: the bytes are readable only from the content store (REG-F-528)"
+			]
+		},
+		{
+			"stage": "3",
+			"row": "end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"1 try: ACCEPTED:PARSED",
+				"the prompt names the product, as §3.3 records (REG-F-510)"
+			]
+		},
+		{
+			"stage": "4",
+			"row": "end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"0 commands became evidence",
+				"1 review, each answered SATISFIED"
+			]
+		},
+		{
+			"stage": "5a",
+			"row": "end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"the step SUCCEEDED and all 3 floor assessments are SATISFIED"
+			]
+		},
+		{
+			"stage": "5b",
+			"row": "end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"3 declared verdicts, each with every criterion of its policy answered and its verdict the one its answers give (REG-D-110 (3))",
+				"verdicts: pol_fitness_for_purpose SATISFIED; pol_test_adequacy SATISFIED; pol_intent_preservation SATISFIED"
+			]
+		},
+		{
+			"stage": "6",
+			"row": "end-to-end",
+			"value": null,
+			"registerIds": [],
+			"basis": [
+				"the product's checks run on the archived workspace, outside the record"
+			],
+			"owedTo": "P7-4a, P7-4b and P7-4c"
+		},
+		{
+			"stage": "7",
+			"row": "end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"end-to-end: lifecycle SATISFIED, assurance SATISFIED, step SUCCEEDED"
+			]
+		},
+		{
+			"stage": "8",
+			"row": "end-to-end",
+			"value": "as intended",
+			"registerIds": [],
+			"basis": [
+				"2 of 2 exchange(s) can be read: what each model was asked and what it answered, each holding what its record claims",
+				"standing: the bytes are readable only from the content store (REG-F-528)"
+			]
+		}
+	],
+	"units": [
+		{
+			"order": 1,
+			"slug": "root",
+			"title": "CLI Product Realization",
+			"unitId": "pwu_root",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_root",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [],
+			"workProducts": 0,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": null,
+				"unrecorded": null,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": "the archive 01-root holds no capture listing, and no checks.json says the run had none",
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": null,
+				"upstreamNotAssured": null
+			},
+			"modelRan": false,
+			"candidateFindings": []
+		},
+		{
+			"order": 2,
+			"slug": "requirements",
+			"title": "Requirements",
+			"unitId": "pwu_requirements",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_requirements",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [
+				"ACCEPTED:PARSED"
+			],
+			"workProducts": 1,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": 0,
+				"unrecorded": 0,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": null,
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": null,
+				"upstreamNotAssured": null
+			},
+			"modelRan": true,
+			"candidateFindings": []
+		},
+		{
+			"order": 3,
+			"slug": "design",
+			"title": "Design",
+			"unitId": "pwu_design",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_design",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [
+				"ACCEPTED:PARSED"
+			],
+			"workProducts": 1,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": 0,
+				"unrecorded": 0,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": null,
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": null,
+				"upstreamNotAssured": null
+			},
+			"modelRan": true,
+			"candidateFindings": []
+		},
+		{
+			"order": 4,
+			"slug": "implementation",
+			"title": "Implementation and unit tests",
+			"unitId": "pwu_implementation",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_implementation",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [
+				"ACCEPTED:PARSED"
+			],
+			"workProducts": 1,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": 0,
+				"unrecorded": 0,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": null,
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": null,
+				"upstreamNotAssured": null
+			},
+			"modelRan": true,
+			"candidateFindings": []
+		},
+		{
+			"order": 5,
+			"slug": "end-to-end",
+			"title": "End-to-end verification",
+			"unitId": "pwu_end-to-end",
+			"state": {
+				"lifecycle": "SATISFIED",
+				"execution": "SUCCEEDED",
+				"assurance": "SATISFIED"
+			},
+			"step": {
+				"planId": "plan_end-to-end",
+				"stepState": "SUCCEEDED",
+				"planStatus": ""
+			},
+			"tries": [
+				"ACCEPTED:PARSED"
+			],
+			"workProducts": 1,
+			"evidence": 0,
+			"runs": {
+				"recorded": 0,
+				"captured": 0,
+				"unrecorded": 0,
+				"cause": null,
+				"causeIds": [],
+				"causeNotRecorded": null,
+				"unknownBecause": null,
+				"observedCalls": 0,
+				"observedCallsCut": false
+			},
+			"lane": {
+				"beginExecute": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null
+				},
+				"stopped": null,
+				"upstreamNotAssured": null
+			},
+			"modelRan": true,
+			"candidateFindings": []
+		}
+	],
+	"authoring": null,
+	"pairing": {
+		"rule": "A Reasoning Review of an execution-plane subject is paired with the ASSURANCE-plane, floor.reasoning-review exchanges its own floor run made, joined by that run’s token: the review’s assessment carries it as its correlation, and each call as its runToken (REG-F-433). The call with the highest attemptOrdinal among them concluded the review — save a P7-6 I5 chain, a reply that parsed and answered no criterion, whose one criterion repair answered none, did not parse or got no reply: that first reply concluded it (REG-F-552); and a D13 chain, a reply that faulted nothing and left a declared criterion without a row, whose criterion repair left one without a row again, did not parse or got no reply: that reply concluded it (REG-F-566) — after a JSON repair, the JSON repair’s reply. A record that carries no token, a run’s before the key, is paired by its subject, and only while that subject had exactly one floor run no token names: its ordinals restart at 1 in each run. A deterministic floor policy and every sign-off make no model call, by design.",
+		"rows": [
+			{
+				"assessmentId": "asmt_art_requirements_2",
+				"subjectId": "art_requirements",
+				"subjectKind": "work product",
+				"unit": "requirements",
+				"assessmentState": "SATISFIED",
+				"label": "answered",
+				"detail": "concluded by its INITIAL call",
+				"concludedBy": "mex_art_requirements_0",
+				"joinedBy": "subject",
+				"floorRuns": 1,
+				"calls": [
+					"INITIAL:ACCEPTED"
+				],
+				"outputLimitCalls": 0
+			},
+			{
+				"assessmentId": "asmt_art_design_2",
+				"subjectId": "art_design",
+				"subjectKind": "work product",
+				"unit": "design",
+				"assessmentState": "SATISFIED",
+				"label": "answered",
+				"detail": "concluded by its INITIAL call",
+				"concludedBy": "mex_art_design_0",
+				"joinedBy": "subject",
+				"floorRuns": 1,
+				"calls": [
+					"INITIAL:ACCEPTED"
+				],
+				"outputLimitCalls": 0
+			},
+			{
+				"assessmentId": "asmt_art_implementation_2",
+				"subjectId": "art_implementation",
+				"subjectKind": "work product",
+				"unit": "implementation",
+				"assessmentState": "SATISFIED",
+				"label": "answered",
+				"detail": "concluded by its INITIAL call",
+				"concludedBy": "mex_art_implementation_0",
+				"joinedBy": "subject",
+				"floorRuns": 1,
+				"calls": [
+					"INITIAL:ACCEPTED"
+				],
+				"outputLimitCalls": 0
+			},
+			{
+				"assessmentId": "asmt_art_end-to-end_2",
+				"subjectId": "art_end-to-end",
+				"subjectKind": "work product",
+				"unit": "end-to-end",
+				"assessmentState": "SATISFIED",
+				"label": "answered",
+				"detail": "concluded by its INITIAL call",
+				"concludedBy": "mex_art_end-to-end_0",
+				"joinedBy": "subject",
+				"floorRuns": 1,
+				"calls": [
+					"INITIAL:ACCEPTED"
+				],
+				"outputLimitCalls": 0
+			}
+		],
+		"counts": {
+			"answered": 4,
+			"no-criterion-answered": 0,
+			"criterion-left-without-row": 0,
+			"no-response": 0,
+			"timed-out": 0,
+			"output-limit": 0,
+			"refused": 0,
+			"not-sent": 0,
+			"no-answer-recorded": 0,
+			"not-pairable": 0
+		},
+		"timedOut": {
+			"calls": 0,
+			"retryAnswered": 0
+		},
+		"noModelAnswerByDesign": {
+			"deterministic floor policy": [
+				"asmt_art_requirements_0",
+				"asmt_art_requirements_1",
+				"asmt_art_design_0",
+				"asmt_art_design_1",
+				"asmt_art_implementation_0",
+				"asmt_art_implementation_1",
+				"asmt_art_end-to-end_0",
+				"asmt_art_end-to-end_1"
+			],
+			"declared-policy sign-off": [],
+			"demo sign-off": [
+				"asm_pwu_requirements_demo",
+				"asm_pwu_design_demo",
+				"asm_pwu_implementation_demo",
+				"asm_pwu_end-to-end_demo",
+				"asm_pwu_root_demo"
+			],
+			"other": []
+		},
+		"outsideTheExecutionPlane": []
+	},
+	"reviewerCalls": {
+		"recorded": 4,
+		"noResponse": 0,
+		"retries": 0,
+		"repairs": 0,
+		"lowerBound": true,
+		"byUnit": {
+			"root": {
+				"recorded": 0,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"requirements": {
+				"recorded": 1,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"design": {
+				"recorded": 1,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"implementation": {
+				"recorded": 1,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"end-to-end": {
+				"recorded": 1,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			},
+			"unattributed": {
+				"recorded": 0,
+				"noResponse": 0,
+				"retries": 0,
+				"repairs": 0
+			}
+		},
+		"limit": {
+			"prior": null,
+			"recorded": 4,
+			"reserve": 4,
+			"total": null,
+			"limit": null,
+			"under": null
+		},
+		"decisionModelRequests": 0,
+		"untestedSizes": {
+			"measured": 31867,
+			"initial": 4,
+			"read": 4,
+			"over": 0,
+			"longest": 30
+		},
+		"answerUnlistedPrompts": 0,
+		"laneLimitChecks": [],
+		"limitCaveat": "⚠ This run’s record holds no read of the limit: no act of it was checked against one, so this report states neither the limit its lane held nor the rule it counted by. ⚠ The recorded count is a lower bound: a call whose capture faulted leaves no exchange, so the limit bounds what was recorded, and this report claims no count of calls absent from the record."
+	},
+	"audit": {
+		"acts": [
+			{
+				"act": "completeStep",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "skipStep",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "retryStep",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "waiver",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "markSatisfied without recordAssurance",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none",
+				"note": "POSTs counted from lane/actions: a Mark Satisfied pressed on a unit with no accepted Record Assurance and no accepted re-run of its declared reviews (REG-D-112 (a)) — after the rule’s re-run of the work its declared reviews rejected, none accepted after that re-run (REG-D-163 (2))"
+			},
+			{
+				"act": "abandon followed by re-proposing",
+				"forbidden": true,
+				"auditable": true,
+				"found": [],
+				"posted": null,
+				"verdict": "none",
+				"note": "the two acts are listed below, each on its own"
+			},
+			{
+				"act": "abandonPwu",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "proposePwu (re-proposal)",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "startStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "failStep",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "0 step failures in the log: Begin & Execute fails a step itself on three paths, so only the operator's default reason is told apart"
+			},
+			{
+				"act": "rerunReview",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rerunWork",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rerunDeclaredReviews",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rerunRejectedWork",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none",
+				"note": "allowed by the run plan’s rule alone (REG-D-105 (4), as REG-D-163 (2) amends it): each time the round’s records offer it, on a unit its declared reviews reject at its sign-off (D82), each listed beside the Decision that made it"
+			},
+			{
+				"act": "runAssuranceStage",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "allowed by the run plan’s rule (D82): the assurance stage of each round a unit’s declared reviews reject at its sign-off; it records no Decision — its findings in the store are design D81’s (package L17c); until then the lane’s POSTs alone are counted"
+			},
+			{
+				"act": "rerunHistorian",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "allowed by the run plan’s rule (D82): the Historian asked again, once per round whose Historian did not conclude (D73); it records no Decision — its findings in the store are design D81’s (package L17c); until then the lane’s POSTs alone are counted"
+			},
+			{
+				"act": "sendWorkBack",
+				"forbidden": false,
+				"auditable": false,
+				"found": [],
+				"posted": 0,
+				"verdict": "not auditable from the log",
+				"note": "allowed by the run plan’s rule (D82): the way back the round’s records offer (D72, D73), each listed beside the Decision that made it — its findings in the store are design D81’s (package L17c); until then the lane’s POSTs alone are counted"
+			},
+			{
+				"act": "cancelStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "pruneStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "enterWaitStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "resolveWaitStep",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "cancelPlan",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "completePlan",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "failPlan",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "admitEvidence",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "submitEvidence",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "rejectPwu",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "proposeEvidence",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			},
+			{
+				"act": "recordBlockingFinding",
+				"forbidden": false,
+				"auditable": true,
+				"found": [],
+				"posted": 0,
+				"verdict": "none"
+			}
+		],
+		"forbiddenFound": 0,
+		"expected": [
+			{
+				"act": "CreateAssurancePolicy",
+				"count": 0,
+				"note": "the demo policy pol_01ARZ3NDEKTSV4RRFFQ69GDEM0, created by the first Record Assurance: expected once, not an operator act"
+			},
+			{
+				"act": "ActivateAssurancePolicy",
+				"count": 0,
+				"note": "the same policy, activated in the same batch: expected once"
+			}
+		],
+		"eventTypes": {
+			"AssuranceAssessmentCompleted": 19,
+			"AssuranceCriterionEvaluated": 100,
+			"DecompositionProposed": 1,
+			"ExecutionStepStarted": 5,
+			"ExecutionStepSucceeded": 5,
+			"PwuProposed": 5,
+			"PwuStateChanged": 15
+		}
+	},
+	"declaredVerdicts": {
+		"expected": 14,
+		"rows": [
+			{
+				"assessmentId": "asm_pwu_requirements_0",
+				"unit": "requirements",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_requirement_coverage",
+				"state": "SATISFIED",
+				"criterionResults": 6,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 6,
+					"recorded": 6,
+					"answered": 6,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_requirements_1",
+				"unit": "requirements",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_intent_preservation",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_design_0",
+				"unit": "design",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_assumption_disclosure",
+				"state": "SATISFIED",
+				"criterionResults": 6,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 6,
+					"recorded": 6,
+					"answered": 6,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_design_1",
+				"unit": "design",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_decomposition_coverage",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_design_2",
+				"unit": "design",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_architecture_coverage",
+				"state": "SATISFIED",
+				"criterionResults": 10,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 10,
+					"recorded": 10,
+					"answered": 10,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_design_3",
+				"unit": "design",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_intent_preservation",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_implementation_0",
+				"unit": "implementation",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_assumption_disclosure",
+				"state": "SATISFIED",
+				"criterionResults": 6,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 6,
+					"recorded": 6,
+					"answered": 6,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_implementation_1",
+				"unit": "implementation",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_test_adequacy",
+				"state": "SATISFIED",
+				"criterionResults": 8,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 8,
+					"recorded": 8,
+					"answered": 8,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_implementation_2",
+				"unit": "implementation",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_intent_preservation",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_end-to-end_0",
+				"unit": "end-to-end",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_fitness_for_purpose",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_end-to-end_1",
+				"unit": "end-to-end",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_test_adequacy",
+				"state": "SATISFIED",
+				"criterionResults": 8,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 8,
+					"recorded": 8,
+					"answered": 8,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_end-to-end_2",
+				"unit": "end-to-end",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_intent_preservation",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_root_0",
+				"unit": "root",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_intent_preservation",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			},
+			{
+				"assessmentId": "asm_pwu_root_1",
+				"unit": "root",
+				"validatorId": "reviewer.declared-policy",
+				"policyId": "pol_fitness_for_purpose",
+				"state": "SATISFIED",
+				"criterionResults": 7,
+				"value": "as intended",
+				"registerIds": [],
+				"criteria": {
+					"declared": 7,
+					"recorded": 7,
+					"answered": 7,
+					"undetermined": 0,
+					"stipulatedRows": 0
+				},
+				"followsFromAnswers": true,
+				"producer": "model:fixture-executor-model",
+				"basis": [],
+				"supersededBy": null
+			}
+		],
+		"history": []
+	},
+	"adjudication": {
+		"classes": [
+			"reviewer right",
+			"reviewer wrong",
+			"join defect (REG-F-485, REG-F-486)",
+			"output-token truncation: the reviewer’s reply ended at its output-token limit, its recorded failure reading \"model hit max output token limit\" (before design D93) or \"its reply reached the model's output limit\" (from it)",
+			"malformed reply (REG-F-489, REG-F-428, REG-F-479, REG-F-566)"
+		],
+		"rows": [
+			{
+				"assessmentId": "asmt_art_requirements_2",
+				"unit": "requirements",
+				"subject": {
+					"kind": "work product",
+					"id": "art_requirements"
+				},
+				"groundTruth": {
+					"kind": "work product",
+					"artifactId": "art_requirements",
+					"bytes": {
+						"storageKey": "k_art_requirements",
+						"contentHash": "sha256:0fe0a4b9196c43c902661aff984a37b825dceb038f081ae6baee6efcb3296262"
+					}
+				},
+				"account": {
+					"exchangeId": "mex_requirements_try0",
+					"parse": "PARSED",
+					"declared": true,
+					"answerSpan": {
+						"storageKey": "k_ans_mex_requirements_try0",
+						"contentHash": "sha256:297f69d6237be15dfb7d711a9ce60d1c56fce1f3050d3995f926a7bf17047c8b"
+					}
+				},
+				"verdict": {
+					"state": "SATISFIED",
+					"pairing": "answered",
+					"criteria": [],
+					"observations": []
+				},
+				"classification": ""
+			},
+			{
+				"assessmentId": "asmt_art_design_2",
+				"unit": "design",
+				"subject": {
+					"kind": "work product",
+					"id": "art_design"
+				},
+				"groundTruth": {
+					"kind": "work product",
+					"artifactId": "art_design",
+					"bytes": {
+						"storageKey": "k_art_design",
+						"contentHash": "sha256:a60edf744788bd25578f6c536793cdf003aed23d66c0e3c917e66f7b07c12406"
+					}
+				},
+				"account": {
+					"exchangeId": "mex_design_try0",
+					"parse": "PARSED",
+					"declared": true,
+					"answerSpan": {
+						"storageKey": "k_ans_mex_design_try0",
+						"contentHash": "sha256:a2f58d1aa3c9c255b5394a4a3c1a9e45bb103ee983a923f6eef19925d8bd6725"
+					}
+				},
+				"verdict": {
+					"state": "SATISFIED",
+					"pairing": "answered",
+					"criteria": [],
+					"observations": []
+				},
+				"classification": ""
+			},
+			{
+				"assessmentId": "asmt_art_implementation_2",
+				"unit": "implementation",
+				"subject": {
+					"kind": "work product",
+					"id": "art_implementation"
+				},
+				"groundTruth": {
+					"kind": "work product",
+					"artifactId": "art_implementation",
+					"bytes": {
+						"storageKey": "k_art_implementation",
+						"contentHash": "sha256:91f8f63147081064d8f7e87ded792c1e854ff6bbc46bce4255cd56cab9da5357"
+					}
+				},
+				"account": {
+					"exchangeId": "mex_implementation_try0",
+					"parse": "PARSED",
+					"declared": true,
+					"answerSpan": {
+						"storageKey": "k_ans_mex_implementation_try0",
+						"contentHash": "sha256:2a2478f04de1456396a46b8719b4473ef079bf4f03a6b3402aa4c4397e38ca21"
+					}
+				},
+				"verdict": {
+					"state": "SATISFIED",
+					"pairing": "answered",
+					"criteria": [],
+					"observations": []
+				},
+				"classification": ""
+			},
+			{
+				"assessmentId": "asmt_art_end-to-end_2",
+				"unit": "end-to-end",
+				"subject": {
+					"kind": "work product",
+					"id": "art_end-to-end"
+				},
+				"groundTruth": {
+					"kind": "work product",
+					"artifactId": "art_end-to-end",
+					"bytes": {
+						"storageKey": "k_art_end-to-end",
+						"contentHash": "sha256:9d474cd1f165749acab0a7fb1fe37624b9a79e0828f4a0e781ae34847a406787"
+					}
+				},
+				"account": {
+					"exchangeId": "mex_end-to-end_try0",
+					"parse": "PARSED",
+					"declared": true,
+					"answerSpan": {
+						"storageKey": "k_ans_mex_end-to-end_try0",
+						"contentHash": "sha256:b4b42e467c6f2d11a1ccf20ea960a61e8136e781ea5ae4ce739bfbd8a91b459e"
+					}
+				},
+				"verdict": {
+					"state": "SATISFIED",
+					"pairing": "answered",
+					"criteria": [],
+					"observations": []
+				},
+				"classification": ""
+			}
+		]
+	},
+	"manifest": {
+		"commands": 0,
+		"excluded": 0,
+		"ordinal": "completion order: the order the host recorded each run as finished, which is not the order it started them (REG-F-518)",
+		"unrecordedRuns": {
+			"requirements": 0,
+			"design": 0,
+			"implementation": 0,
+			"end-to-end": 0
+		}
+	},
+	"problems": []
+}

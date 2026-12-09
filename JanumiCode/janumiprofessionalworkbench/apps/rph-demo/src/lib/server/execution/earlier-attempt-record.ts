@@ -20,6 +20,8 @@ import type { ArtifactStore } from '@janumipwb/rph-ports';
 import { isAssuranceStageExchange } from '../assurance/assurance-stage-roles.js';
 import { describedThrow } from '../described-throw.js';
 import type { DroppedReply } from '../tools/backing-tool.js';
+// ⭐ L17c-1 (`REG-F-658`; the lead's ruling N8 (b)) — the one writer of a value, moved to its own module beside the one describer (see below).
+import { writtenValue } from '../written-value.js';
 import { droppedRepliesNameOf, DROPPED_REPLIES_SCHEMA } from './dropped-replies.js';
 import { CARRIED_FINDINGS_LINE, FEEDBACK_HEADING } from './executor-session.js';
 import { storedButUnnamed, verifiedBytes } from './verified-bytes.js';
@@ -236,18 +238,10 @@ async function answerOf(store: ArtifactStore, state: Record<string, unknown>): P
 	return { kind: 'NONE', why: span.absent };
 }
 
-/**
- * ⭐ The lead's ruling 1 of §33 (the lead's L-2) — A VALUE READ FROM THE RECORD'S BYTES, OR FROM A CALL'S ARGUMENTS, WRITTEN AS JSON — or said to be
- * one that cannot be written, and why: `JSON.parse` reads values nested far past what `JSON.stringify` can write (§34.1), so a write of such a value
- * throws where it was to be named. ⛔ It does not throw.
- */
-function writtenValue(v: unknown): string {
-	try {
-		return JSON.stringify(v) ?? String(v);
-	} catch (e) {
-		return `a value that cannot be written (${describedThrow(e)})`;
-	}
-}
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-658` (the lead's remedy; roadmap L17c-1, row 1; the lead's ruling N8 (b), `l17c-facts.md` §4) — THE ONE
+// WRITER MOVED, NOT COPIED: `writtenValue` — ~~here, a function of this file~~ — and its doc comment (the lead's ruling 1 of §33), whole, to its own module
+// beside the one describer of a thrown value (`../written-value.ts`), so that the Historian's reader and the records reader write a value by it too, where
+// each wrote its own and threw where it was to name one; this file imports it and keeps no copy.
 
 /** A value a field of a dropped reply holds, quoted for the reason it is not one: JSON where it can be, `absent` where it is not there. */
 // ⭐ The lead's ruling 1 of §33 — ~~`JSON.stringify(v) ?? String(v)`~~, which threw on a value nested past what it writes, so the notice named neither

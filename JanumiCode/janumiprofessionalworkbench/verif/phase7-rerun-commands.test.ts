@@ -29,19 +29,22 @@ import { createHash } from 'node:crypto';
 import {
 	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	readlinkSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { runNodeTests, workspaceTreeSha256 } from '../scripts/phase7/node-tests.js';
+import { copyWorkspace, runNodeTests, workspaceTreeSha256 } from '../scripts/phase7/node-tests.js';
 import {
 	EXECUTION_COMMAND_TIMEOUT_MS,
 	INHERITED_ENVIRONMENT_NAMES,
@@ -195,6 +198,28 @@ describe('JAN-EXEC P7-4d — the command manifest', () => {
 		// ⛔ It sees one byte: the digest is not blind to content.
 		writeFileSync(join(ws, 'b', 'z.txt'), 'zee');
 		expect(workspaceTreeSha256(ws)).not.toBe(expected);
+	});
+
+	// ⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-662` (the lead's junction ruling, part 2: `workspaceTreeSha256`'s definition unchanged) — THE DIGEST'S
+	// RULE FOR A LINK, HELD ON A JUNCTION: one line, its target's text hashed; what it points at is never read. The test above holds no link, and the
+	// archive's copy test (`phase7-run-archive.test.ts`, D6) compares two trees whose links name one target, which a digest that followed links would pass
+	// as well; so this one, a junction to a folder outside the workspace holding a file, made in this test's own temporary folder (removed after all).
+	it('⭐ CONTROL — L17c-1 (REG-F-662): the tree digest hashes a link as its target’s text, never followed: a junction to a folder outside the workspace is one line, and the file it reaches none', () => {
+		const box = mkdtempSync(join(tmpdir(), 'jpwb-p7-tree-link-'));
+		dirs.push(box);
+		const ws = join(box, 'ws');
+		const outside = join(box, 'outside-target');
+		mkdirSync(ws);
+		mkdirSync(outside);
+		writeFileSync(join(ws, 'a.txt'), 'ay');
+		writeFileSync(join(outside, 'secret.txt'), 'outside the workspace');
+		symlinkSync(outside, join(ws, 'linked'), 'junction');
+		// ⚠ Compared, not quoted: the folder's path is the temp folder's, and so holds the account's name.
+		expect(readlinkSync(join(ws, 'linked')) === outside, 'arrangement: the link’s target, as readlinkSync gives it, is the folder as made').toBe(true);
+		const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+		expect(workspaceTreeSha256(ws), 'the link was followed, left out, or not hashed as its target’s text').toBe(
+			sha(`${sha('ay')} a.txt\n${sha(outside)} linked\n`)
+		);
 	});
 
 	const units = [{ unit: 'IMPLEMENTATION', treeSha256: 'a'.repeat(64) }];
@@ -401,6 +426,172 @@ describe('JAN-EXEC P7-4d — re-running one unit’s commands on its own archive
 		},
 		RUN_BUDGET_MS
 	);
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-662` (the lead's junction ruling, part 2; roadmap L17c-1, row 6) — THE NODE TESTS REFUSE A WORKSPACE
+	// HOLDING A LINK, NAMING IT, BEFORE ANY TEST RUNS. `copyWorkspace` has no check of its own: its `cpSync`, given a filter, recreates a junction as a
+	// symlink, which Windows refuses without privilege (the ruling's measurement B), so the copy throws a bare EPERM — the filesystem's error, not a
+	// refusal that names the link. ⚠ EPERM's message holds the path it could not make, the link's name in it, so the refusal is told from it by being the
+	// re-runner's own: no filesystem code. Everything is made in one temporary folder this test makes (removed after all): the workspace, the junction in
+	// it to a folder beside it, and the OS temp folder the copies are made in, so a copy a failed copy leaves goes with it. The test the command names
+	// writes a marker beside them if it is ever run.
+	// ⭐ RESTATED 2026-12-08 (round 1b, part 2 — the lead's answers 5 and 7): the refusal is `copyWorkspace`'s own sentence, as the lead set it, and it comes
+	// before the copy's folder is made, so the temp folder holds none. Its title was "… is refused before any test runs, the refusal the re-runner’s own
+	// and naming the link, never a bare filesystem error"; this test never reached the index.
+	/** ⭐ `copyWorkspace`'s refusal, in the lead's words (round 1b, part 2, answer 5), fixed: each link by its path in the workspace, `/`-separated, sorted. */
+	const ONE_LINK = 'the workspace is refused, and nothing was copied: it holds a link (outside-link), and a copy would follow a link or make it again, letting a test read or write outside its copy (REG-F-662; design D74)';
+	const TWO_LINKS = 'the workspace is refused, and nothing was copied: it holds 2 links (outside-link, src/inner-link), and a copy would follow a link or make it again, letting a test read or write outside its copy (REG-F-662; design D74)';
+	it(
+		'⛔ RED FIRST — L17c-1 (REG-F-662): a workspace holding a junction is refused before any test runs and before a copy’s folder is made, in copyWorkspace’s own sentence naming the link, never a bare filesystem error',
+		async () => {
+			const box = mkdtempSync(join(tmpdir(), 'jpwb-p7-link-'));
+			dirs.push(box);
+			const ws = join(box, 'ws');
+			cpSync(REFERENCE, ws, { recursive: true });
+			const outside = join(box, 'outside-target');
+			mkdirSync(outside);
+			writeFileSync(join(outside, 'secret.txt'), 'outside the workspace');
+			const ran = join(box, 'a-test-ran.txt');
+			writeFileSync(
+				join(ws, 'test', 'unit', 'marker.test.js'),
+				"import { writeFileSync } from 'node:fs';\nimport { test } from 'node:test';\n" +
+					`test('writes a marker if it is ever run', () => writeFileSync(${JSON.stringify(ran)}, 'x'));\n`
+			);
+			const link = join(ws, 'outside-link');
+			symlinkSync(outside, link, 'junction');
+			expect(lstatSync(link).isSymbolicLink(), 'arrangement: the junction is a link to lstat, as the ruling measured').toBe(true);
+			const temp = join(box, 'temp');
+			mkdirSync(temp);
+			vi.stubEnv('TEMP', temp);
+			vi.stubEnv('TMP', temp);
+			vi.stubEnv('TMPDIR', temp);
+			// ⚠ HERE AND BELOW, NO MESSAGE QUOTES A PATH, A REPORT OR THE REFUSAL'S WORDS: each holds the temp folder's path, and so the account's name, and a
+			// failure's first line is quoted where the mutants are recorded.
+			expect(tmpdir() === temp, 'arrangement: the copies are made in this test’s own temp folder').toBe(true);
+			const manifest = manifestOn(ws, [command({ argv: ['node', '--test', 'test/unit/marker.test.js'] })]);
+
+			const refused = await rerunCommands(manifest, ws).then(
+				(r) => r,
+				(e: unknown) => e
+			);
+
+			expect(refused instanceof Error, 'the workspace holding a link was re-run, not refused').toBe(true);
+			expect.soft((refused as { code?: unknown }).code, 'the refusal is the filesystem’s, not the re-runner’s own').toBeUndefined();
+			expect.soft((refused as Error).message === ONE_LINK, 'the refusal is not copyWorkspace’s sentence naming the one link').toBe(true);
+			expect.soft(existsSync(ran), 'a test ran').toBe(false);
+			expect.soft(readdirSync(temp).some((name) => name.startsWith('jpwb-p7-')), 'a copy’s folder was made in the temp folder, and left').toBe(false);
+		},
+		RUN_BUDGET_MS
+	);
+
+	// ⭐ L17c-1 (`REG-F-662`; the lead's answers 5 and 7 to round 1b) — `copyWorkspace` ITSELF REFUSES A WORKSPACE HOLDING A LINK, BEFORE IT MAKES ITS
+	// FOLDER, NAMING EACH LINK. Every caller copies through it (the re-runner, the seeded faults, the spawn check), so its refusal is held here directly,
+	// as the test above holds it through the re-runner. Two workspaces, each in one temporary folder this test makes (removed after all), with the OS
+	// temp folder the copies are made in: one holding a junction to a folder outside it; one holding that junction, a junction `src/inner-link` to its own
+	// `lib` folder, and two entries named `.git` — a folder holding a junction, and a junction itself — which are skipped, as the copy skips them.
+	it('⛔ RED FIRST — L17c-1 (REG-F-662): copyWorkspace refuses a workspace holding a link before it makes its folder, in its own sentence naming each link by its path in the workspace, sorted, an entry named .git skipped — one link, and two', () => {
+		const box = mkdtempSync(join(tmpdir(), 'jpwb-p7-copy-link-'));
+		dirs.push(box);
+		const outside = join(box, 'outside-target');
+		mkdirSync(outside);
+		writeFileSync(join(outside, 'secret.txt'), 'outside the workspace');
+		const junction = (target: string, at: string): void => {
+			symlinkSync(target, at, 'junction');
+			expect(lstatSync(at).isSymbolicLink(), 'arrangement: the junction is a link to lstat, as the ruling measured').toBe(true);
+		};
+		const one = join(box, 'one');
+		mkdirSync(one);
+		writeFileSync(join(one, 'package.json'), '{}\n');
+		junction(outside, join(one, 'outside-link'));
+		const two = join(box, 'two');
+		mkdirSync(join(two, 'lib'), { recursive: true });
+		mkdirSync(join(two, 'src'));
+		mkdirSync(join(two, '.git'));
+		writeFileSync(join(two, 'lib', 'shared.js'), 'export const shared = 1;\n');
+		junction(outside, join(two, 'outside-link'));
+		junction(join(two, 'lib'), join(two, 'src', 'inner-link'));
+		junction(outside, join(two, '.git', 'hooks-link'));
+		junction(outside, join(two, 'src', '.git'));
+		const temp = join(box, 'temp');
+		mkdirSync(temp);
+		vi.stubEnv('TEMP', temp);
+		vi.stubEnv('TMP', temp);
+		vi.stubEnv('TMPDIR', temp);
+		// ⚠ As above, no message quotes a path or the refusal's words: each can hold the temp folder's path.
+		expect(tmpdir() === temp, 'arrangement: the copies are made in this test’s own temp folder').toBe(true);
+		const refusalOf = (workspace: string, label: string): unknown => {
+			try {
+				return copyWorkspace(workspace, label);
+			} catch (e) {
+				return e;
+			}
+		};
+
+		const refusedOne = refusalOf(one, 'link-one');
+		const refusedTwo = refusalOf(two, 'link-two');
+
+		expect.soft(refusedOne instanceof Error, 'a workspace holding one link was copied, not refused').toBe(true);
+		expect.soft((refusedOne as { code?: unknown }).code, 'the refusal of one link is the filesystem’s, not copyWorkspace’s own').toBeUndefined();
+		expect.soft((refusedOne as Error).message === ONE_LINK, 'the refusal is not copyWorkspace’s sentence naming the one link').toBe(true);
+		expect.soft(refusedTwo instanceof Error, 'a workspace holding two links was copied, not refused').toBe(true);
+		expect.soft((refusedTwo as { code?: unknown }).code, 'the refusal of two links is the filesystem’s, not copyWorkspace’s own').toBeUndefined();
+		expect.soft((refusedTwo as Error).message === TWO_LINKS, 'the refusal is not copyWorkspace’s sentence naming the two links, sorted, .git skipped').toBe(true);
+		expect
+			.soft(
+				readdirSync(temp).filter((name) => name.startsWith('jpwb-p7-link-one-') || name.startsWith('jpwb-p7-link-two-')).length,
+				'a copy’s folder was made in the temp folder, and left'
+			)
+			.toBe(0);
+	});
+
+	// ⭐ L17c-1 (`REG-F-662`; the lead's answers 5 and 7 to round 1b) — A PIN, GREEN AT ONCE: written in round 3, step 1, amendment a, by the lead's ruling
+	// on the twelve branches (`l17c/l17c-facts.md` §7.15, #12), the code already doing what it asks; its mutant is its red. `copyWorkspace`'s REFUSAL NAMES
+	// THE LINKS IN CODE-UNIT ORDER OF THEIR PATHS, NEVER IN THE ORDER THE FOLDER LISTS THEM. A workspace, in one temporary folder this test makes (removed
+	// after all) with the OS temp folder the copies are made in, holds two junctions to a folder outside it, `b-link` and `C-link`. In code units `C`
+	// (0x43) comes before `b` (0x62), so the refusal names `C-link` first. ⭑ ASKED, NEVER ASSUMED, as round 2f restated the helpers' RED
+	// (`stage-helper-run.test.ts`): the folder is read, and only what holds on any host is asserted — that it lists the two links.
+	// ⭑ WHERE THIS TEST CAN SHOW A MISSING SORT: on a host that lists the two otherwise than code units, as NTFS does, `b-link` first. The walk meets them
+	// in that order, so a walk that names them as it meets them names `b-link` first, and the refusal is not the sentence below. ⚠ WHERE IT CANNOT: on a
+	// host that lists them in code-unit order, `C-link` first, a walk with no sort names them in the expected order already, and passes there too — the
+	// helpers' RED's stated limit (`l17c/l17c-facts.md` §7.14).
+	it('⭐ L17c-1 (REG-F-662): copyWorkspace refuses a workspace holding two junctions, b-link and C-link, in its own sentence naming them in code-unit order of their paths, C-link first, never in the order the folder lists them', () => {
+		const ORDERED = 'the workspace is refused, and nothing was copied: it holds 2 links (C-link, b-link), and a copy would follow a link or make it again, letting a test read or write outside its copy (REG-F-662; design D74)';
+		const box = mkdtempSync(join(tmpdir(), 'jpwb-p7-copy-order-'));
+		dirs.push(box);
+		const outside = join(box, 'outside-target');
+		mkdirSync(outside);
+		writeFileSync(join(outside, 'secret.txt'), 'outside the workspace');
+		const ws = join(box, 'ws');
+		mkdirSync(ws);
+		writeFileSync(join(ws, 'package.json'), '{}\n');
+		for (const name of ['b-link', 'C-link']) symlinkSync(outside, join(ws, name), 'junction');
+		expect(
+			['b-link', 'C-link'].map((name) => lstatSync(join(ws, name)).isSymbolicLink()),
+			'arrangement: each junction is a link to lstat, as the ruling measured'
+		).toEqual([true, true]);
+		const listed = readdirSync(ws).filter((name) => name.endsWith('-link'));
+		expect([...listed].sort((x, y) => Number(x > y) - Number(x < y)), 'arrangement: the folder lists the two links').toEqual(['C-link', 'b-link']);
+		const temp = join(box, 'temp');
+		mkdirSync(temp);
+		vi.stubEnv('TEMP', temp);
+		vi.stubEnv('TMP', temp);
+		vi.stubEnv('TMPDIR', temp);
+		// ⚠ As above, no message quotes a path or the refusal's words: each can hold the temp folder's path.
+		expect(tmpdir() === temp, 'arrangement: the copies are made in this test’s own temp folder').toBe(true);
+		const refusalOf = (workspace: string, label: string): unknown => {
+			try {
+				return copyWorkspace(workspace, label);
+			} catch (e) {
+				return e;
+			}
+		};
+
+		const refused = refusalOf(ws, 'link-order');
+
+		expect.soft(refused instanceof Error, 'a workspace holding two links was copied, not refused').toBe(true);
+		expect.soft((refused as { code?: unknown }).code, 'the refusal of two links is the filesystem’s, not copyWorkspace’s own').toBeUndefined();
+		expect.soft((refused as Error).message === ORDERED, 'the refusal does not name the two links in code-unit order of their paths, C-link first').toBe(true);
+		expect.soft(readdirSync(temp).filter((name) => name.startsWith('jpwb-p7-link-order-')).length, 'a copy’s folder was made in the temp folder, and left').toBe(0);
+	});
 
 	it(
 		'⛔ an argument that climbs out of the workspace is NOT_RERUN, and never started: nothing outside the copy runs',

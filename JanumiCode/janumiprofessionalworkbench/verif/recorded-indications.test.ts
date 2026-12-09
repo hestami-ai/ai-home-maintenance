@@ -31,6 +31,8 @@ import {
 	type IndicationsSource
 } from '../apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.js';
 import { workProductReviewInput } from '../apps/rph-demo/src/lib/server/assurance/review-input.js';
+// ⭐ L17c-1 (`REG-F-658`) — the one describer of a thrown value, whose words the one writer quotes.
+import { describedThrow } from '../apps/rph-demo/src/lib/server/described-throw.js';
 import { makeRecords, type RecordsEntry } from '../scripts/reviewer-qual/decision-model-records.js';
 import {
 	committedRecords,
@@ -420,6 +422,73 @@ describe('⭐⭐ L17b2 (§20) — the records’ second file, labelled 0.40.16, 
 		const control = readDecisionModelRecords([ORIGINAL], DECISION_MODEL_RECORDS_IDENTITY, [{ name: LABELLED, text: fileWith(ON_16, probe) }]);
 		expect.soft(outcome(control), 'the control: its PROBE lines alone, read').toBe('read');
 	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-658` (the lead's remedy; roadmap L17c-1, row 1) — A KIND THE READER CANNOT WRITE IS NAMED
+	// WITHOUT THROWING, IN THE ONE WRITER'S WORDS. `JSON.parse` reads an array nested 6,000 deep; `JSON.stringify` of it throws, and so does `String`
+	// (register, `REG-F-658`, Node v24.22.3). `kindOtherThanProbe` names a line's kind with `String(kind)`, so a line of the second file whose kind is
+	// that array made the read throw where it was to be refused. The line is written by hand, its kind's JSON text built by the same loop as the array,
+	// and this runtime's own `JSON.stringify` is shown to throw on it first, so the test cannot pass with a kind the writer writes as JSON.
+	/** ⭐ L17c-1 — an array nested `depth` deep, built by a loop, and its JSON text, built beside it: `JSON.stringify` cannot write the one. */
+	const nestedArray = (depth: number): { readonly value: unknown; readonly text: string } => {
+		let value: unknown = [];
+		let opened = '[';
+		let closed = ']';
+		for (let level = 1; level < depth; level++) {
+			value = [value];
+			opened += '[';
+			closed += ']';
+		}
+		return { value, text: `${opened}${closed}` };
+	};
+
+	it('⛔ RED FIRST — L17c-1 (REG-F-658): a line of the second file whose kind is an array nested 6,000 deep refuses the whole read, naming the line and the kind in the one writer’s words, and the read does not throw', () => {
+		const MARK = '⟨an array nested 6,000 deep⟩';
+		const nested = nestedArray(6_000);
+		let thrown: unknown;
+		try {
+			JSON.stringify(nested.value);
+		} catch (e) {
+			thrown = e;
+		}
+		expect(thrown, 'arrangement: JSON.stringify writes the array in this runtime, so the writer’s catch would never be reached').toBeInstanceOf(RangeError);
+		const text = fileWith(ON_16, { kind: 'PROBE', id: 'Q', questions: [] }, { kind: MARK, id: 'Q', questions: [] }).replace(JSON.stringify(MARK), nested.text);
+		expect(text.split('\n')[2]?.startsWith(`{"kind":${nested.text},`), 'arrangement: the third line’s kind is the array, as JSON text').toBe(true);
+
+		let r: ReturnType<typeof readDecisionModelRecords> | undefined;
+		expect(() => {
+			r = readDecisionModelRecords([ORIGINAL], DECISION_MODEL_RECORDS_IDENTITY, [{ name: LABELLED, text }]);
+		}, 'the read threw where it was to be refused').not.toThrow();
+		const refusal = r === undefined ? 'no read' : outcome(r);
+		// ⭐ The whole sentence, as the lead set it for a kind that is no string (round 1b, part 2, answer 4): the kind in the one writer's words. It holds
+		// no path, so it is pinned with `toBe` (the lead's one exception).
+		expect(refusal, 'the refusal, in the lead’s sentence: the file, the line, and the kind in the one writer’s words').toBe(
+			`${LABELLED} line 3 is a line whose kind is a value that cannot be written (${describedThrow(thrown)}): the second file holds probe questions alone, and every case is scored from the originals (D54; §24 ruling 1)`
+		);
+	});
+
+	// ⭐ L17c-1 (the lead's answer 4 to round 1b) — A KIND THAT IS NO STRING IS WRITTEN AS ITS JSON. `String(kind)` makes "[object Object]" of an object, so
+	// the refusal named no kind the line holds; the one writer writes `{"of":"CASE"}`. A string kind keeps today's sentence (the test above, a CASE line
+	// and a CONTROL line).
+	it('⛔ RED FIRST — L17c-1 (REG-F-658): a line of the second file whose kind is an object refuses the whole read in the lead’s sentence, the kind written as its JSON by the one writer, never as the text String makes of an object', () => {
+		const text = fileWith(ON_16, { kind: 'PROBE', id: 'Q', questions: [] }, { kind: { of: 'CASE' }, id: 'Q', questions: [] });
+		expect(text.split('\n')[2]?.startsWith('{"kind":{"of":"CASE"},'), 'arrangement: the third line’s kind is the object, as JSON text').toBe(true);
+		const r = readDecisionModelRecords([ORIGINAL], DECISION_MODEL_RECORDS_IDENTITY, [{ name: LABELLED, text }]);
+		expect(outcome(r), 'the refusal, in the lead’s sentence: the kind written as its JSON').toBe(
+			`${LABELLED} line 3 is a line whose kind is {"of":"CASE"}: the second file holds probe questions alone, and every case is scored from the originals (D54; §24 ruling 1)`
+		);
+	});
+
+	// ⭐ L17c-1 (`REG-F-658`; the lead's answer 5 to round 2b) — A LINE WITH NO KIND IS NAMED IN THE ONE WRITER'S WORDS TOO: its kind reads `undefined`,
+	// the one writer's text for a value `JSON.stringify` writes as nothing, where the sentence before L17c-1 read "is a undefined line". The lead kept
+	// the wording; this pins it, green at once.
+	it('⭐ L17c-1 (REG-F-658): a line of the second file with no kind refuses the whole read in the lead’s sentence, its kind written by the one writer as undefined', () => {
+		const text = fileWith(ON_16, { kind: 'PROBE', id: 'Q', questions: [] }, { id: 'Q', questions: [] });
+		expect(Object.keys(JSON.parse(text.split('\n')[2] ?? '{}') as object), 'arrangement: the third line holds no kind').toEqual(['id', 'questions']);
+		const r = readDecisionModelRecords([ORIGINAL], DECISION_MODEL_RECORDS_IDENTITY, [{ name: LABELLED, text }]);
+		expect(outcome(r), 'the refusal, in the lead’s sentence: the missing kind in the one writer’s words').toBe(
+			`${LABELLED} line 3 is a line whose kind is undefined: the second file holds probe questions alone, and every case is scored from the originals (D54; §24 ruling 1)`
+		);
+	});
 });
 
 // ⭐⭐ `JAN-EXEC` Phase 7, package Z2b phase 2 — the lead's ruling 3 (b) on phase 1's departure 1 — THE HISTORY SOURCE
@@ -554,7 +623,8 @@ describe('⭐⭐ L18 round 3a (D105; REG-D-222) — one labelled file per server
 	// ⭐⭐ Round 3a, step 4 (facts §172.3 (2) (a); §168.3 (5) (a)) — AN EMPTY LABEL IS NO LABEL: a file named `probes-.ndjson` holds nothing
 	// between `probes-` and `.ndjson`, so `labelOf` gives it no label, and it is a file named otherwise — refused in the further-file words,
 	// as `notes.ndjson` is above — never read as labelled `''`, whose refusal would be a version's words. ⭑ A GUARD, green at once: the code
-	// is right today (`labelOf`, `recorded-indications.ts:87`), but no test reached that arm (facts §171.7).
+	// is right today (`labelOf`, ~~`recorded-indications.ts:87`~~ ⭐ (L17c-1) `recorded-indications.ts:89`), but no test reached that arm
+	// (facts §171.7).
 	it('⭐ (D105; facts §172.3 (2) (a)) — a file named `probes-.ndjson`, its label empty, beside the originals: the whole read refused in the further-file words, naming it, as a file named otherwise is', () => {
 		const f = folderOf();
 		expect(outcome(committedRecords(f.url)), 'arrangement: the four files read, before the offence').toBe('read');

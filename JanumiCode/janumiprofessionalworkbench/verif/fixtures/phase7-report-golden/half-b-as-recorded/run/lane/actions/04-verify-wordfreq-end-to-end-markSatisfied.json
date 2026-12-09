@@ -1,0 +1,15 @@
+{
+	"unit": {
+		"order": 4,
+		"slug": "verify-wordfreq-end-to-end",
+		"title": "Verify wordfreq end to end",
+		"unitId": "pwu_v"
+	},
+	"action": "markSatisfied",
+	"status": 200,
+	"envelopeType": "success",
+	"timedOutAfterMs": null,
+	"requestFailure": null,
+	"rawBody": "{\"type\":\"success\",\"status\":200,\"data\":\"[{}]\"}",
+	"decoded": {}
+}
