@@ -155,8 +155,8 @@ function prepare(args) {
 	if (folderProblem !== undefined) throw new core.Refusal(folderProblem);
 	const record = {
 		engine: { ...engine.versions },
-		ruleSet: { file: path.relative(JPWB_ROOT, args.rules).replaceAll('\\', '/'), sha256: core.sha256(ruleSetText) },
-		census: { file: INPUTS.census, sha256: core.sha256(censusText) }
+		ruleSet: { file: path.relative(JPWB_ROOT, args.rules).replaceAll('\\', '/'), sha256: core.textSha256(ruleSetText) },
+		census: { file: INPUTS.census, sha256: core.textSha256(censusText) }
 	};
 	const earlier = args.resume ? readEarlier(args.out, record) : undefined;
 	return { root: JPWB_ROOT, pins, engine, ruleSet, census, files: selection.files, record, earlier };

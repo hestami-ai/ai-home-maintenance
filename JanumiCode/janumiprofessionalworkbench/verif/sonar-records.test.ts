@@ -56,6 +56,7 @@ import {
 	EXPECTATIONS_MEASURED_UNDER,
 	expectedNotAnalysed,
 	foundOf,
+	guardProblems,
 	improperReason,
 	instantOf,
 	keptOf,
@@ -1023,6 +1024,101 @@ describe("the record: the runner's own files, a README, and a line in the operat
 		}
 	});
 
+	it("G-K11 README PATH SPANS — the README writes every repository path in a CommonMark code span no backtick in the path can end, its fence one backtick longer than the path's longest run, both ends padded with one space where the path begins or ends with a backtick or a space, at each place it writes one (a heading, a not-analysed row, a new or fallen place, a kept file, an expired entry's file); so the guard, reading each span as CommonMark gives it, takes each such path whole, and --redact cuts none of it, though each holds a home-like folder after a backtick or a space; and a span whose content, as CommonMark gives it, is no repository path goes to the text test (Design F 8.3 §3, §5.5, Appendix K's 11)", () => {
+		/** Each path, a repository path by the PATH test, and its span as §3 writes it, spelled out here. */
+		const span: Readonly<Record<string, string>> = {
+			'src/a`/home/x.ts': '``src/a`/home/x.ts``',
+			'`/home/b.ts': '`` `/home/b.ts ``',
+			'src/c.ts`': '`` src/c.ts` ``',
+			' /home/d.ts': '`  /home/d.ts `',
+			'src/e.ts ': '` src/e.ts  `',
+			'src/f``/home/g.ts': '```src/f``/home/g.ts```',
+			' /home/h.ts ': '`  /home/h.ts  `'
+		};
+		const s = (path: string): string => span[path] ?? `no span for ${path}`;
+		const results: RunResults = {
+			'src/a`/home/x.ts': analysedResult(runFinding('typescript:S1', 3, 'const x = 1;')),
+			'`/home/b.ts': analysedResult(runFinding('typescript:S1', 1, 'const x = 1;')),
+			' /home/h.ts ': analysedResult(runFinding('typescript:S1', 2, 'const x = 1;')),
+			'src/c.ts`': unanalysedResult('bridgeTookNone')
+		};
+		const rec = sweepRecord('write', WRITE_AT, {
+			found: foundOf(results),
+			notAnalysed: [{ path: 'src/c.ts`', kind: 'bridgeTookNone' }],
+			kept: [{ path: 'src/c.ts`', key: 'typescript:S2', code: 'consty=2;', count: 2, perLine: 1 }],
+			expired: [pinOfW('EXC-001', 'src/e.ts ', 'REG-D-900', '2026-12-01')],
+			expiredMarked: [{ entry: 'EXC-002', path: '`/home/b.ts', sites: 2 }],
+			outcome: { listed: 4, analysed: 3, notAnalysed: 1, findings: 3, files: 3, new: 3, fallen: 1, kept: 2, expired: 1, expiredMarked: 1 }
+		});
+		const comparison: Comparison = {
+			new: [{ rule: 'S1', code: 'constx=1;', count: 1, at: [{ path: ' /home/d.ts', line: 1 }] }],
+			fallen: [{ rule: 'S4', code: 'letq=4;', count: 1, at: [{ path: 'src/f``/home/g.ts', line: 2 }], sameBytes: false }],
+			markedSites: 2
+		};
+		const folder = recordFolderName(rec.date, rec.commit);
+		const entryRules = { 'EXC-001': 'typescript:S1', 'EXC-002': 'typescript:S5' };
+		const text = renderReadme({ folder, rec, run: runUnder(rec.commit, rec.startedAt), results, why: { 'src/c.ts`': "over SonarJS's limit of 1000000 bytes" }, comparison, entryRules });
+		const lines = text.split('\n');
+		expect(
+			[
+				`### ${s('src/a`/home/x.ts')}`,
+				`### ${s('`/home/b.ts')}`,
+				`### ${s(' /home/h.ts ')}`,
+				`| ${s('src/c.ts`')} | over SonarJS's limit of 1000000 bytes | the JS/TS analyzer took no source file |`,
+				`- ${s('src/c.ts`')}: typescript:S2, 2`,
+				`- S1: 1, at ${s(' /home/d.ts')} line 1`,
+				`- S4: 1, where the last sweep found or kept it: ${s('src/f``/home/g.ts')} line 2`,
+				`- EXC-001, pinned, its expiry 2026-12-01: typescript:S1 in ${s('src/e.ts ')}, 1 named`,
+				`- EXC-002's marked sites, past its term: typescript:S5, 2 in ${s('`/home/b.ts')}`,
+				`- EXC-002, marked: typescript:S5 in ${s('`/home/b.ts')}, 2 site(s)`
+			].filter((line) => !lines.includes(line)),
+			"each place the README writes a path: the lines it lacks, each path's span as §3 writes it"
+		).toEqual([]);
+		expect(guardProblems([{ name: 'README.md', text }], { sweep: false }), "the guard: each path's span taken whole, no part of it read by the text test").toEqual([]);
+		expect(redactRecordFile('README.md', text), '--redact: nothing to cut').toBe(text);
+		expect(
+			guardProblems([{ name: 'README.md', text: 'see ` /home/x.ts `\nsee ``src/a`/home/x.ts``\n' }], { sweep: false }),
+			"CommonMark gives the first span's content as /home/x.ts, one space taken from each end, no repository path, so the text test reads it; the second's is a repository path"
+		).toEqual(['README.md:1: a machine path']);
+	});
+
+	it("G-K11 ESCAPED BACKTICK — a backtick a backslash escapes opens no code span, as CommonMark reads a line, and a backslash a backslash escapes escapes nothing: a home-like folder after an escaped backtick goes to the text test, though the next backtick would close a span around it if the escaped one opened one; one after an escaped backslash stands in a span whose content is a repository path, taken whole (Design F 8.3 §5.5: 'each CommonMark code span', Appendix K's 11; CommonMark 0.31.2 §2.4, §6.1)", () => {
+		const text = 'see \\`a /home/u/b` z`\nsee \\\\`src/a /home/u/b`\n';
+		expect(guardProblems([{ name: 'README.md', text }], { sweep: false }), 'the first line: no span opens at the escaped backtick, so its home-like folder is read; the second: a span, a repository path').toEqual([
+			'README.md:1: a machine path'
+		]);
+	});
+
+	it("G-K11 SPAN RUNS — a run of backticks closes a code span only where the next run is exactly as long as the one that opened it, and a run that no run of its length follows is text, all of it, as CommonMark reads a line: a span one backtick opens holds a run of two and ends at the next single backtick, its content a repository path taken whole; three backticks that no run of three follows open no span, nor does any part of them, so the home-like folder after them goes to the text test (Design F 8.3 §5.5: 'each CommonMark code span', Appendix K's 11; CommonMark 0.31.2 §6.1)", () => {
+		const text = '`src/a``/home/x.ts`\n```src/a`/home/x.ts``\n';
+		expect(
+			guardProblems([{ name: 'README.md', text }], { sweep: false }),
+			'the first line: one span, from its single backtick to the next single one, its content src/a``/home/x.ts, a repository path; the second: no span, so its home-like folder is read'
+		).toEqual(['README.md:2: a machine path']);
+	});
+
+	it("G-K11 KEPT PLACE — a new or fallen finding's place where a sweep kept it (in a file the sweep did not analyse) is written as every repository path the README writes, in its code span, then (kept <n>): so a path holding a backtick before a home-like folder is taken whole by the guard there too (Design F 8.3 §3, §5.5, Appendix K's 11)", () => {
+		const path = 'src/k`/home/k.ts';
+		const spanned = '``src/k`/home/k.ts``';
+		const results: RunResults = { 'src/a.ts': analysedResult(runFinding('typescript:S1', 1, 'const x = 1;')) };
+		const rec = sweepRecord('write', WRITE_AT, {
+			found: foundOf(results),
+			outcome: { listed: 1, analysed: 1, notAnalysed: 0, findings: 1, files: 1, new: 1, fallen: 2, kept: 0, expired: 0, expiredMarked: 0 }
+		});
+		const comparison: Comparison = {
+			new: [{ rule: 'S1', code: 'constx=1;', count: 1, at: [{ path, kept: 1 }] }],
+			fallen: [{ rule: 'S4', code: 'letq=4;', count: 2, at: [{ path, kept: 2 }], sameBytes: false }],
+			markedSites: 0
+		};
+		const text = renderReadme({ folder: recordFolderName(rec.date, rec.commit), rec, run: runUnder(rec.commit, rec.startedAt), results, why: {}, comparison });
+		const lines = text.split('\n');
+		expect(
+			[`- S1: 1, at ${spanned} (kept 1)`, `- S4: 2, where the last sweep found or kept it: ${spanned} (kept 2)`].filter((line) => !lines.includes(line)),
+			"each kept place's line the README lacks: its path's span as §3 writes it"
+		).toEqual([]);
+		expect(guardProblems([{ name: 'README.md', text }], { sweep: false }), "the guard: the kept place's span taken whole, no part of it read by the text test").toEqual([]);
+	});
+
 	it("PREDICTED RED (F-16) — the README's and the cycle line's totals count another sensor's finding in a file the analyzer skipped: a write's record counts the secret its F-16 selection found, and its README's Findings row and its cycle line show it", () => {
 		const first = sweepRecord('first', SWEPT_AT, { found: foundOf({ 'src/a.ts': analysedResult(runFinding('typescript:S1', 1, 'const x = 1;')) }) });
 		const results: RunResults = {
@@ -1506,6 +1602,36 @@ describe("S4's second review: the wiring F-34 found untested (FB-5, F-43)", () =
 		expect(attempt('other scope settings', here)?.reasons, 'other scope settings').toEqual([
 			`the approved record was taken under other scope settings (the census's properties, suffixes or tsconfigs): ${REBASELINE}`
 		]);
+	});
+
+	it("F-R5-1 CRLF RULES — a core.autocrlf=true clone of the data commit, its rules.json checked out CR LF, git listing nothing and the check green: --write is not refused as another rule set, since the approved record's rule set is the same text, only its line endings the checkout's (Design F §5.1, F:L299, F:L618-619; GO-6, F:L1206)", () => {
+		const { R } = started('crlfrules', { 'src/a.ts': LINE_X });
+		const C = new JpwbRepo('crlfrules', { at: R.top, autocrlf: 'true' }).clone('crlfrulesclone', '--config', 'core.autocrlf=true');
+		expect(
+			[readFileSync(join(C.root, RULES_FILE)).includes(13), C.git('status', '--porcelain'), control(C)],
+			'the clone: rules.json checked out CR LF, git lists nothing, the check green'
+		).toEqual([true, '', []]);
+		const o = commandOn(C, ['--write'], seamsAt(C, WRITE_AT));
+		expect([o.report?.outcome, o.refused], '--write over the same rule set, checked out CR LF').toEqual(['written', '']);
+	});
+
+	it("G-K3 CRLF CENSUS — a core.autocrlf=true clone of the data commit, its scope census checked out CR LF and its rules.json LF: --write's run records the census's fingerprint of its LF text, the sha256 of the committed census, and the record's provenance gives the same (Design F 8.3 §3, §9, Appendix K's 3; the sponsor's second ruling of 2026-12-09: the census under the rule set's rule)", () => {
+		const { R } = started('crlfcensus', { 'src/a.ts': LINE_X });
+		const C = new JpwbRepo('crlfcensus', { at: R.top, autocrlf: 'true' }).clone('crlfcensusclone', '--config', 'core.autocrlf=true');
+		C.write(RULES_FILE, C.git('show', `HEAD:./${RULES_FILE}`));
+		// git lists a file whose size differs from its index entry as modified without reading it (here an LF text where the
+		// checkout wrote CR LF) until it is added again; the add stores HEAD's blob (measured in order (4)'s G3, git 2.53.0).
+		C.git('add', '--', RULES_FILE);
+		const committed = C.git('show', `HEAD:./${CENSUS_FILE}`);
+		expect(
+			[readFileSync(join(C.root, CENSUS_FILE)).includes(13), committed.includes('\r'), readFileSync(join(C.root, RULES_FILE)).includes(13), C.git('status', '--porcelain')],
+			'the clone: the census checked out CR LF, its blob LF; rules.json LF; git lists nothing'
+		).toEqual([true, false, false, '']);
+		const { folder } = writeCommitted(C, WRITE_AT);
+		expect(
+			[recordFile<{ readonly census: { readonly sha256: string } }>(C, folder, 'run.json').census.sha256, recordFile<SweepRecord>(C, folder, 'sweep.json').provenance.census],
+			"the run's census fingerprint, and the record's: the LF text's"
+		).toEqual([sha256(committed), sha256(committed)]);
 	});
 
 	it("PREDICTED RED (F-43) — through the sweep's own command: a refusal its run's tree caused says so, and a run not as the rules expect names its files and whether they only timed out: --write, the run's tree's uncommitted paths listed by name", () => {
@@ -2585,7 +2711,7 @@ describe("Design F's shared pieces on git: the real layout, the one count of unc
 		const rulesText = R.read(RULES_FILE) ?? '';
 		const census = core.parseCensus(censusText);
 		const ruleSet = core.parseRuleSet(rulesText);
-		const record = { engine: { ...ENGINE }, ruleSet: { file: RULES_FILE, sha256: core.sha256(rulesText) }, census: { file: CENSUS_FILE, sha256: core.sha256(censusText) } };
+		const record = { engine: { ...ENGINE }, ruleSet: { file: RULES_FILE, sha256: core.textSha256(rulesText) }, census: { file: CENSUS_FILE, sha256: core.textSha256(censusText) } };
 		const plan = { root: R.root, pins: {}, ruleSet, census, files: [...census.files], record, earlier: undefined };
 		const dir = scratchPath('runtreewrites-out');
 		mkdirSync(dir, { recursive: true });
@@ -4053,7 +4179,7 @@ describe("the CONTROL on git, over records the tests write themselves: the envir
 		R.write(`${RECORDS_DIR}/${legacy}/run.json`, '{}\n');
 		R.commit('a sweep-* folder without a sweep.json', [RECORDS_DIR]);
 		expect(control(R), 'a sweep-* folder without a sweep.json').toEqual([
-			`RECORDS: ${legacy} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${legacy}/sweep.json, then git add -f; otherwise git rm -r the folder`
+			`RECORDS: ${legacy} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${legacy}/sweep.json, then git add -f; if the work tree holds it untracked and not ignored, 6.2a's way out for it, which 6.2a names; otherwise git rm -r the folder`
 		]);
 		R.git('reset', '-q', '--hard', data);
 		R.write(`${dir}/sweep.json`, `${JSON.stringify(w.rec, null, 2)}\n`);

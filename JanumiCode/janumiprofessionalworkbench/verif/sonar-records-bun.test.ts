@@ -9,7 +9,8 @@
  * Infinity`): every byte. The check over a committed record whose sweep.json is not UTF-8: read as bytes, split by the
  * sizes, then decoded strictly (`TextDecoder` with `fatal` and `ignoreBOM`, R11), so that it does not parse and is no
  * evidence, never a read error, under both runtimes. And the partial-clone question (§6): the same pattern reaches git
- * under both, and a promisor remote is refused under both.
+ * under both, and a promisor remote is refused under both; and so clause 8's one reading of git's configuration (Design
+ * F 8.3): the same pattern under both, and a filter driver named unset red under both.
  *
  * One of the records tests' area files (the build plan's Q2; carry-later 150: later tests go into area files of their
  * own, never the records test); the fixtures are `verif/sonar-records-fixture.ts`'s, shared. Its tests are checks (the
@@ -17,7 +18,8 @@
  * stub that ran nothing under Bun. Step 17's fix gave two of them mutants of their own: NOT UTF-8's sweep.json is JSON
  * once its byte that is not UTF-8 is decoded leniently, so that a Bun that ignored `fatal` gives a red of its own (the
  * bytes it had first parse under neither reading, and such a Bun passed); and PROMISOR, which that fix added, holds the
- * string the partial-clone question gives git, which the code writes as `String.raw` since Sonar's S7780.
+ * string the partial-clone question gives git, which the code writes as `String.raw` since Sonar's S7780. CONFIG, which
+ * Design F 8.3's build added, holds clause 8's pattern the same way.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -182,5 +184,38 @@ describe('BUN SMOKE: the sweep runs under Bun, the check and these tests under N
 			].join('\n')
 		);
 		expect(bun, 'under Bun: the same string reaches git, and the same refusal').toEqual(node);
+	});
+
+	it("BUN SMOKE CONFIG — clause 8's one reading of git's configuration gives git its pattern as one string under Bun and under Node, `^filter\\.unset\\.|^attr\\.tree$` byte for byte (the code writes it as String.raw, as PROMISOR's, since Sonar's S7780), and a filter driver named unset is red under both, the same one red (Design F 8.3 §6.8, Appendix K's 1 and 9)", () => {
+		const R = jpwbRepo('bunconfig');
+		R.git('config', 'filter.unset.clean', 'cat');
+		/** Clause 8's red for the setting, in the words the attribute tests' ATTR_SAYS.filterUnset gives it (8.3). */
+		const setRed =
+			"ATTRIBUTES: git config sets filter.unset.clean, a filter driver named unset, which git runs for a filter=unset line though check-attr gives that file's filter as unset: remove it (git config --show-origin --get-all filter.unset.clean names the file that sets it)";
+		const port = gitPort(R.root);
+		const asked: (readonly string[])[] = [];
+		const reds = controlProblems(
+			{
+				...port,
+				status: (args, input) => {
+					asked.push(args);
+					return port.status(args, input);
+				}
+			},
+			{ today: CONTROL_DAY }
+		);
+		const node = { patterns: asked.filter((args) => args.includes('-z') && args.includes('--get-regexp')), reds };
+		expect(node, 'under Node: the pattern as written, asked once, and the setting red').toEqual({ patterns: [['config', '-z', '--get-regexp', '^filter\\.unset\\.|^attr\\.tree$']], reds: [setRed] });
+		const bun = underBun(
+			[
+				`const { controlProblems } = await import(${JSON.stringify(moduleUrl('baseline-history.ts'))});`,
+				`const { gitPort } = await import(${JSON.stringify(moduleUrl('census.ts'))});`,
+				`const port = gitPort(${JSON.stringify(R.root)});`,
+				'const asked = [];',
+				`const reds = controlProblems({ ...port, status: (args, input) => { asked.push(args); return port.status(args, input); } }, { today: ${JSON.stringify(CONTROL_DAY)} });`,
+				"process.stdout.write(JSON.stringify({ patterns: asked.filter((args) => args.includes('-z') && args.includes('--get-regexp')), reds }));"
+			].join('\n')
+		);
+		expect(bun, 'under Bun: the same string reaches git, and the same red').toEqual(node);
 	});
 });

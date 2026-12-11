@@ -195,11 +195,12 @@ vendor-controlled code, or a demonstrated conflict with a higher-order requireme
 silence (§5). Fix it when a safe, coherent fix exists.
 
 **The register entry.** In `docs/operations/sonar-exceptions.json`, under the id
-`bun run sonar:sweep -- --next-id` prints (§9; `EXC-` and three digits), with §7.4's fields: `tool` (`SonarJS`);
-`rule`, the engine's key (`typescript:S3776`, which the committed rule set must hold) and `eslintName`, the name
-the marker uses; `finding`, the engine's message; `locations`, each file and how many markers cite the entry
-there; `why`, `risk` and `controls`; `approval`; `owner`; and `term`: `temporary`, and when it is true a
-`removal` condition, a `review` date or an `expiry` date (`YYYY-MM-DD`). Each text is one line.
+`bun run sonar:sweep -- --next-id` prints, or the successive id an R-EXP red prints for it (one sweep's reds print
+successive ids, in the order they name the expired entries; §9; `EXC-` and three digits), with §7.4's fields:
+`tool` (`SonarJS`); `rule`, the engine's key (`typescript:S3776`, which the committed rule set must hold) and
+`eslintName`, the name the marker uses; `finding`, the engine's message; `locations`, each file and how many
+markers cite the entry there; `why`, `risk` and `controls`; `approval`; `owner`; and `term`: `temporary`, and when
+it is true a `removal` condition, a `review` date or an `expiry` date (`YYYY-MM-DD`). Each text is one line.
 
 **The approval.** A ruling in the decision register (`docs/canon/JPWB-REG-005 Decision and Divergence
 Register.md`), named in `approval.ruling`, whose text names the entry's id: a `SPONSOR RULING`
@@ -298,8 +299,10 @@ whose date the monthly step's due date comes from; and the files that sweep did 
   hands out an id twice. It is refused as `--fit` refuses its environment, and past `EXC-999`.
 - `bun run sonar:sweep -- --redact`, with no scan, clears a machine path the check finds in a committed record: it
   rewrites each `run.json`, `results.json` and `README.md` the check names, by the sweep's one redaction, never a
-  `sweep.json` (a machine path in its path fields makes the record not proper: `git rm -r` its folder), and stages what
-  it wrote; then commit it. It is refused as `--fit` is. A leak once committed stays in the history: tell the lead.
+  `sweep.json` (a machine path in its path fields makes the record not proper: `git rm -r` its folder) and never a
+  `run.json` or `results.json` that does not parse, one that is not valid UTF-8 included, since JSON is UTF-8 (the
+  check's red for it names its folder's way out). It stages what it wrote; then commit it. It is refused as `--fit`
+  is. A leak once committed stays in the history: tell the lead.
 - `--report=<file>`, with any of them, also writes what the command did there, as JSON: written (with its record),
   refused (marked when it came after the scan, or is a defect of the sweep), not as the rules expect, nothing
   analysable, or crashed. The monthly step reads it in place of the exit code.
@@ -362,8 +365,10 @@ whole and as a commit added it, and every proper, whole record `HEAD`'s history 
 whole first record; the baseline's blocks and text, and the cycle lines between the markers below, as the records
 give them (CR LF read as LF); the register's rules. Always: S5's form and join (§8), no machine path in any record or
 `sweep-*` folder, the attributes the JPWB `.gitattributes` gives the baseline, this page and cycle 6's five custody
-files (read by git's own answer), and the runner's folder ignored, with nothing under it in the index, `HEAD`'s tree or
-its history.
+files (read by git's own answers: `git check-attr`, and for the custody files' `text` the attribute column of
+`git ls-files --eol`, which must be `-text`), no `filter.unset.*` setting in git's configuration, and the runner's
+folder ignored, for a path inside it and for one shaped like the runner's own (`sweeps/<run>/run.json`), with nothing
+under it, in any case of its name, untracked and not ignored, or in the index, `HEAD`'s tree or its history.
 
 **A sweep's output is committed in its own commit,** by its paths: the record folder, the baseline and this page.
 Never `git add -A`, which drops an ignored file in silence. The check tells apart each record folder left uncommitted

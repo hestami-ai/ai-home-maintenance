@@ -2,11 +2,15 @@
  * Clause 8, THE ATTRIBUTE, by its behaviour, not its file's text (JAN-SONARCM S4; Design F §6.8, §9, F:L726-739,
  * L755-756; the build plan's Step 13, its part b): `git check-attr -z` over the baseline, the page and cycle-6's five
  * custody files gives the baseline and the page text set, eol lf, and filter, ident and working-tree-encoding unset,
- * as their own lines of the JPWB .gitattributes set them, and each custody file text, filter, ident and
- * working-tree-encoding unset, as the custody lines set them; and HEAD's custody blobs are the CR LF bytes
- * cycle-6/README.md pins, each by its SHA-256. Each red names each file that can hold a line that changes them, this
- * clone's info/attributes when it exists, then each .gitattributes from the JPWB root down that the work tree or the
- * index holds, with F's way out; a custody blob's red names a way out that clears it, whichever side is missing or
+ * as their own lines of the JPWB .gitattributes set them, and each custody file filter, ident and
+ * working-tree-encoding unset, as the custody lines set them; each custody file the index holds has `git ls-files
+ * --eol`'s attribute column exactly -text (Design F 8.3, Appendix K's 1: check-attr's word unset cannot tell -text from
+ * text=unset), and one HEAD holds that the index does not, whose column git cannot give, is red (order (4)'s G6,
+ * finding A-1); git's configuration, read once, sets no filter driver named unset; and HEAD's custody blobs are the CR
+ * LF bytes cycle-6/README.md pins, each by its SHA-256. Each red names each file that can hold a line that changes them,
+ * this clone's info/attributes when it exists, then each .gitattributes from the JPWB root down that the work tree or
+ * the index holds, with F's way out, and first, when set, attr.tree or GIT_ATTR_SOURCE as a source to unset (8.3,
+ * Appendix K's 9); a custody blob's red names a way out that clears it, whichever side is missing or
  * changed (V13B-2). The build's own reds, each seen red first under a stub that said nothing, and each
  * limb under a mutant of its own; the model's scenarios of the attribute (`f8scen.py`'s TOPIDENT, ATTRWTE,
  * ATTRGLOBAL, ATTRPROTECT, ATTRFILTER, ATTRINFO, ATTRMORE, CRLF6 and ATTRWIDE), each through real git in the real
@@ -29,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BASELINE_FILE, OPERATIONS_PAGE, RECORDS_DIR } from '../scripts/sonar/baseline.js';
 import { attributeProblems } from '../scripts/sonar/baseline-history.js';
-import { answeringOnce, gitBytes, gitOut, gitPort, type GitPort } from '../scripts/sonar/census.js';
+import { answeringOnce, gitBytes, gitOut, gitPort, type GitAnswer, type GitPort } from '../scripts/sonar/census.js';
 import {
 	ATTRIBUTES_FILE,
 	CODE_COMMIT,
@@ -80,6 +84,12 @@ const lfOf = (name: string): string => (CUSTODY.find((c) => c.name === name)?.te
 
 /** Clause 8's question, spelled out here (F:L726-727; the build plan's Step 13): `git check-attr -z`, the five attributes, `--`, the baseline, the page and the five custody files. */
 const CHECK_ATTR_ARGS: readonly string[] = ['check-attr', '-z', 'text', 'eol', 'filter', 'ident', 'working-tree-encoding', '--', BASELINE_FILE, OPERATIONS_PAGE, ...CUSTODY_PATHS];
+/** Clause 8's question of the custody files' attribute column (Design F 8.3 §6.8, Appendix K's 1), spelled out here: `git ls-files --eol -z`, `--`, the five custody files; a file the index does not hold has no line. */
+const EOL_ARGS: readonly string[] = ['ls-files', '--eol', '-z', '--', ...CUSTODY_PATHS];
+/** Clause 8's one reading of git's configuration (Design F 8.3 §6.8, Appendix K's 1 and 9), spelled out here: each filter driver setting named unset, and attr.tree; exit 1 where none is set (measured on git 2.39.2, 2.45.2, 2.47.1 and 2.53.0 in order (4)'s G3). */
+const CONFIG_ARGS: readonly string[] = ['config', '-z', '--get-regexp', '^filter\\.unset\\.|^attr\\.tree$'];
+/** The empty tree's id: attr.tree or GIT_ATTR_SOURCE set to it makes git 2.45.2 and later read no attribute line from the work tree or the index (measured in order (4)'s G2; 2.39.2 honours neither). */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 /** Clause 8's reading of HEAD's custody blobs (F:L730-731): one `git cat-file --batch`, HEAD's README and the five custody files, each named `HEAD:./<path>` on its own line. */
 const BATCH_INPUT = [`${CYCLE6}/README.md`, ...CUSTODY_PATHS].map((p) => `HEAD:./${p}\n`).join('');
 /** Each .gitattributes from the JPWB root down to the folders of the files clause 8 reads, each once, in the order clause 8 first meets it (the baseline's way, the page's, then cycle-6's). */
@@ -95,25 +105,42 @@ const ON_THE_WAY: readonly string[] = [
 
 /** This clone's info/attributes as clause 8's red names it (F:L737: when it exists), and how to find it. */
 const INFO = "this clone's info/attributes (git rev-parse --path-format=absolute --git-path info/attributes names it)";
-/** Clause 8's way out (F:L755-756), after the files its red names: remove or narrow the line in one of them, or put the JPWB line back; with no such file, the JPWB line back. */
-const wayOut = (sources: readonly string[]): string =>
-	sources.length === 0 ? 'no attribute file from the JPWB root down holds a line for it: put the JPWB line back' : `remove or narrow the line in ${sources.join(' or ')}, or put the JPWB line back`;
+/** A setting clause 8's red names as a source to unset, when it is set (Design F 8.3 §6.8 and §6's ways out, Appendix K's 9): each can make git read attributes from another tree (G2: git 2.45.2 and later honour both, 2.39.2 neither). */
+const SETTING_WAY: Readonly<Record<string, string>> = {
+	'attr.tree': 'unset attr.tree, which can make git read attributes from another tree (git config --show-origin --get-all attr.tree names the file that sets it)',
+	GIT_ATTR_SOURCE: 'unset GIT_ATTR_SOURCE in the environment, which can make git read attributes from another tree'
+};
+/** Clause 8's way out (F:L755-756), after the files its red names: remove or narrow the line in one of them, or put the JPWB line back; with no such file, the JPWB line back; and first each setting named, attr.tree then GIT_ATTR_SOURCE, unset (8.3). */
+const wayOut = (sources: readonly string[], settings: readonly string[] = []): string => {
+	const lines = sources.length === 0 ? 'no attribute file from the JPWB root down holds a line for it: put the JPWB line back' : `remove or narrow the line in ${sources.join(' or ')}, or put the JPWB line back`;
+	return settings.length === 0 ? lines : `${settings.map((s) => SETTING_WAY[s] ?? s).join('; ')}; then, if this red stays, ${lines}`;
+};
 /** git check-attr's five values for a file, as clause 8's red gives them, in the order it asks them. */
 const gitGives = (text: string, eol: string, filter: string, ident: string, encoding: string): string => `text ${text}, eol ${eol}, filter ${filter}, ident ${ident}, working-tree-encoding ${encoding}`;
 /** The bytes red's way out where cycle-6's README pins no SHA-256 for a custody file, or another than its bytes' where its row changed: the row put back as the commit that holds it has it, then the README committed (F:L750's form; V13B-2). */
 const ROW_BACK = `put its row back in ${CYCLE6}/README.md as the commit that holds it has it, then commit ${CYCLE6}/README.md`;
 /**
  * Clause 8's reds (Design F §6.8, F:L726-739, L750, L755-756), spelled out here, never imported: the baseline's or the
- * page's values not as its own line sets them; a custody file's not as the custody lines set them; and HEAD's custody
- * blob not the bytes the README pins: where HEAD holds no file there, F's way out and then those bytes committed again;
- * where its SHA-256 is another, the same, or, where its row changed, the row put back; and where the README pins none
- * for it, the row put back alone, since no attribute line and no commit of bytes gives it a pin (V13B-2).
+ * page's values not as its own line sets them; a custody file's filter, ident and working-tree-encoding not as the
+ * custody lines set them, and its attribute column not exactly -text, git's empty column included (Design F 8.3, Appendix
+ * K's 1), or none, where HEAD holds the file and the index does not, its way out the file put back in the index (order
+ * (4)'s G6, finding A-1); a filter driver named unset in git's configuration, one red for each setting of it, named
+ * (8.3); and HEAD's custody blob not the bytes the README pins: where HEAD holds no file there, F's way out and then
+ * those bytes committed again; where its SHA-256 is another, the same, or, where its row changed, the row put back; and
+ * where the README pins none for it, the row put back alone, since no attribute line and no commit of bytes gives it a
+ * pin (V13B-2).
  */
 const ATTR_SAYS = {
-	own: (path: string, gives: string, sources: readonly string[]): string =>
-		`ATTRIBUTES: ${path}: ${gives}; it must be text set and eol lf, with filter, ident and working-tree-encoding unset, as its own line sets them: ${wayOut(sources)}`,
-	custody: (path: string, gives: string, sources: readonly string[]): string =>
-		`ATTRIBUTES: ${path}: ${gives}; it must be text, filter, ident and working-tree-encoding unset, as the custody lines set them: ${wayOut(sources)}`,
+	own: (path: string, gives: string, sources: readonly string[], settings: readonly string[] = []): string =>
+		`ATTRIBUTES: ${path}: ${gives}; it must be text set and eol lf, with filter, ident and working-tree-encoding unset, as its own line sets them: ${wayOut(sources, settings)}`,
+	custody: (path: string, gives: string, sources: readonly string[], settings: readonly string[] = []): string =>
+		`ATTRIBUTES: ${path}: ${gives}; it must be filter, ident and working-tree-encoding unset, as the custody lines set them: ${wayOut(sources, settings)}`,
+	column: (path: string, column: string, sources: readonly string[], settings: readonly string[] = []): string =>
+		`ATTRIBUTES: ${path}: git ls-files --eol gives attr/${column}${column === '' ? ' (empty: the file is left to core.autocrlf)' : ''}; it must be attr/-text, as the custody lines set it: ${wayOut(sources, settings)}`,
+	notHeld: (path: string): string =>
+		`ATTRIBUTES: ${path}: git ls-files --eol gives no line for it, since the index does not hold it though HEAD does, so its attribute column cannot be read; it must be attr/-text, as the custody lines set it: put it back in the index (git restore --staged -- ${path})`,
+	filterUnset: (key: string): string =>
+		`ATTRIBUTES: git config sets ${key}, a filter driver named unset, which git runs for a filter=unset line though check-attr gives that file's filter as unset: remove it (git config --show-origin --get-all ${key} names the file that sets it)`,
 	gone: (path: string, sources: readonly string[]): string =>
 		`ATTRIBUTES: HEAD's ${path} does not keep the CR LF bytes ${CYCLE6}/README.md pins (HEAD holds no file there): ${wayOut(sources)}; then commit the bytes it pins again`,
 	changed: (path: string, got: string, pin: string, sources: readonly string[]): string =>
@@ -133,9 +160,9 @@ function givenBy(answer: string): Record<string, string> {
 	return Object.fromEntries(Object.entries(by).map(([path, said]) => [path, said.join(', ')]));
 }
 
-/** 6.2b's words for a `sweep-*` folder of HEAD's tree that holds files and no sweep.json (Design F §6.2b), spelled out here, never imported. */
+/** 6.2b's words for a `sweep-*` folder of HEAD's tree that holds files and no sweep.json (Design F 8.3 §6.2b, Appendix K's 7), spelled out here, never imported. */
 const noSweepJson = (folder: string): string =>
-	`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${folder}/sweep.json, then git add -f; otherwise git rm -r the folder`;
+	`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${folder}/sweep.json, then git add -f; if the work tree holds it untracked and not ignored, 6.2a's way out for it, which 6.2a names; otherwise git rm -r the folder`;
 
 /** The model's `info_attributes` (f8scen.py): this clone's info/attributes (`git rev-parse --path-format=absolute --git-path`), which no commit holds, written with exactly `text`. */
 function infoAttributes(R: JpwbRepo, text: string): void {
@@ -187,31 +214,67 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		R.git('add', '--', deeper);
 		rmSync(join(R.root, deeper));
 		expect(R.git('ls-files', '--', deeper), 'the deeper file: in the index alone').toBe(`${deeper}\n`);
-		expect(control(R), 'each file changed, named with the files that can hold its line').toEqual([
+		expect(control(R), 'each file changed, named with the files that can hold its line: the values first, then the custody columns (Design F 8.3)').toEqual([
 			ATTR_SAYS.own(BASELINE_FILE, gitGives('set', 'lf', 'unset', 'set', 'unset'), [INFO, ATTRIBUTES_FILE, 'verif/floors/.gitattributes']),
 			ATTR_SAYS.own(OPERATIONS_PAGE, gitGives('set', 'lf', 'crstrip', 'unset', 'unset'), [INFO, ATTRIBUTES_FILE]),
-			ATTR_SAYS.custody(custody('classify-final.txt'), gitGives('set', 'unspecified', 'unset', 'unset', 'unset'), [INFO, ATTRIBUTES_FILE, deeper]),
-			ATTR_SAYS.custody(custody('refute-summary.txt'), gitGives('unset', 'unspecified', 'unset', 'unset', 'UTF-16'), [INFO, ATTRIBUTES_FILE, deeper])
+			ATTR_SAYS.custody(custody('refute-summary.txt'), gitGives('unset', 'unspecified', 'unset', 'unset', 'UTF-16'), [INFO, ATTRIBUTES_FILE, deeper]),
+			ATTR_SAYS.column(custody('classify-final.txt'), 'text', [INFO, ATTRIBUTES_FILE, deeper])
 		]);
+	});
+
+	it("F-R5-5 ATTR TREE WORDS — this clone's attr.tree set to the empty tree, so git reads no attribute line from the work tree or the index: clause 8 is red, rightly, and each red's way out names the setting first, as a source to unset, since removing or narrowing a line in .gitattributes, or putting the JPWB line back, cannot clear it (Design F 8.3 §6.8 and §6's ways out, Appendix K's 9)", () => {
+		const R = jpwbRepo('attrtree');
+		expect(control(R), 'green before the setting').toEqual([]);
+		R.git('config', 'attr.tree', EMPTY_TREE);
+		const none = gitGives('unspecified', 'unspecified', 'unspecified', 'unspecified', 'unspecified');
+		expect(control(R), "clause 8's reds under the setting, each naming attr.tree first").toEqual([
+			ATTR_SAYS.own(BASELINE_FILE, none, [ATTRIBUTES_FILE], ['attr.tree']),
+			ATTR_SAYS.own(OPERATIONS_PAGE, none, [ATTRIBUTES_FILE], ['attr.tree']),
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, none, [ATTRIBUTES_FILE], ['attr.tree'])),
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.column(p, '', [ATTRIBUTES_FILE], ['attr.tree']))
+		]);
+	});
+
+	it("G-K9 ATTR SOURCE WORDS — GIT_ATTR_SOURCE set to the empty tree in the environment the check runs git in, so git reads no attribute line from the work tree or the index: clause 8 is red, rightly, each red's way out naming GIT_ATTR_SOURCE first, as a source to unset; with attr.tree set as well, both, attr.tree first; the variable restored after (Design F 8.3 §6.8 and §6's ways out, Appendix K's 9)", () => {
+		const R = jpwbRepo('attrsource');
+		expect(control(R), 'green before the variable').toEqual([]);
+		const none = gitGives('unspecified', 'unspecified', 'unspecified', 'unspecified', 'unspecified');
+		const reds = (settings: readonly string[]): string[] => [
+			ATTR_SAYS.own(BASELINE_FILE, none, [ATTRIBUTES_FILE], settings),
+			ATTR_SAYS.own(OPERATIONS_PAGE, none, [ATTRIBUTES_FILE], settings),
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, none, [ATTRIBUTES_FILE], settings)),
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.column(p, '', [ATTRIBUTES_FILE], settings))
+		];
+		const was = process.env.GIT_ATTR_SOURCE;
+		process.env.GIT_ATTR_SOURCE = EMPTY_TREE;
+		try {
+			expect(control(R), 'GIT_ATTR_SOURCE alone').toEqual(reds(['GIT_ATTR_SOURCE']));
+			R.git('config', 'attr.tree', EMPTY_TREE);
+			expect(control(R), 'GIT_ATTR_SOURCE and attr.tree: both named, attr.tree first').toEqual(reds(['attr.tree', 'GIT_ATTR_SOURCE']));
+		} finally {
+			if (was === undefined) delete process.env.GIT_ATTR_SOURCE;
+			else process.env.GIT_ATTR_SOURCE = was;
+		}
 	});
 
 	it("§6.8 ATTRIBUTE EACH — each value clause 8 wants, alone not as it wants it, by a later line of the JPWB file: the page's text, eol, filter, ident and working-tree-encoding, and a custody file's text, filter, ident and working-tree-encoding, each red alone; a custody file's eol, which the custody lines leave unspecified, read by none of it: green (Design F §6.8, F:L727-730)", () => {
 		const page = gitGives('set', 'lf', 'unset', 'unset', 'unset');
-		const cases: readonly { readonly file: string; readonly line: string; readonly own: boolean; readonly gives: string }[] = [
-			{ file: OPERATIONS_PAGE, line: '-text', own: true, gives: page.replace('text set', 'text unset') },
-			{ file: OPERATIONS_PAGE, line: 'eol=crlf', own: true, gives: page.replace('eol lf', 'eol crlf') },
-			{ file: OPERATIONS_PAGE, line: 'filter=crstrip', own: true, gives: page.replace('filter unset', 'filter crstrip') },
-			{ file: OPERATIONS_PAGE, line: 'ident', own: true, gives: page.replace('ident unset', 'ident set') },
-			{ file: OPERATIONS_PAGE, line: 'working-tree-encoding=UTF-16', own: true, gives: page.replace('working-tree-encoding unset', 'working-tree-encoding UTF-16') },
-			{ file: custody('classify-final.txt'), line: 'text', own: false, gives: CUSTODY_GIVES.replace('text unset', 'text set') },
-			{ file: custody('classify-final.txt'), line: 'filter=crstrip', own: false, gives: CUSTODY_GIVES.replace('filter unset', 'filter crstrip') },
-			{ file: custody('classify-final.txt'), line: 'ident', own: false, gives: CUSTODY_GIVES.replace('ident unset', 'ident set') },
-			{ file: custody('classify-final.txt'), line: 'working-tree-encoding=UTF-16', own: false, gives: CUSTODY_GIVES.replace('working-tree-encoding unset', 'working-tree-encoding UTF-16') }
+		const classify = custody('classify-final.txt');
+		const cases: readonly { readonly file: string; readonly line: string; readonly red: string }[] = [
+			{ file: OPERATIONS_PAGE, line: '-text', red: ATTR_SAYS.own(OPERATIONS_PAGE, page.replace('text set', 'text unset'), [ATTRIBUTES_FILE]) },
+			{ file: OPERATIONS_PAGE, line: 'eol=crlf', red: ATTR_SAYS.own(OPERATIONS_PAGE, page.replace('eol lf', 'eol crlf'), [ATTRIBUTES_FILE]) },
+			{ file: OPERATIONS_PAGE, line: 'filter=crstrip', red: ATTR_SAYS.own(OPERATIONS_PAGE, page.replace('filter unset', 'filter crstrip'), [ATTRIBUTES_FILE]) },
+			{ file: OPERATIONS_PAGE, line: 'ident', red: ATTR_SAYS.own(OPERATIONS_PAGE, page.replace('ident unset', 'ident set'), [ATTRIBUTES_FILE]) },
+			{ file: OPERATIONS_PAGE, line: 'working-tree-encoding=UTF-16', red: ATTR_SAYS.own(OPERATIONS_PAGE, page.replace('working-tree-encoding unset', 'working-tree-encoding UTF-16'), [ATTRIBUTES_FILE]) },
+			{ file: classify, line: 'text', red: ATTR_SAYS.column(classify, 'text', [ATTRIBUTES_FILE]) },
+			{ file: classify, line: 'filter=crstrip', red: ATTR_SAYS.custody(classify, CUSTODY_GIVES.replace('filter unset', 'filter crstrip'), [ATTRIBUTES_FILE]) },
+			{ file: classify, line: 'ident', red: ATTR_SAYS.custody(classify, CUSTODY_GIVES.replace('ident unset', 'ident set'), [ATTRIBUTES_FILE]) },
+			{ file: classify, line: 'working-tree-encoding=UTF-16', red: ATTR_SAYS.custody(classify, CUSTODY_GIVES.replace('working-tree-encoding unset', 'working-tree-encoding UTF-16'), [ATTRIBUTES_FILE]) }
 		];
 		for (const c of cases) {
 			const R = jpwbRepo('attreach');
 			appendAttribute(R, `${c.file} ${c.line}`);
-			expect(control(R), `${c.file} ${c.line}`).toEqual([(c.own ? ATTR_SAYS.own : ATTR_SAYS.custody)(c.file, c.gives, [ATTRIBUTES_FILE])]);
+			expect(control(R), `${c.file} ${c.line}: a custody file's text by its column alone (Design F 8.3)`).toEqual([c.red]);
 		}
 		const E = jpwbRepo('attreach');
 		appendAttribute(E, `${custody('classify-final.txt')} eol=crlf`);
@@ -289,17 +352,22 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 	it("§6.8 ATTRIBUTE QUESTIONS — clause 8 asks git exactly this, each question once: on a green tree, git check-attr -z with the five attributes, --, the baseline, the page and the five custody files, then one cat-file --batch over HEAD's README and the five custody files, each named HEAD:./<path>; on a red tree, between them, rev-parse --path-format=absolute --git-path info/attributes and one ls-files -z over each .gitattributes from the JPWB root down to the seven files' folders, however many reds name them; and on a tree whose one red is a custody file HEAD's README pins no SHA-256 for, a red that names no attribute file, check-attr and the batch alone (Design F §6.8, F:L726-727, L737-738; ENV-2)", () => {
 		const R = jpwbRepo('attrquestions');
 		const checkAttr = { kind: 'bytes', args: [...CHECK_ATTR_ARGS], input: '' };
+		const eol = { kind: 'bytes', args: [...EOL_ARGS], input: '' };
+		const config = { kind: 'status', args: [...CONFIG_ARGS], input: '' };
 		const batch = { kind: 'bytes', args: ['cat-file', '--batch'], input: BATCH_INPUT };
 		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
 		expect(noThrow('a green tree: clause 8 throws nothing', () => attributeProblems(recording(gitPort(R.root), asked))), 'a green tree').toEqual([]);
-		expect(asked, "a green tree's questions").toEqual([checkAttr, batch]);
+		expect(asked, "a green tree's questions: check-attr, the custody files' attribute column and git's configuration once each (Design F 8.3), then the batch").toEqual([checkAttr, eol, config, batch]);
 		R.write(ATTRIBUTES_FILE, (R.read(ATTRIBUTES_FILE) ?? '').split('\n').slice(0, 2).join('\n') + '\n');
 		asked.length = 0;
-		expect(noThrow('a red tree: clause 8 throws nothing', () => attributeProblems(recording(gitPort(R.root), asked))), "the custody lines taken out: each custody file red, the JPWB root's file named").toEqual(
-			CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, gitGives('unspecified', 'unspecified', 'unspecified', 'unspecified', 'unspecified'), [ATTRIBUTES_FILE]))
-		);
+		expect(noThrow('a red tree: clause 8 throws nothing', () => attributeProblems(recording(gitPort(R.root), asked))), "the custody lines taken out: each custody file red by its values and by its empty column, the JPWB root's file named").toEqual([
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, gitGives('unspecified', 'unspecified', 'unspecified', 'unspecified', 'unspecified'), [ATTRIBUTES_FILE])),
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.column(p, '', [ATTRIBUTES_FILE]))
+		]);
 		expect(asked, "a red tree's questions, each once").toEqual([
 			checkAttr,
+			eol,
+			config,
 			{ kind: 'out', args: ['rev-parse', '--path-format=absolute', '--git-path', 'info/attributes'], input: '' },
 			{ kind: 'bytes', args: ['ls-files', '-z', '--', ...ON_THE_WAY], input: '' },
 			batch
@@ -311,12 +379,12 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(noThrow('a red that names no attribute file: clause 8 throws nothing', () => attributeProblems(recording(gitPort(U.root), asked))), "a custody file HEAD's README pins no SHA-256 for").toEqual([
 			ATTR_SAYS.unpinned(custody('triage-main.json'))
 		]);
-		expect(asked, 'its questions: check-attr and the batch alone, since its red names no attribute file').toEqual([checkAttr, batch]);
+		expect(asked, "its questions: check-attr, the column, git's configuration and the batch alone, since its red names no attribute file").toEqual([checkAttr, eol, config, batch]);
 	});
 
 	it("§6.8 ATTRIBUTE PLACE — clause 8 follows clause 7's machine-path guard, in Design F's order, always: before any proper version, after 2b's red and the guard's; once a proper version exists, after the guard's; and the CONTROL's early returns leave it unasked: git and the clone (the environment), a sparse checkout that leaves out the page, and a reading git cannot give (READ:), each given alone (Design F §6, F:L611-612, L722-739)", () => {
 		const line = `${custody('triage-main.json')} text`;
-		const red = ATTR_SAYS.custody(custody('triage-main.json'), gitGives('set', 'unspecified', 'unset', 'unset', 'unset'), [ATTRIBUTES_FILE]);
+		const red = ATTR_SAYS.column(custody('triage-main.json'), 'text', [ATTRIBUTES_FILE]);
 		const legacy = 'sweep-2026-12-18';
 		const R = jpwbRepo('placebefore');
 		R.write(`${RECORDS_DIR}/${legacy}/run.json`, `{"where": "${fwd('C', 'Users', 'someone', 'run')}"}\n`);
@@ -398,10 +466,49 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(control(R), 'the same tree read plainly: green').toEqual([]);
 	});
 
+	it("G-K1 COLUMN AND CONFIG FORM — the two answers Design F 8.3 adds to clause 8, in any other form, are each a ReadError naming the command and what is wrong, which the CONTROL gives alone in READ: words, never a crash or a red: git ls-files --eol's cut short, an entry with no TAB before its path, one with no attr/ field, or a line for a path it was not asked; git config's cut short, or an exit but 0 (a setting found) or 1 (none) (Design F 8.3 §6.8, Appendix K's 1; §6, ENV-1)", () => {
+		const R = jpwbRepo('columnform');
+		const port = gitPort(R.root);
+		const eolAsked = (args: readonly string[]): boolean => args[0] === 'ls-files' && args[1] === '--eol';
+		const eolChanged = (change: (out: string) => string): GitPort => ({
+			...port,
+			bytes: (args, input) => {
+				const out = port.bytes(args, input);
+				return eolAsked(args) ? Buffer.from(change(out.toString('latin1')), 'latin1') : out;
+			}
+		});
+		// Clause 8's question alone: the CONTROL asks git config the partial-clone question too (§6), before clause 8,
+		// and that question keeps its real answer.
+		const configAsked = (args: readonly string[]): boolean => args.length === CONFIG_ARGS.length && args.every((arg, i) => arg === CONFIG_ARGS[i]);
+		const configAnswer = (answer: (real: GitAnswer) => GitAnswer): GitPort => ({
+			...port,
+			status: (args, input) => {
+				const real = port.status(args, input);
+				return configAsked(args) ? answer(real) : real;
+			}
+		});
+		const readOf = (what: string, changed: GitPort): string[] => noThrow(`${what}: the CONTROL throws nothing`, () => control(R, changed));
+		const eolForm = (detail: string): string[] => [`READ: the answer of git ${EOL_ARGS.join(' ')} is not in its form: ${detail}`];
+		const configForm = (detail: string): string[] => [`READ: the answer of git ${CONFIG_ARGS.join(' ')} is not in its form: ${detail}`];
+		expect(readOf('the column cut short', eolChanged((out) => out.slice(0, -1))), 'the column cut short').toEqual(eolForm('it does not end with NUL'));
+		expect(readOf('no TAB', eolChanged((out) => out.replace('\t', ' '))), 'an entry with no TAB').toEqual(eolForm('an entry with no TAB before its path'));
+		expect(readOf('no attr/', eolChanged((out) => out.replace('attr/', 'attx/'))), 'an entry with no attr/ field').toEqual(eolForm('an entry with no attr/ field'));
+		expect(readOf('a path not asked', eolChanged((out) => `${out}i/lf    w/lf    attr/                 \tsrc/x.ts${NUL}`)), 'a line for a path it was not asked').toEqual(
+			eolForm('a line for "src/x.ts", which it was not asked')
+		);
+		const set = `filter.unset.clean\ntr -d '\\r'${NUL}`;
+		expect(readOf('the configuration cut short', configAnswer(() => ({ status: 0, out: set.slice(0, -1), err: '' }))), 'the configuration cut short').toEqual(configForm('it does not end with NUL'));
+		expect(readOf('an exit but 0 or 1', configAnswer(() => ({ status: 3, out: '', err: 'fatal: bad config line 1\n' }))), 'an exit but 0 or 1').toEqual([
+			`READ: git ${CONFIG_ARGS.join(' ')} cannot answer: it exited 3: fatal: bad config line 1`
+		]);
+		expect(readOf('a setting found', configAnswer(() => ({ status: 0, out: set, err: '' }))), 'the same answer whole: its setting red').toEqual([ATTR_SAYS.filterUnset('filter.unset.clean')]);
+		expect(control(R), 'the same tree read plainly: green').toEqual([]);
+	});
+
 	it("§6.8 ATTRIBUTE OPERATION — a merge in progress that brings a line over a custody file: clause 8 is red at once with its own way out, 2a silent while the record globs, the baseline and the page hold no change; a merge whose other line also edits the page's prose: 2a names the merge alone first, with its own way out, then clause 8's red with its own (Design F §6.2a, §6.8, F:L619-623, L747, L755-756)", () => {
 		const R = jpwbRepo('attrop');
 		const base = R.head();
-		const red = ATTR_SAYS.custody(custody('triage-main.json'), gitGives('set', 'unspecified', 'unset', 'unset', 'unset'), [ATTRIBUTES_FILE]);
+		const red = ATTR_SAYS.column(custody('triage-main.json'), 'text', [ATTRIBUTES_FILE]);
 		R.git('checkout', '-q', '-b', 'side');
 		appendAttribute(R, `${custody('triage-main.json')} text`);
 		R.commit('side: a line over a custody file', [ATTRIBUTES_FILE]);
@@ -421,6 +528,77 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		R.git('merge', '-q', '--no-commit', '--no-ff', 'prose');
 		expect(control(R), "the merge in progress, the page changed: 2a's operation red first, then clause 8's").toEqual([STRAY_SAYS.operation('MERGE_HEAD', 'a merge: commit it'), red]);
 	});
+
+	it("G6-A1 CUSTODY OUT OF THE INDEX — a custody file taken out of the index (git rm --cached) while HEAD still holds it: git ls-files --eol gives no line for it, so its attribute column cannot be read, and clause 8 is red at once, naming the file, the command and the way back into the index, with no line over it (asking each question once: HEAD's blobs, which the column asks first, read once and shared with the bytes; no attribute file's, since the red names none) and with a line that would change its bytes at its next add (text eol=lf), whose values clause 8 does not judge for a custody file; put back in the index (git restore --staged), the line is red by its column; the line taken out: green (Design F 8.3 §6.8: each custody file's column exactly -text, a line that would change them red at once, whatever the timing; order (4)'s G6, finding A-1)", () => {
+		const path = custody('classify-final.txt');
+		const R = jpwbRepo('custodyindex');
+		const attributes = R.read(ATTRIBUTES_FILE) ?? '';
+		expect(control(R), 'green before').toEqual([]);
+		R.git('rm', '-q', '--cached', '--', path);
+		expect([R.git('ls-files', '--eol', '--', path), R.tryGit('cat-file', '-e', `HEAD:./${path}`).status], 'the index holds no line for it, and HEAD holds it').toEqual(['', 0]);
+		expect(control(R), 'out of the index, no line over it').toEqual([ATTR_SAYS.notHeld(path)]);
+		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
+		expect(noThrow('out of the index: clause 8 throws nothing', () => attributeProblems(recording(gitPort(R.root), asked))), 'out of the index, clause 8 alone').toEqual([ATTR_SAYS.notHeld(path)]);
+		expect(asked, "its questions, each once: check-attr, the column, git's configuration, then HEAD's blobs, which the column asks first and the bytes then share; no attribute file's, since its red names none").toEqual([
+			{ kind: 'bytes', args: [...CHECK_ATTR_ARGS], input: '' },
+			{ kind: 'bytes', args: [...EOL_ARGS], input: '' },
+			{ kind: 'status', args: [...CONFIG_ARGS], input: '' },
+			{ kind: 'bytes', args: ['cat-file', '--batch'], input: BATCH_INPUT }
+		]);
+		appendAttribute(R, `${path} text eol=lf`);
+		expect([R.git('check-attr', 'text', 'eol', '--', path), control(R)], 'a line over it that would change its bytes: check-attr gives text set and eol lf; the same red').toEqual([
+			`${path}: text: set\n${path}: eol: lf\n`,
+			[ATTR_SAYS.notHeld(path)]
+		]);
+		R.git('restore', '--staged', '--', path);
+		expect(control(R), 'its way out followed, put back in the index: the line red by its column').toEqual([ATTR_SAYS.column(path, 'text eol=lf', [ATTRIBUTES_FILE])]);
+		R.write(ATTRIBUTES_FILE, attributes);
+		expect(control(R), 'the line taken out: green').toEqual([]);
+	});
+
+	it("G6-A3 FILTER UNSET EACH — git's configuration setting a filter driver named unset by keys other than clean (filter.unset.smudge, then filter.unset.process), through real git: each setting its own red, named, in git's order, since git runs either for a filter=unset line (Design F 8.3 §6.8: any configured filter.unset.* setting is a red of its own, naming the setting read; order (4)'s G6, finding A-3)", () => {
+		const R = jpwbRepo('filterunseteach');
+		R.git('config', 'filter.unset.smudge', 'cat');
+		R.git('config', 'filter.unset.process', 'cat');
+		expect(R.git('config', '--get-regexp', String.raw`^filter\.unset\.`), "the clone's configuration: the two settings, in the order set").toBe('filter.unset.smudge cat\nfilter.unset.process cat\n');
+		expect(control(R), "each setting red, in git's order").toEqual([ATTR_SAYS.filterUnset('filter.unset.smudge'), ATTR_SAYS.filterUnset('filter.unset.process')]);
+	});
+
+	it("G6-K1 CONFIG EACH SETTING — git's configuration answering clause 8's question with two settings, attr.tree first (set to HEAD, whose .gitattributes the work tree holds unchanged, so no value changes), then filter.unset.clean: the reading keeps each setting, not the first alone, so the driver's setting is red (Design F 8.3 §6.8, Appendix K's 1 and 9: git's configuration read once, each setting it gives; order (4)'s G6, finding K-1)", () => {
+		const R = jpwbRepo('configeach');
+		R.git('config', 'attr.tree', 'HEAD');
+		R.git('config', 'filter.unset.clean', 'cat');
+		expect(R.tryGit(...CONFIG_ARGS), "clause 8's question: attr.tree first, then the driver's setting, each entry NUL-ended").toEqual({ status: 0, out: `attr.tree\nHEAD${NUL}filter.unset.clean\ncat${NUL}`, err: '' });
+		expect(control(R), "the driver's setting red, and nothing else, since attr.tree reads the same lines").toEqual([ATTR_SAYS.filterUnset('filter.unset.clean')]);
+	});
+
+	it.runIf(process.platform === 'win32')(
+		"G6-K2 ATTR SOURCE ANY CASE — on Windows, where git reads an environment variable's name in any case (git 2.53.0 read git_attr_source as GIT_ATTR_SOURCE, measured in order (4)'s G6), GIT_ATTR_SOURCE set as git_attr_source to the empty tree in the environment the check runs git in: clause 8 is red, rightly, each red's way out naming GIT_ATTR_SOURCE first, as a source to unset, as G-K9 has it in the variable's own case; the variable restored after (Design F 8.3 §6.8 and §6's ways out, Appendix K's 9; order (4)'s G6, finding K-2)",
+		() => {
+			const R = jpwbRepo('attrsourcecase');
+			expect(control(R), 'green before the variable').toEqual([]);
+			const none = gitGives('unspecified', 'unspecified', 'unspecified', 'unspecified', 'unspecified');
+			const reds = [
+				ATTR_SAYS.own(BASELINE_FILE, none, [ATTRIBUTES_FILE], ['GIT_ATTR_SOURCE']),
+				ATTR_SAYS.own(OPERATIONS_PAGE, none, [ATTRIBUTES_FILE], ['GIT_ATTR_SOURCE']),
+				...CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, none, [ATTRIBUTES_FILE], ['GIT_ATTR_SOURCE'])),
+				...CUSTODY_PATHS.map((p) => ATTR_SAYS.column(p, '', [ATTRIBUTES_FILE], ['GIT_ATTR_SOURCE']))
+			];
+			const was = process.env.GIT_ATTR_SOURCE;
+			delete process.env.GIT_ATTR_SOURCE;
+			process.env.git_attr_source = EMPTY_TREE;
+			try {
+				expect(
+					Object.keys(process.env).filter((k) => k.toUpperCase() === 'GIT_ATTR_SOURCE'),
+					'the name as set, in lowercase'
+				).toEqual(['git_attr_source']);
+				expect(control(R), 'git_attr_source: GIT_ATTR_SOURCE named first').toEqual(reds);
+			} finally {
+				delete process.env.git_attr_source;
+				if (was !== undefined) process.env.GIT_ATTR_SOURCE = was;
+			}
+		}
+	);
 });
 
 // ── The model's scenarios of the attribute (f8scen.py), each seen red under its control first ───────────────────────
@@ -477,8 +655,8 @@ describe("The model's scenarios of the attribute: lines elsewhere, a user's file
 	it("R6-8 ATTRINFO — this clone's info/attributes sets text on cycle-6's .json custody files (a re-add would strip their CR LF): red, each named, this clone's info/attributes first among the files that can hold the line; and so in a linked worktree of the clone, whose info/attributes is the common directory's (f8scen.py's ATTRINFO; Design F §6.8, F:L733-738)", () => {
 		const { R } = started('attrinfo', { 'src/a.ts': LINE_X });
 		infoAttributes(R, `${core.JPWB_PREFIX}${CYCLE6}/*.json text\n`);
-		const reds = CUSTODY_PATHS.filter((p) => p.endsWith('.json')).map((p) => ATTR_SAYS.custody(p, gitGives('set', 'unspecified', 'unset', 'unset', 'unset'), [INFO, ATTRIBUTES_FILE]));
-		expect(control(R), "this clone's info/attributes sets text on cycle-6's .json custody files").toEqual(reds);
+		const reds = CUSTODY_PATHS.filter((p) => p.endsWith('.json')).map((p) => ATTR_SAYS.column(p, 'text', [INFO, ATTRIBUTES_FILE]));
+		expect(control(R), "this clone's info/attributes sets text on cycle-6's .json custody files: each red by its column (Design F 8.3)").toEqual(reds);
 		const worktree = scratchPath('attrinfowt');
 		R.git('worktree', 'add', '-q', '--detach', worktree, R.head());
 		const linked = join(worktree, ...core.JPWB_PREFIX.split('/').filter((s) => s !== ''));
@@ -519,8 +697,8 @@ describe("The model's scenarios of the attribute: lines elsewhere, a user's file
 		firstCommitted(R);
 		appendAttribute(R, `${RECORDS_DIR}/** text eol=lf`);
 		R.commit('a third line over the records folder', [ATTRIBUTES_FILE]);
-		const wide = CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, gitGives('set', 'lf', 'unset', 'unset', 'unset'), [ATTRIBUTES_FILE]));
-		expect(control(R), "an attribute line that reaches cycle-6's custody files, added by its own path").toEqual(wide);
+		const wide = CUSTODY_PATHS.map((p) => ATTR_SAYS.column(p, 'text eol=lf', [ATTRIBUTES_FILE]));
+		expect(control(R), "an attribute line that reaches cycle-6's custody files, added by its own path: each red by its column (Design F 8.3)").toEqual(wide);
 		touchCustody(R);
 		R.git('add', '-A', '--', ':/');
 		R.commitIndex('every touched file added again under the wide line');
@@ -528,6 +706,46 @@ describe("The model's scenarios of the attribute: lines elsewhere, a user's file
 			...wide,
 			...CUSTODY.map((c) => ATTR_SAYS.changed(custody(c.name), sha256(lfOf(c.name)), pinOf(c.name), [ATTRIBUTES_FILE]))
 		]);
+	});
+
+	it("F-R6-1 ATTRUNSETVALUE — a later line of the JPWB file gives cycle-6's .json custody files text the value 'unset' and eol lf ('<cycle-6>/*.json text=unset eol=lf'), committed by its own path: git reads that value as text unspecified, so the eol stores them LF at the next add, though check-attr prints 'unset', the word it gives -text; red at once, before any add, each .json custody file named by git ls-files --eol's attribute column, 'text eol=lf' where it must be -text (Design F 8.3 §6.8, Appendix K's 1)", () => {
+		const line = `${CYCLE6}/*.json text=unset eol=lf`;
+		const json = CUSTODY_PATHS.filter((p) => p.endsWith('.json'));
+		const eolOf = (G: JpwbRepo, p: string): string => (G.git('ls-files', '--eol', '--', p).split('\t')[0] ?? '').trim().split(/\s+/).join(' ');
+		const S = jpwbRepo('attrunsetgit');
+		appendAttribute(S, line);
+		S.commit('a line giving text the value unset, and eol lf', [ATTRIBUTES_FILE]);
+		touchCustody(S);
+		S.git('add', '--', ...json);
+		expect(
+			json.map((p) => [S.git('check-attr', 'text', 'eol', '--', p), eolOf(S, p)]),
+			"git under the line: check-attr's text unset, the word it gives -text; and a re-add stores the bytes LF"
+		).toEqual(json.map((p) => [`${p}: text: unset\n${p}: eol: lf\n`, 'i/lf w/crlf attr/text eol=lf']));
+		const R = jpwbRepo('attrunsetvalue');
+		appendAttribute(R, line);
+		R.commit('a line giving text the value unset, and eol lf', [ATTRIBUTES_FILE]);
+		expect(control(R), 'each .json custody file a re-add would store LF, red at once by its column alone').toEqual(json.map((p) => ATTR_SAYS.column(p, 'text eol=lf', [ATTRIBUTES_FILE])));
+	});
+
+	it("F-R6-1 ATTRUNSETFILTER — this clone's config defines a filter driver named 'unset' (filter.unset.clean strips CR) and a later line of the JPWB file gives cycle-6's custody files filter=unset, committed by its own path: git runs that driver at the next add, though check-attr prints 'unset', the word it gives -filter; red at once, before any add, by the one red git's configuration gives, naming the setting, the setting alone red before the line too, and the custody files' values and columns as the custody lines set them (Design F 8.3 §6.8, Appendix K's 1)", () => {
+		const line = `${CYCLE6}/** filter=unset`;
+		const indexEol = (G: JpwbRepo, p: string): string => (G.git('ls-files', '--eol', '--', p).split('\t')[0] ?? '').trim().split(/\s+/)[0] ?? '';
+		const S = jpwbRepo('attrunsetfiltergit');
+		S.git('config', 'filter.unset.clean', "tr -d '\\r'");
+		appendAttribute(S, line);
+		S.commit('a line giving filter the value unset', [ATTRIBUTES_FILE]);
+		touchCustody(S);
+		S.git('add', '--', ...CUSTODY_PATHS);
+		expect(
+			CUSTODY_PATHS.map((p) => [S.git('check-attr', 'filter', '--', p), indexEol(S, p)]),
+			"git under the line: check-attr's filter unset, the word it gives -filter; and a re-add runs the driver, storing the bytes LF"
+		).toEqual(CUSTODY_PATHS.map((p) => [`${p}: filter: unset\n`, 'i/lf']));
+		const R = jpwbRepo('attrunsetfilter');
+		R.git('config', 'filter.unset.clean', "tr -d '\\r'");
+		expect(control(R), 'the setting alone, before any line names the driver: its own red').toEqual([ATTR_SAYS.filterUnset('filter.unset.clean')]);
+		appendAttribute(R, line);
+		R.commit('a line giving filter the value unset', [ATTRIBUTES_FILE]);
+		expect(control(R), 'the line committed: the same one red, since check-attr gives each custody file filter unset and its column stays -text').toEqual([ATTR_SAYS.filterUnset('filter.unset.clean')]);
 	});
 });
 
@@ -551,10 +769,11 @@ describe("GO-6, carried as a test (the build plan's Q5: one of the model's scena
 		R.write('src/a.ts', LINE_X);
 		R.commit('code', ['src/a.ts']);
 		const none = gitGives('unspecified', 'unspecified', 'unspecified', 'unspecified', 'unspecified');
-		expect(control(R), 'no attribute file').toEqual([
+		expect(control(R), 'no attribute file: each custody file red by its values and by its empty column (Design F 8.3)').toEqual([
 			ATTR_SAYS.own(BASELINE_FILE, none, []),
 			ATTR_SAYS.own(OPERATIONS_PAGE, none, []),
-			...CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, none, []))
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.custody(p, none, [])),
+			...CUSTODY_PATHS.map((p) => ATTR_SAYS.column(p, '', []))
 		]);
 	});
 

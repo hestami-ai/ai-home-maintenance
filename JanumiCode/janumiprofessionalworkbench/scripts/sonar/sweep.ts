@@ -55,6 +55,7 @@ import {
 	keptOf,
 	notAnalysedCheck,
 	OPERATIONS_PAGE,
+	pathSpan,
 	presentOf,
 	RECORD_NAMES,
 	recordFolderName,
@@ -782,13 +783,13 @@ const NO_RECORD_YET = "--write is a later sweep, and HEAD's history holds no pro
 /**
  * §5.1: an engine, rule set or scope settings that are not the approved record's (D-4, F-12; a re-baseline needs its own
  * ruling). The engine as the runner would find it here (the `engine` seam, `engineHere` by default); the rule set's
- * sha256 and the scope settings' hash as the runner records them: `core.sha256` of rules.json's text, as the core read
- * and judged it (Design F 8.2 §5.1), and the one `scopeSettingsHash` of the committed census (the sweep's half of the
- * census hash, F:L912-915).
+ * fingerprint and the scope settings' hash as the runner records them: `core.textSha256` of rules.json's text, as the
+ * core read and judged it, each CR LF read as LF (Design F 8.2 §5.1; 8.3, Appendix K's 3: one function, the runner's),
+ * and the one `scopeSettingsHash` of the committed census (the sweep's half of the census hash, F:L912-915).
  */
 function approvedEngineOf(c: SweepContext, ready: Core, approved: RecordProvenance): string[] {
 	const engine = (c.seams?.engine ?? (() => engineHere(c.root)))();
-	return approvedEngineProblems(approved, { engine, ruleSet: core.sha256(ready.rules), scopeSettings: scopeSettingsHash(ready.census) });
+	return approvedEngineProblems(approved, { engine, ruleSet: core.textSha256(ready.rules), scopeSettings: scopeSettingsHash(ready.census) });
 }
 
 /**
@@ -1122,12 +1123,12 @@ function readmeHead(s: ReadmeInput): string[] {
 		'',
 		'| | |',
 		'| --- | --- |',
-		`| Record | \`${RECORDS_DIR}/${s.folder}\` |`,
+		`| Record | ${pathSpan(`${RECORDS_DIR}/${s.folder}`)} |`,
 		`| Tree | \`${s.rec.commit}\`, no uncommitted path |`,
 		`| Engine | SonarLint ${p.engine.extension} (language server ${p.engine.languageServer}), SonarJS ${p.engine.sonarjs}, JRE ${p.engine.jre} |`,
 		`| Node | ${p.node} |`,
-		`| Rule set | \`${s.run.ruleSet?.file ?? '?'}\`, sha256 \`${p.ruleSet}\` |`,
-		`| Scope | \`${s.run.census?.file ?? '?'}\`, sha256 \`${p.census}\`: ${o.listed} files, ${o.analysed} analysed |`,
+		`| Rule set | ${pathSpan(s.run.ruleSet?.file ?? '?')}, sha256 \`${p.ruleSet}\` |`,
+		`| Scope | ${pathSpan(s.run.census?.file ?? '?')}, sha256 \`${p.census}\`: ${o.listed} files, ${o.analysed} analysed |`,
 		`| Time | ${cell(s.run.startedAt ?? '?')} to ${cell(s.run.writtenAt ?? '?')} |`,
 		`| Findings | ${o.findings} in ${o.files} files |`
 	];
@@ -1139,7 +1140,7 @@ function readmeNotAnalysed(s: ReadmeInput): string[] {
 	out.push('| File | Why | The server |', '| --- | --- | --- |');
 	for (const { path } of s.rec.notAnalysed) {
 		const r = s.results[path];
-		out.push(`| \`${path}\` | ${cell(s.why[path] ?? '')} | ${cell(r === undefined ? 'no result' : core.notAnalysedText(r))} |`);
+		out.push(`| ${pathSpan(path)} | ${cell(s.why[path] ?? '')} | ${cell(r === undefined ? 'no result' : core.notAnalysedText(r))} |`);
 	}
 	return out;
 }
@@ -1150,16 +1151,16 @@ function readmeFindings(s: ReadmeInput): string[] {
 		const r = s.results[path];
 		const shown = r === undefined ? [] : r.findings.filter((f) => isSelected(r, f.rule));
 		if (shown.length === 0) continue;
-		out.push(`### \`${path}\``, '');
+		out.push(`### ${pathSpan(path)}`, '');
 		for (const f of shown) out.push(`- ${f.rule} ${f.line}:${f.column ?? 1} ${cell(f.message)}`);
 		out.push('');
 	}
 	return out;
 }
 
-/** A place as the README writes it (§3): its path between backticks, with the line a finding is on, or what was kept in it. */
+/** A place as the README writes it (§3): its path in its code span (`pathSpan`), with the line a finding is on, or what was kept in it. */
 function placeWords(p: BaselinePlace): string {
-	return 'line' in p ? `\`${p.path}\` line ${p.line}` : `\`${p.path}\` (kept ${p.kept})`;
+	return 'line' in p ? `${pathSpan(p.path)} line ${p.line}` : `${pathSpan(p.path)} (kept ${p.kept})`;
 }
 
 /** An entry's rule as the register gives it (`entryRules`), or `?` where it gives none: the README and the report name an expired marked entry by it. */
@@ -1185,14 +1186,14 @@ function readmeAgainst(s: ReadmeInput): string[] {
 	const c = s.comparison ?? NO_COMPARISON;
 	const news = [
 		...c.new.map((n) => `- ${n.rule}: ${n.count}, at ${n.at.map(placeWords).join(', ')}`),
-		...s.rec.expiredMarked.map((m) => `- ${m.entry}'s marked sites, past its term: ${ruleOfEntry(s.entryRules, m.entry)}, ${m.sites} in \`${m.path}\``)
+		...s.rec.expiredMarked.map((m) => `- ${m.entry}'s marked sites, past its term: ${ruleOfEntry(s.entryRules, m.entry)}, ${m.sites} in ${pathSpan(m.path)}`)
 	];
 	const apart = ' (reported apart: the bytes of its files did not change, so another file or the build changed, not these)';
 	const falls = c.fallen.map((f) => `- ${f.rule}: ${f.count}, where the last sweep found or kept it: ${f.at.map(placeWords).join(', ')}${f.sameBytes ? apart : ''}`);
-	const kept = s.rec.kept.map((k) => `- \`${k.path}\`: ${k.key}, ${k.count}`);
+	const kept = s.rec.kept.map((k) => `- ${pathSpan(k.path)}: ${k.key}, ${k.count}`);
 	const expired = [
-		...s.rec.expired.map((x) => `- ${x.entry}, pinned, its expiry ${x.expiry}: ${x.key} in \`${x.path}\`, ${x.named} named`),
-		...s.rec.expiredMarked.map((m) => `- ${m.entry}, marked: ${ruleOfEntry(s.entryRules, m.entry)} in \`${m.path}\`, ${m.sites} site(s)`)
+		...s.rec.expired.map((x) => `- ${x.entry}, pinned, its expiry ${x.expiry}: ${x.key} in ${pathSpan(x.path)}, ${x.named} named`),
+		...s.rec.expiredMarked.map((m) => `- ${m.entry}, marked: ${ruleOfEntry(s.entryRules, m.entry)} in ${pathSpan(m.path)}, ${m.sites} site(s)`)
 	];
 	const exceptions = o.expired + o.expiredMarked;
 	return [
@@ -1209,10 +1210,11 @@ function readmeAgainst(s: ReadmeInput): string[] {
  * The record's README, for people (Design F §3; today's form): what was swept and under what; each file not analysed,
  * the rule's words beside the server's; for --first the baseline, its found exactly, and for --write what it shows
  * against the records; and each finding of F-16's selection, `- <key> <line>:<column> <message>` under its file's
- * heading, its message as the record holds it (redacted), through `cell`. Every repository path between backticks.
+ * heading, its message as the record holds it (redacted), through `cell`. Every repository path in its CommonMark code
+ * span (`pathSpan`: Design F 8.3 §3, Appendix K's 11), which the guard reads back whole.
  */
 export function renderReadme(s: ReadmeInput): string {
-	const baseline = ['', '## The baseline', '', `The first engine baseline, \`BASE-001\`, is what this sweep found, exactly (\`${BASELINE_FILE}\`).`];
+	const baseline = ['', '## The baseline', '', `The first engine baseline, \`BASE-001\`, is what this sweep found, exactly (${pathSpan(BASELINE_FILE)}).`];
 	const compared = s.rec.kind === 'first' ? baseline : readmeAgainst(s);
 	const lines = [...readmeHead(s), ...readmeNotAnalysed(s), ...compared, ...readmeFindings(s)];
 	return `${lines.join('\n').trimEnd()}\n`;

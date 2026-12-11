@@ -111,12 +111,12 @@ const bwd = (drive: string, ...parts: string[]): string => [`${drive}:`, ...part
 /** A POSIX path from its parts, each after a `/`. */
 const posix = (...parts: string[]): string => ['', ...parts].join('/');
 
-/** 6.2b's words for a folder of HEAD's tree (Design F §6.2b), spelled out here, never imported: a file that is not a record's, an entry that is not a regular file, and a `sweep-*` folder with no sweep.json. */
+/** 6.2b's words for a folder of HEAD's tree (Design F §6.2b), spelled out here, never imported: a file that is not a record's, an entry that is not a regular file, and a `sweep-*` folder with no sweep.json (version 8.3's words, Appendix K's 7). */
 const notRecordFile = (folder: string, names: string): string =>
 	`RECORDS: ${folder} holds ${names}, not a record's file (a record folder holds exactly run.json, results.json, sweep.json and README.md): git rm it`;
 const notRegular = (folder: string, names: string): string => `RECORDS: ${folder} holds ${names}, not a regular file (a symlink or a gitlink): git rm it`;
 const noSweepJson = (folder: string): string =>
-	`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${folder}/sweep.json, then git add -f; otherwise git rm -r the folder`;
+	`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${folder}/sweep.json, then git add -f; if the work tree holds it untracked and not ignored, 6.2a's way out for it, which 6.2a names; otherwise git rm -r the folder`;
 
 /** A path under the records folder: a folder, or a file of it. */
 const recordPath = (folder: string, name?: string): string => `${RECORDS_DIR}/${folder}${name === undefined ? '' : `/${name}`}`;
@@ -437,6 +437,16 @@ describe("The sweep's own guard over the four files it would write (T:1925 resta
 			{ outcome: 'refused', mode: 'write', reasons: [`${OWN_GUARD}results.json: {key 3}: not a repository path`], afterScan: true, defect: true }
 		]);
 		expect(nothingWritten(R, recordFolderName('2026-12-18', code)), 'nothing written: no record folder, the baseline and the page as HEAD holds them').toEqual([false, '']);
+	});
+
+	it("F-R1-5 BACKTICK PATH — a scope file whose path holds a backtick before a home-like folder (src/a`/home/x.ts), a repository path the PATH test passes, with a finding: --first records it, its README's spans never leaving part of the path to the text test (Design F §5.5, F:L1140)", () => {
+		const R = jpwbRepo('backtickpath');
+		const path = 'src/a`/home/x.ts';
+		R.write(path, 'const t = 1; // @S1\n');
+		R.commit('code', [path]);
+		expect(R.read(CENSUS_FILE)?.includes(path), 'the census lists it').toBe(true);
+		const o = firstOn(R, seamsAt(R, SWEPT_AT));
+		expect([o.report?.outcome, o.refused], 'a path holding a backtick, recorded').toEqual(['written', '']);
 	});
 });
 
@@ -1153,6 +1163,51 @@ describe("--redact over a record file that is not as the sweep writes it: a READ
 		R.commitIndex("--redact's output");
 		expect(control(R), 'committed: green').toEqual([]);
 		expect([R.bytes('show', `HEAD:./${at}`).toString('hex'), heldNow(R)], 'committed as --redact wrote it, and the record proper and whole').toEqual([want, XY_HELD]);
+	});
+
+	it("F-R1-3 REDACT JSON NOT UTF-8 — a record's results.json, and in another record its run.json, committed by hand not valid UTF-8 (a byte 0xFF in one string) and holding a machine path in another: it does not parse, since JSON is UTF-8, so 6.2b names its folder not whole, and clause 7, reading it lossily, names its machine path with the way out of a file that does not parse, never --redact's; --redact never rewrites it, every byte kept in the work tree and the index; --fit puts the folder back, as 6.2b says, and, committed, both reds are gone (Design F 8.3 §5.5, Appendix K's 10; §6.2b)", () => {
+		/** A record file's JSON with its one `BYTE` made the byte 0xFF, which no UTF-8 reads. */
+		const withByte = (json: string): Buffer => {
+			const [before, after] = json.split('BYTE');
+			return Buffer.concat([Buffer.from(before ?? ''), Buffer.from([0xff]), Buffer.from(after ?? '')]);
+		};
+		const cases: readonly { readonly name: string; readonly problem: string; readonly bytes: (files: Readonly<Record<string, string>>) => Buffer }[] = [
+			{
+				name: 'results.json',
+				problem: 'results.json: ["src/a.ts"].findings[0].message: a machine path',
+				bytes: (files) => {
+					const results = JSON.parse(files['results.json'] ?? '{}') as Record<string, { findings: { message: string }[] }>;
+					const [x, y] = results['src/a.ts']?.findings ?? [];
+					if (x === undefined || y === undefined) throw new Error('the fixture holds two findings in src/a.ts');
+					x.message = `see ${fwd('C', 'x', 'lib.d.ts')}`;
+					y.message = 'one byte here: BYTE';
+					return withByte(recordJson(results));
+				}
+			},
+			{
+				name: 'run.json',
+				problem: 'run.json: comment: a machine path',
+				bytes: (files) => withByte(recordJson({ ...(JSON.parse(files['run.json'] ?? '{}') as Record<string, unknown>), comment: `written on ${bwd('X', 'work', 'jpwb')}`, note: 'one byte here: BYTE' }))
+			}
+		];
+		for (const c of cases) {
+			const { R, w } = dataCommitted(`redactjsonutf8${c.name.replace('.json', '')}`);
+			const at = recordPath(w.folder, c.name);
+			R.write(at, c.bytes(w.files));
+			R.commit(`a ${c.name} that is not UTF-8, holding a machine path`, [recordPath(w.folder)]);
+			expect(control(R), `${c.name}: 6.2b's red, and the guard's, its way out 6.2b's`).toEqual([
+				notProperOrWhole(w.folder, `its ${c.name} is missing, or is not a JSON object`, WHOLE_SOMEWHERE),
+				GUARD_SAYS.red(w.folder, c.problem, GUARD_SAYS.unparsed)
+			]);
+			const committed = R.bytes('show', `HEAD:./${at}`).toString('hex');
+			const o = redactOn(R);
+			expect([o.code, o.said, R.git('status', '--porcelain', '--untracked-files=all')], `${c.name}: --redact never rewrites it: ${o.refused}`).toEqual([EXIT.WRITTEN, REDACT_SAYS.nothing, '']);
+			expect([readFileSync(join(R.root, at)).toString('hex'), R.bytes('show', `:./${at}`).toString('hex')], `${c.name}: the work tree and the index, byte for byte as committed, its 0xFF kept`).toEqual([committed, committed]);
+			const fit = fitOn(R);
+			expect([fit.code, fit.report?.outcome], `${c.name}: 6.2b's way out, --fit: ${fit.refused}`).toEqual([EXIT.WRITTEN, 'written']);
+			R.commitIndex("--fit's output");
+			expect(control(R), `${c.name}: committed, 6.2b's and the guard's reds gone`).toEqual([]);
+		}
 	});
 
 	it("F-R1-6 REDACT PROTO KEY — a record's results.json committed by hand with a file-map key __proto__ (a repository path the PATH test passes) beside a finding's message holding a machine path: --redact cuts the message, and keeps every key, __proto__ among them (Design F §5.5, F:L599-600)", () => {

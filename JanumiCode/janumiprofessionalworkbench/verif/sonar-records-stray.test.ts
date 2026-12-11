@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 import { BASELINE_FILE, OPERATIONS_PAGE, recordJson, RECORDS_DIR, type SweepRecord } from '../scripts/sonar/baseline.js';
 import { RECORDS_END } from '../scripts/sonar/baseline-history.js';
 import { REGISTER_FILE } from '../scripts/sonar/exceptions.js';
-import { EXIT } from '../scripts/sonar/sweep.js';
+import { EXIT, type Spawn } from '../scripts/sonar/sweep.js';
 import {
 	base001,
 	blockNotGiven,
@@ -32,14 +32,17 @@ import {
 	fitRefused,
 	firstCommitted,
 	firstOn,
+	FIT_WRITE,
 	HELD_X,
 	HELD_Y,
 	heldNow,
+	ITEM_BACK,
 	jpwbRepo,
 	LINE_X,
 	LINE_Y,
 	MARKERS_MISSING,
 	NAMED_BY_NONE,
+	NO_FIRST_AT_ALL,
 	notListed,
 	notProperOrWhole,
 	PAGE_LINES,
@@ -57,6 +60,7 @@ import {
 	textNotGiven,
 	TWO_FIRSTS_WAY,
 	WHOLE_NOWHERE,
+	WHOLE_SOMEWHERE,
 	WRITE_AT,
 	writeCommitted,
 	type JpwbRepo
@@ -92,6 +96,13 @@ function laterSweepUnheld(base: string, difference: string): string[] {
 
 /** Clause 5's first difference for the model's X once it is fixed and swept: the baseline holds it 0, HEAD's records give 1. */
 const X_FELL = 'S1 `constx=1;//@S1`: the file holds 0, the records give 1';
+
+/** 6.2b's red for a folder in HEAD's tree that holds files and no sweep.json (Design F 8.3 §6.2b, Appendix K's 7): git add -f if a rule ignores it, 6.2a's way out for it if the work tree holds it untracked and not ignored, otherwise git rm -r the folder. */
+const noSweepJson = (folder: string): string =>
+	`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${recordPath(folder, 'sweep.json')}, then git add -f; if the work tree holds it untracked and not ignored, 6.2a's way out for it, which 6.2a names; otherwise git rm -r the folder`;
+
+/** A sweep's refusal while the check is red: these words, then the check's reds joined by '; ' (Design F §5.1). */
+const CHECK_RED = 'the check is red, and a sweep records only a tree the check holds green: ';
 
 describe("6.2a's scenarios, first group: the status, ignore and stray scenarios of the model, each through the fake runner and real git, each list the check gives asserted whole (S4; Design F §6.2a, §6.2b, §5.2)", () => {
 	it("EV-7 UNCOMMITTED — a sweep's output not committed is red until it is: the record's four files, the baseline and the page each named with 6.2a's way out, commit it; committed by its paths with the record left out, still red, the record untracked; all committed, green, and x not held (Design F §6.2a)", () => {
@@ -188,7 +199,7 @@ describe("6.2a's scenarios, first group: the status, ignore and stray scenarios 
 		R.commit('the output by its paths: git add leaves the ignored sweep.json out, silently', [recordPath(folder), BASELINE_FILE, OPERATIONS_PAGE]);
 		expect(control(R), 'committed, sweep.json left out by the rule').toEqual([
 			STRAY_SAYS.ignored(recordPath(folder, 'sweep.json')),
-			`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${recordPath(folder, 'sweep.json')}, then git add -f; otherwise git rm -r the folder`,
+			noSweepJson(folder),
 			...laterSweepUnheld(base, X_FELL)
 		]);
 		R.git('add', '-f', '--', recordPath(folder, 'sweep.json'));
@@ -701,5 +712,96 @@ describe("6.2a's scenarios, second group: the operation, version 6 and 7 stray, 
 		R.commitIndex('git rm -r it and commit, as 6.2b says');
 		fitCommitted(R, 'then --fit, as 6.2b says');
 		expect(heldNow(R), "x's fix stays").toEqual({ [HELD_Y]: 1 });
+	});
+
+	it("F-R2-4 SWEEP.JSON LEFT OUT — the sweep's output committed but its sweep.json left untracked, no rule ignoring it: 6.2a's stray verdict for it, commit it, is the folder's one way out, and 6.2b's red for a folder that holds files and no sweep.json names 6.2a's way out for a sweep.json the work tree holds untracked and not ignored, never git rm -r the folder alone; committed, as 6.2a says: green, x's fix kept (Design F 8.3 §6.2b, Appendix K's 7; §6.2a; W7-6 settled the same for the record's other three files)", () => {
+		const { R, folder: base } = started('sweepjsonleftout', { 'src/a.ts': LINE_X + LINE_Y });
+		const folder = fixedThenSwept(R);
+		R.commit('the sweep committed, its sweep.json left out', [...['README.md', 'run.json', 'results.json'].map((n) => recordPath(folder, n)), BASELINE_FILE, OPERATIONS_PAGE]);
+		expect(control(R), 'committed, sweep.json left untracked, no rule ignoring it').toEqual([
+			STRAY_SAYS.uncommitted(recordPath(folder, 'sweep.json'), STRAY_SAYS.commitOutput),
+			noSweepJson(folder),
+			...laterSweepUnheld(base, X_FELL)
+		]);
+		R.commit('sweep.json committed, as 6.2a says', [recordPath(folder, 'sweep.json')]);
+		expect(control(R), 'sweep.json committed').toEqual([]);
+		expect(heldNow(R), "x's fix kept").toEqual({ [HELD_Y]: 1 });
+	});
+
+	it("G-K7 SECOND FIRST LEFT OUT — a probe's first record of the code commit, its README.md, results.json and run.json committed by mistake beside BASE-001's, its sweep.json left untracked, no rule ignoring it: 6.2a's stray verdict for that sweep.json is a second first record, delete the folder, never commit it, and 6.2b's red for the folder that holds files and no sweep.json names 6.2a's way out for it, never commit it; the folder deleted from the index and the work tree, as 6.2a says, and the removal committed: green (Design F 8.3 §6.2b, Appendix K's 7; §6.2a)", () => {
+		const R = jpwbRepo('secondfirstleftout');
+		R.write('src/a.ts', LINE_X);
+		R.commit('code', ['src/a.ts']);
+		const probe = firstOn(R, seamsAt(R, '2026-11-17T09:00:00.000Z'));
+		expect(probe.report, `the probe's --first writes: ${probe.refused}`).toMatchObject({ outcome: 'written', mode: 'first' });
+		const folder = recordOf(probe);
+		const aside = scratchPath('secondfirstleftoutaside');
+		cpSync(join(R.root, recordPath(folder)), aside, { recursive: true });
+		rmSync(join(R.root, recordPath(folder)), { recursive: true, force: true });
+		R.git('checkout', '--', OPERATIONS_PAGE);
+		rmSync(join(R.root, BASELINE_FILE));
+		firstCommitted(R);
+		expect(control(R), "BASE-001's data commit").toEqual([]);
+		cpSync(aside, join(R.root, recordPath(folder)), { recursive: true });
+		R.commit("the probe's record committed by mistake, its sweep.json left out", ['README.md', 'results.json', 'run.json'].map((n) => recordPath(folder, n)));
+		expect(control(R), "the probe's folder committed without its sweep.json, which stands untracked").toEqual([STRAY_SAYS.uncommitted(recordPath(folder, 'sweep.json'), STRAY_SAYS.secondFirst), noSweepJson(folder)]);
+		R.git('rm', '-r', '-q', '--', recordPath(folder));
+		rmSync(join(R.root, recordPath(folder)), { recursive: true, force: true });
+		R.commitIndex('the folder deleted, as 6.2a says, and the removal committed');
+		expect(control(R), 'the removal committed').toEqual([]);
+	});
+
+	it("F-R2-5 FOUND BESIDE FIT — a record committed whole, then a later commit that takes out its README.md and run.json, and README.md written back, untracked: 6.2a's red for it says delete it, and that 6.2b's way out then puts the folder back or removes it, as 6.2b says, where 6.2b's says --fit puts it back; deleted, as 6.2a says, then --fit, as 6.2b says: green, x's fix kept (Design F 8.3 §6.2a, Appendix K's 8; §6.2b)", () => {
+		const { R } = started('foundbesidefit', { 'src/a.ts': LINE_X + LINE_Y });
+		const folder = fixedThenSwept(R);
+		R.commit('the sweep committed whole', [recordPath(folder), BASELINE_FILE, OPERATIONS_PAGE]);
+		const readme = R.read(recordPath(folder, 'README.md')) ?? '';
+		R.git('rm', '-q', '--', recordPath(folder, 'README.md'), recordPath(folder, 'run.json'));
+		R.commitIndex('README.md and run.json taken out by a later commit');
+		R.write(recordPath(folder, 'README.md'), readme);
+		const notWhole = notProperOrWhole(folder, 'its run.json is missing, or is not a JSON object', WHOLE_SOMEWHERE);
+		expect(control(R), 'README.md written back, untracked; run.json still out').toEqual([STRAY_SAYS.uncommitted(recordPath(folder, 'README.md'), STRAY_SAYS.notWholeWithIt), notWhole]);
+		rmSync(join(R.root, recordPath(folder, 'README.md')));
+		expect(control(R), "README.md deleted, as 6.2a says: 6.2b's red alone").toEqual([notWhole]);
+		fitCommitted(R, '--fit puts it back, as 6.2b says');
+		expect(heldNow(R), "x's fix kept").toEqual({ [HELD_Y]: 1 });
+	});
+
+	it("F-R2-3 NO FIRST AT ALL — a line that holds the code but not BASE-001's data commit, onto which a later sweep's record is brought: HEAD's history holds a proper record and no first record at all, and APPROVED's none names its own way out (take out the commits that add those records, on the sponsor's word each time for the origin, or merge a line that holds the first record; --first refuses meanwhile), never the way out of a first record that is not whole; --first is refused before its scan by the check's red, whole. The line the record came from merged: green; or, from the record's commit again, that commit taken out by git reset --keep HEAD~1: green, and then --first refused before its scan by §5.1, whole, since main holds the first record HEAD's history lacks (a line that merged it would hold two first records), and main merged instead: green (Design F 8.3 §6.3, Appendix K's 6; §5.1)", () => {
+		const { R, code, folder: first, data } = started('nofirstatall', { 'src/a.ts': LINE_X + LINE_Y });
+		const folder = fixedThenSwept(R);
+		const swept = R.commit('the sweep committed', [recordPath(folder), BASELINE_FILE, OPERATIONS_PAGE]);
+		R.git('checkout', '-q', '-b', 'noline', code);
+		R.git('checkout', swept, '--', recordPath(folder));
+		R.commitIndex("a later sweep's record brought onto a line without BASE-001's data commit");
+		// Clause 1's two F-8 reds and clause 6's stand beside clause 3's, each with its own clause's way out, as 2b's does
+		// beside APPROVED's none in §6.3 APPROVED NONE; clause 3's way out clears all four (below).
+		const reds = [`F-8: a proper record exists, and no baseline file: ${FIT_WRITE}`, `F-8: a proper record exists, and the register lists no BASE-001: ${ITEM_BACK}`, NO_FIRST_AT_ALL, PAGE_LINES];
+		expect(control(R), "HEAD's history holds a proper record and no first record at all").toEqual(reds);
+		let spawned = 0;
+		const seams = seamsAt(R, SWEPT_AT);
+		const spawn: Spawn = (args) => {
+			spawned += 1;
+			return (seams.spawn as Spawn)(args);
+		};
+		const o = firstOn(R, { ...seams, spawn });
+		expect([o.code, o.report.outcome, spawned], `refused before the scan, which never started: ${o.refused}`).toEqual([EXIT.REFUSED, 'refused', 0]);
+		expect(o.report.reasons.join(' | '), "the check's refusal, whole").toBe(`${CHECK_RED}${reds.join('; ')}`);
+		R.git('merge', '-q', '--no-edit', 'main');
+		expect(control(R), 'the line that holds the first record merged, as the way out says: green').toEqual([]);
+		R.git('reset', '-q', '--keep', 'HEAD~1');
+		expect(control(R), "the merge taken back out: the record's commit again").toEqual(reds);
+		R.git('reset', '-q', '--keep', 'HEAD~1');
+		expect(control(R), "the record's commit taken out, as the way out says: green").toEqual([]);
+		// The line holds no proper version now, but main holds BASE-001's first record, which HEAD's history lacks:
+		// --first would make a second first record, so §5.1 refuses it, and the line takes the first record by the merge.
+		spawned = 0;
+		const again = firstOn(R, { ...seams, spawn });
+		expect([again.code, again.report.outcome, spawned], `--first after the take-out: refused before the scan, which never started: ${again.refused}`).toEqual([EXIT.REFUSED, 'refused', 0]);
+		expect(again.report.reasons.join(' | '), "§5.1's refusal, whole: main named as the holder of the first record HEAD's history lacks").toBe(
+			`--first is the first sweep, and a proper first record HEAD's history lacks is held elsewhere (a line that merged it would hold two first records): ${first} (added by ${short(data)}), held by refs/heads/main (delete the ref)`
+		);
+		R.git('merge', '-q', '--no-edit', 'main');
+		expect(control(R), 'main merged instead, as the way out says: green').toEqual([]);
 	});
 });

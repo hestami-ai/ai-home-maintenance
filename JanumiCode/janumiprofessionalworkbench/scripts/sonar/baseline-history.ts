@@ -448,7 +448,8 @@ function expiredPinProblem(e: Entry, p: Pinned, items: readonly Listed[], exists
  * that item's largest `named`; a MARKED entry under such an id is red too. Each red names the earliest record (by
  * startedAt, then folder) that lists the item it describes (R7), the fourth form the earliest that lists it at its
  * largest `named`, the M its words give (F:L363), and a way out. `exists`: whether a file stands in the work tree at a
- * path. `nextId`: `--next-id`'s answer, which R-EXP's ways out print (F:L329), asked only by a red that prints it.
+ * path. `nextId`: the id a way out prints (F:L329), called once by each red that prints one, in the reds' order, each
+ * call the next id (Design F 8.3 §5.3, Appendix K's 5).
  */
 export function rExpProblems(versions: readonly FolderRecord[], register: Register, exists: (path: string) => boolean, nextId: () => string): string[] {
 	const listed = listedById(versions);
@@ -496,20 +497,36 @@ function idsListedBy(rec: SweepRecord): string[] {
 	return [...rec.expired.map((x) => x.entry), ...marked.map((x) => x.entry)];
 }
 
+/** The number of the last id S5's form takes, EXC-999 (R18). */
+const LAST_ID_NUMBER = 999;
+
+/** The id S5's form writes for the number `n` (§5.3): EXC- and three digits. Past EXC-999 there is none (R18): NoIdLeft. */
+function idNumbered(n: number): string {
+	if (n > LAST_ID_NUMBER) throw new NoIdLeft();
+	return `EXC-${String(n).padStart(3, '0')}`;
+}
+
 /**
- * The next exception id (§5.3), pure: one more than the highest id that `register` holds, that any of `versions` (the
- * register's versions in HEAD's history, each read leniently: one that is not a register holds none) held, or that any
- * of `records` lists in `expired` or in `expiredMarked` (E6-7, E7-3), written EXC- and three digits; EXC-001 where none
- * is. Each id is read by S5's id form, `ID`, its one definition. So one line never hands out an id twice, not even one
- * an entry held and lost before its term. Past EXC-999 there is none (R18): NoIdLeft.
+ * The next exception id's number (§5.3), pure: one more than the highest id that `register` holds, that any of
+ * `versions` (the register's versions in HEAD's history, each read leniently: one that is not a register holds none)
+ * held, or that any of `records` lists in `expired` or in `expiredMarked` (E6-7, E7-3); 1 where none is. Each id is
+ * read by S5's id form, `ID`, its one definition. Past 999 as well: `idNumbered` refuses it.
  */
-export function nextIdFrom(register: unknown, records: readonly SweepRecord[], versions: readonly unknown[]): string {
+function nextIdNumber(register: unknown, records: readonly SweepRecord[], versions: readonly unknown[]): number {
 	let highest = 0;
 	for (const id of [...idsIn(register), ...versions.flatMap((v) => idsIn(v)), ...records.flatMap((r) => idsListedBy(r))]) {
 		if (ID.test(id)) highest = Math.max(highest, Number(id.slice('EXC-'.length)));
 	}
-	if (highest >= 999) throw new NoIdLeft();
-	return `EXC-${String(highest + 1).padStart(3, '0')}`;
+	return highest + 1;
+}
+
+/**
+ * The next exception id (§5.3), pure: `nextIdNumber`'s, written EXC- and three digits; EXC-001 where none is. So one
+ * line never hands out an id twice, not even one an entry held and lost before its term. Past EXC-999 there is none
+ * (R18): NoIdLeft.
+ */
+export function nextIdFrom(register: unknown, records: readonly SweepRecord[], versions: readonly unknown[]): string {
+	return idNumbered(nextIdNumber(register, records, versions));
 }
 
 /**
@@ -534,7 +551,12 @@ function registerVersions(port: GitPort): unknown[] {
  * Throws NoIdLeft past EXC-999 (R18).
  */
 export function nextIdOf(port: GitPort, register: unknown, reading: Reading): string {
-	return nextIdFrom(
+	return idNumbered(nextIdNumberOf(port, register, reading));
+}
+
+/** `nextIdOf`'s number, before `idNumbered` writes it or refuses it past EXC-999: R-EXP's ways out count on from it (Design F 8.3 §5.3, Appendix K's 5). */
+function nextIdNumberOf(port: GitPort, register: unknown, reading: Reading): number {
+	return nextIdNumber(
 		register,
 		reading.proper().map((v) => v.rec),
 		registerVersions(port)
@@ -1400,7 +1422,7 @@ const STRAY = {
 	noLine: (c8: string): string => `the sweep of a commit no local line holds (${c8}): delete the folder; never commit it`,
 	junk: "not a record's file: delete it",
 	found: 'commit it (the folder is whole with it)',
-	notWholeWithIt: "its folder is not whole with it: delete it (6.2b's way out then removes the folder)",
+	notWholeWithIt: "its folder is not whole with it: delete it (6.2b's way out then puts it back or removes it, as 6.2b says)",
 	fitOutput: "commit it (--fit's output)",
 	redactOutput: "commit it (--redact's output: clause 7's way out)",
 	removal: 'removed, as 6.2b says: commit the removal, then --fit',
@@ -2025,6 +2047,19 @@ const TWO_FIRSTS_WAY = `if one was committed by mistake and no line has merged i
  * not whole, then --first again, whose refusal (§5.1) names any holder still left.
  */
 const NO_FIRST_WAY = `if a proper first record is not whole (a sweep.json committed alone, or a record made by hand whose run's tree is not its commit) and no line has merged it, ${TAKE_ITS_COMMIT_OUT}; then run --first again, whose refusal names any holder still left (a ref, a worktree or a stash entry that holds a proper first record HEAD's history lacks); once a line has merged it, no command clears this: the sponsor rules, and a package records the ruling`;
+/**
+ * Clause 3's way out for none where HEAD's history holds proper records but no proper first record at all (Design F
+ * 8.3 §6.3, Appendix K's 6: a later record brought onto a line without the first's): the commits that add those records
+ * taken out, on the sponsor's word each time for the origin (TAKE_ITS_COMMIT_OUT's form, for many commits), or a line
+ * that holds the first record merged; --first refuses meanwhile (§5.1: HEAD's history holds a proper record already).
+ */
+const NO_FIRST_AT_ALL_WAY =
+	"HEAD's history holds proper records but no proper first record at all: take the commits that add those records out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds them (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges them later; or merge a line that holds the first record (BASE-001's data commit); --first refuses while any proper record remains";
+
+/** Clause 3's way out for none (§6.3; Design F 8.3, Appendix K's 6): 8.2's where a proper first version exists, not whole; where none exists at all, NO_FIRST_AT_ALL_WAY. */
+function noFirstWay(reading: Reading): string {
+	return reading.proper().some((v) => v.rec.kind === 'first') ? NO_FIRST_WAY : NO_FIRST_AT_ALL_WAY;
+}
 
 /** Why a record folder of HEAD's tree is not proper or not whole as the tree holds it (§3, §6.2b), from its regular files one deep; undefined when it is both. */
 function treeFolderReason(reading: Reading, folder: string, files: ReadonlyMap<string, string>): string | undefined {
@@ -2065,13 +2100,17 @@ function asAddedWay(port: GitPort, reading: Reading, folder: string): string {
  * 2b, AS ADDED (§6.2b): each record folder of HEAD's tree holds exactly the four files, each a regular file, and is,
  * as HEAD's tree holds it, proper and whole, its sweep.json blob listed at that path; and a `sweep-*` folder of the
  * tree holds a sweep.json. A folder with an entry that is not a regular file is named for that alone: WHOLE is not
- * judged over its files until it is a regular file or gone.
+ * judged over its files until it is a regular file or gone. A `sweep-*` folder with no sweep.json: where a rule ignores
+ * it, force-added; where the work tree holds it untracked and not ignored, 6.2a's way out for it, its stray verdict, as
+ * W7-6 settled for the other three files (Design F 8.3 §6.2b, Appendix K's 7); otherwise the folder removed.
  */
 function asAddedProblems(port: GitPort, reading: Reading): string[] {
 	const out: string[] = [];
 	for (const [folder, names] of reading.irregular) out.push(`RECORDS: ${folder} holds ${names.join(', ')}, not a regular file (a symlink or a gitlink): git rm it`);
 	for (const folder of reading.missing) {
-		out.push(`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${folder}/sweep.json, then git add -f; otherwise git rm -r the folder`);
+		out.push(
+			`RECORDS: ${folder} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${folder}/sweep.json, then git add -f; if the work tree holds it untracked and not ignored, 6.2a's way out for it, which 6.2a names; otherwise git rm -r the folder`
+		);
 	}
 	for (const [folder, names] of reading.others) out.push(`RECORDS: ${folder} holds ${names.join(', ')}, not a record's file (a record folder holds exactly ${RECORD_FILE_LIST}): git rm it`);
 	for (const [folder, files] of reading.tree) {
@@ -2177,7 +2216,7 @@ function approvedProblems(reading: Reading, base: Readonly<Record<string, unknow
 		return [`APPROVED: ${firsts.length} first records (${each.join(', ')}): ${TWO_FIRSTS_WAY}`];
 	}
 	const [approved] = firsts;
-	if (approved === undefined) return [`APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): ${NO_FIRST_WAY}`];
+	if (approved === undefined) return [`APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): ${noFirstWay(reading)}`];
 	if (base === undefined || base.record === approved.folder) return [];
 	return [`APPROVED: the approved record is ${approved.folder}, and BASE-001 names ${namedRecord(base)}: ${BASELINE_ITEM_WAY}`];
 }
@@ -2272,7 +2311,7 @@ function s5Clause(port: GitPort, registerJson: unknown, today: string): { readon
 	return { problems: pinnedJoinOf(register, pinnedScopeFiles(port, register), today).map((p) => `REGISTER: ${p}`), register };
 }
 
-/** An id as R-EXP's ways out print it: `--next-id`'s answer, or, where none is left (R18), that none is and why. */
+/** An id as R-EXP's ways out print it: the id `next` writes, or, where none is left (R18), that none is and why. */
 function nextIdWords(next: () => string): string {
 	try {
 		return next();
@@ -2299,17 +2338,19 @@ function fileStandsAt(root: string, path: string): boolean {
 /**
  * Clause 7's R-EXP and R-RUN (§5.3, §6.7), once a proper version exists, over a register S5's form holds, each red
  * REGISTER:: R-EXP over every proper version, a file standing at a record's path where the work tree holds one there,
- * its ways out printing `--next-id`'s answer (`nextIdOf`, asked only by a red that prints it, and once in the run
- * however many print it: ENV-2); then R-RUN against the approved record, waiting while APPROVED is red (F:L367: for the
- * ruling).
+ * its ways out printing successive ids (Design F 8.3 §5.3, Appendix K's 5): the first that prints one `--next-id`'s
+ * answer, each after it the id after the last printed, in the order the reds print them, and past EXC-999 R18's words
+ * for none (`nextIdNumberOf`, asked only by a red that prints an id, and once in the run however many print one: ENV-2);
+ * then R-RUN against the approved record, waiting while APPROVED is red (F:L367: for the ruling).
  */
 function registerRuleProblems(port: GitPort, reading: Reading, register: Register, registerJson: unknown, approvedHolds: boolean): string[] {
 	const versions = reading.proper();
 	const exists = (path: string): boolean => fileStandsAt(port.root, path);
-	let answer: string | undefined;
+	let next: number | undefined;
 	const nextId = (): string => {
-		answer ??= nextIdWords(() => nextIdOf(port, registerJson, reading));
-		return answer;
+		const n = next ?? nextIdNumberOf(port, registerJson, reading);
+		next = n + 1;
+		return nextIdWords(() => idNumbered(n));
 	};
 	const approved = approvedHolds ? reading.approved()?.rec : undefined;
 	const reds = [
@@ -2344,14 +2385,16 @@ const GUARD_WAYS = {
 	remove: "not a record's file, which --redact never rewrites: git rm it",
 	/** A proper version's sweep.json, which --redact never touches (F:L526) and 6.2b reads as added: a leak no command takes back (F:L534-535). */
 	evidence: "a proper version's sweep.json, which --redact never touches and 6.2b reads as added: no command clears it: tell the lead",
-	/** A record's run.json or results.json that does not parse, which --redact cannot rewrite (F:L522-524: its strings, the file then written as the sweep writes it); 6.2b names its folder, not whole or not proper, and 6.2b's way out puts the file back or takes it out (carry-later 96). */
+	/** A record's run.json or results.json that does not parse, not valid UTF-8 included (Design F 8.3 §5.5), which --redact cannot rewrite (F:L522-524: its strings, the file then written as the sweep writes it); 6.2b names its folder, not whole or not proper, and 6.2b's way out puts the file back or takes it out (carry-later 96). */
 	unparsed: "it does not parse, so --redact cannot rewrite it: 6.2b's way out for its folder clears it"
 } as const;
 
 /**
  * Clause 7's way out for a file the guard names in a folder of HEAD's tree (F:L753-755): a sweep.json by whether its
  * version is proper; a file --redact rewrites by its name, one deep (REDACTABLE, the one list), unless the one redaction
- * cannot rewrite it, a JSON file that does not parse as the guard reads it; any other as not a record's.
+ * cannot rewrite it, a JSON file that does not parse, its bytes read as UTF-8 strictly, since JSON is UTF-8 (Design F
+ * 8.3 §5.5, Appendix K's 10: one that is not valid UTF-8 does not parse, though the guard reads it lossily); README.md,
+ * which --redact rewrites by its bytes, takes --redact's way whatever its bytes; any other as not a record's.
  */
 function guardWay(reading: Reading, folder: string, name: string): string {
 	if (name === 'sweep.json') {
@@ -2360,7 +2403,7 @@ function guardWay(reading: Reading, folder: string, name: string): string {
 		return improperReason(jsonOf(sweepText), folder) === undefined ? GUARD_WAYS.evidence : GUARD_WAYS.improper;
 	}
 	const own = reading.guarded.get(folder)?.get(name);
-	const text = own === undefined ? undefined : reading.guardedText(own);
+	const text = own === undefined ? undefined : reading.text(own);
 	if (REDACTABLE.has(name) && redactRecordFile(name, text ?? '') === undefined) return GUARD_WAYS.unparsed;
 	return REDACTABLE.has(name) ? GUARD_WAYS.redact : GUARD_WAYS.remove;
 }
@@ -2425,15 +2468,19 @@ export function redactionsOf(reading: Reading): Redaction[] {
 //
 // What git does to the files whose bytes the check reads (F:L726-739): `git check-attr -z` over the baseline, the page
 // and cycle-6's five custody files gives the baseline and the page text set, eol lf, and filter, ident and
-// working-tree-encoding unset, as their own lines of the JPWB .gitattributes set them, and each custody file text,
-// filter, ident and working-tree-encoding unset, as the custody lines set them (§9); and HEAD's custody blobs are the
-// CR LF bytes cycle-6/README.md pins, each by its SHA-256 (the model checks one custody file for any CR LF: the build
-// plan's §6, item 5). A repository line wins over a user's (core.attributesFile) and the system's attribute files, so
-// neither turns it red; a line that would change them is red at once, whatever the timing: one in this clone's
-// info/attributes, in a .gitattributes deeper than the JPWB root, or later in the JPWB file, a clean filter included.
-// Each red of the attributes names each file that can hold such a line, and F's way out (F:L755-756); each red of the
-// bytes a way out that clears it, the README's row where it pins none (F:L750's form). Always, before any proper
-// version as well as after (F:L611-612), after clause 7's guard, in Design F's order.
+// working-tree-encoding unset, as their own lines of the JPWB .gitattributes set them, and each custody file filter,
+// ident and working-tree-encoding unset, as the custody lines set them (§9); each custody file's attribute column in
+// `git ls-files --eol` is exactly `-text`, since check-attr's `unset` is both `-text` and the value `unset` (Design F 8.3,
+// R6-1); git's configuration, read once, sets no filter driver named `unset`, which git would run for a `filter=unset`
+// line that check-attr prints as `unset` (8.3); and HEAD's custody blobs are the CR LF bytes cycle-6/README.md pins,
+// each by its SHA-256 (the model checks one custody file for any CR LF: the build plan's §6, item 5). A repository line
+// wins over a user's (core.attributesFile) and the system's attribute files, so neither turns it red; a line that would
+// change them is red at once, whatever the timing: one in this clone's info/attributes, in a .gitattributes deeper than
+// the JPWB root, or later in the JPWB file, a clean filter included. Each red of the attributes names each file that can
+// hold such a line, and F's way out (F:L755-756), after attr.tree or GIT_ATTR_SOURCE where set, each a source to unset
+// (8.3, R5-5); each red of the bytes a way out that clears it, the README's row where it pins none (F:L750's form); each
+// filter driver named `unset` its own red, naming the setting. Always, before any proper version as well as after
+// (F:L611-612), after clause 7's guard, in Design F's order.
 
 /** cycle-6's folder, the lead's record of Sonar cycle 6, which no record's reader reads (Design F §6.2a, §9). */
 const CYCLE6 = `${RECORDS_DIR}/cycle-6`;
@@ -2456,8 +2503,40 @@ const ATTRIBUTE_ARGS: readonly string[] = ['check-attr', '-z', ...ATTRIBUTE_NAME
 /** What the baseline's and the page's own lines set (F:L727-729), as `git check-attr` names each value. */
 const OWN_LINE: Readonly<Record<string, string>> = { text: 'set', eol: 'lf', filter: 'unset', ident: 'unset', 'working-tree-encoding': 'unset' };
 
-/** What the custody lines set for each custody file (F:L729-730); its eol is not read, since a file whose text is unset has no line ending git converts. */
-const CUSTODY_LINES: Readonly<Record<string, string>> = { text: 'unset', filter: 'unset', ident: 'unset', 'working-tree-encoding': 'unset' };
+/**
+ * What the custody lines set for each custody file that check-attr's values tell (F:L729-730; Design F 8.3 §6.8):
+ * filter, ident and working-tree-encoding unset. Its text is read from its attribute column (CUSTODY_COLUMN), since
+ * check-attr's `unset` is both `-text` and the value `unset`, which leaves the file to its eol (R6-1); its eol is not
+ * read, since a file whose text is unset has no line ending git converts.
+ */
+const CUSTODY_LINES: Readonly<Record<string, string>> = { filter: 'unset', ident: 'unset', 'working-tree-encoding': 'unset' };
+
+/** Clause 8's question of the custody files' attribute column (Design F 8.3 §6.8, Appendix K's 1): `git ls-files --eol -z` over the five, each entry `i/<index> w/<work tree> attr/<column>`, a TAB, its path and a NUL; a file the index does not hold has none. */
+const EOL_ARGS: readonly string[] = ['ls-files', '--eol', '-z', '--', ...CUSTODY_FILES];
+
+/** The attribute column the custody lines give each custody file (Design F 8.3 §6.8): exactly `-text`, which `binary` gives too (measured in order (4)'s G2); any other, empty included, is red. */
+const CUSTODY_COLUMN = '-text';
+
+/** The field of an `ls-files --eol` entry that holds its attribute column, padded by git with spaces to 17. */
+const ATTR_FIELD = 'attr/';
+
+/**
+ * Clause 8's one reading of git's configuration (Design F 8.3 §6.8 and §6's ways out, Appendix K's 1 and 9), through
+ * the status wrapper, since git exits 1 where none is set: each setting of a filter driver named `unset`, which git
+ * runs for a `filter=unset` line though check-attr prints that file's filter as `unset` (R6-1), and attr.tree, which
+ * can make git read attributes from another tree (R5-5). The pattern is written as `String.raw`, as the partial-clone
+ * question's is (Sonar's S7780); BUN SMOKE CONFIG holds its bytes under Bun and under Node.
+ */
+const CONFIG_ARGS: readonly string[] = ['config', '-z', '--get-regexp', String.raw`^filter\.unset\.|^attr\.tree$`];
+
+/** The configuration key clause 8's ways out name first, as a source to unset, where it is set (Appendix K's 9). */
+const ATTR_TREE = 'attr.tree';
+
+/** Clause 8's way out for attr.tree where it is set, worded true on every git (order (4)'s G2: 2.45.2 and later honour it, 2.39.2 does not). */
+const ATTR_TREE_WAY = `unset ${ATTR_TREE}, which can make git read attributes from another tree (git config --show-origin --get-all ${ATTR_TREE} names the file that sets it)`;
+
+/** Clause 8's way out for GIT_ATTR_SOURCE where the environment the tooling runs git in sets it, worded as ATTR_TREE_WAY is. */
+const ATTR_SOURCE_WAY = 'unset GIT_ATTR_SOURCE in the environment, which can make git read attributes from another tree';
 
 /** A row of cycle-6's README's table: `| `<file>` | … | `<SHA-256>` |`, the file's name and its SHA-256. */
 const PIN_ROW = /^\| `([^`]+)` \|.*\| `([0-9a-f]{64})` \|$/;
@@ -2493,6 +2572,63 @@ function attributesIn(out: Uint8Array): Map<string, Map<string, string>> {
 	return values;
 }
 
+/**
+ * git ls-files --eol -z's answer (Design F 8.3 §6.8): each custody file the index holds, its attribute column, the
+ * spaces git pads it with taken off. A file the index does not hold has no entry: `columnReds` judges it by whether
+ * HEAD holds it (order (4)'s G6, finding A-1). An answer in any other form (cut short, an entry with no TAB before its
+ * path or no attr/ field, or one for a path it was not asked) is a ReadError naming the command.
+ */
+function columnsIn(out: Uint8Array): Map<string, string> {
+	const notInForm = (detail: string): ReadError => new ReadError(`the answer of git ${EOL_ARGS.join(' ')} is not in its form: ${detail}`);
+	if (out.length > 0 && out.at(-1) !== NUL) throw notInForm('it does not end with NUL');
+	const columns = new Map<string, string>();
+	for (const entry of splitAtNul(out).slice(0, -1).map(pathText)) {
+		const tab = entry.indexOf('\t');
+		if (tab === -1) throw notInForm('an entry with no TAB before its path');
+		const field = entry.lastIndexOf(ATTR_FIELD, tab);
+		if (field === -1) throw notInForm(`an entry with no ${ATTR_FIELD} field`);
+		const path = entry.slice(tab + 1);
+		if (!CUSTODY_FILES.includes(path)) throw notInForm(`a line for ${JSON.stringify(path)}, which it was not asked`);
+		columns.set(path, entry.slice(field + ATTR_FIELD.length, tab).trimEnd());
+	}
+	return columns;
+}
+
+/**
+ * The keys git's configuration sets that CONFIG_ARGS asks (Design F 8.3 §6.8, Appendix K's 1 and 9), one for each
+ * setting, in git's order (the system's file, the user's, the clone's, the worktree's), each `-z` entry's text up to
+ * the LF before its value (`<key>` LF `<value>` NUL, or `<key>` NUL for one with no value); none where git exits 1. An
+ * exit but 0 or 1, or an answer that does not end with NUL, is a ReadError naming the command.
+ */
+function configuredKeys(port: GitPort): string[] {
+	const a = port.status(CONFIG_ARGS);
+	if (a.status === 1) return [];
+	if (a.status !== 0) throw new ReadError(`git ${CONFIG_ARGS.join(' ')} cannot answer: it exited ${a.status}: ${a.err.trim()}`);
+	if (!a.out.endsWith('\0')) throw new ReadError(`the answer of git ${CONFIG_ARGS.join(' ')} is not in its form: it does not end with NUL`);
+	return a.out
+		.split('\0')
+		.slice(0, -1)
+		.map((entry) => entry.split('\n', 1)[0] ?? '');
+}
+
+/**
+ * Whether a name in the environment the tooling runs git in is GIT_ATTR_SOURCE as git reads it: by its exact name, or,
+ * on Windows, in any ASCII case, since git for Windows reads a variable's name in any case (git 2.53.0 read
+ * git_attr_source and Git_Attr_Source as GIT_ATTR_SOURCE: measured in order (4)'s G6, finding K-2).
+ */
+function namesAttrSource(name: string): boolean {
+	return name === 'GIT_ATTR_SOURCE' || (process.platform === 'win32' && name.replace(/[a-z]/g, (ch) => ch.toUpperCase()) === 'GIT_ATTR_SOURCE');
+}
+
+/**
+ * The sources of attributes that clause 8's ways out name first, as sources to unset, where each is set (Design F 8.3
+ * §6.8 and §6's ways out, Appendix K's 9): attr.tree, where the configuration read lists it, then GIT_ATTR_SOURCE, where
+ * the environment the tooling runs git in sets it (`gitEnvironment`'s, which keeps it), in any case git reads.
+ */
+function attributeSettings(keys: readonly string[]): string[] {
+	return [...(keys.includes(ATTR_TREE) ? [ATTR_TREE_WAY] : []), ...(Object.keys(core.gitEnvironment()).some(namesAttrSource) ? [ATTR_SOURCE_WAY] : [])];
+}
+
 /** Each folder's `.gitattributes` from the JPWB root down to `path`'s own folder, the root's first (F:L737-738). */
 function attributeFilesDown(path: string): string[] {
 	const folders = path.split('/').slice(0, -1);
@@ -2520,10 +2656,14 @@ function attributeSourcesOf(port: GitPort): (path: string) => string[] {
 	};
 }
 
-/** Clause 8's way out (F:L755-756), naming the files its red names: remove or narrow the line in one of them, or put the JPWB line back; where no such file holds a line, the JPWB line back. */
-function attributeWay(sources: readonly string[]): string {
-	if (sources.length === 0) return 'no attribute file from the JPWB root down holds a line for it: put the JPWB line back';
-	return `remove or narrow the line in ${sources.join(' or ')}, or put the JPWB line back`;
+/**
+ * Clause 8's way out (F:L755-756), naming the files its red names: remove or narrow the line in one of them, or put the
+ * JPWB line back; where no such file holds a line, the JPWB line back. First, each setting named where it is set
+ * (`settings`, their ways out: Design F 8.3, Appendix K's 9), since no line in a file clears a red it causes.
+ */
+function attributeWay(sources: readonly string[], settings: readonly string[]): string {
+	const lines = sources.length === 0 ? 'no attribute file from the JPWB root down holds a line for it: put the JPWB line back' : `remove or narrow the line in ${sources.join(' or ')}, or put the JPWB line back`;
+	return settings.length === 0 ? lines : `${settings.join('; ')}; then, if this red stays, ${lines}`;
 }
 
 /** git's five values for a file, as clause 8's red gives them, in the order it asks them. */
@@ -2601,37 +2741,87 @@ function custodyPins(text: string): Map<string, string> {
 	return pins;
 }
 
+/** Clause 8's reds of git's values (F:L727-730): the baseline and the page, each where they are not as its own line sets them; then each custody file where they are not as the custody lines set them. `way`: a file's way out. */
+function valueReds(values: ReadonlyMap<string, ReadonlyMap<string, string>>, way: (path: string) => string): string[] {
+	const own = [BASELINE_FILE, OPERATIONS_PAGE].flatMap((path) => {
+		const got = values.get(path) ?? new Map<string, string>();
+		return attributesHold(got, OWN_LINE) ? [] : [`ATTRIBUTES: ${path}: ${valuesText(got)}; it must be text set and eol lf, with filter, ident and working-tree-encoding unset, as its own line sets them: ${way(path)}`];
+	});
+	const custody = CUSTODY_FILES.flatMap((path) => {
+		const got = values.get(path) ?? new Map<string, string>();
+		return attributesHold(got, CUSTODY_LINES) ? [] : [`ATTRIBUTES: ${path}: ${valuesText(got)}; it must be filter, ident and working-tree-encoding unset, as the custody lines set them: ${way(path)}`];
+	});
+	return [...own, ...custody];
+}
+
+/** An attribute column as clause 8's red names it (Design F 8.3 §6.8): `attr/<column>`, an empty one with what it means, since it leaves the file to core.autocrlf. */
+function columnWords(column: string): string {
+	return column === '' ? `${ATTR_FIELD} (empty: the file is left to core.autocrlf)` : `${ATTR_FIELD}${column}`;
+}
+
 /**
- * Clause 8, THE ATTRIBUTE (Design F §6.8, §9; F:L726-739): its reds, in F's order, each with the files that can hold its
- * line and F's way out (F:L755-756): the baseline and the page, each where git's values are not as its own line sets
- * them; each custody file where they are not as the custody lines set them; then each custody file whose blob in HEAD
- * is not the CR LF bytes cycle-6/README.md (HEAD's) pins, HEAD holding no file there or its README no pin for it
- * included, each with a way out that clears it (`bytesWay`). git is asked check-attr and one batch read of HEAD's
- * blobs; the files its red names only for a red that names them. An answer git gives in another form is a ReadError.
+ * Clause 8's red for a custody file HEAD holds and the index does not (order (4)'s G6, finding A-1): git ls-files --eol
+ * gives it no line, so its column cannot be read, and a line that would change its bytes at its next add would be read
+ * by nothing; its way out the file put back in the index, which `git restore --staged` does from HEAD.
  */
-export function attributeProblems(port: GitPort): string[] {
-	const values = attributesIn(port.bytes(ATTRIBUTE_ARGS));
-	const sources = attributeSourcesOf(port);
-	const out: string[] = [];
-	for (const path of [BASELINE_FILE, OPERATIONS_PAGE]) {
-		const got = values.get(path) ?? new Map<string, string>();
-		if (!attributesHold(got, OWN_LINE))
-			out.push(`ATTRIBUTES: ${path}: ${valuesText(got)}; it must be text set and eol lf, with filter, ident and working-tree-encoding unset, as its own line sets them: ${attributeWay(sources(path))}`);
-	}
-	for (const path of CUSTODY_FILES) {
-		const got = values.get(path) ?? new Map<string, string>();
-		if (!attributesHold(got, CUSTODY_LINES))
-			out.push(`ATTRIBUTES: ${path}: ${valuesText(got)}; it must be text, filter, ident and working-tree-encoding unset, as the custody lines set them: ${attributeWay(sources(path))}`);
-	}
-	const blobs = headBlobs(port, [CUSTODY_README, ...CUSTODY_FILES]);
+function notInIndexRed(path: string): string {
+	return `ATTRIBUTES: ${path}: git ls-files --eol gives no line for it, since the index does not hold it though HEAD does, so its attribute column cannot be read; it must be ${ATTR_FIELD}${CUSTODY_COLUMN}, as the custody lines set it: put it back in the index (git restore --staged -- ${path})`;
+}
+
+/**
+ * Clause 8's reds of the custody files' attribute columns (Design F 8.3 §6.8, Appendix K's 1): each custody file the
+ * index holds whose column is not exactly CUSTODY_COLUMN, naming the command and the column read (`way`: a file's way
+ * out); and each the index does not hold while HEAD does (`inHead`: whether HEAD holds a file at a path), whose column
+ * git cannot give (`notInIndexRed`). A custody file neither holds is the bytes red's alone.
+ */
+function columnReds(columns: ReadonlyMap<string, string>, way: (path: string) => string, inHead: (path: string) => boolean): string[] {
+	return CUSTODY_FILES.flatMap((path) => {
+		const column = columns.get(path);
+		if (column === undefined) return inHead(path) ? [notInIndexRed(path)] : [];
+		return column === CUSTODY_COLUMN ? [] : [`ATTRIBUTES: ${path}: git ls-files --eol gives ${columnWords(column)}; it must be ${ATTR_FIELD}${CUSTODY_COLUMN}, as the custody lines set it: ${way(path)}`];
+	});
+}
+
+/**
+ * Clause 8's reds of the bytes (F:L730-731, L750): each custody file whose blob in HEAD (`blobs`, `headBlobs`'s one
+ * batch read of HEAD's README and the custody files) is not the CR LF bytes cycle-6/README.md (HEAD's) pins, HEAD
+ * holding no file there or its README no pin for it included, each with a way out that clears it (`bytesWay`, `way` a
+ * file's way out).
+ */
+function bytesReds(blobs: ReadonlyMap<string, Buffer | undefined>, way: (path: string) => string): string[] {
 	const readme = blobs.get(CUSTODY_README);
 	const pins = readme === undefined ? new Map<string, string>() : custodyPins(pathText(readme));
 	const pinOf = (path: string): string | undefined => pins.get(path.slice(CYCLE6.length + 1));
-	for (const path of CUSTODY_FILES) {
+	return CUSTODY_FILES.flatMap((path) => {
 		const fault = bytesFault(blobs.get(path), pinOf(path));
-		if (fault !== undefined) out.push(`ATTRIBUTES: HEAD's ${path} does not keep the CR LF bytes ${CUSTODY_README} pins (${fault}): ${bytesWay(blobs.get(path), pinOf(path), () => attributeWay(sources(path)))}`);
-	}
-	return out;
+		return fault === undefined ? [] : [`ATTRIBUTES: HEAD's ${path} does not keep the CR LF bytes ${CUSTODY_README} pins (${fault}): ${bytesWay(blobs.get(path), pinOf(path), () => way(path))}`];
+	});
+}
+
+/** Clause 8's red for a filter driver named `unset` that git's configuration sets (Design F 8.3 §6.8, Appendix K's 1): the setting named, never its value, and the command that names the file that sets it. */
+function filterUnsetRed(key: string): string {
+	return `ATTRIBUTES: git config sets ${key}, a filter driver named unset, which git runs for a filter=unset line though check-attr gives that file's filter as unset: remove it (git config --show-origin --get-all ${key} names the file that sets it)`;
+}
+
+/**
+ * Clause 8, THE ATTRIBUTE (Design F §6.8, §9; F:L726-739; 8.3): its reds, in this order, each of the attributes with the
+ * files that can hold its line and F's way out (F:L755-756), after attr.tree or GIT_ATTR_SOURCE where set: git's values
+ * (`valueReds`); then the custody files' attribute columns (`columnReds`); then the bytes (`bytesReds`); then one red
+ * for each setting of a filter driver named `unset`, in git's order. git is asked check-attr, ls-files --eol and its
+ * configuration once each, then one batch read of HEAD's blobs, which the columns ask first where the index does not
+ * hold a custody file (order (4)'s G6, finding A-1); the files a red names only for a red that names them, once. An
+ * answer git gives in another form is a ReadError.
+ */
+export function attributeProblems(port: GitPort): string[] {
+	const values = attributesIn(port.bytes(ATTRIBUTE_ARGS));
+	const columns = columnsIn(port.bytes(EOL_ARGS));
+	const keys = configuredKeys(port);
+	const sources = attributeSourcesOf(port);
+	const settings = attributeSettings(keys);
+	const way = (path: string): string => attributeWay(sources(path), settings);
+	let read: Map<string, Buffer | undefined> | undefined;
+	const blobs = (): Map<string, Buffer | undefined> => (read ??= headBlobs(port, [CUSTODY_README, ...CUSTODY_FILES]));
+	return [...valueReds(values, way), ...columnReds(columns, way, (path) => blobs().get(path) !== undefined), ...bytesReds(blobs(), way), ...keys.filter((k) => k !== ATTR_TREE).map(filterUnsetRed)];
 }
 
 // ── Clause 9, THE RUN FOLDER (Design F §6.9; the lead's condition on (o), 2026-11-21) ──────────────────────────────
@@ -2639,12 +2829,14 @@ export function attributeProblems(port: GitPort): string[] {
 // The runner writes the server's texts as the server gave them into its own run folder, `.sonar-remediation/` under
 // the JPWB root (§5.5, F:L428-432), so the record stays the only committed form of them while git ignores that folder
 // and nothing under it is committed or staged (F:L740-745). Clause 9 asks git whether its rules ignore a path inside the
-// folder (`git check-ignore -q --no-index`, through the status wrapper: 0 holds, 1 is red, anything else git unable to
-// answer, an error naming it), and which paths under it the index (`git ls-files -z`), HEAD's tree (`git ls-tree -r -z
-// --name-only HEAD`) and HEAD's history hold (`git rev-list --full-history HEAD`, then each commit it lists read as
-// HEAD's tree is). Its red names the missing rule, or each path and where it is held, with the part of F's way out each
-// place needs (F:L756-760). Always, before any proper version as well as after: it reads no record, and the runner
-// writes its run folder at every scan, the first sweep's included. After clause 8, in Design F's order.
+// folder and a path shaped like the runner's own (`git check-ignore -q --no-index`, through the status wrapper: 0 holds,
+// 1 is red, anything else git unable to answer, an error naming it; Design F 8.3), which paths under it git lists as
+// untracked and not ignored (`git ls-files -z --others --exclude-standard`, 8.3), and which the index (`git ls-files
+// -z`), HEAD's tree (`git ls-tree -r -z --name-only HEAD`) and HEAD's history hold (`git rev-list --full-history HEAD`,
+// then each commit it lists read as HEAD's tree is), the folder's name in any case. Its red names the missing rule, each
+// question that exits 1, or each path and where it is held, with the part of F's way out each place needs (F:L756-760).
+// Always, before any proper version as well as after: it reads no record, and the runner writes its run folder at every
+// scan, the first sweep's included. After clause 8, in Design F's order.
 
 /** The runner's run folder, from the JPWB root (Design F §5.5, §6.9): the server's texts as the server gave them, which git ignores and nothing stages. */
 const RUN_FOLDER = '.sonar-remediation';
@@ -2662,12 +2854,21 @@ const RUN_FOLDER_PROBE = `${RUN_FOLDER}/x`;
 /** Clause 9's question of the rule (F:L740-741): whether git's rules ignore a path inside the run folder, by the rules alone (`--no-index`: to git a path the index holds is never ignored). */
 const RUN_FOLDER_RULE_ARGS: readonly string[] = ['check-ignore', '-q', '--no-index', '--', RUN_FOLDER_PROBE];
 
+/** A path shaped like the runner's own, `sweeps/<x>/run.json` under the run folder (Design F 8.3 §6.9, Appendix K's 2), whose rules clause 9 asks too: a rule that ignores the folder but puts its sweeps/ back leaves it unignored. */
+const RUNNER_PROBE = `${RUN_FOLDER}/sweeps/x/run.json`;
+
+/** Clause 9's question of the rule for the runner-shaped path (Design F 8.3 §6.9), asked as the first is. */
+const RUNNER_RULE_ARGS: readonly string[] = ['check-ignore', '-q', '--no-index', '--', RUNNER_PROBE];
+
 /**
  * The run folder's name in clause 9's questions of the index and of HEAD's history: in any case (`:(icase)`, git's ASCII
  * fold), since on a case-blind file system the runner writes into the folder in whatever case the work tree holds it, and
  * `git add -f` keeps the case typed (F-R5-4). The wrappers leave out the variables that change what a pathspec means.
  */
 const RUN_FOLDER_ANY_CASE = `:(icase)${RUN_FOLDER}`;
+
+/** Clause 9's question of the work tree (Design F 8.3 §6.9, Appendix K's 2): each path under the run folder, in any case of its name, that git lists as untracked and not ignored, what `git add -A` would stage, NUL-separated. */
+const RUN_FOLDER_LISTED_ARGS: readonly string[] = ['ls-files', '-z', '--others', '--exclude-standard', '--', RUN_FOLDER_ANY_CASE];
 
 /** Clause 9's question of the index (F:L742): each path the index holds under the run folder, in any case of its name, NUL-separated (a path in conflict once a stage). */
 const RUN_FOLDER_INDEX_ARGS: readonly string[] = ['ls-files', '-z', '--', RUN_FOLDER_ANY_CASE];
@@ -2693,8 +2894,32 @@ function zPaths(out: Uint8Array): string[] {
 		.filter((p) => p !== '');
 }
 
-/** Clause 9's red for the rule (F:L744-745, L756): git does not ignore the run folder; its way out, the rule put back. */
-const RUN_FOLDER_UNIGNORED = `RUN FOLDER: git does not ignore the runner's run folder, ${RUN_FOLDER}/ (git ${RUN_FOLDER_RULE_ARGS.join(' ')} exits 1): put ${RUN_FOLDER}/ back in the JPWB root's .gitignore`;
+/** Clause 9's way out where git does not ignore a path under the run folder (F:L756; Design F 8.3, §6's ways out for 9): the rule put back, or the rules that put its paths back removed or narrowed. */
+const RUN_FOLDER_RULE_WAY = `put ${RUN_FOLDER}/ back in the JPWB root's .gitignore, or remove or narrow the rules that put its paths back`;
+
+/** Where a listed path is held (Design F 8.3 §6.9): untracked and not ignored, with the question that lists it. */
+const RUN_FOLDER_LISTED_PLACE = `untracked and not ignored (git ${RUN_FOLDER_LISTED_ARGS.join(' ')} lists it: git add -A would stage it)`;
+
+/**
+ * Clause 9's way out for a listed path whose first segment names the run folder in another case (a departure 8.3 does
+ * not name, named in order (4)'s G3 record): the rule, written in the folder's own case, does not match it where
+ * core.ignorecase is false, so putting the rule back cannot clear it; the folder renamed can, then, where git still
+ * lists the path, the rule's way out, since rules that put the folder's paths back reach it once it is renamed (order
+ * (4)'s G6, finding A-2).
+ */
+const RUN_FOLDER_OTHER_CASE_WAY = `its folder is named in another case, which the rule does not match: rename it ${RUN_FOLDER}; if git then still lists it, ${RUN_FOLDER_RULE_WAY}`;
+
+/** Clause 9's red for the rule (F:L744-745, L756; Design F 8.3 §6.9): each of its questions that exits 1 named, the path inside the run folder's, then the runner-shaped path's; none where both exit 0. */
+function runFolderRuleRed(port: GitPort): string[] {
+	const unignored = [RUN_FOLDER_RULE_ARGS, RUNNER_RULE_ARGS].filter((args) => !yesOrNo(port, args));
+	if (unignored.length === 0) return [];
+	return [`RUN FOLDER: git does not ignore the runner's run folder, ${RUN_FOLDER}/ (${unignored.map((args) => `git ${args.join(' ')} exits 1`).join('; ')}): ${RUN_FOLDER_RULE_WAY}`];
+}
+
+/** Clause 9's way out for a listed path (Design F 8.3 §6.9): the rule's, or, where its folder is named in another case, the folder renamed, then, if git still lists it, the rule's. */
+function listedWay(path: string): string {
+	return path.startsWith(`${RUN_FOLDER}/`) ? RUN_FOLDER_RULE_WAY : RUN_FOLDER_OTHER_CASE_WAY;
+}
 
 /**
  * Clause 9's way out for a path a commit of HEAD's history holds (F:L756-760): its commit taken out of this branch's
@@ -2704,34 +2929,46 @@ const RUN_FOLDER_UNIGNORED = `RUN FOLDER: git does not ignore the runner's run f
  */
 const RUN_FOLDER_HISTORY_WAY = `while no line has merged it, ${TAKE_ITS_COMMIT_OUT}; once a line has merged it, no command clears this: a ruling, then a package`;
 
-/** Clause 9's red for a path under the run folder (F:L744-745, L756-760): every place that holds it, in F's order, and the part of F's way out each needs (`commits`, the commits of HEAD's history that hold it, by 8 digits). */
-function heldRed(path: string, index: boolean, head: boolean, commits: readonly string[]): string {
-	const places = [...(index ? ['in the index'] : []), ...(head ? ["in HEAD's tree"] : []), ...(commits.length > 0 ? [`in HEAD's history (${commits.join(', ')})`] : [])];
-	const ways = [...(index ? [`git rm -r --cached -- ${path}`] : []), ...(commits.length > 0 ? [RUN_FOLDER_HISTORY_WAY] : [])];
+/** Where clause 9 finds a path under the run folder held (F:L742-743; Design F 8.3 §6.9): listed as untracked and not ignored, in the index, in HEAD's tree, and the commits of HEAD's history that hold it, by 8 digits. */
+interface RunFolderHolds {
+	readonly listed: boolean;
+	readonly index: boolean;
+	readonly head: boolean;
+	readonly commits: readonly string[];
+}
+
+/** Clause 9's red for a path under the run folder (F:L744-745, L756-760; Design F 8.3 §6.9): every place that holds it, in this order, the listing first, and the part of F's way out each needs. */
+function heldRed(path: string, holds: RunFolderHolds): string {
+	const history = holds.commits.length > 0;
+	const places = [...(holds.listed ? [RUN_FOLDER_LISTED_PLACE] : []), ...(holds.index ? ['in the index'] : []), ...(holds.head ? ["in HEAD's tree"] : []), ...(history ? [`in HEAD's history (${holds.commits.join(', ')})`] : [])];
+	const ways = [...(holds.listed ? [listedWay(path)] : []), ...(holds.index ? [`git rm -r --cached -- ${path}`] : []), ...(history ? [RUN_FOLDER_HISTORY_WAY] : [])];
 	const where = places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1) ?? ''}` : (places[0] ?? '');
 	return `RUN FOLDER: ${path}, under the runner's run folder, is ${where}: ${ways.join('; ')}`;
 }
 
 /**
- * Clause 9, THE RUN FOLDER (Design F §6.9; F:L740-745, L756-760): its reds, in F's order: the rule's, where git's rules
- * do not ignore a path inside the run folder; then each path under it that the index, HEAD's tree or a commit of HEAD's
- * history holds, in path order, each once (the index's stages, HEAD's tree and the commits are sets of paths), naming
- * every place that holds it (the commits rev-list lists that hold it, by 8 digits, in rev-list's order, newest first),
- * with the part of F's way out each needs (`heldRed`): `git rm -r --cached` what the index holds, which, committed,
- * takes it out of HEAD's tree; and each commit that holds it taken out of this branch's history. HEAD's tree adds no way
- * of its own: a path it holds is held by a commit rev-list lists, and `git rm --cached` of a path the index no longer
- * holds fails. A status git gives check-ignore but 0 or 1 is an error naming it, never a verdict.
+ * Clause 9, THE RUN FOLDER (Design F §6.9; F:L740-745, L756-760; 8.3): its reds, in F's order: the rule's, where git's
+ * rules do not ignore a path inside the run folder or the runner-shaped path, each question that exits 1 named; then
+ * each path under it that git lists as untracked and not ignored, or that the index, HEAD's tree or a commit of HEAD's
+ * history holds, in path order, each once (the listing, the index's stages, HEAD's tree and the commits are sets of
+ * paths), naming every place that holds it (the commits rev-list lists that hold it, by 8 digits, in rev-list's order,
+ * newest first), with the part of F's way out each needs (`heldRed`): for a listed path the rule's (`listedWay`); `git
+ * rm -r --cached` what the index holds, which, committed, takes it out of HEAD's tree; and each commit that holds it
+ * taken out of this branch's history. HEAD's tree adds no way of its own: a path it holds is held by a commit rev-list
+ * lists, and `git rm --cached` of a path the index no longer holds fails. A status git gives check-ignore but 0 or 1 is
+ * an error naming it, never a verdict.
  */
 export function runFolderProblems(port: GitPort): string[] {
-	const rule = yesOrNo(port, RUN_FOLDER_RULE_ARGS) ? [] : [RUN_FOLDER_UNIGNORED];
+	const rule = runFolderRuleRed(port);
+	const listed = new Set(zPaths(port.bytes(RUN_FOLDER_LISTED_ARGS)));
 	const index = new Set(zPaths(port.bytes(RUN_FOLDER_INDEX_ARGS)));
 	const head = new Set(zPaths(port.bytes(runFolderTreeArgs('HEAD'))).filter(underRunFolder));
 	const commits = new Map<string, string[]>();
 	for (const commit of port.out(RUN_FOLDER_HISTORY_ARGS).split('\n').filter((c) => c !== '')) {
 		for (const path of zPaths(port.bytes(runFolderTreeArgs(commit))).filter(underRunFolder)) commits.set(path, [...(commits.get(path) ?? []), short(commit)]);
 	}
-	const paths = [...new Set([...index, ...head, ...commits.keys()])].sort(byCodePoint);
-	return [...rule, ...paths.map((path) => heldRed(path, index.has(path), head.has(path), commits.get(path) ?? []))];
+	const paths = [...new Set([...listed, ...index, ...head, ...commits.keys()])].sort(byCodePoint);
+	return [...rule, ...paths.map((path) => heldRed(path, { listed: listed.has(path), index: index.has(path), head: head.has(path), commits: commits.get(path) ?? [] }))];
 }
 
 /**

@@ -1166,6 +1166,18 @@ function sha256(bytes) {
 }
 
 /**
+ * The fingerprint of a sweep's text input, the rule set's and the scope census's (Design F 8.3 §3, §5.1, §9, Appendix
+ * K's 3; the sponsor's rulings of 2026-12-09): the sha256 of its text with each CR LF pair made LF, so that a CR LF
+ * checkout of a text and its LF form give one fingerprint; a lone CR is kept. One function, which the runner's record,
+ * its --resume and the sweep's check of the approved rule set all take.
+ * @param {string} text
+ * @returns {string}
+ */
+function textSha256(text) {
+	return sha256(text.replaceAll('\r\n', '\n'));
+}
+
+/**
  * Code-point order, the census's and the rule set's.
  * @param {string} a
  * @param {string} b
@@ -1693,6 +1705,7 @@ module.exports = {
 	resumeProblems,
 	reusableResult,
 	sha256,
+	textSha256,
 	byCodePoint,
 	exitCodeFor,
 	comparablePath,

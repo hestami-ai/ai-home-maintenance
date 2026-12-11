@@ -1,7 +1,9 @@
 /**
  * Clause 9, THE RUN FOLDER (JAN-SONARCM S4; Design F §6.9, F:L740-745, L756-760; the lead's condition on (o),
  * 2026-11-21; the build plan's Step 13, its part c): git ignores the runner's run folder, `.sonar-remediation/` under
- * the JPWB root (`git check-ignore -q --no-index` of a path inside it, through the status wrapper), and no path under it
+ * the JPWB root (`git check-ignore -q --no-index` of a path inside it, and, by Design F 8.3, of a runner-shaped path,
+ * sweeps/x/run.json, through the status wrapper), git lists no path under it, in any case of its name, as untracked and
+ * not ignored (8.3, Appendix K's 2: what git add -A would stage), and no path under it
  * is in the index, in HEAD's tree or in a commit of HEAD's history (`git rev-list --full-history HEAD`), so the record
  * stays the only committed form of the server's texts. Its red names the missing rule, or each path and where it is
  * held, with the part of F's way out each place needs. The build plan's four planned reds, `(o) RULE`, `(o) INDEX`,
@@ -21,7 +23,7 @@
  * part of it.
  */
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,19 +71,42 @@ const SERVER_TEXT = '{"said": "the server\'s words, as it gave them"}\n';
 
 /** Clause 9's question of the rule, as its red names it (F:L740-741; the build plan's Step 13, :958). */
 const RULE_ASKED = `git check-ignore -q --no-index -- ${PROBE}`;
+/** A path shaped like the runner's own, sweeps/<x>/run.json under the run folder, whose rules clause 9 asks git too (Design F 8.3 §6.9, Appendix K's 2), spelled out here. */
+const RUNNER_PROBE = `${RUN}/sweeps/x/run.json`;
+/** Clause 9's question of the runner-shaped path, as its red names it (Design F 8.3 §6.9). */
+const RUNNER_ASKED = `git check-ignore -q --no-index -- ${RUNNER_PROBE}`;
+/** Clause 9's question of the paths under the run folder, in any case of its name, that git lists as untracked and not ignored (what git add -A stages: Design F 8.3 §6.9), as its red names it. */
+const LISTED_ASKED = `git ls-files -z --others --exclude-standard -- :(icase)${RUN}`;
+/** Clause 9's way out where git does not ignore a path under the run folder (Design F 8.3, §6's ways out for 9). */
+const RULE_WAY = `put ${RUN}/ back in the JPWB root's .gitignore, or remove or narrow the rules that put its paths back`;
+/** Where a listed path is held: untracked, and the question that lists it (Design F 8.3 §6.9: "for each listed path, the question that lists it"). */
+const LISTED_PLACE = `untracked and not ignored (${LISTED_ASKED} lists it: git add -A would stage it)`;
 /** Clause 9's way out for a path a commit of HEAD's history holds (F:L756-760): clause 3's way out, its commit taken out, on the sponsor's word each time for the origin (F:L709-713), then, once a line has merged it, a ruling and a package. */
 const HISTORY_WAY =
 	"while no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later; once a line has merged it, no command clears this: a ruling, then a package";
 /** The commits of HEAD's history a red names, each by its 8 digits, in rev-list's order. */
 const named = (commits: readonly string[]): string => commits.map(short).join(', ');
 /**
- * Clause 9's reds (Design F §6.9, F:L744-745, L756-760), spelled out here, never imported: the rule's, git not ignoring
- * the run folder, its way out the rule put back; and a path's, by where it is held, each with the part of F's way out
- * that place needs: what the index holds, `git rm -r --cached`; what a commit of HEAD's history holds, the commit taken
- * out; HEAD's tree, which only a commit of its history can give, adding no way of its own.
+ * Clause 9's reds (Design F §6.9, F:L744-745, L756-760; 8.3, Appendix K's 2), spelled out here, never imported: the
+ * rule's, git not ignoring the run folder, naming each question asked that exits 1 (a path inside it, then the
+ * runner-shaped path), its way out the rule put back or the rules that put its paths back removed or narrowed; and a
+ * path's, by where it is held, each with the part of F's way out that place needs: what git lists as untracked and not
+ * ignored, the rule's way out, or, where its folder is named in another case, which the rule does not match, the folder
+ * renamed (a departure 8.3 does not name, named in order (4)'s G3 record), then, if git still lists it, the rule's way
+ * out (order (4)'s G6, finding A-2: rules that put its paths back stay); what the index holds, `git rm -r --cached`;
+ * what a commit of HEAD's history holds, the commit taken out; HEAD's tree, which only a commit of its history can give,
+ * adding no way of its own.
  */
 const RUN_SAYS = {
-	rule: `RUN FOLDER: git does not ignore the runner's run folder, ${RUN}/ (${RULE_ASKED} exits 1): put ${RUN}/ back in the JPWB root's .gitignore`,
+	rule: `RUN FOLDER: git does not ignore the runner's run folder, ${RUN}/ (${RULE_ASKED} exits 1; ${RUNNER_ASKED} exits 1): ${RULE_WAY}`,
+	ruleFor: (asked: readonly string[]): string => `RUN FOLDER: git does not ignore the runner's run folder, ${RUN}/ (${asked.map((q) => `${q} exits 1`).join('; ')}): ${RULE_WAY}`,
+	listed: (path: string): string => `RUN FOLDER: ${path}, under the runner's run folder, is ${LISTED_PLACE}: ${RULE_WAY}`,
+	listedOtherCase: (path: string): string =>
+		`RUN FOLDER: ${path}, under the runner's run folder, is ${LISTED_PLACE}: its folder is named in another case, which the rule does not match: rename it ${RUN}; if git then still lists it, ${RULE_WAY}`,
+	listedAndHistory: (path: string, commits: readonly string[]): string =>
+		`RUN FOLDER: ${path}, under the runner's run folder, is ${LISTED_PLACE} and in HEAD's history (${named(commits)}): ${RULE_WAY}; ${HISTORY_WAY}`,
+	listedTreeAndHistory: (path: string, commits: readonly string[]): string =>
+		`RUN FOLDER: ${path}, under the runner's run folder, is ${LISTED_PLACE}, in HEAD's tree and in HEAD's history (${named(commits)}): ${RULE_WAY}; ${HISTORY_WAY}`,
 	index: (path: string): string => `RUN FOLDER: ${path}, under the runner's run folder, is in the index: git rm -r --cached -- ${path}`,
 	committed: (path: string, commits: readonly string[]): string =>
 		`RUN FOLDER: ${path}, under the runner's run folder, is in the index, in HEAD's tree and in HEAD's history (${named(commits)}): git rm -r --cached -- ${path}; ${HISTORY_WAY}`,
@@ -169,12 +194,15 @@ describe("Clause 9's four planned reds: the rule missing, a path in the index, o
 
 describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a path under the run folder can be held, the questions it asks git, and its place in the CONTROL, each red with F's way out (Design F §6.9, F:L740-745, L756-760)", () => {
 	it("§6.9 RUN FOLDER RULES — clause 9 reads git's rules by their behaviour, a path inside the run folder asked: a rule that ignores part of it (its sweeps/ alone), or the rule then the folder put back by a negation, is red, the rule's red alone; the rule written without its slash, the rule then the asked path put back (a file whose folder is ignored cannot be), and the rule held only in this clone's info/exclude, in a user's core.excludesFile, or in the repository top's .gitignore by the JPWB root's path, each holds it, since git check-ignore reads them all (Design F §6.9, F:L740-741)", () => {
-		const reds: readonly string[] = [`${RUN}/sweeps/\n`, `${RUN}/\n!${RUN}/\n`];
-		for (const rules of reds) {
+		const reds: readonly (readonly [string, string])[] = [
+			[`${RUN}/sweeps/\n`, RUN_SAYS.ruleFor([RULE_ASKED])],
+			[`${RUN}/\n!${RUN}/\n`, RUN_SAYS.rule]
+		];
+		for (const [rules, red] of reds) {
 			const R = jpwbRepo('orulesred');
 			noUserExcludes(R);
 			R.write('.gitignore', rules);
-			expect(control(R), JSON.stringify(rules)).toEqual([RUN_SAYS.rule]);
+			expect(control(R), `${JSON.stringify(rules)}: each question asked that exits 1 named (Design F 8.3)`).toEqual([red]);
 		}
 		const greens: readonly string[] = [`${RUN}\n`, `${RUN}/\n!${PROBE}\n`];
 		for (const rules of greens) {
@@ -199,6 +227,22 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 		T.write('.gitignore', '');
 		writeFileSync(join(T.top, '.gitignore'), `${core.JPWB_PREFIX}${RUN}/\n`);
 		expect(control(T), "the repository top's .gitignore, by the JPWB root's path").toEqual([]);
+	});
+
+	it("F-R5-2 RUN FOLDER BUT SWEEPS — the rule written in git's everything-but-one-folder form ('.sonar-remediation/*', then '!.sonar-remediation/sweeps/'): git ignores the path inside the folder, but not the runner-shaped one, nor a file the runner writes under sweeps/, which git lists as untracked and not ignored (what git add -A stages); red twice: the rule's, naming the runner-shaped question alone, and the file's, naming the question that lists it, each with 8.3's way out (Design F 8.3 §6.9 and §6's ways out, Appendix K's 2; the lead's condition (o))", () => {
+		const R = jpwbRepo('orulesbutsweeps');
+		noUserExcludes(R);
+		R.write('.gitignore', `${RUN}/*\n!${RUN}/sweeps/\n`);
+		R.write(RUN_JSON, SERVER_TEXT);
+		expect(
+			[
+				R.tryGit('check-ignore', '-q', '--no-index', '--', PROBE).status,
+				R.tryGit('check-ignore', '-q', '--no-index', '--', RUNNER_PROBE).status,
+				R.git('ls-files', '--others', '--exclude-standard', '--', RUN)
+			],
+			"git ignores the path inside, not the runner-shaped one, and lists the runner's file as untracked, not ignored"
+		).toEqual([0, 1, `${RUN_JSON}\n`]);
+		expect(control(R), "the runner-shaped question's red, then the runner's file's").toEqual([RUN_SAYS.ruleFor([RUNNER_ASKED]), RUN_SAYS.listed(RUN_JSON)]);
 	});
 
 	it("§6.9 RUN FOLDER NO INDEX — the very path clause 9 asks git whether it ignores, added with git add -f: the rule still holds, since git check-ignore --no-index reads the rules alone, where without it git takes a path the index holds as not ignored; and the index's red is alone (Design F §6.9, F:L740-742)", () => {
@@ -324,12 +368,12 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 		addForced(R, f, 'again\n');
 		R.git('rm', '-q', '--cached', '--', e);
 		R.write('.gitignore', '');
-		expect(control(R), 'every place a path under the run folder can be held, and the rule').toEqual([
+		expect(control(R), 'every place a path under the run folder can be held, and the rule; b and e, out of the index and the rule gone, listed by the question of untracked paths too (Design F 8.3)').toEqual([
 			RUN_SAYS.rule,
 			RUN_SAYS.committed(a, [c3, c2, c1]),
-			RUN_SAYS.history(b, [c2, c1]),
+			RUN_SAYS.listedAndHistory(b, [c2, c1]),
 			RUN_SAYS.index(d),
-			RUN_SAYS.tree(e, [c3, c2, c1]),
+			RUN_SAYS.listedTreeAndHistory(e, [c3, c2, c1]),
 			RUN_SAYS.indexAndHistory(f, [c2, c1])
 		]);
 	});
@@ -351,17 +395,75 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 		expect(control(R), 'committed').toEqual([RUN_SAYS.committed(typed, [c1])]);
 	});
 
+	it("G-K2 RUN FOLDER OTHER CASE UNTRACKED — the runner's file written under the run folder made in another case (.SONAR-REMEDIATION/sweeps/<run>/run.json: a case-blind file system keeps the case a folder was made in), in a clone whose core.ignorecase is false: the rule, written in the folder's own case, does not match it, and git lists it as untracked and not ignored to the question asked in any case of the folder's name alone, while both questions of the rule exit 0; red alone, naming the path and the question that lists it, its way out the folder renamed (a way 8.3 does not name, named in order (4)'s G3 record), then, if git still lists it, the rule's (order (4)'s G6, finding A-2); with core.ignorecase true the rule matches it: green (Design F 8.3 §6.9, Appendix K's 2)", () => {
+		const R = jpwbRepo('runothercase');
+		noUserExcludes(R);
+		R.git('config', 'core.ignorecase', 'false');
+		const upper = `.SONAR-REMEDIATION${RUN_JSON.slice(RUN.length)}`;
+		R.write(upper, SERVER_TEXT);
+		expect(
+			[
+				R.tryGit('check-ignore', '-q', '--no-index', '--', PROBE).status,
+				R.tryGit('check-ignore', '-q', '--no-index', '--', RUNNER_PROBE).status,
+				R.git('ls-files', '--others', '--exclude-standard', '--', RUN),
+				R.git('ls-files', '-z', '--others', '--exclude-standard', '--', `:(icase)${RUN}`)
+			],
+			'both questions of the rule exit 0; the file is listed in any case of the folder name alone'
+		).toEqual([0, 0, '', `${upper}${NUL}`]);
+		expect(control(R), 'the path and the question that lists it, red alone').toEqual([RUN_SAYS.listedOtherCase(upper)]);
+		R.git('config', 'core.ignorecase', 'true');
+		expect(control(R), 'core.ignorecase true: the rule matches the folder in any case, green').toEqual([]);
+	});
+
+	it("G6-A2 RUN FOLDER OTHER CASE REOPENED — in a clone whose core.ignorecase is false, the JPWB root's .gitignore ignoring the run folder by rules that put one sweep's folder back (.sonar-remediation/*, !.sonar-remediation/sweeps/, .sonar-remediation/sweeps/*, !.sonar-remediation/sweeps/y/), and the runner's file in that sweep's folder under the run folder made in another case: both questions of the rule exit 0, and git lists the file to the question asked in any case of the folder's name; red alone, its way out the folder renamed, then, if git still lists it, the rule's; followed: renamed, git lists it in the folder's own case, red with the rule's way out alone; the rule that puts the sweep's folder back taken out: green (Design F 8.3 §6.9 and §6's ways out for 9, F:L943-944; order (4)'s G6, finding A-2)", () => {
+		const R = jpwbRepo('runothercaseback');
+		noUserExcludes(R);
+		R.git('config', 'core.ignorecase', 'false');
+		const rules = `${RUN}/*\n!${RUN}/sweeps/\n${RUN}/sweeps/*\n`;
+		R.write('.gitignore', `${rules}!${RUN}/sweeps/y/\n`);
+		const lower = `${RUN}/sweeps/y/run.json`;
+		const upper = `.SONAR-REMEDIATION/sweeps/y/run.json`;
+		R.write(upper, SERVER_TEXT);
+		const listed = (): string => R.git('ls-files', '-z', '--others', '--exclude-standard', '--', `:(icase)${RUN}`);
+		expect(
+			[R.tryGit('check-ignore', '-q', '--no-index', '--', PROBE).status, R.tryGit('check-ignore', '-q', '--no-index', '--', RUNNER_PROBE).status, listed()],
+			'both questions of the rule exit 0; the file listed, in the case its folder was made in'
+		).toEqual([0, 0, `${upper}${NUL}`]);
+		expect(control(R), "red alone: the folder renamed, then, if git still lists it, the rule's way out").toEqual([RUN_SAYS.listedOtherCase(upper)]);
+		renameSync(join(R.root, '.SONAR-REMEDIATION'), join(R.root, `${RUN}-renamed`));
+		renameSync(join(R.root, `${RUN}-renamed`), join(R.root, RUN));
+		expect(listed(), "renamed: listed in the folder's own case").toBe(`${lower}${NUL}`);
+		expect(control(R), "renamed: red with the rule's way out alone").toEqual([RUN_SAYS.listed(lower)]);
+		R.write('.gitignore', rules);
+		expect(control(R), "the rule that puts the sweep's folder back taken out: green").toEqual([]);
+	});
+
+	it("G6-A4 RUNNER QUESTION ERROR — the question of the runner-shaped path answering anything but 0 or 1, while the first question answers 0: an error naming that question and what git said, never a red or a green, in clause 9 and so in the CONTROL: exit 128, a git that ran to no exit, and exit 2 (Design F 8.3 §6.9; §6, F:L549-552; order (4)'s G6, finding A-4)", () => {
+		const R = jpwbRepo('runnererror');
+		const port = gitPort(R.root);
+		const runnerFailing = (answer: GitAnswer): GitPort => ({ ...port, status: (args, input) => (args[0] === 'check-ignore' && args.at(-1) === RUNNER_PROBE ? answer : port.status(args, input)) });
+		expect(port.status(['check-ignore', '-q', '--no-index', '--', PROBE]).status, 'the first question: 0').toBe(0);
+		expect(readErrorOf(() => runFolderProblems(runnerFailing({ status: 128, out: '', err: 'fatal: a fault\n' }))), 'exit 128').toEqual({ readError: false, message: `${RUNNER_ASKED} cannot answer: it exited 128: fatal: a fault` });
+		expect(readErrorOf(() => runFolderProblems(runnerFailing({ status: null, out: '', err: 'spawn failed' }))), 'no exit').toEqual({ readError: false, message: `${RUNNER_ASKED} cannot answer: it exited null: spawn failed` });
+		expect(readErrorOf(() => control(R, runnerFailing({ status: 2, out: '', err: 'fatal: another\n' }))), 'the CONTROL: the error, never a verdict').toEqual({
+			readError: false,
+			message: `${RUNNER_ASKED} cannot answer: it exited 2: fatal: another`
+		});
+	});
+
 	it("§6.9 RUN FOLDER QUESTIONS — clause 9 asks git exactly this, each question once: on a green tree, check-ignore -q --no-index -- .sonar-remediation/x through the status wrapper, ls-files -z -- :(icase).sonar-remediation, ls-tree -r -z --name-only HEAD, and rev-list --full-history HEAD -- :(icase).sonar-remediation; where HEAD's history holds a path under it, then ls-tree -r -z --name-only <commit> for each commit rev-list lists, in its order: the folder's name in any case, and each tree listed whole, since git ls-tree refuses :(icase) (Design F §6.9, F:L740-743; the build plan's Step 13, :958-961; ENV-2; restated under F-R5-4)", () => {
 		const R = jpwbRepo('runquestions');
 		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
-		const four = [
+		const six = [
 			{ kind: 'status', args: ['check-ignore', '-q', '--no-index', '--', PROBE], input: '' },
+			{ kind: 'status', args: ['check-ignore', '-q', '--no-index', '--', RUNNER_PROBE], input: '' },
+			{ kind: 'bytes', args: ['ls-files', '-z', '--others', '--exclude-standard', '--', `:(icase)${RUN}`], input: '' },
 			{ kind: 'bytes', args: ['ls-files', '-z', '--', `:(icase)${RUN}`], input: '' },
 			{ kind: 'bytes', args: ['ls-tree', '-r', '-z', '--name-only', 'HEAD'], input: '' },
 			{ kind: 'out', args: ['rev-list', '--full-history', 'HEAD', '--', `:(icase)${RUN}`], input: '' }
 		];
 		expect(noThrow('a green tree: clause 9 throws nothing', () => runFolderProblems(recording(gitPort(R.root), asked))), 'a green tree').toEqual([]);
-		expect(asked, "a green tree's questions").toEqual(four);
+		expect(asked, "a green tree's questions: the path inside, the runner-shaped path and the untracked paths first (Design F 8.3), then the index, HEAD's tree and HEAD's history").toEqual(six);
 		addForced(R, RUN_JSON);
 		const c = R.commitIndex('a run folder file committed');
 		R.git('rm', '-r', '-q', '--cached', '--', RUN_JSON);
@@ -369,7 +471,7 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 		asked.length = 0;
 		expect(noThrow('a red tree: clause 9 throws nothing', () => runFolderProblems(recording(gitPort(R.root), asked))), "HEAD's history alone holds it").toEqual([RUN_SAYS.history(RUN_JSON, [c])]);
 		expect(asked, "a red tree's questions, each once").toEqual([
-			...four,
+			...six,
 			...[removal, c].map((commit) => ({ kind: 'bytes', args: ['ls-tree', '-r', '-z', '--name-only', commit], input: '' }))
 		]);
 	});
@@ -377,7 +479,7 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 	it("§6.9 RUN FOLDER PLACE — clause 9 follows clause 8, in Design F's order, always: before any proper version, after 2b's red, the guard's and clause 8's; once a proper version exists, after the guard's and clause 8's; and the CONTROL's early returns leave it unasked: git and the clone (the environment), a sparse checkout that leaves out the page, and a reading git cannot give (READ:), each given alone (Design F §6, F:L611-612, L722-745)", () => {
 		const custody = `${CYCLE6}/triage-main.json`;
 		const line = `${custody} text`;
-		const attribute = `ATTRIBUTES: ${custody}: text set, eol unspecified, filter unset, ident unset, working-tree-encoding unset; it must be text, filter, ident and working-tree-encoding unset, as the custody lines set them: remove or narrow the line in ${ATTRIBUTES_FILE}, or put the JPWB line back`;
+		const attribute = `ATTRIBUTES: ${custody}: git ls-files --eol gives attr/text; it must be attr/-text, as the custody lines set it: remove or narrow the line in ${ATTRIBUTES_FILE}, or put the JPWB line back`;
 		const legacy = 'sweep-2026-12-18';
 		const R = jpwbRepo('runplacebefore');
 		noUserExcludes(R);
@@ -386,7 +488,7 @@ describe("Clause 9 in the CONTROL: the rule by git's behaviour, each place a pat
 		appendAttribute(R, line);
 		R.write('.gitignore', '');
 		expect(control(R), "before any proper version: 2b's red, the guard's, clause 8's, then clause 9's").toEqual([
-			`RECORDS: ${legacy} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${legacy}/sweep.json, then git add -f; otherwise git rm -r the folder`,
+			`RECORDS: ${legacy} holds files and no sweep.json: if a rule ignores it, git check-ignore -v -- ${RECORDS_DIR}/${legacy}/sweep.json, then git add -f; if the work tree holds it untracked and not ignored, 6.2a's way out for it, which 6.2a names; otherwise git rm -r the folder`,
 			GUARD_SAYS.red(legacy, 'run.json: where: a machine path', GUARD_SAYS.redact),
 			attribute,
 			RUN_SAYS.rule

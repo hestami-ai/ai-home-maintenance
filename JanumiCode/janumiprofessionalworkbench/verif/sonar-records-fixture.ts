@@ -650,6 +650,13 @@ export const PAGE_LINES = `PAGE: the lines between its two markers are not the c
 /** Clause 3's red for none (§6.3, Design F 8.2): its way out, for a proper first record that is not whole, the reset of its commit while no line has merged it (clause 3's one definition), then --first again. */
 export const NO_WHOLE_FIRST =
 	"APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): if a proper first record is not whole (a sweep.json committed alone, or a record made by hand whose run's tree is not its commit) and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later; then run --first again, whose refusal names any holder still left (a ref, a worktree or a stash entry that holds a proper first record HEAD's history lacks); once a line has merged it, no command clears this: the sponsor rules, and a package records the ruling";
+/**
+ * Clause 3's red for none where HEAD's history holds proper records but no proper first record at all (Design F 8.3
+ * §6.3, Appendix K's 6: a record copied or picked from another line): the commits that add them taken out, on the
+ * sponsor's word each time for the origin, or a line that holds the first record merged; --first refuses meanwhile.
+ */
+export const NO_FIRST_AT_ALL =
+	"APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): HEAD's history holds proper records but no proper first record at all: take the commits that add those records out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds them (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges them later; or merge a line that holds the first record (BASE-001's data commit); --first refuses while any proper record remains";
 /** Clause 3's way out for two first records (§6.3), on the sponsor's word each time for the origin. */
 export const TWO_FIRSTS_WAY =
 	"if one was committed by mistake and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later; once a line has merged it, no command clears this: the sponsor rules which one BASE-001 approved, and a package records it";
@@ -808,7 +815,7 @@ export function fakeRunner(R: JpwbRepo, o: FakeRun): Spawn {
 		const rulesText = R.read(RULES_FILE) ?? '';
 		const census = core.parseCensus(censusText);
 		const ruleSet = core.parseRuleSet(rulesText);
-		const record = { engine: { ...ENGINE }, ruleSet: { file: RULES_FILE, sha256: core.sha256(rulesText) }, census: { file: CENSUS_FILE, sha256: core.sha256(censusText) } };
+		const record = { engine: { ...ENGINE }, ruleSet: { file: RULES_FILE, sha256: core.textSha256(rulesText) }, census: { file: CENSUS_FILE, sha256: core.textSha256(censusText) } };
 		const plan = { root: R.root, pins: {}, ruleSet, census, files: [...census.files], record, earlier: undefined };
 		mkdirSync(dir, { recursive: true });
 		const run = new cli.Run({ out: dir, all: true, files: undefined, resume: false, rules: join(R.root, RULES_FILE), maxWaitMs: 4_000 }, plan as never) as InstanceType<typeof cli.Run> & Record<string, unknown>;
@@ -1028,7 +1035,7 @@ export const STRAY_SAYS = {
 	noLine: (c8: string): string => `the sweep of a commit no local line holds (${c8}): delete the folder; never commit it`,
 	junk: "not a record's file: delete it",
 	found: 'commit it (the folder is whole with it)',
-	notWholeWithIt: "its folder is not whole with it: delete it (6.2b's way out then removes the folder)",
+	notWholeWithIt: "its folder is not whole with it: delete it (6.2b's way out then puts it back or removes it, as 6.2b says)",
 	fitOutput: "commit it (--fit's output)",
 	redactOutput: "commit it (--redact's output: clause 7's way out)",
 	removal: 'removed, as 6.2b says: commit the removal, then --fit',

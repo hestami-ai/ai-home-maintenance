@@ -495,9 +495,89 @@ function judgeJson(j: Judging, value: unknown, pattern: string | undefined, plac
 	}
 }
 
-/** A line with each span between backticks that passes the PATH test, a repository path, replaced by `fill`. */
+/**
+ * A repository path as the README writes it (Design F 8.3 §3, Appendix K's 11): a CommonMark code span whose fence is
+ * one backtick longer than the path's longest run of backticks, so that no backtick in it ends the span; both ends
+ * padded with one space where the path begins or ends with a backtick or a space, which CommonMark takes off again
+ * (one from each end, where both hold one), so that the span's content is the path exactly. `codeSpans` reads it back,
+ * its pair. (A path of spaces alone, which no file the census lists can be, would not read back.)
+ */
+export function pathSpan(path: string): string {
+	const fence = '`'.repeat(Math.max(0, ...[...path.matchAll(/`+/g)].map((m) => m[0].length)) + 1);
+	const pad = /^[` ]|[` ]$/.test(path) ? ' ' : '';
+	return `${fence}${pad}${path}${pad}${fence}`;
+}
+
+/** A code span of a README line as CommonMark reads it: where it begins and ends in the line, its fences included, and its content as CommonMark gives it. */
+interface CodeSpan {
+	readonly start: number;
+	readonly end: number;
+	readonly content: string;
+}
+
+/** The length of the run of backticks that begins at `at` in `line`. */
+function backticksAt(line: string, at: number): number {
+	let end = at;
+	while (line[end] === '`') end++;
+	return end - at;
+}
+
+/** Where the run of exactly `n` backticks after `from` begins, the next that long (CommonMark §6.1: it closes a span its length opened), or -1 for none; inside a span a backslash is text. */
+function closingRun(line: string, from: number, n: number): number {
+	for (let at = line.indexOf('`', from); at !== -1; ) {
+		const run = backticksAt(line, at);
+		if (run === n) return at;
+		at = line.indexOf('`', at + run);
+	}
+	return -1;
+}
+
+/** A code span's text as CommonMark gives its content (§6.1): one space taken from each end where both ends hold one, unless it is spaces alone. */
+function spanContent(text: string): string {
+	return text.startsWith(' ') && text.endsWith(' ') && /[^ ]/.test(text) ? text.slice(1, -1) : text;
+}
+
+/**
+ * The code spans of a README line, as CommonMark reads them (Design F 8.3 §5.5: "each CommonMark code span", Appendix
+ * K's 11; CommonMark 0.31.2 §6.1, §2.4): a run of backticks opens a span that the next run of the same length closes,
+ * and opens none where no such run follows (its backticks are then text); outside a span a backslash makes the
+ * character after it text, so an escaped backtick opens nothing (a backslash before any other character changes no
+ * span). The line is read alone: CommonMark's raw HTML, autolinks and blocks are not read.
+ */
+function codeSpans(line: string): CodeSpan[] {
+	const spans: CodeSpan[] = [];
+	let at = 0;
+	while (at < line.length) {
+		if (line[at] === '\\') {
+			at += 2;
+			continue;
+		}
+		if (line[at] !== '`') {
+			at += 1;
+			continue;
+		}
+		const n = backticksAt(line, at);
+		const close = closingRun(line, at + n, n);
+		if (close === -1) {
+			at += n;
+			continue;
+		}
+		spans.push({ start: at, end: close + n, content: spanContent(line.slice(at + n, close)) });
+		at = close + n;
+	}
+	return spans;
+}
+
+/** A line with each code span whose content, as CommonMark gives it (`codeSpans`), passes the PATH test, a repository path, replaced by `fill` of the span as the line writes it. */
 function withoutPathSpans(line: string, fill: (span: string) => string): string {
-	return line.replaceAll(/`([^`]*)`/g, (span: string, inner: string) => (core.isRepositoryPath(inner) ? fill(span) : span));
+	let out = '';
+	let at = 0;
+	for (const s of codeSpans(line)) {
+		const written = line.slice(s.start, s.end);
+		out += line.slice(at, s.start) + (core.isRepositoryPath(s.content) ? fill(written) : written);
+		at = s.end;
+	}
+	return out + line.slice(at);
 }
 
 /**

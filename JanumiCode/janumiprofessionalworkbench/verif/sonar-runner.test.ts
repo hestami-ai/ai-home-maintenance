@@ -482,6 +482,17 @@ describe('the output folder (V-20, J4)', () => {
 		]);
 	});
 
+	it("G-K3 LF FINGERPRINT — the rule set's and the scope census's fingerprint is one function, the sha256 of the text with each CR LF pair made LF: a CR LF checkout's text and the LF text give one fingerprint, the LF text's sha256, so --resume over a CR LF checkout of the same inputs finds nothing changed; a lone CR, and LF then CR, are kept, and CR CR LF keeps its first CR (Design F 8.3 §3, §5.1, §9, Appendix K's 3; the sponsor's rulings of 2026-12-09)", () => {
+		expect(typeof core.textSha256, "runner-core's one fingerprint function").toBe('function');
+		const lf = '{\n\t"rules": ["typescript:S1"]\n}\n';
+		const crlf = lf.replaceAll('\n', '\r\n');
+		expect([core.textSha256(crlf), core.textSha256(lf)], "CR LF and LF: the LF text's sha256").toEqual([core.sha256(lf), core.sha256(lf)]);
+		const earlier = { schema: core.RUN_SCHEMA, engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: core.textSha256(lf) }, census: { sha256: core.textSha256(lf) } };
+		const now = { engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: core.textSha256(crlf) }, census: { sha256: core.textSha256(crlf) } };
+		expect(core.resumeProblems(earlier, now), '--resume: an LF run, resumed over a CR LF checkout').toEqual([]);
+		expect([core.textSha256('a\rb\n\rc\r'), core.textSha256('a\r\r\nb')], 'a lone CR, and LF then CR, kept; CR CR LF, its last pair made LF').toEqual([core.sha256('a\rb\n\rc\r'), core.sha256('a\r\nb')]);
+	});
+
 	for (const schema of ['jpwb-sonar-run/1', 'jpwb-sonar-run/2', 'jpwb-sonar-run/3', 'jpwb-sonar-run/4']) {
 		it(`F-4 /5 — refuses to resume a run recorded as ${schema}, an earlier schema than the runner's (S4, F-4, F-48)`, () => {
 			const now = { engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } };

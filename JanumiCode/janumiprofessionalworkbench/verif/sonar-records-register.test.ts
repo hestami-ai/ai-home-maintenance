@@ -490,14 +490,15 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		]);
 	});
 
-	it("F-R4-4 R-EXP RULE — R-EXP compares an entry's rule with its record's item: an expired pin whose rule alone is changed (typescript:S7 to typescript:S1), its path, code, ruling and expiry the item's, is red, one red naming the record, never one of the items; which form is a design question (F:L418-420 gives the second; the code the third), so its words are not pinned here (Design F §5.3, F:L406-424)", () => {
+	it("F-R4-4 R-EXP RULE — R-EXP compares an entry's rule with its record's item: an expired pin whose rule alone is changed (typescript:S7 to typescript:S1), its path, code, ruling and expiry the item's, is red, one red naming the record, never one of the items, in the other-site form, its way out printing the next id: the renewal form is for an entry whose path, rule and code are the item's, so a change of rule alone takes the other-site form (Design F 8.3 §5.3, F:L474-479; Appendix K's 4, F:L1701-1702; restated in order (4)'s G6, finding B-1, since 8.3 settled the form version 8.2 left a design question)", () => {
 		const files = { 'src/p.ts': `${LINE_W}${LINE_W}${LINE_K}`, 'src/q.ts': LINE_W };
 		const two = pinEntry('EXC-001', 'src/p.ts', LINE_W, 2, '2026-12-01');
 		const first = sweptRecord('first', SWEPT_AT, files);
 		const passed = sweptRecord('write', WRITE_AT, files, [two]);
-		const prefix = `EXC-001 was expired by ${passed.folder}`;
 		const red = rExpProblems([first, passed], registerOf([{ ...two, rule: { ...two.rule, key: 'typescript:S1' } }]), (path) => path === 'src/p.ts' || path === 'src/q.ts', () => 'EXC-042');
-		expect(red.map((r) => (r.startsWith(prefix) ? prefix : r)), 'its rule alone changed: one red, naming the record').toEqual([prefix]);
+		expect(red, 'its rule alone changed: one red, naming the record, in the other-site form').toEqual([
+			`EXC-001 was expired by ${passed.folder} as src/p.ts \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes EXC-042, and a ruling that names it`
+		]);
 	});
 
 	it("§6.7 R-EXP — clause 7 runs R-EXP once a proper version exists, REGISTER:, after BASE-001 and S5's join: an expired pin renewed, raised, or reused by a marked entry is red, naming the record that expired it, the marked entry's way out printing --next-id's answer from the register's history and the records; put back as the record gives it, or removed, it is green; and two ways out in one run ask git the register's history once (ENV-2)", () => {
@@ -523,16 +524,17 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		expect(control(R), "its file renamed after the record, no file at the record's path in the work tree").toEqual([
 			`REGISTER: EXC-001 was expired by ${folder} as src/p.ts; the entry now names src/p2.ts (its file moved after that record): put the record's path back, or remove the entry (limit 11)`
 		]);
-		// Two ways out that print --next-id's answer in one run of the CONTROL, through a port with no answeringOnce: git is
-		// asked the register's history, and each version of it, once (ENV-2), and both print the one answer.
+		// Two ways out that print a new id in one run of the CONTROL, through a port with no answeringOnce: git is asked the
+		// register's history, and each version of it, once (ENV-2), and each way out prints an id of its own, --next-id's
+		// answer, then the id after it, in the order the reds name the entries (Design F 8.3 §5.3, Appendix K's 5).
 		const { R: T } = twoPins('rexptwice', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W }, [P1, pinEntry('EXC-002', 'src/q.ts', LINE_W, 1, '2026-12-01')]);
 		writeCommitted(T, WRITE_AT);
 		const marked = (id: string, path: string): Entry => exceptionEntry(id, { locations: [{ path, markers: 1 }] }, { temporary: true, expiry: '2027-06-01' });
 		setExceptions(T, [marked('EXC-001', 'src/q.ts'), marked('EXC-002', 'src/p.ts')]);
 		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
-		const renumber = (id: string): string =>
-			`REGISTER: ${id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (EXC-003)`;
-		expect(control(T, recording(gitPort(T.root), asked)), 'a marked entry under each of two expired ids').toEqual([renumber('EXC-001'), renumber('EXC-002')]);
+		const renumber = (id: string, next: string): string =>
+			`REGISTER: ${id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (${next})`;
+		expect(control(T, recording(gitPort(T.root), asked)), 'a marked entry under each of two expired ids').toEqual([renumber('EXC-001', 'EXC-003'), renumber('EXC-002', 'EXC-004')]);
 		const history = JSON.stringify(['rev-list', '--full-history', 'HEAD', '--', REGISTER_FILE]);
 		expect(asked.filter((q) => JSON.stringify(q.args) === history).length, "the register's history asked once").toBe(1);
 		const questions = asked.map((q) => JSON.stringify(q));
@@ -540,6 +542,17 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 			questions.filter((q, i) => questions.indexOf(q) !== i),
 			'no question twice'
 		).toEqual([]);
+	});
+
+	it("F-R4-5 FOLLOW BOTH — two R-EXP ways out in one run of the CONTROL, each a marked entry under an expired id, each told to renumber under the new id it prints: followed both as printed, one line has handed out no id twice (Design F §5.3, F:L386-390: 'So one line never hands out an id twice'; §7, F:L872-873)", () => {
+		const { R: T } = twoPins('rexpfollowboth', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W }, [P1, pinEntry('EXC-002', 'src/q.ts', LINE_W, 1, '2026-12-01')]);
+		writeCommitted(T, WRITE_AT);
+		const marked = (id: string, path: string): Entry => exceptionEntry(id, { locations: [{ path, markers: 1 }] }, { temporary: true, expiry: '2027-06-01' });
+		setExceptions(T, [marked('EXC-001', 'src/q.ts'), marked('EXC-002', 'src/p.ts')]);
+		const told = control(T).map((r) => /under a ruling that names the new id \((EXC-\d+)\)$/u.exec(r)?.[1] ?? r);
+		expect(told.length, 'a marked entry under each of two expired ids: two ways out').toBe(2);
+		setExceptions(T, [marked(told[0] ?? '', 'src/q.ts'), marked(told[1] ?? '', 'src/p.ts')]);
+		expect([new Set(told).size, control(T)], 'each renumbered as its way out printed: two ids, and nothing red').toEqual([2, []]);
 	});
 
 	it("F-R4-6 CASE RENAME — an expired pin's file renamed in case alone after its term (git mv src/p.ts src/P.ts), the entry pointed at the new path and committed: no file stands at the record's path, so R-EXP's first form (its file moved), never the third, on a case-blind file system as on any other (Design F §5.3, F:L414-417)", () => {
@@ -1006,6 +1019,30 @@ describe("--next-id: the id a new exception takes, printed with no scan before a
 		expect(control(T), "R-EXP's way out, past EXC-999").toEqual([
 			`REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (none, since ${none})`
 		]);
+	});
+
+	it("G-K5 IDS RUN OUT — two R-EXP ways out in one run of the CONTROL, each a marked entry under an expired id, EXC-998 the highest id the register holds: the first prints EXC-999, the last id S5's form takes, and the second R-EXP's words for no id left, never EXC-999 again; --next-id prints the first one's id (Design F 8.3 §5.3, Appendix K's 5; the build plan's R18)", () => {
+		// src/r.ts's W is the finding EXC-998 pins: with p.ts's and q.ts's alone, both expired by the record, no finding
+		// BASE-001 found is left to pin, and the pin count is red beside R-EXP's two.
+		const { R: T } = twoPins('idsrunout', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W, 'src/r.ts': LINE_W }, [P1, pinEntry('EXC-002', 'src/q.ts', LINE_W, 1, '2026-12-01')]);
+		writeCommitted(T, WRITE_AT);
+		const marked = (id: string, path: string): Entry => exceptionEntry(id, { locations: [{ path, markers: 1 }] }, { temporary: true, expiry: '2027-06-01' });
+		setExceptions(T, [marked('EXC-001', 'src/q.ts'), marked('EXC-002', 'src/p.ts'), pinEntry('EXC-998', 'src/r.ts', LINE_W, 1, '2027-06-01')]);
+		const none = "no exception id is left: EXC-999 has been used, and S5's id form is EXC- and three digits; a wider form is its own package";
+		const renumber = (id: string, next: string): string =>
+			`REGISTER: ${id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (${next})`;
+		expect(control(T), 'a marked entry under each of two expired ids, EXC-998 the highest').toEqual([renumber('EXC-001', 'EXC-999'), renumber('EXC-002', `none, since ${none}`)]);
+		expect(nextIdSaid(T), "--next-id: the first way out's id").toEqual(prints('EXC-999'));
+	});
+
+	it("G6-B2 R-EXP PINNED IDS — two R-EXP ways out in one run of the CONTROL, each a PINNED entry under an expired id pointed at another site while a file stands at its record's path: the first prints --next-id's answer, EXC-003, and the second the id after it, EXC-004, in the order the reds name the entries, never one id twice (Design F 8.3 §5.3, F:L440-442; Appendix K's 5, F:L1703; order (4)'s G6, finding B-2: the marked entries' tests alone held it)", () => {
+		const { R: T } = twoPins('rexppinnedids', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W, 'src/s.ts': LINE_W, 'src/t.ts': LINE_W }, [P1, pinEntry('EXC-002', 'src/q.ts', LINE_W, 1, '2026-12-01')]);
+		const { folder } = writeCommitted(T, WRITE_AT);
+		setExceptions(T, [pinEntry('EXC-001', 'src/s.ts', LINE_W, 1, '2027-03-01', { ruling: 'REG-D-901' }), pinEntry('EXC-002', 'src/t.ts', LINE_W, 1, '2027-03-01', { ruling: 'REG-D-901' })]);
+		const elsewhere = (id: string, path: string, next: string): string =>
+			`REGISTER: ${id} was expired by ${folder} as ${path} \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes ${next}, and a ruling that names it`;
+		expect(control(T), 'each pointed at another site: EXC-003, then EXC-004').toEqual([elsewhere('EXC-001', 'src/p.ts', 'EXC-003'), elsewhere('EXC-002', 'src/q.ts', 'EXC-004')]);
+		expect(nextIdSaid(T), "--next-id: the first way out's id").toEqual(prints('EXC-003'));
 	});
 });
 
