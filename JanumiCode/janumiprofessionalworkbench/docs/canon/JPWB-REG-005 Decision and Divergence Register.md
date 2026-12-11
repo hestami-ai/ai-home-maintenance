@@ -44651,3 +44651,101 @@ The names were *Probe PWA* / *Service Catalog* / *Floor Blocked*; everything els
 - **THE REVIEW'S FORM, the sponsor's answer, verbatim** (2026-12-11, 14:52:33Z, to the toolchain session's question of 14:51:48Z, by that session's transcript): *"7 Claude agents (Recommended)"*. The question, word for word: *"S1c (SonarLint 6.5.0) needs its review before it goes to the lead. Codex is out until 12-13 15:22, and L17c-2 waits on S1c. Which review should I run? The prompts are in … (read-only agents, the report in each agent's final message). The dry run already found no change: the same rules, all 14 V-9 cases equal, and 342 of 342 findings identical across the engines."* (The prompts' file, a path in a temp folder, is elided here.) Its three options, their labels and descriptions word for word (the first also showed a preview, a ten-line layout of the review: each lens and what it covers, a skeptic per lens, one completeness check over all six, all read-only, and what each finding carries; not quoted here): **7 Claude agents (Recommended)**, *"S1b's second-review form: 3 lenses (code and tests; governance; every number and quotation), a skeptic per lens, then one completeness check. Strongest; about 7 agents' tokens."*; **3 Claude lenses only**, *"The same three lenses, with no skeptics and no completeness check. About half the tokens, but nothing checks the lenses' findings or what they missed."*; **Wait for Codex**, *"Run the review on Codex after 12-13 15:22. Saves Claude tokens, but S1c, L17c-2 and S4 all wait about two days."*
 - **NOT RUN.** The currency report (`JAN-TOOLCUR` D-11 step 8): `bun run toolchain:review` writes the current month's file, December's monthly review, which `REG-D-186` leaves to an agent the sponsor will name; until it runs, the committed report shows SonarLint 6.3.0. A check of the extension against a publisher's hash: none was found. The lint channel of V-9: its versions did not move. A floor lane: no Node moved. D-11 step 2 and the checks that an upgrade changed nothing it should not (`docs/operations/toolchain.md`, the upgrade procedure): S1c changes no lock and no runtime, so there is no `dist` byte-diff to take, no reviewer fingerprint or Bun-equals-Node agreement that could move, and no mutation preflight called for; no test is added or removed.
 - **Merge target:** the main line, at S1c's landing.
+
+### REG-D-230 — SPONSOR RULING: Design F 8.4's four questions (`JAN-SONARCM` package S4, part H): an approval line names the rule and each file with its count, and a change to them, or a reused number, is red until the sponsor approves a new line; the main line is told to merge, never to delete, and no way out prints a deletion on a remote; BASE-001's term approved, review by 2027-06-30; a DELEGATED ruling approves until declined
+
+**Decided 2026-12-11** (the sponsor, to the toolchain session, in session: the four questions put together at 20:25:53Z and answered at 20:33:57Z, by the session's transcript, its lines 155840 and 155851; recorded by the session at 20:36:48Z, by the clock at the write). **Type:** SPONSOR RULING. **Status:** ✅ **EFFECTIVE — ruled; (1) and (2) to be built in S4's part H (`toolchain/s4-design-f`, not pushed), Design F 8.4 written (2026-12-11); (3)'s line approves BASE-001's term from S4's data commit on; (4) keeps Design F 8.4's limit 21.** (Drafted by the toolchain session; numbered and filed by the JAN-EXEC lead, the quotation checked line by line against the session's transcript, and (1) restated in the option's words.)
+
+- **WHY IT WAS PUT.** The lead's answers of 2026-12-11 to the session's lead-note-8 (`toolchain-order4-answers-4.md`, stamped 19:53:36Z): O1, what an approval line names, "to the sponsor with 8.4" (its section 5); the main line's words in Design F §5.1, which "go to the sponsor with 8.4" (its section 6); BASE-001's term, which needs a ruling holding `- Approves: BASE-001 <its term>`, never a line added to `REG-D-185` (its section 3: "Please say in 8.4 which, and who asks"); and limits L5 and L6, which the sponsor "can ask for" in 8.4 (its section 4). The session put the four in one call, each with its options' words, and the exact line where a line is approved.
+- **THE QUESTIONS** (20:25:53Z, verbatim: each question, its options with their descriptions, and each option's preview set as code):
+
+> **1. (Approval)** S4 part H, Design F 8.4 (the lead sent these to you). When you approve an exception, should the approval line also name the rule and every file it covers, with counts? Then adding a file, changing the rule, or reusing an exception number needs a new ruling from you. The preview is a real-size line: one rule's 39 findings in 25 files of today's sweep. Built and tested in part H; untested so far.
+>
+> *Option:* **Yes: rule and files too (Recommended)** — The line fixes exactly what is excepted. Any change to its files, counts or rule, or a reused number, is red until you approve a new line. Lines get long: this one is 1,715 characters.
+>
+>     The line you would read and approve (one line):
+>
+>     - Approves: EXC-001 typescript:S3776 (`sonarjs/cognitive-complexity`) at `apps/rph-demo/e2e-live-exec/phase7-operator.ts` (2), `apps/rph-demo/src/lib/server/assurance/assurance-stage.ts` (2), `apps/rph-demo/src/lib/server/assurance/devin-acp-fake.testing.ts` (1), `apps/rph-demo/src/lib/server/assurance/historian-part.ts` (1), `apps/rph-demo/src/lib/server/assurance/historian.ts` (3), `apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts` (1), `apps/rph-demo/src/lib/server/assurance/stage-helper-run.ts` (1), `apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts` (5), `apps/rph-demo/src/lib/server/execution/run-model-step.ts` (1), `apps/rph-demo/src/lib/server/execution/session-rebuild.ts` (1), `apps/rph-demo/src/lib/server/execution/successor-feedback.ts` (2), `apps/rph-demo/src/lib/server/measurement/d84-case.ts` (1), `apps/rph-demo/src/lib/server/measurement/d84-folder.ts` (2), `apps/rph-demo/src/lib/server/measurement/d84-probes.ts` (1), `apps/rph-demo/src/lib/server/measurement/d84-roles.ts` (1), `apps/rph-demo/src/lib/server/tools/devin-historian.ts` (2), `apps/rph-demo/src/lib/server/tools/devin-reviewer.ts` (1), `apps/rph-demo/src/lib/server/tools/pi-executor.ts` (1), `apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts` (4), `packages/rph-application/src/command-bus.ts` (1), `packages/rph-application/src/handlers/assurance.ts` (1), `packages/rph-application/src/handlers/model-exchange.ts` (1), `scripts/export-guard-core.ts` (1), `scripts/reviewer-qual/decision-model-records.ts` (1), `scripts/reviewer-qual/malformations.ts` (1); Temporary: removal condition "until each function is split below the complexity limit"; review by 2027-01-01; expiry 2027-06-30.
+>
+>     (The number in brackets is how many marked lines that file holds.)
+>
+> *Option:* **No: number and term only** — The line fixes the number and its term (condition, review date, expiry). Its files, counts or rule could change under the same ruling.
+>
+>     The line you would read and approve (one line):
+>
+>     - Approves: EXC-001 Temporary: removal condition "until each function is split below the complexity limit"; review by 2027-01-01; expiry 2027-06-30.
+>
+> **2. (Main line)** When the sweep refuses its one-time first run because another branch already holds a first record, it prints how to clear each holder. The lead asks two changes: if the main line holds it, say 'merge it' (never 'delete it'); and never print a command that deletes a branch on GitHub, naming the lead instead. Approve both? Built and tested in part H.
+>
+> *Option:* **Approve both changes (Recommended)** — Today's words could tell an agent to delete p7c-z, the branch the main line is committed on, and print a GitHub delete command (on your word each time).
+>
+>     Today (8.3), for each branch that holds the record:
+>       "delete the ref"
+>       a GitHub copy: "git push <remote> --delete <branch>,
+>        then git fetch --prune" (on your word each time)
+>
+>     Proposed (8.4):
+>       the main line holds it ->
+>          "merge it (git merge origin/jan-exec/phase7c),
+>           then run --write, not --first"
+>       a ref with the main line's name (p7c-z, jan-exec/phase7c)
+>          -> "tell the lead" (never told to delete)
+>       any other GitHub copy -> "tell the lead"
+>          (no delete command printed)
+>       any other local branch -> "delete the ref"
+>
+>     The main line is declared once, on the operations page:
+>     - The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`.
+>
+>     If that line is missing or wrong, the sweep says so
+>     and advises deleting nothing.
+>
+> *Option:* **Keep today's words** — Every holding branch is told 'delete the ref'; a GitHub copy gets the printed delete command, on your word each time.
+>
+> **3. (BASE-001)** BASE-001 (the findings older than the gate, which the baseline holds) needs an approval line of its own, in a ruling of yours, before S4's first recorded sweep can pass its gate. Approve this exact line now? The review date only adds a reminder note once it passes; it turns nothing red.
+>
+> *Option:* **Approve: review by 2027-06-30 (Recommended)** — About six months of monthly sweeps before a review reminder. The lead files the ruling, quoting this question whole.
+>
+>     The line the lead would file in a ruling of yours (one line):
+>
+>     - Approves: BASE-001 SonarJS engine baseline `verif/floors/sonar-engine.baseline.json`; Temporary: review by 2027-06-30.
+>
+>     (If you answer "No: number and term only" to the first question, the line is:
+>     - Approves: BASE-001 Temporary: review by 2027-06-30.)
+>
+> *Option:* **Approve: review by 2027-12-31** — A year before the reminder.
+>
+>     The line the lead would file in a ruling of yours (one line):
+>
+>     - Approves: BASE-001 SonarJS engine baseline `verif/floors/sonar-engine.baseline.json`; Temporary: review by 2027-12-31.
+>
+>     (If you answer "No: number and term only" to the first question, the line is:
+>     - Approves: BASE-001 Temporary: review by 2027-12-31.)
+>
+> *Option:* **Ask me at S4's landing** — The lead asks you later. S4's data commit cannot pass its gate until the ruling is filed.
+>
+> **4. (Delegated)** A ruling the lead makes under your delegation (marked DELEGATED) can approve an exception before you confirm it. If you later decline it, the lead marks its Status REVERSED and the check refuses it from then on. Keep that, or should a delegated ruling approve nothing until you confirm it?
+>
+> *Option:* **Keep: it counts until declined (Recommended)** — As S5's approval rule was adopted (REG-D-183). Today 24 delegated rulings exist; 3 still await your confirmation (REG-D-118, 128, 225).
+>
+> *Option:* **Only after my confirmation** — A delegated ruling's approval line counts only once its Status says CONFIRMED. A change to S5's rule, built in part H.
+
+- **THE ANSWERS** (20:33:57Z, verbatim; nothing typed beside them):
+  - 1. *"Yes: rule and files too (Recommended)"*
+  - 2. *"Approve both changes (Recommended)"*
+  - 3. *"Approve: review by 2027-06-30 (Recommended)"*
+  - 4. *"Keep: it counts until declined (Recommended)"*
+- Approves: BASE-001 SonarJS engine baseline `verif/floors/sonar-engine.baseline.json`; Temporary: review by 2027-06-30.
+- **WHAT IT RULES.** (1) **O1.** An approval line's statement names what the entry excepts: its rule (key and ESLint name) and each file with its count of marked lines (a pinned entry: its file, its line and its count; a baseline: its file), then its whole term; and, in the option's words, *"Any change to its files, counts or rule, or a reused number, is red until you approve a new line"* (Design F 8.4, §5.3 and §9's S5 bullet). (2) **THE MAIN LINE.** It is declared once, on the operations page; when it holds a first record, every holder's way out is the merge; a ref that carries its name is never told to delete anything; and no way out prints a command that deletes a branch on a remote: for a remote-tracking holder it names the lead (Design F 8.4, §5.1, §6.3). (3) **BASE-001'S TERM.** The line above is its approval line: temporary, review by 2027-06-30, a date whose passing adds a note to `sonar:exceptions --check` and turns nothing red. The count stays `REG-D-185`'s; Design F §6.3's check APPROVED reads the record. S4's data commit writes BASE-001's term as the line states it. (4) **L6 KEPT.** A DELEGATED ruling's approval line counts before the sponsor confirms it, until a decline restates its Status REVERSED (Design F 8.4, limit 21).
+- **WHAT IT DOES NOT DECIDE.** The build's own measurements: (1) and (2) are untested until part H's red-first tests, and a measurement against either comes back to the sponsor. A change of BASE-001's term needs a ruling of its own, holding a new line.
+- **AT FILING.** One case is built narrower than the option's words: the number of a pinned exception that a sweep has expired takes no new exception, whatever the ruling, neither a pin of another finding nor a marked exception (Design F 8.4's R-EXP, §5.3, since its version 8, which answered E7-4; limit 11 lists the re-pointing). `REG-D-192` rules on that pin's finding, not on its number. The sponsor is asked about the number at S4's landing.
+- **Merge target:** Design F 8.4 (kept in the session's scratch folder); S4's code and documents in part H; BASE-001's line, read by S4's approval check from the data commit on.
+
+### REG-F-726 — FINDING: a line inserted into a filed entry's body, with no marker, is caught by nothing; the register's append-only gate asks only whether content survives
+
+**Found 2026-12-11** (the toolchain session, listing every way into S4's approval check for part H: lead-note-8's limit L1, `order4/lead-note-8.md`; the JAN-EXEC lead's answer of 2026-12-11, `toolchain-order4-answers-4.md` section 4: "Please draft the REG-F. Its substance: an insertion into a filed entry's body without a marker is caught by nothing, because the append-only gate asks only whether content survives, forward from `95d0b3ae`."). **Type:** FINDING. **Status:** ⚠ **OPEN** — a limit of S4's approval check (Design F 8.4, limit 16); no change in S4. (Drafted by the toolchain session; numbered and filed by the JAN-EXEC lead among S4's gaps, with `REG-D-230`.)
+
+- **WHAT.** The register's append-only gate (`verif/register-append-only.test.ts`) asks, forward from `95d0b3ae`, whether each version's content survives in the next. A line added inside a filed entry's body, between two of its lines and with no dated marker, passes it: nothing is lost. No guard reads when a line of an entry was written. So a line inserted into a ruling after its filing reads, to every reader of the register, as part of the ruling as filed.
+- **ITS REACH.** Every reader that takes a ruling's text as the ruling. S4's approval check is one (Design F 8.4, §9's S5 bullet): a ruling approves an exception's or a baseline's term by a line `- Approves: <the statement>`, so an inserted line approves as a filed one does. The register's practice puts later words in dated markers (`- ⭑ **YYYY-MM-DD — ...**`) at an entry's end, and nothing enforces it. S4's check reads markers (C4: from a ruling's first marker on, an approval line counts only when it renumbers one made before it), so a line inserted after the first marker approves nothing new there; a line inserted before it does, and so does a ruling forged whole.
+- **WHY NOT IN S4.** Reading only a ruling's text as first committed (`git show` at the commit that added its heading) would close the insertion for S4's check alone, but not a forged entry, and it would fight C4, whose renumbering line is added after filing by design. The gap is the register's, for every ruling and every reader (the lead's answer, section 4: "It protects one reader of the register, and the gap is the register's").
+- **WHAT IS OWED.** A guard that a filed entry's text, up to its first marker, does not change after the commit that added its heading, or another rule the lead chooses; with a test that fails first on an inserted line. An entry forged whole stays open under any such rule: it is the recorder's act. Not in S4.
