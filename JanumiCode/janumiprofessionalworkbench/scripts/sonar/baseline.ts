@@ -24,9 +24,9 @@
  * another, a sweep is refused, since that is a re-baseline, which needs its own ruling (D-4). Node runs the analyzer
  * but is not the engine J3 binds: a different Node is reported, not refused.
  *
- * WHAT A SWEEP EXPECTS NOT TO ANALYSE, by rule and never by a list (each measured by S4's probes, 2026-12-04, under
- * SonarJS `EXPECTATIONS_MEASURED_UNDER`, which a test ties to the matrix's pin): a file over the server's 5 MiB, a
- * declaration file, and a file over SonarJS's 1,000,000 bytes. Any other file not analysed fails the sweep.
+ * WHAT A SWEEP EXPECTS NOT TO ANALYSE, by rule and never by a list (each measured by S4's probes, last on 2026-12-11,
+ * under SonarJS `EXPECTATIONS_MEASURED_UNDER`, which a test ties to the matrix's pin): a file over the server's 5 MiB,
+ * a declaration file, and a file over SonarJS's 1,000,000 bytes. Any other file not analysed fails the sweep.
  */
 
 import { createRequire } from 'node:module';
@@ -108,8 +108,8 @@ export const scopeSettingsHash = core.scopeSettingsHash;
 export const SERVER_DROP_BYTES = 5_242_880;
 /** SonarJS takes no file over 1,000,000 bytes ("0 source files to be analyzed"); the text-and-secrets sensor still reads it. */
 export const SONARJS_SIZE_LIMIT = 1_000_000;
-/** The SonarJS under which S4's probes last measured these rules (14.4.0.46458, SonarLint 6.3.0, on 2026-11-18; 14.5.0.46527, SonarLint 6.4.0, on 2026-12-04, after S1b moved the engine); a test ties it to the matrix's pin, so an engine change measures them again. */
-export const EXPECTATIONS_MEASURED_UNDER = '14.5.0.46527';
+/** The SonarJS under which S4's probes last measured these rules (14.4.0.46458, SonarLint 6.3.0, on 2026-11-18; 14.5.0.46527, SonarLint 6.4.0, on 2026-12-04, after S1b moved the engine; 14.6.0.46571, SonarLint 6.5.0, on 2026-12-11, after S1c moved the engine); a test ties it to the matrix's pin, so an engine change measures them again. */
+export const EXPECTATIONS_MEASURED_UNDER = '14.6.0.46571';
 
 export type ExpectedKind = 'server drop' | 'declaration file' | 'SonarJS size limit';
 
