@@ -622,6 +622,11 @@ import { resolveUndertakingSandbox, sessionFolderOf } from './workspace-host.js'
 import { rerunHistorian, runAssuranceStage } from '../assurance/assurance-stage.js';
 import { chapterRecordsOf } from '../assurance/narrative-chapter.js';
 import { HELPER_INVOKER, isAssuranceStageExchange, NARRATIVE_WRITER_INVOKER } from '../assurance/assurance-stage-roles.js';
+// ⭐⭐ L17c-2 (row 2) — the round's asks of the Historian as the rule reads them, and the id the Historian's assessment is completed under.
+import { historianAsksOf } from '../assurance/assurance-stage-records.js';
+import { HISTORIAN_VALIDATOR_ID } from '../assurance/historian.js';
+// ⭐⭐ L17c-2 (row 2) — and the stage's own hold, as the round's rule reads it (`WAY_BACK_STAGE_READERS.isRunning`), for the hold's CONTROL.
+import { stageIsRunning } from '../assurance/assurance-stage.js';
 // ⭐ L17b3 (the review's L17-04) — the page's own demo policy, for an assessment of two units a recurrence can be recorded on.
 import { DEMO_POLICY_ID, DEMO_POLICY_PAYLOAD, DEMO_POLICY_VERSION } from '../assurance/demo-policy.js';
 import { createProcessRunObserver } from '../tools/process-run-observer.js';
@@ -4923,6 +4928,15 @@ describe('⭐⭐ L17b2 (ruling 7) — “Ask the Historian again” (`rerunHisto
 		expect.soft((await press(r.u, 'rerunHistorian', { pwuId: r.ids.verification })).error ?? '', 'a third ask was not refused').toContain('Asking the Historian again refused');
 	});
 
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 2 (`REG-F-677`; design D73 amended; the lead's §8.3 ruling 3, §8.4 ruling 13) — THE PAGE'S OWN ELEMENT
+	// NAMING A HISTORIAN'S ASSESSMENT THAT NO STAGE RECORD NAMES, held as the test above holds `sponsor-decides`: the page's source, read as text. Its words
+	// are the load's (`historianRecordMissingByPwu`), held in the L17c-2 describe below; the live lane does not read it in L17c-2 (ruling 13). At
+	// `92108bdf` the page has no such element.
+	it('⛔ RED FIRST — L17c-2 (row 2; ruling 3): the page renders an element of its own naming the Historian’s assessment that no record names, as it renders the sponsor’s case', () => {
+		const page = readFileSync(new URL('../../../routes/undertakings/[id]/+page.svelte', import.meta.url), 'utf8');
+		expect(page, 'the page renders no element naming the missing record').toContain('data-testid="historian-record-missing"');
+	});
+
 	it('⛔ RED FIRST — asked again and concluded: the way back by the diagnosis, as at a first answer — here the Hypothesizer not run, so the person’s choice', async () => {
 		seam.sharedOnDisk = true;
 		const r = await verificationRejected();
@@ -5042,6 +5056,355 @@ describe('⭐⭐ L17b2 (ruling 7) — “Ask the Historian again” (`rerunHisto
 			`${REFUSED}the Historian of this round (${t.verdicts[0]!.assessmentId}) was asked twice and did not conclude: it is not asked a third time, and the sponsor decides (design D73; L17b2 rulings 7, 14)`,
 			0
 		]);
+	});
+});
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 2 (`REG-F-677`; design D73 amended; the lead's §8.3 rulings 1, 2 and 3): AN ASSESSMENT OF THE ROUND
+// THAT NO STAGE RECORD NAMES IS AN ASK ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// ⭑ The Historian's part records its assessment in one batch, then its record (`historian-part.ts` 847 to 867); a record the store refuses keeps no
+// record (`assurance-stage.ts` 789), so the assessment stands on the kernel and no `historical-assessment` stage record names it. At `92108bdf` the round's
+// asks are its `historical-assessment` stage records alone (`historianAsksOf`, `assurance-stage-records.ts` 215 to 235): such an assessment is no ask, the
+// rule offers the Historian again (`wayBackChoice`, `loop-rule.ts` 94 to 97), and the page names nothing missing. ⭑ Ruling 1: such an assessment —
+// completed under the Historian's validator id, named by no `historical-assessment` stage record in any round, over a subject of the round's opening
+// verdict, completed after that verdict and before the opening verdict of any later round over the unit — is an ask of the round. Ruling 2: read in the
+// log's order, at its completion; with no record; its assessment's id and state; not concluded; its act from its completion event. Ruling 3: the page
+// names it, one sentence for each, in the asks' order, except while the round's stage or its re-ask runs. ⭑ The refusal is arranged as `refusingStepBack`
+// (below, in the describe of no way back before the round's step-back) arranges a step-back's: the stage's batch refused where it records a
+// `historical-assessment` artifact, every other batch dispatched.
+// ⭑ THE NAME PROPOSED, for the lead's check: the load's `historianRecordMissingByPwu`, by unit, ruling 3's sentences in the asks' order (a list); no entry
+// for a unit whose round names none. An ask with no record is read here as having none, whether the reader leaves its `record` out or gives it null.
+describe('⭐⭐ L17c-2 (row 2; D73 amended; the lead’s §8.3 rulings 1 to 3) — an assessment of the round that no stage record names is an ask', () => {
+	const REASON = 'The loop is stuck: the same failure, round on round.';
+	/** The store refuses the stage's batch that records the Historian's part, as `refusingStepBack` refuses a step-back's: the assessment's own batch, before it, commits. */
+	const refusingHistorianRecord = (steps: Parameters<typeof runStepsHere>[0]) =>
+		steps.some((s) => s[0] === 'RecordArtifact' && (s[3] as { artifactType?: unknown }).artifactType === HISTORIAN_PART)
+			? 'the store refuses the Historian’s record, for the case'
+			: runStepsHere(steps);
+	/** Ruling 3's sentence, the lead's words, for the assessment `id`. */
+	const recordMissing = (id: string): string =>
+		`The Historian’s assessment ${id} has no historical-assessment record in this round: the round’s rule counts it as an ask that did not conclude.`;
+	/**
+	 * The round's asks as the rule reads them (`historianAsksOf`): each its record's status, or `none` where no record names it; its assessment and its
+	 * state, or `none`; whether it concluded; and the act it recommended.
+	 */
+	const asksOf = (roundId: string) =>
+		historianAsksOf(getEngine(), roundId).map((a) => {
+			// ⭑ Read through a cast: at `92108bdf` every ask has its record; ruling 2's has none.
+			const record = (a as { readonly record?: { readonly status?: unknown } | null }).record;
+			return {
+				record: record === undefined || record === null ? 'none' : String(record.status),
+				assessmentId: a.assessmentId ?? 'none',
+				assessmentState: a.assessmentState ?? 'none',
+				concluded: a.concluded,
+				recommendedControlAction: a.recommendedControlAction
+			};
+		});
+	/** What the page's load names, by unit, of the round's Historian's assessments that no record names (`historianRecordMissingByPwu`; ruling 3). */
+	const recordMissingByPwu = (u: Fixture): Record<string, unknown> | undefined =>
+		(unitLoad({ params: { id: u.undertakingId } } as never) as unknown as Record<string, Record<string, unknown> | undefined>).historianRecordMissingByPwu;
+	/** An assessment's completion, as its event holds it. */
+	const completionOf = (id: string) =>
+		(getEngine()
+			.readAllEvents()
+			.find((e) => e.eventType === 'AssuranceAssessmentCompleted' && e.aggregateId === id)?.payload ?? undefined) as
+			| { readonly validatorId?: unknown; readonly recommendedControlActions?: unknown }
+			| undefined;
+	/** Where the event log records an assessment's completion: its index, or -1. */
+	const completedAt = (id: string): number =>
+		getEngine()
+			.readAllEvents()
+			.findIndex((e) => e.eventType === 'AssuranceAssessmentCompleted' && e.aggregateId === id);
+	/** The Historian's program failing at its call, as execFile rejects one that exited 1: its part recorded failing, and no assessment made. */
+	const failedCall = (): Error =>
+		Object.assign(new Error('the Historian’s program exited 1, for the case'), { code: 1, killed: false, signal: null, stdout: '', stderr: '' });
+	/** The unit's latest Historian's assessment, its id and state. */
+	const latestHistorianOf = (pwuId: string): { readonly id: string; readonly state: string } => {
+		const latest = historianAssessmentsOf(pwuId).at(-1);
+		return { id: latest?.id ?? '(none)', state: String(latest?.state.assessmentState ?? '') };
+	};
+	/**
+	 * The unit's latest Historian's assessment, checked as these cases need it: completed under the Historian's validator id, a verdict that would conclude
+	 * had its record been kept, and no stage record naming it.
+	 */
+	const unrecordedOf = (pwuId: string): { readonly id: string; readonly state: string } => {
+		const latest = latestHistorianOf(pwuId);
+		expect(completionOf(latest.id)?.validatorId, 'arrangement: the Historian’s assessment is not completed under its validator id').toBe(HISTORIAN_VALIDATOR_ID);
+		expect(['SATISFIED', 'CONDITIONALLY_SATISFIED', 'REJECTED'], 'arrangement: the Historian’s assessment is not a verdict that would conclude').toContain(latest.state);
+		expect(
+			stageEvidenceOf(HISTORIAN_PART).filter((e) => (e.state.contentReference as { stage?: { assessment?: unknown } } | undefined)?.stage?.assessment === latest.id),
+			'arrangement: a stage record names the Historian’s assessment'
+		).toEqual([]);
+		return latest;
+	};
+	/**
+	 * The round's stage on Pi, as `pressWithHistorian` presses it, the Hypothesizer naming `named`, the Historian answering `answer`, and the store refusing
+	 * the Historian's record: its assessment committed, and no record of it.
+	 */
+	async function stageHistorianUnrecorded(r: Rejected, answer: string, named: string = r.ids.source) {
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = () => ({ stdout: answer });
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', named), stepBack: STEP_BACK });
+		const done = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: refusingHistorianRecord });
+		expect(partOf(done, HISTORIAN_PART)?.why ?? '', 'arrangement: the Historian’s record is not refused').toContain('its record was refused');
+		return { pi, assessment: unrecordedOf(r.ids.verification) };
+	}
+	/** The stage's ask failing, its program's call failed, so no assessment made; then the Historian asked again, recommending nothing, its record refused. */
+	async function failedThenUnrecorded(r: Rejected) {
+		const first = await pressWithHistorian(r, r.ids.source, () => ({ rejects: failedCall() }));
+		expect(partOf(first.done, HISTORIAN_PART)?.status, 'arrangement: the stage’s ask is not recorded failing').toBe('failing');
+		expect(historianAssessmentsOf(r.ids.verification), 'arrangement: the failed ask made an assessment').toEqual([]);
+		seam.historian = () => ({ stdout: historianAnswer() });
+		const again = await rerunHistorian(r.ids.verification, { ...first.pi.deps, runSteps: refusingHistorianRecord });
+		expect(
+			'parts' in again ? (again.parts.find((p) => p.part === HISTORIAN_PART)?.why ?? '') : again.refusedBecause,
+			'arrangement: the re-ask’s record is not refused'
+		).toContain('its record was refused');
+		return { assessment: unrecordedOf(r.ids.verification) };
+	}
+	/** D71's re-run of the rejected unit's work, through the page, its producer writing its tactic record; its sign-off rejected again: the next round's id. */
+	async function rejectedAgain(r: Rejected): Promise<string> {
+		const before = verdictsOf(r.ids.verification, [COVERAGE])[0]!.assessmentId;
+		seam.onTurn = writesItsTacticRecord(r.u);
+		expect((await press(r.u, 'rerunRejectedWork', { pwuId: r.ids.verification, rationale: 'Re-run it with the findings.' })).error, 'arrangement: D71’s re-run').toBeUndefined();
+		seam.onTurn = undefined;
+		const cov = policyOf(COVERAGE).criteria.map((c) => c.id);
+		seam.answer = (policyId) =>
+			policyId === COVERAGE ? answerOf(COVERAGE, { 0: ['NOT_MET', 'The standard-input mode still exits 1.'] }, cov[0]) : answerOf(policyId);
+		await press(r.u, 'recordAssurance', { pwuId: r.ids.verification });
+		seam.answer = (policyId) => answerOf(policyId);
+		expect(axesOf(r.ids.verification), 'arrangement: the re-run rejected again at its sign-off').toEqual(['UNDER_ASSURANCE', 'SUCCEEDED', 'REJECTED']);
+		const next = verdictsOf(r.ids.verification, [COVERAGE])[0]!.assessmentId;
+		expect(wayBackOffersOf(r.u, r.ids.verification).stage, 'arrangement: the page does not offer the next round’s stage').toEqual({ roundId: next });
+		expect(next, 'arrangement: no next round').not.toBe(before);
+		return next;
+	}
+
+	it('⛔ RED FIRST — L17c-2 (row 2; rulings 1, 2): the round’s Historian’s assessment, completed under its validator id and recommending REQUEST_HUMAN_DECISION with a reason, its record refused, is one ask of the round — with no record, that assessment’s id and state, not concluded, and the act and reason its completion holds', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const { assessment } = await stageHistorianUnrecorded(r, historianAnswer({ recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON } }));
+		expect(completionOf(assessment.id)?.recommendedControlActions, 'arrangement: its completion does not hold the act and its reason').toEqual([
+			{ action: 'REQUEST_HUMAN_DECISION', reason: REASON }
+		]);
+		expect(asksOf(roundId), 'the round’s Historian’s assessment that no record names is not its one ask, with no record and not concluded').toEqual([
+			{
+				record: 'none',
+				assessmentId: assessment.id,
+				assessmentState: assessment.state,
+				concluded: false,
+				recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON }
+			}
+		]);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 2; ruling 2): that round on the page — the Historian’s assessment recommending REQUEST_HUMAN_DECISION, its record refused: the page says the sponsor decides, in the words of that case today with the Historian’s reason, and offers neither the Historian again nor a way back', async () => {
+		const r = await verificationRejected();
+		await stageHistorianUnrecorded(r, historianAnswer({ recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON } }));
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect(offers.sponsorDecides, 'the page does not say the sponsor decides, in the words of the Historian’s request').toEqual({
+			because: 'REQUEST_HUMAN_DECISION',
+			said: `The Historian asks for the sponsor’s decision: “${REASON}”. No way back is offered: the sponsor decides.`
+		});
+		expect.soft([offers.historianAgain, offers.rerun !== undefined, offers.sendBack !== undefined], 'the Historian is offered again, or a way back').toEqual([
+			undefined,
+			false,
+			false
+		]);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 2; ruling 3): that round on the page — the load names, for the rejected unit alone, the Historian’s assessment that no record names, in the lead’s sentence', async () => {
+		const r = await verificationRejected();
+		const { assessment } = await stageHistorianUnrecorded(r, historianAnswer({ recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON } }));
+		const missing = recordMissingByPwu(r.u);
+		expect(missing?.[r.ids.verification], 'the page does not name the Historian’s assessment that has no record').toEqual([recordMissing(assessment.id)]);
+		expect.soft(Object.keys(missing ?? {}), 'the page names a missing record for another unit').toEqual([r.ids.verification]);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 2; ruling 2): the stage’s ask failing — its call failed, no assessment made — then the re-ask’s assessment committed, recommending nothing, its record refused: the round holds two asks, the recorded one first, neither concluded', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const { assessment } = await failedThenUnrecorded(r);
+		expect(asksOf(roundId), 'the round’s asks are not the failed one, then the re-ask that no record names').toEqual([
+			{ record: 'failing', assessmentId: 'none', assessmentState: 'none', concluded: false, recommendedControlAction: null },
+			{ record: 'none', assessmentId: assessment.id, assessmentState: assessment.state, concluded: false, recommendedControlAction: null }
+		]);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 2; ruling 2): that round on the page — the asks end: neither the Historian again nor a way back offered, the page saying the sponsor decides, NOT_CONCLUDED_TWICE, and the re-ask, pressed, refused in the rule’s own words with nothing of a Historian called', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		await failedThenUnrecorded(r);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect.soft(offers.historianAgain, 'the Historian is offered a third ask').toBeUndefined();
+		expect.soft([offers.rerun !== undefined, offers.sendBack !== undefined], 'a way back is offered').toEqual([false, false]);
+		expect.soft(offers.sponsorDecides, 'the page does not say the sponsor decides, the Historian not concluding twice').toEqual({
+			because: 'NOT_CONCLUDED_TWICE',
+			said: 'The Historian did not reach a judgment of the loop twice: asked once, and asked once more. No way back is offered: the sponsor decides.'
+		});
+		const calls = seam.historianCalls.length;
+		expect
+			.soft((await press(r.u, 'rerunHistorian', { pwuId: r.ids.verification })).error ?? '', 'the third ask is not refused in the rule’s own words')
+			.toBe(
+				`Asking the Historian again refused: the Historian of this round (${roundId}) was asked twice and did not conclude: it is not asked a third time, and the sponsor decides (design D73; L17b2 rulings 7, 14)`
+			);
+		expect.soft(seam.historianCalls.length - calls, 'a Historian was called by the refused ask').toBe(0);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 2; ruling 1, its first bound): an earlier round’s Historian’s assessment that no record names, completed before a later round’s opening verdict over the same unit, is no ask of that later round', async () => {
+		const r = await verificationRejected();
+		// ── Round 1: its stage's Historian's record refused, the Hypothesizer naming the rejected unit; asked again, concluding, recorded: D71's re-run offered.
+		const first = await stageHistorianUnrecorded(r, historianAnswer(), r.ids.verification);
+		seam.historian = () => ({ stdout: historianAnswer() });
+		const again = await rerunHistorian(r.ids.verification, first.pi.deps);
+		expect('parts' in again ? again.parts.map((p) => [p.part, p.status]) : again.refusedBecause, 'arrangement: round 1’s re-ask is not recorded').toEqual([
+			[HISTORIAN_PART, 'recorded']
+		]);
+		expect(wayBackOffersOf(r.u, r.ids.verification).rerun !== undefined, 'arrangement: D71’s re-run is not offered in round 1').toBe(true);
+		// ── D71's re-run, rejected again: round 2; its stage, its Historian INCONCLUSIVE and recorded.
+		const round2 = await rejectedAgain(r);
+		expect(completedAt(first.assessment.id), 'arrangement: round 1’s assessment that no record names is not completed before round 2’s opening verdict').toBeLessThan(
+			completedAt(round2)
+		);
+		await pressWithHistorian(r, r.ids.verification, () => ({ stdout: historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }) }));
+		const own = latestHistorianOf(r.ids.verification);
+		expect(asksOf(round2), 'round 1’s assessment that no record names is read as an ask of round 2').toEqual([
+			{ record: 'recorded', assessmentId: own.id, assessmentState: 'INCONCLUSIVE', concluded: false, recommendedControlAction: null }
+		]);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect.soft([offers.historianAgain, offers.sponsorDecides], 'round 2 is not read by its own one ask').toEqual([{ roundId: round2 }, undefined]);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 2; ruling 1, its second bound): a later round’s Historian’s assessment that no record names, completed after that round’s opening verdict, is no ask of an earlier round over the same unit', async () => {
+		const r = await verificationRejected();
+		const round1 = r.verdicts[0]!.assessmentId;
+		// ── Round 1: its Historian concluding and recorded, the Hypothesizer naming the rejected unit: D71's re-run offered.
+		const first = await pressWithHistorian(r, r.ids.verification);
+		expect(partOf(first.done, HISTORIAN_PART)?.status, 'arrangement: round 1’s Historian is not recorded').toBe('recorded');
+		const own = latestHistorianOf(r.ids.verification);
+		// ── D71's re-run, rejected again: round 2; its stage's Historian's record refused.
+		const round2 = await rejectedAgain(r);
+		const { assessment } = await stageHistorianUnrecorded(r, historianAnswer(), r.ids.verification);
+		expect(completedAt(assessment.id), 'arrangement: round 2’s assessment that no record names is not completed after round 2’s opening verdict').toBeGreaterThan(
+			completedAt(round2)
+		);
+		expect(asksOf(round1), 'round 2’s assessment that no record names is read as an ask of round 1').toEqual([
+			{ record: 'recorded', assessmentId: own.id, assessmentState: 'SATISFIED', concluded: true, recommendedControlAction: null }
+		]);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 2; ruling 1, its subject): another unit’s Historian’s assessment that no record names, completed after this round’s opening verdict, is no ask of this round', async () => {
+		const a = await verificationRejected();
+		const roundA = a.verdicts[0]!.assessmentId;
+		const b = await verificationRejected();
+		await pressWithHistorian(a, a.ids.source, () => ({ stdout: historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }) }));
+		const own = latestHistorianOf(a.ids.verification);
+		const { assessment } = await stageHistorianUnrecorded(b, historianAnswer());
+		expect(completedAt(assessment.id), 'arrangement: the other unit’s assessment is not completed after this round’s opening verdict').toBeGreaterThan(completedAt(roundA));
+		expect(asksOf(roundA), 'the other unit’s assessment that no record names is read as an ask of this round').toEqual([
+			{ record: 'recorded', assessmentId: own.id, assessmentState: 'INCONCLUSIVE', concluded: false, recommendedControlAction: null }
+		]);
+		const offers = wayBackOffersOf(a.u, a.ids.verification);
+		expect.soft([offers.historianAgain, offers.sponsorDecides], 'this round is not read by its own one ask').toEqual([{ roundId: roundA }, undefined]);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 2; ruling 1, its validator): a declared review’s assessment over the unit completed after the round’s opening verdict — the sign-off’s other rejecting verdict, under the declared reviewer’s id — is no ask', async () => {
+		const r = await verificationRejected();
+		const [opening, other] = r.verdicts;
+		expect(
+			[completedAt(opening!.assessmentId) >= 0, completedAt(other!.assessmentId) > completedAt(opening!.assessmentId)],
+			'arrangement: the sign-off’s other verdict is not completed after the round’s opening verdict'
+		).toEqual([true, true]);
+		expect(completionOf(other!.assessmentId)?.validatorId, 'arrangement: the other verdict is completed under the Historian’s validator id').not.toBe(HISTORIAN_VALIDATOR_ID);
+		await pressWithHistorian(r, r.ids.source);
+		const own = latestHistorianOf(r.ids.verification);
+		expect(asksOf(opening!.assessmentId), 'the declared review’s assessment is read as an ask of the round').toEqual([
+			{ record: 'recorded', assessmentId: own.id, assessmentState: 'SATISFIED', concluded: true, recommendedControlAction: null }
+		]);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 2; ruling 1, its record): a Historian’s assessment its record names is one ask, not two — the round’s one ask INCONCLUSIVE and recorded, and the Historian offered again', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		await pressWithHistorian(r, r.ids.source, () => ({ stdout: historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }) }));
+		const own = latestHistorianOf(r.ids.verification);
+		expect(
+			stageEvidenceOf(HISTORIAN_PART).map((e) => (e.state.contentReference as { stage?: { assessment?: unknown } } | undefined)?.stage?.assessment),
+			'arrangement: the Historian’s record does not name its assessment'
+		).toEqual([own.id]);
+		expect(asksOf(roundId), 'the Historian’s assessment its record names is read as more than one ask').toEqual([
+			{ record: 'recorded', assessmentId: own.id, assessmentState: 'INCONCLUSIVE', concluded: false, recommendedControlAction: null }
+		]);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect.soft([offers.historianAgain, offers.sponsorDecides], 'the round’s one ask is not read once').toEqual([{ roundId }, undefined]);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 2; ruling 3, its hold): while the round’s stage runs, its Historian’s assessment committed and its record not yet written, the load names no missing record for the unit, and no sponsor’s case', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = () => ({ stdout: historianAnswer() });
+		const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+		let release: () => void = () => undefined;
+		const held = new Promise<void>((settle) => {
+			release = settle;
+		});
+		/** The Historian's record's bytes, as its part writes them once its assessment is committed: its answer's record, naming its exchange and its assessment. */
+		const isHistorianRecord = (bytes: unknown): boolean => {
+			if (typeof bytes !== 'string') return false;
+			try {
+				const read = JSON.parse(bytes) as { readonly assessmentId?: unknown; readonly exchangeId?: unknown };
+				return typeof read.assessmentId === 'string' && typeof read.exchangeId === 'string';
+			} catch {
+				return false;
+			}
+		};
+		// ⭑ The content store holds the Historian's record's bytes until released: its assessment is committed, and its record not yet written.
+		const base = pi.deps.store;
+		const store = new Proxy(base, {
+			get(target, property) {
+				if (property === 'put')
+					return async (request: Parameters<typeof base.put>[0]) => {
+						if (isHistorianRecord(request.bytes)) await held;
+						return target.put(request);
+					};
+				const value: unknown = Reflect.get(target, property, target);
+				return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+			}
+		});
+		const stage = runAssuranceStage(r.ids.verification, { ...pi.deps, store });
+		try {
+			await vi.waitFor(
+				() => {
+					expect(historianAssessmentsOf(r.ids.verification).length, 'arrangement: the Historian’s assessment is not committed').toBe(1);
+				},
+				{ timeout: 30_000, interval: 20 }
+			);
+			expect(stageEvidenceOf(HISTORIAN_PART), 'arrangement: the Historian’s record is written already').toEqual([]);
+			// ⭑ The hold the round's rule reads (`wayBackOffer`, `loop-rule.ts` 189): STAGE_RUNNING, the case ruling 3 excepts.
+			expect(stageIsRunning(roundId), 'arrangement: the round’s stage is not running').toBe(true);
+			expect(recordMissingByPwu(r.u)?.[r.ids.verification], 'the page names a missing record while the round’s stage runs').toBeUndefined();
+			expect.soft(wayBackOffersOf(r.u, r.ids.verification).sponsorDecides, 'the page says the sponsor decides while the round’s stage runs').toBeUndefined();
+		} finally {
+			release();
+			await stage;
+		}
+		expect(stageEvidenceOf(HISTORIAN_PART).length, 'arrangement: the Historian’s record is not written once released').toBe(1);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 2; ruling 3): a round whose every ask has its record — the Historian concluding, recorded — the load names no missing record for any unit, and offers the way back as before: the send-back to the unit the diagnosis names, alone', async () => {
+		const r = await verificationRejected();
+		await pressWithHistorian(r, r.ids.source);
+		expect(Object.keys(recordMissingByPwu(r.u) ?? {}), 'the page names a missing record').toEqual([]);
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		expect
+			.soft(
+				[offers.stage, offers.rerun !== undefined, offers.sendBack?.candidates.map((c) => c.title), offers.historianAgain, offers.sponsorDecides],
+				'the load’s other fields are not as before'
+			)
+			.toEqual([undefined, false, ['Source'], undefined, undefined]);
 	});
 });
 

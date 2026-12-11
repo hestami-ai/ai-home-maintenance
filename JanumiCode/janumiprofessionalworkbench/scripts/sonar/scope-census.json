@@ -41,9 +41,9 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 511,
+		"files": 512,
 		"byRoot": {
-			"apps": 220,
+			"apps": 221,
 			"packages": 141,
 			"scripts": 119,
 			"verif": 31
@@ -52,7 +52,7 @@
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 490
+			".ts": 491
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
@@ -167,6 +167,7 @@
 		"apps/rph-demo/src/lib/server/assurance/agy-cli.ts",
 		"apps/rph-demo/src/lib/server/assurance/assurance-stage-records.ts",
 		"apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.ts",
+		"apps/rph-demo/src/lib/server/assurance/assurance-stage-rows.ts",
 		"apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
 		"apps/rph-demo/src/lib/server/assurance/clearing-reviewer.testing.ts",
 		"apps/rph-demo/src/lib/server/assurance/decision-model-client.ts",

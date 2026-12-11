@@ -57,6 +57,17 @@ import { isDecisionModelExchange } from '../../apps/rph-demo/src/lib/server/assu
 // ⭐⭐ Package L9 — D64 — the variant sentence, the product's own text, and the cut's own sentence rule. ⚠ Pure modules.
 import { sentences } from '../../apps/rph-demo/src/lib/server/assurance/review-cuts.js';
 import { REVIEW_SECTION_TEXT } from '../../apps/rph-demo/src/lib/server/assurance/review-section.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; the lead's §8.3 rulings 5 and 6, §8.4 ruling 15) — the stage records and each
+// round's asks of the Historian, read from the store's rows by the rule's own readers, and read as the rule reads them, by its own case
+// (`historianAsksCase`); ⭐ §8.6 ruling 19 — and whether the Historian gave a reason, by the one definition the page's statement uses too
+// (`historianReasonOf`). ⚠ A pure module: it loads no engine.
+import {
+	historianAsksCase,
+	historianAsksOfRows,
+	historianReasonOf,
+	stageRecordsOf,
+	type HistorianAsksCase
+} from '../../apps/rph-demo/src/lib/server/assurance/assurance-stage-rows.js';
 import { scanText } from './archive-scan.js';
 // ⭐ P5 package B (F5) — the causes the archive's K5 check names, in the words it writes them (`run-archive.ts`).
 import { K5_JOIN_CAUSE, K5_STOP_CAUSE } from './k5-causes.js';
@@ -1156,6 +1167,34 @@ export interface ExcludedCommands {
 	readonly excluded: readonly ExcludedCommand[];
 }
 
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; the lead's §8.3 rulings 1, 2 and 5, §8.4 ruling 15, §8.5 ruling 18) — ONE ASK OF THE
+ * HISTORIAN IN A ROUND, as the rule's reader reads it (`historianAsksOfRows`): its `historical-assessment` record and that record's status, or null where
+ * no record names it; the assessment it made and its state as the kernel holds it (null where the store holds none), or null where it made none; whether
+ * it concluded; and the control action its completion recommended, or null where it recommended none: the action, a value the kernel checks
+ * (`ControlActionSchema`), and whether a reason was given, true where `historianReasonOf` — the one definition the page's statement and this report both
+ * use (§8.6 ruling 19) — gives a reason: one not empty once trimmed. ⛔ Never the reason's words: they are a model's prose, which this file's header rule
+ * leaves in the archive (ruling 18). The page quotes them.
+ */
+export interface HistorianAskRow {
+	readonly record: { readonly artifactId: string; readonly status: string } | null;
+	readonly assessment: { readonly id: string; readonly state: string | null } | null;
+	readonly concluded: boolean;
+	readonly recommendedControlAction: { readonly action: string; readonly reasonGiven: boolean } | null;
+}
+
+/**
+ * ⭐⭐ L17c-2 — row 33 — A ROUND THE STAGE RECORDS NAME THAT HOLDS AN ASK: its unit (its slug, or null, as the report's other rows name a unit — by its
+ * opening verdict's subject), the round (its opening verdict's id), its asks in the log's order, and the rule's reading of them (`historianAsksCase`):
+ * concluded; the Historian asked once more; or the sponsor decides, and why. ⛔ Never that the run paused (ruling 5): the pause is L17c-3's.
+ */
+export interface HistorianAsksOfRound {
+	readonly unit: string | null;
+	readonly round: string;
+	readonly asks: readonly HistorianAskRow[];
+	readonly reading: HistorianAsksCase;
+}
+
 export interface RunReport {
 	readonly tool: 'phase7/run-report';
 	readonly reportVersion: 1;
@@ -1199,6 +1238,11 @@ export interface RunReport {
 	readonly pairing: PairingReport;
 	readonly reviewerCalls: ReviewerCalls;
 	readonly audit: AuditReport;
+	/**
+	 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; the lead's §8.3 ruling 5, §8.4 ruling 15) — each round the stage records name that
+	 * holds an ask of the Historian, in the order they first name it (`historianAsksOfRun`). Left out, not emptied, where no round holds one.
+	 */
+	readonly historianAsks?: readonly HistorianAsksOfRound[];
 	/**
 	 * ⭐ E12's polish (fix2's F9) — `rows`, the verdict that speaks per (unit, policy), the latest; `history`, each one a later
 	 * one superseded, its `supersededBy` naming the verdict that speaks.
@@ -4607,6 +4651,42 @@ function supersessions(ix: Index, verdicts: readonly DeclaredVerdict[]): Declare
 	});
 }
 
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; design D73 amended; the lead's §8.3 rulings 1, 2, 5 and 6, §8.4 ruling 15) — EACH ROUND'S
+ * ASKS OF THE HISTORIAN, READ WITH THE RULE'S READER: for each round the stage records name, in the order they first name it, its asks as the rule reads
+ * them (`historianAsksOfRows`, over the store's events in the log's order, its EVIDENCE, and each assessment's state from its object), and the rule's
+ * reading of them (`historianAsksCase`, the function the rule's choice calls). A round with no ask is left out. ⛔ It loads no engine: the rows are the
+ * archive's. ⭑ The unit is named as the declared verdicts name it (`declaredVerdicts`): by the round's opening verdict's first subject.
+ */
+function historianAsksOfRun(ix: Index, units: readonly Unit[]): HistorianAsksOfRound[] {
+	const rows = { events: ix.events, evidence: ix.ofType('EVIDENCE') };
+	const stateOf = (id: string) => ix.byId.get(id)?.state;
+	const rounds = [...new Set(stageRecordsOf(rows).map((r) => r.roundId))];
+	return rounds.flatMap((round): HistorianAsksOfRound[] => {
+		const asks = historianAsksOfRows(rows, round, stateOf);
+		if (asks.length === 0) return [];
+		const unitId = strs(ix.byId.get(round)?.state.subjectObjectIds)[0];
+		return [
+			{
+				unit: units.find((u) => u.object !== null && u.object.id === unitId)?.slug ?? null,
+				round,
+				asks: asks.map((a) => ({
+					record: a.record === null ? null : { artifactId: a.record.artifactId, status: a.record.status },
+					assessment: a.assessmentId === undefined ? null : { id: a.assessmentId, state: a.assessmentState ?? null },
+					concluded: a.concluded,
+					// ⭐ §8.5 ruling 18 — the action, and whether a reason was given, by `historianReasonOf`, the one definition the page's statement and this
+					// report both use (§8.6 ruling 19): never the reason's words.
+					recommendedControlAction:
+						a.recommendedControlAction === null
+							? null
+							: { action: a.recommendedControlAction.action, reasonGiven: historianReasonOf(a.recommendedControlAction) !== null }
+				})),
+				reading: historianAsksCase(asks)
+			}
+		];
+	});
+}
+
 function unitView(
 	ix: Index,
 	u: Unit,
@@ -5029,6 +5109,8 @@ export function buildRunReport(
 	const { manifest, excluded } = buildManifest(ix, units, lane, workspace, o.accountNames, runNote);
 	const cellCounts = counts as Record<CellValue, number>;
 	const findings = findingsByType(lane);
+	// ⭐⭐ L17c-2 (row 33; the lead's §8.3 ruling 5, §8.4 ruling 15) — each round's asks of the Historian, read with the rule's reader.
+	const historianAsks = historianAsksOfRun(ix, units);
 	const report: RunReport = {
 		tool: 'phase7/run-report',
 		reportVersion: 1,
@@ -5061,6 +5143,8 @@ export function buildRunReport(
 		pairing,
 		reviewerCalls: buildReviewerCalls(ix, units, lane, problems),
 		audit: buildAudit(ix, units, undertakingId, lane),
+		// ⭐⭐ L17c-2 (row 33) — left out, not emptied, where no round the stage records name holds an ask (ruling 15; the golden reports).
+		...(historianAsks.length === 0 ? {} : { historianAsks }),
 		// ⭐ E3 — half B's declared verdicts are the agent's policies: each unit's, as instantiation copied them from its type.
 		// ⭐ R3-B F3 (the lead's delegated decision of 2026-10-16, registered as REG-D-114 (16)) — ~~each unit's own list~~: THE
 		// KERNEL'S DECLARED SET of each unit (`declaredPoliciesOf`), the set the lane counts its limit by (J1).
@@ -5358,6 +5442,59 @@ function auditLines(r: RunReport): string[] {
 	];
 }
 
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (the lead's §8.4 ruling 16, §8.5 ruling 18) — an ask's recommended act as the table shows it: `—` where
+ * it recommended none; otherwise the action, then whether a reason was given (`with a reason`, or `with no reason`). ⛔ Never the reason's words (ruling 18).
+ */
+function askedAct(a: HistorianAskRow): string {
+	const act = a.recommendedControlAction;
+	if (act === null) return '—';
+	return `${act.action}, ${act.reasonGiven ? 'with a reason' : 'with no reason'}`;
+}
+
+/**
+ * ⭐⭐ L17c-2 — row 33 (the lead's §8.3 ruling 5, §8.4 ruling 16, §8.5 ruling 18) — the rule's reading of a round's asks, in one line naming its case's
+ * code, so a reader can match it to the page's case. The Historian's request for the sponsor's decision says whether its latest ask gave a reason (a
+ * reason its assessment's completion holds, or none), never the reason's words (ruling 18). ⛔ It says the sponsor decides, never that the run paused
+ * (ruling 5); it does not print the page's statement, since the report does not read the missing step-back (ruling 16).
+ */
+function askReadingLine(round: HistorianAsksOfRound): string {
+	const head = `- ${round.unit ?? '—'}, round ${round.round}: `;
+	const { reading } = round;
+	if (reading.kind === 'CONCLUDED') return `${head}the Historian concluded (CONCLUDED).`;
+	if (reading.kind === 'ASK_HISTORIAN_AGAIN') return `${head}the Historian did not conclude; the rule asks it once more (ASK_HISTORIAN_AGAIN).`;
+	if (reading.because === 'NOT_CONCLUDED_TWICE')
+		return `${head}the Historian did not reach a judgment of the loop twice; the sponsor decides (NOT_CONCLUDED_TWICE).`;
+	const given = round.asks.at(-1)?.recommendedControlAction?.reasonGiven === true;
+	return `${head}the Historian asks for the sponsor’s decision${given ? ', with a reason its assessment’s completion holds' : ', and gave no reason'}; the sponsor decides (REQUEST_HUMAN_DECISION).`;
+}
+
+/**
+ * ⭐⭐ L17c-2 — row 33 (the lead's §8.3 ruling 5, §8.4 rulings 15 and 16) — THE HISTORIAN'S ASKS, BY ROUND: a table of each round's asks, one row each, in
+ * the order the stage records first name the round and the log's order within it — its record and status, or `none`; its assessment and state, or `—`;
+ * whether it concluded; the act it recommended — then one line per round giving the rule's reading of them. ⭑ A ruling 3 sentence is not printed: the
+ * table's `none` and `no` say it (ruling 16).
+ */
+function historianAskLines(rounds: readonly HistorianAsksOfRound[]): string[] {
+	return [
+		'## The Historian’s asks, by round (D73)',
+		'',
+		'| Unit | Round | Ask | Record | Assessment | Concluded | Recommended act |',
+		'|---|---|---|---|---|---|---|',
+		...rounds.flatMap((round) =>
+			round.asks.map(
+				(a, i) =>
+					`| ${round.unit ?? '—'} | ${esc(round.round)} | ${i + 1} | ` +
+					`${a.record === null ? 'none' : esc(`${a.record.artifactId}, ${a.record.status}`)} | ` +
+					`${a.assessment === null ? '—' : esc(`${a.assessment.id}, ${a.assessment.state ?? '—'}`)} | ` +
+					`${a.concluded ? 'yes' : 'no'} | ${esc(askedAct(a))} |`
+			)
+		),
+		'',
+		...rounds.map(askReadingLine)
+	];
+}
+
 function adjudicationLine(a: AdjudicationRow): string {
 	let truth = '—';
 	if (a.groundTruth?.kind === 'command') {
@@ -5436,6 +5573,9 @@ export function renderMarkdown(r: RunReport): string {
 		'',
 		...auditLines(r),
 		'',
+		// ⭐⭐ L17c-2 (row 33; the lead's §8.3 ruling 5, §8.4 ruling 16) — the Historian's asks, by round, after the audit of hand acts and before the
+		// declared verdicts; nothing where no round holds an ask.
+		...(r.historianAsks === undefined ? [] : [...historianAskLines(r.historianAsks), '']),
 		...verdictLines(r),
 		'',
 		'## Problems with the inputs',

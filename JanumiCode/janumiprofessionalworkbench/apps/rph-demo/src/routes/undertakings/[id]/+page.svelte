@@ -464,6 +464,13 @@
 											{#if data.sponsorDecidesByPwu[p.id]}
 												<span class="hint" data-testid="sponsor-decides">{data.sponsorDecidesByPwu[p.id].said}</span>
 											{/if}
+											<!-- ⭐⭐ JAN-EXEC Phase 7, package L17c-2 — row 2 (REG-F-677; design D73 amended; the lead's §8.3 ruling 3, §8.4 rulings 11 and 13) — A HISTORIAN'S
+											     ASSESSMENT OF THE ROUND THAT NO STAGE RECORD NAMES, named in an element of its own beside the round's offers, as the server words it
+											     (`historianRecordMissingByPwu`): one sentence for each such assessment, in the asks' order — the round's rule counts each as an ask that did
+											     not conclude. Shown wherever the round's reading holds one, save while its stage or its re-ask runs. -->
+											{#if data.historianRecordMissingByPwu[p.id]}
+												<span class="hint" data-testid="historian-record-missing">{data.historianRecordMissingByPwu[p.id].join(' ')}</span>
+											{/if}
 											<!-- REJECTION IS OFFERED ONLY WHERE A BLOCKING FINDING ACTUALLY STANDS (S-1b / B-3).
 											     The predicate is the SAME question the engine's `hasBlockingObservationFor` asks —
 											     a BLOCKING/CRITICAL observation whose subjectObjectIds include this PWU — so the

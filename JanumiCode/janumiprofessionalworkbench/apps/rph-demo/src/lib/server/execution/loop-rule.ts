@@ -23,8 +23,15 @@
 // ⭑ ITS READING FROM THE RECORD (`wayBackOffer`, below) is the one reading the page's offers, its acts and the lane read (§16 (4): each act checks its own
 // rationale, target and state first, then this). ⭑ Read from the engine alone — the stage records, the Historian's assessments and their completion
 // events — since the page's `load` is synchronous (L17b2 facts §26.4, reading 1).
+// ⭑ ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — rows 2 and 3 (`REG-F-677`; design D73 amended; the lead's §8.3 rulings 1 to 4 and 6) — an assessment of the
+// round that no stage record names is one of its asks, not concluded (`historianAsksOf`), and the page names it (`historianRecordMissingSentences`); the
+// Historian's own cases are read by the one definition the run report reads each round by (`historianAsksCase`), the choice's order unchanged; and the
+// sponsor's statement names the missing step-back in each case where the round's reading says so (`sponsorDecidesStatement`).
 import type { EngineHandle } from '@janumipwb/rph-engine';
 import { historianAsksOf, STAGE_PART, stageRecordsIn } from '../assurance/assurance-stage-records.js';
+// ⭐⭐ L17c-2 (the lead's §8.3 ruling 6, §8.4 ruling 15) — the Historian's own cases, and the recommendation the rule reads beside them, from the one module of
+// the stage's readers that loads no engine. ⭐ §8.6 ruling 19 — and whether the Historian gave a reason (`historianReasonOf`), decided there once.
+import { historianAsksCase, historianReasonOf, RESHAPE_PWU } from '../assurance/assurance-stage-rows.js';
 import { rejectedRerunOffer, rejectingVerdictFindings } from './rejected-rerun.js';
 import { sendBackOffer } from './send-back.js';
 
@@ -32,6 +39,11 @@ import { sendBackOffer } from './send-back.js';
 export interface HistorianAsk {
 	readonly concluded: boolean;
 	readonly recommendedControlAction: { readonly action: string; readonly reason: string } | null;
+	/**
+	 * ⭐⭐ L17c-2 (row 2; the lead's §8.3 rulings 1 to 3) — the Historian's assessment this ask is, where no stage record names it (`historianAsksOf`'s
+	 * `record: null`): an ask that did not conclude, which the page names (`historianRecordMissingSentences`). Absent where the ask has its record.
+	 */
+	readonly unrecordedAssessmentId?: string;
 }
 
 /** One candidate the work may be sent back to (D72): its id and its title. */
@@ -80,23 +92,23 @@ export type WayBackChoice =
 	| { readonly kind: 'SEND_BACK'; readonly candidate: WayBackCandidate; readonly reshapeReason?: string }
 	| { readonly kind: 'PERSON_CHOOSES'; readonly rerunInPlace: boolean; readonly candidates: readonly WayBackCandidate[]; readonly reshapeReason?: string };
 
-/** ⭐ D87 — the one recommendation the rule reads beside `REQUEST_HUMAN_DECISION`. */
-export const RESHAPE_PWU = 'RESHAPE_PWU';
-/** ⭐ D73, D87 — the recommendation that pauses the run for the sponsor. */
-export const REQUEST_HUMAN_DECISION = 'REQUEST_HUMAN_DECISION';
+// ⭐ D87 — the one recommendation the rule reads beside `REQUEST_HUMAN_DECISION`; ⭐ D73, D87 — the recommendation that pauses the run for the sponsor.
+// ⭐ L17c-2 (the lead's §8.3 ruling 6) — ~~`export const RESHAPE_PWU = 'RESHAPE_PWU';`~~ and ~~`export const REQUEST_HUMAN_DECISION =
+// 'REQUEST_HUMAN_DECISION';`~~: defined beside the Historian's own cases that read them (`assurance-stage-rows.ts`), and named here as before.
+export { REQUEST_HUMAN_DECISION, RESHAPE_PWU } from '../assurance/assurance-stage-rows.js';
 
 /** ⭐⭐ THE WAY BACK, CHOSEN FROM THE ROUND'S RECORDS ALONE (see the header). */
 export function wayBackChoice(r: RoundReading): WayBackChoice {
 	if (r.stageRunning) return { kind: 'STAGE_RUNNING' };
 	if (!r.stageRan) return { kind: 'RUN_STAGE' };
-	const latest = r.historianAsks.at(-1);
-	if (latest?.recommendedControlAction?.action === REQUEST_HUMAN_DECISION) return { kind: 'SPONSOR_DECIDES', because: REQUEST_HUMAN_DECISION };
-	if (latest === undefined || !latest.concluded)
-		return r.historianAsks.filter((a) => !a.concluded).length >= 2
-			? { kind: 'SPONSOR_DECIDES', because: 'NOT_CONCLUDED_TWICE' }
-			: { kind: 'ASK_HISTORIAN_AGAIN' };
+	// ⭐ L17c-2 (the lead's §8.3 ruling 6, §8.4 ruling 15) — ~~`const latest = r.historianAsks.at(-1);`~~ and the Historian's own cases after it (its latest
+	// ask's REQUEST_HUMAN_DECISION; an ask not concluded, once or twice), moved whole and in their order to the one definition the run report reads each
+	// round by (`historianAsksCase`): the sponsor's two cases and the ask again returned as it gives them, a concluded round going on as before.
+	const asks = historianAsksCase(r.historianAsks);
+	if (asks.kind !== 'CONCLUDED') return asks;
 	if (r.stepBackNotRecorded) return { kind: 'SPONSOR_DECIDES', because: 'STEP_BACK_NOT_RECORDED' };
-	const action = latest.recommendedControlAction;
+	// ⭐ L17c-2 — ~~`const action = latest.recommendedControlAction;`~~: the latest ask's, which a concluded round has.
+	const action = r.historianAsks.at(-1)?.recommendedControlAction;
 	const reason = action?.action === RESHAPE_PWU ? { reshapeReason: action.reason } : {};
 	const d = r.diagnosis;
 	if (d?.status === 'recorded' && d.named === r.rejectedUnitId && r.rerunInPlaceOffered) return { kind: 'RERUN_IN_PLACE', ...reason };
@@ -189,7 +201,12 @@ export function wayBackOffer(engine: EngineHandle, pwuId: string, stage: StageRe
 		stageRunning: stage.isRunning(roundId),
 		stageRan: ofRound.some((r) => r.part === STAGE_PART.CHAPTER),
 		stepBackNotRecorded: stage.openRecurrences(engine, pwuId, roundId).length > 0 && !ofRound.some((r) => r.part === STAGE_PART.STEP_BACK),
-		historianAsks: historianAsksOf(engine, roundId).map((a) => ({ concluded: a.concluded, recommendedControlAction: a.recommendedControlAction })),
+		// ⭐ L17c-2 (row 2; the lead's §8.3 rulings 2 and 3) — and an ask no stage record names, its assessment's id beside it (`unrecordedAssessmentId`).
+		historianAsks: historianAsksOf(engine, roundId).map((a) => ({
+			concluded: a.concluded,
+			recommendedControlAction: a.recommendedControlAction,
+			...(a.record === null && a.assessmentId !== undefined ? { unrecordedAssessmentId: a.assessmentId } : {})
+		})),
 		diagnosis: diagnosis === undefined ? undefined : { status: diagnosis.status, named: diagnosis.named ?? null },
 		rejectedUnitId: pwuId,
 		candidates: 'refusedBecause' in sendBack ? [] : sendBack.candidates,
@@ -210,19 +227,51 @@ export function sendBackCandidatesOf(choice: WayBackChoice): readonly WayBackCan
 	return [];
 }
 
+/** ⭐ L17b2 (Codex's L17B2C-A01; the lead's r26a) — the third case's first sentence. ⭐ L17c-2 (row 3; the lead's §8.3 ruling 4) — one constant: its words are written once. */
+const STEP_BACK_NOT_RECORDED_SAID = 'The Historian found a known failure coming back, and the step-back it brings has no record in this round.';
+
 /**
  * ⭐⭐ Ruling 14, §7 — THE SPONSOR'S CASE IN PLAIN WORDS, where no way back is offered: the Historian asks for the sponsor's decision, with its reason as it
  * gave it; or it did not reach a judgment twice. Then that no way back is offered and the sponsor decides. The page shows it (`sponsor-decides`), and the
- * lane names the case in its words.
+ * lane names the case in its words. ⭐ L17c-2 (row 3; the lead's §8.3 ruling 4) — and, in either of those cases, the missing step-back named before the
+ * last sentence where the round's reading says so (`stepBackNotRecorded`), as the third case names it.
  */
 export function sponsorDecidesStatement(offer: Pick<WayBackOffer, 'reading'> & { readonly choice: Extract<WayBackChoice, { kind: 'SPONSOR_DECIDES' }> }): string {
-	// ⭐ L17b2 (Codex's L17B2C-A01; the lead's r26a) — the third case, in the lead's plain words.
+	// ⭐ L17b2 (Codex's L17B2C-A01; the lead's r26a) — the third case, in the lead's plain words. ⭐ L17c-2 (row 3; the lead's §8.3 ruling 4) —
+	// ~~`return 'The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the
+	// sponsor decides.';`~~: its first sentence the one constant (`STEP_BACK_NOT_RECORDED_SAID`), its words byte for byte.
 	if (offer.choice.because === 'STEP_BACK_NOT_RECORDED')
-		return 'The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the sponsor decides.';
+		return `${STEP_BACK_NOT_RECORDED_SAID} No way back is offered: the sponsor decides.`;
+	// ⭐⭐ L17c-2 (row 3; design D73 amended, its line 1415; the lead's §8.3 ruling 4) — THE MISSING STEP-BACK NAMED IN EACH CASE: where the round's reading
+	// says the step-back a recurrence brings has no record in this round (`stepBackNotRecorded`), the Historian's two cases name it too, the third case's
+	// first sentence set after the case's own words and before the last; each case's words byte for byte where it is not missing.
+	const stepBack = offer.reading.stepBackNotRecorded ? ` ${STEP_BACK_NOT_RECORDED_SAID}` : '';
+	// ⭐ L17c-2 — ~~`return 'The Historian did not reach a judgment of the loop twice: asked once, and asked once more. No way back is offered: the sponsor
+	// decides.';`~~ and ~~`. No way back is offered`~~ after the request's reason: each with the missing step-back, where it is missing, before the last.
 	if (offer.choice.because === 'NOT_CONCLUDED_TWICE')
-		return 'The Historian did not reach a judgment of the loop twice: asked once, and asked once more. No way back is offered: the sponsor decides.';
-	const reason = offer.reading.historianAsks.at(-1)?.recommendedControlAction?.reason.trim() ?? '';
-	return `The Historian asks for the sponsor’s decision${reason === '' ? ', and gave no reason' : `: “${reason}”`}. No way back is offered: the sponsor decides.`;
+		return `The Historian did not reach a judgment of the loop twice: asked once, and asked once more.${stepBack} No way back is offered: the sponsor decides.`;
+	// ⭐ L17c-2 (the lead's §8.6 ruling 19) — ~~`const reason = offer.reading.historianAsks.at(-1)?.recommendedControlAction?.reason.trim() ?? '';`~~ and
+	// ~~`reason === ''`~~: whether the Historian gave a reason is decided once, by the definition the run report reads too (`historianReasonOf`): the
+	// reason, trimmed, quoted where it is not null; "and gave no reason" where it is null. The statement's words are byte for byte.
+	const reason = historianReasonOf(offer.reading.historianAsks.at(-1)?.recommendedControlAction);
+	return `The Historian asks for the sponsor’s decision${reason === null ? ', and gave no reason' : `: “${reason}”`}.${stepBack} No way back is offered: the sponsor decides.`;
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 2 (`REG-F-677`; design D73 amended, its line 1413; the lead's §8.3 ruling 3, §8.4 rulings 11 and 13) — THE
+ * PAGE NAMES THE MISSING RECORD: for each ask of the round that no stage record names (`unrecordedAssessmentId`), in the asks' order, the lead's sentence
+ * naming its assessment; none while the round's stage or its re-ask runs (`STAGE_RUNNING`), when its record may yet be written. Pure. The page shows them
+ * in an element of its own (`historian-record-missing`), beside the round's offers; the sponsor's statement is left as it is.
+ */
+export function historianRecordMissingSentences(offer: WayBackOffer): string[] {
+	if (offer.choice.kind === 'STAGE_RUNNING') return [];
+	return offer.reading.historianAsks.flatMap((a) =>
+		a.unrecordedAssessmentId === undefined
+			? []
+			: [
+					`The Historian’s assessment ${a.unrecordedAssessmentId} has no historical-assessment record in this round: the round’s rule counts it as an ask that did not conclude.`
+				]
+	);
 }
 
 /** ⭐ Why the round's rule offers no way back of either kind yet, or none at all: its stage not run, its Historian not concluded, or the sponsor deciding. */

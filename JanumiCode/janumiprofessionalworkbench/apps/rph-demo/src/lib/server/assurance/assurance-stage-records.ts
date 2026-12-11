@@ -19,23 +19,21 @@ import { listByType, type EngineHandle } from '@janumipwb/rph-engine';
 import type { ArtifactStore } from '@janumipwb/rph-ports';
 // ⭐ L17b7b (D99) — the work units' own reading of the envelope, its work product taken as they take it.
 import { splitExecutionEnvelope } from '../execution/execution-contract.js';
-
-/**
- * The parts of the stage, as their artifacts' `artifactType` names them, and a unit's tactic record (D77). ⭐ L17b2 (D73, D86; ruling 5) — and the
- * Historian's, third in the stage: `historical-assessment`, beside its assessment on the kernel.
- */
-export const STAGE_PART = {
-	CHAPTER: 'narrative-chapter',
-	DIAGNOSIS: 'fault-diagnosis',
-	HISTORIAN: 'historical-assessment',
-	STEP_BACK: 'step-back',
-	TACTIC: 'tactic-record',
-	TACTIC_FINDING: 'tactic-record-finding'
-} as const;
-export type StagePart = (typeof STAGE_PART)[keyof typeof STAGE_PART];
-
-/** A part's outcome, as its artifact's `status` says it (a free string, `REG-Q-056`). */
-export type StagePartStatus = 'recorded' | 'failing' | 'refused' | 'not-run';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — rows 2 and 33 (`REG-F-677`; the lead's §8.3 ruling 6) — THE STAGE RECORDS AND A ROUND'S ASKS, READ FROM THE
+// STORE'S ROWS BY ONE DEFINITION, pure and free of the engine, which the run report reads them by too (`assurance-stage-rows.ts`): `STAGE_PART`, the
+// records' types and the asks' reading moved there, and named here as before, so every importer is unchanged. ~~`export const STAGE_PART = {`~~ … ~~`} as
+// const;`~~, ~~`export type StagePart = (typeof STAGE_PART)[keyof typeof STAGE_PART];`~~ and ~~`export type StagePartStatus = 'recorded' | 'failing' |
+// 'refused' | 'not-run';`~~, each moved there whole with its comment.
+import {
+	historianAsksOfRows,
+	stageRecordsOf,
+	type HistorianAskRecord,
+	type StagePart,
+	type StagePartStatus,
+	type StageRecord,
+	type StageRows
+} from './assurance-stage-rows.js';
+export { STAGE_PART, type HistorianAskRecord, type StagePart, type StagePartStatus, type StageRecord } from './assurance-stage-rows.js';
 
 /** One batch step, as the page's `runSteps` takes it: command, aggregate type, aggregate id, payload. */
 export type StageStep = readonly [string, string, string, Record<string, unknown>];
@@ -138,100 +136,36 @@ export async function recordStagePart(
 	return refused === null ? { artifactId, evidenceId } : { refusedBecause: refused };
 }
 
-/** One stage record, as its SOURCE evidence names it, in the event log's order. */
-export interface StageRecord {
-	readonly evidenceId: string;
-	readonly artifactId: string;
-	readonly part: StagePart;
-	readonly roundId: string;
-	readonly undertakingId: string;
-	readonly unitId: string;
-	readonly status: StagePartStatus;
-	readonly storageKey: string;
-	readonly contentHash: string;
-	readonly limitations: readonly string[];
-	/** ⭐ L17b2 — a diagnosis's named unit, as its evidence names it (`StagePartToRecord.named`); absent where it names none. */
-	readonly named?: string;
-	/** ⭐ L17b2 — the assessment a Historian's record made, as its evidence names it (`StagePartToRecord.assessmentId`). */
-	readonly assessmentId?: string;
+// ⭐ L17c-2 (the lead's §8.3 ruling 6) — ~~`export interface StageRecord {`~~ … ~~`}`~~, ~~`const str = (v: unknown): string => (typeof v === 'string' ?
+// v : '');`~~, ~~`export interface HistorianAskRecord {`~~ … ~~`}`~~ and the concluded verdicts, moved whole to `assurance-stage-rows.ts` (above), with
+// the reading of the records and of the asks; the two readers below keep their names and signatures and read through it.
+
+/**
+ * ⭐ L17c-2 (the lead's §8.3 ruling 6) — THE ROWS THE STAGE'S READERS READ, from the engine: its events in the log's order and its EVIDENCE objects, as the
+ * readers read them before (`readAllEvents` and the one EVIDENCE scan, `verif/draft-dependency-scan-sites.test.ts`). ⛔ No scan is added: an assessment
+ * is read by its id, as before (`historianAsksOf`).
+ */
+function rowsOf(engine: EngineHandle): StageRows {
+	return { events: engine.readAllEvents(), evidence: listByType(engine, 'EVIDENCE') };
 }
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-
-/** ⭐ EVERY STAGE RECORD THE STORE HOLDS, in the order the event log recorded them (evidence ids first seen). */
+/**
+ * ⭐ EVERY STAGE RECORD THE STORE HOLDS, in the order the event log recorded them (evidence ids first seen). ⭐ L17c-2 (ruling 6) — read from the engine's
+ * rows by the one definition (`stageRecordsOf`).
+ */
 export function stageRecordsIn(engine: EngineHandle): StageRecord[] {
-	const order = new Map<string, number>();
-	engine.readAllEvents().forEach((e, i) => {
-		if (e.aggregateType === 'EVIDENCE' && !order.has(e.aggregateId)) order.set(e.aggregateId, i);
-	});
-	return listByType(engine, 'EVIDENCE')
-		.flatMap((row): StageRecord[] => {
-			const ref = (row.state.contentReference ?? {}) as Record<string, unknown>;
-			const stage = (ref.stage ?? undefined) as Record<string, unknown> | undefined;
-			if (row.state.evidenceType !== 'SOURCE' || stage === undefined) return [];
-			const limitations = Array.isArray(row.state.limitations) ? row.state.limitations.filter((l): l is string => typeof l === 'string') : [];
-			return [
-				{
-					evidenceId: row.id,
-					artifactId: str(ref.artifactId),
-					part: str(stage.part) as StagePart,
-					roundId: str(stage.round),
-					undertakingId: str(stage.undertakingId),
-					unitId: str(stage.unitId),
-					status: str(stage.status) as StagePartStatus,
-					storageKey: str(ref.storageKey),
-					contentHash: str(ref.contentHash),
-					limitations,
-					...(typeof stage.named === 'string' ? { named: stage.named } : {}),
-					...(typeof stage.assessment === 'string' ? { assessmentId: stage.assessment } : {})
-				}
-			];
-		})
-		.sort((a, b) => (order.get(a.evidenceId) ?? 0) - (order.get(b.evidenceId) ?? 0));
+	return stageRecordsOf(rowsOf(engine));
 }
-
-/** ⭐⭐ L17b2 (D73; ruling 7) — one ask of the Historian in a round, as the record holds it. */
-export interface HistorianAskRecord {
-	/** Its stage record, `historical-assessment`. */
-	readonly record: StageRecord;
-	/** The assessment it made, where it made one: a call that failed, an answer not read or a completion refused made none. */
-	readonly assessmentId?: string;
-	/** That assessment's state, as the kernel holds it. */
-	readonly assessmentState?: string;
-	/** Whether it concluded: its record `recorded`, and its assessment a verdict — SATISFIED, CONDITIONALLY_SATISFIED or REJECTED. */
-	readonly concluded: boolean;
-	/** The control action it recommended: its completion event's first `recommendedControlActions` entry (the object holds none, `assurance.ts`). */
-	readonly recommendedControlAction: { readonly action: string; readonly reason: string } | null;
-}
-
-/** ⭐ L17b2 — the verdicts a Historian's assessment concludes with; INCONCLUSIVE, and an independence violation, do not conclude. */
-const CONCLUDED_VERDICTS: ReadonlySet<string> = new Set(['SATISFIED', 'CONDITIONALLY_SATISFIED', 'REJECTED']);
 
 /**
  * ⭐⭐ L17b2 (D73's rule; rulings 5, 7) — THE ROUND'S ASKS OF THE HISTORIAN, in the order recorded: each `historical-assessment` stage record of the round,
  * with the assessment it names in its evidence, that assessment's state, and the action its completion EVENT recommended. ⭑ Read from the engine alone,
- * so the page's synchronous `load` and its acts read the same thing (§16 (4)).
+ * so the page's synchronous `load` and its acts read the same thing (§16 (4)). ⭐⭐ L17c-2 (row 2; the lead's §8.3 rulings 1, 2 and 6, §8.4 ruling 12) —
+ * read from the engine's rows by the one definition (`historianAsksOfRows`), each assessment by its id (`loadObject`), as before: and so each assessment
+ * of the round that no stage record names is an ask too, with no record (`record: null`), not concluded.
  */
 export function historianAsksOf(engine: EngineHandle, roundId: string): HistorianAskRecord[] {
-	const recommended = new Map<string, unknown>();
-	for (const e of engine.readAllEvents())
-		if (e.eventType === 'AssuranceAssessmentCompleted')
-			recommended.set(e.aggregateId, ((e.payload ?? {}) as { recommendedControlActions?: unknown }).recommendedControlActions);
-	return stageRecordsIn(engine)
-		.filter((r) => r.roundId === roundId && r.part === STAGE_PART.HISTORIAN)
-		.map((record): HistorianAskRecord => {
-			const id = record.assessmentId;
-			const state = id === undefined ? undefined : (engine.loadObject(id)?.state as { assessmentState?: unknown } | undefined)?.assessmentState;
-			const actions = id === undefined ? undefined : recommended.get(id);
-			const first = (Array.isArray(actions) ? actions[0] : undefined) as { action?: unknown; reason?: unknown } | undefined;
-			return {
-				record,
-				...(id === undefined ? {} : { assessmentId: id }),
-				...(typeof state === 'string' ? { assessmentState: state } : {}),
-				concluded: record.status === 'recorded' && typeof state === 'string' && CONCLUDED_VERDICTS.has(state),
-				recommendedControlAction: first === undefined ? null : { action: str(first.action), reason: str(first.reason) }
-			};
-		});
+	return historianAsksOfRows(rowsOf(engine), roundId, (id) => engine.loadObject(id)?.state as Readonly<Record<string, unknown>> | undefined);
 }
 
 /** ⭐ A RECORD'S BYTES, re-hashed against the record: `undefined` when gone or when they do not hash to what it names. */

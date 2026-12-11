@@ -140,6 +140,11 @@ import {
 import { PLACEHOLDER_INDICATIONS } from '../scripts/reviewer-qual/indications.js';
 // ⭐⭐ Package L9 — D64 — the variant sentence and today's, named from the design.
 import { BLOCK_SAYS, BLOCK_SAYS_ANSWER_UNLISTED } from '../apps/rph-demo/src/lib/server/assurance/review-section.testing.js';
+// ⭐⭐ L17c-2 (row 33) — the names a round's stage records and the Historian's assessments are written under, as the product writes them, which the
+// round's rows are built with.
+import { HISTORIAN_VALIDATOR_ID } from '@janumipwb/rph-application';
+import { STAGE_PART } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-records.js';
+import { HISTORIAN_POLICY_ID } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const RUN_REPORT = join(ROOT, 'scripts', 'phase7', 'run-report.ts');
@@ -5938,5 +5943,802 @@ describe('⭐⭐ L17b2 (D82; ruling 14; §16) — the audit names the loop’s n
 			),
 			'an act the audit named before is named no more'
 		).toEqual([]);
+	});
+});
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; design D73 amended; the lead's §8.3 rulings 1, 2 and 5): THE REPORT READS EACH ROUND'S
+// ASKS OF THE HISTORIAN WITH THE RULE'S READER ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// ⭑ The rows are the store's as `readStores` gives them (`run-report.ts` 114): each object first seen at its first event; each stage record a `SOURCE`
+// `EVIDENCE` whose `contentReference.stage` names its part, its round, the Undertaking, the unit and its status (and the assessment a Historian's record
+// made), beside the `ARTIFACT` holding its bytes, as `recordStagePart` writes them (`assurance-stage-records.ts` 76 to 139); each assessment an
+// `ASSURANCE_ASSESSMENT`, its completion an `AssuranceAssessmentCompleted` carrying its `validatorId` and its `recommendedControlActions` (`historian-part.ts`,
+// `assessmentSteps`). The round's opening verdict, the first rejecting one, is a declared verdict over the unit completed before them; its id is the round's.
+// At `92108bdf` the report core reads no stage record and no Historian's assessment: it names no round's asks, in its JSON or in its markdown.
+// ⭑ THE NAMES PROPOSED, for the lead's check before the code round builds them (the rule's own words where it has them, `loop-rule.ts` 70 to 81):
+//   · the JSON field `historianAsks`, left out where no round the stage records name holds an ask: one entry per such round, in the order the stage
+//     records first name it — `{ unit, round, asks, reading }`: the unit's slug, or null; the round's id; its asks in the log's order (ruling 2), each
+//     ~~`{ record: { artifactId, status } | null, assessment: { id, state } | null, concluded, recommendedControlAction: { action, reason } | null }`~~,
+//     restated by ruling 18 (the lead's §8.5): its `recommendedControlAction` `{ action, reasonGiven } | null`, the rest as before; and
+//     the rule's reading of them: `{ kind: 'CONCLUDED' }`, `{ kind: 'ASK_HISTORIAN_AGAIN' }`, or `{ kind: 'SPONSOR_DECIDES', because }`, `because`
+//     `REQUEST_HUMAN_DECISION` or `NOT_CONCLUDED_TWICE`;
+//   · the markdown's section `## The Historian’s asks, by round (D73)`, after the audit of hand acts and before the declared verdicts, only where the field
+//     is: a table of the asks, one row each, then one line per round giving the rule's reading. ⛔ It says the sponsor decides; never that the run paused
+//     (ruling 5): the pause is L17c-3's.
+describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 and 5) — the report reads each round’s asks of the Historian with the rule’s reader', () => {
+	const DESIGN_POLICY = PHASE7_UNITS.find((u) => u.slug === 'design')!.type.policyIds[0]!;
+	/** The round: its opening verdict's id. */
+	const ROUND = 'asm_design_round1';
+	const REASON = 'the same failure comes back round on round';
+	const HEADING = '## The Historian’s asks, by round (D73)';
+	/** What a round's rows are written with: a stage record of the round, its artifact's id returned; and a Historian's assessment over its unit. */
+	interface RoundWriter {
+		readonly record: (part: string, status: string, assessmentId?: string) => string;
+		/**
+		 * ⭐ L17c-2's round 2d (the lead's §8.7) — ~~`readonly historian: (id: string, state: string, recommended?: { readonly action: string; readonly reason: string }) => void;`~~:
+		 * and over `unit`, another unit of the run, where it is given; over the design unit, as before, where it is not. An assessment names no round
+		 * (ruling 1), so its unit is its own, never the open round's.
+		 */
+		readonly historian: (id: string, state: string, recommended?: { readonly action: string; readonly reason: string }, unit?: Slug) => void;
+		/**
+		 * ⭐ L17c-2's code round (the lead's §8.4, its round 2: two rounds of one unit) — a later round over the same unit: its opening verdict, `id`, a
+		 * later declared verdict over the unit rejected under its first declared policy, as the first round's is; the stage records written after it name
+		 * that round. ⭐ L17c-2's round 2d (the lead's §8.7) — ~~`readonly round: (id: string) => void;`~~: or, `unit` given, a round over that other unit of
+		 * the run: its opening verdict a declared verdict over that unit rejected under that unit's first declared policy; the stage records written after it
+		 * name that round and that unit.
+		 */
+		readonly round: (id: string, unit?: Slug) => void;
+	}
+	/**
+	 * `aRun`'s run, its design unit rejected at its sign-off, then that round's rows appended after the run's own, in the log's order, as `readStores`
+	 * gives them (see the header): the round's opening verdict — the unit's first declared policy, rejected by its declared review — then what `write`
+	 * writes, each stage record's bytes in the content store. ⭐ L17c-2's code round — and, where `write` opens one (`round`), a later round's opening
+	 * verdict, the stage records after it naming that round; until then each names the first, as before. ⭐ L17c-2's round 2d — that round over another
+	 * unit of the run where `round` names one, the stage records after it naming that unit too; and a Historian's assessment over another unit where
+	 * `historian` names one. Where neither names a unit, every row is the design unit's, byte for byte as before.
+	 */
+	function aRunWithRound(write: (w: RoundWriter) => void): ReturnType<typeof aRun> {
+		const run = aRun({ design: { signedOff: false, unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } } });
+		let seq = Math.max(...run.store.objects.map((o) => o.firstSequence), ...run.store.events.map((e) => e.sequence));
+		const objects: StoredObject[] = [];
+		const events: StoredEvent[] = [];
+		const content: StoredContent[] = [];
+		/** One object and its events, the object first seen at its first. */
+		const recorded = (id: string, objectType: string, state: Record<string, unknown>, ...said: readonly (readonly [string, Record<string, unknown>])[]) => {
+			objects.push({ id, objectType, state, firstSequence: seq + 1 });
+			for (const [eventType, payload] of said)
+				events.push({ sequence: ++seq, eventType, aggregateType: objectType, aggregateId: id, commandId: `ui-${seq}`, correlationId: null, payload });
+		};
+		// ⭐ L17c-2's round 2d — ~~`subjectObjectIds: ['pwu_design']`~~ (both): over `unit`'s work unit, the design unit where none is given, as before.
+		const assessment = (id: string, policyId: string, state: string, validatorId: string, recommendedControlActions: readonly unknown[], unit: Slug = 'design') => {
+			const subject = { assessmentId: id, assurancePolicyId: policyId, subjectObjectIds: [`pwu_${unit}`] };
+			recorded(
+				id,
+				'ASSURANCE_ASSESSMENT',
+				{ assurancePolicyId: policyId, subjectObjectIds: [`pwu_${unit}`], assessmentState: state },
+				['AssuranceAssessmentRequested', subject],
+				['AssuranceAssessmentCompleted', { ...subject, disposition: state, recommendedControlActions, validatorId, validatorVersion: '1' }]
+			);
+		};
+		assessment(ROUND, DESIGN_POLICY, 'REJECTED', DECLARED_REVIEW_VALIDATORS[0], []);
+		let n = 0;
+		/** ⭐ L17c-2's code round — the round the stage records written now name: the first, until `write` opens a later one. */
+		let current = ROUND;
+		/** ⭐ L17c-2's round 2d — and the unit they name: design, until `write` opens a round over another unit. */
+		let currentUnit: Slug = 'design';
+		write({
+			// ⭐ L17c-2's round 2d — ~~`assessment(id, DESIGN_POLICY, 'REJECTED', DECLARED_REVIEW_VALIDATORS[0], []);`~~: over `unit`, under its first declared policy
+			// (`DESIGN_POLICY` is design's, by the same expression).
+			round: (id, unit = 'design') => {
+				assessment(id, PHASE7_UNITS.find((u) => u.slug === unit)!.type.policyIds[0]!, 'REJECTED', DECLARED_REVIEW_VALIDATORS[0], [], unit);
+				current = id;
+				currentUnit = unit;
+			},
+			record: (part, status, assessmentId) => {
+				const k = ++n;
+				const artifactId = `art_stage_${k}`;
+				const bytes = JSON.stringify({ part, status, assessmentId: assessmentId ?? null });
+				const ref = { storageKey: `k_stage_${k}`, contentHash: `sha256:${sha(bytes)}`, byteSize: bytes.length };
+				// As `readStores` reads a row (`run-report.ts` 167 to 179): these bytes are ASCII, so their size in bytes is their length.
+				content.push({
+					...ref,
+					purged: false,
+					actualHash: ref.contentHash,
+					actualSize: bytes.length,
+					actualChars: bytes.length,
+					declaredWork: declaredWorkShown(bytes),
+					holdsAnswerUnlisted: bytes.includes(ANSWER_UNLISTED_SENTENCE)
+				});
+				const artifact = {
+					artifactId,
+					artifactType: part,
+					mediaType: 'application/json',
+					storageProvider: 'sqlite',
+					...ref,
+					securityClassification: 'unclassified',
+					retentionClass: 'retained-by-participation',
+					status
+				};
+				recorded(artifactId, 'ARTIFACT', artifact, ['ArtifactRecorded', artifact]);
+				// ⭐ L17c-2's code round — ~~`round: ROUND`~~ and ~~`round ${ROUND}`~~ (the scope's): the round the writer has open, the first until a later one is.
+				// ⭐ L17c-2's round 2d — ~~`unitId: 'pwu_design'`~~ and ~~`work unit pwu_design`~~ (the scope's): the unit of the round the writer has open.
+				const stage = { part, round: current, undertakingId: 'und_1', unitId: `pwu_${currentUnit}`, status, ...(assessmentId === undefined ? {} : { assessment: assessmentId }) };
+				const evidence = {
+					evidenceId: `evd_stage_${k}`,
+					evidenceType: 'SOURCE',
+					contentReference: { stage, artifactId, ...ref },
+					producedBy: { actorId: 'assurance-stage', actorType: 'AGENT' },
+					supportsClaimIds: [],
+					contradictsClaimIds: [],
+					scope: `the assurance stage of work unit pwu_${currentUnit}, round ${current}: ${part}`,
+					limitations: [],
+					capturedAt: '2026-12-09T12:00:00.000Z'
+				};
+				recorded(`evd_stage_${k}`, 'EVIDENCE', { ...evidence, status: 'PROPOSED' }, ['EvidenceProposed', evidence]);
+				return artifactId;
+			},
+			// ⭐ L17c-2's round 2d — ~~`historian: (id, state, recommended) => assessment(id, HISTORIAN_POLICY_ID, state, HISTORIAN_VALIDATOR_ID, recommended === undefined ? [] : [recommended])`~~:
+			// and over `unit`, the design unit where none is given, as before.
+			historian: (id, state, recommended, unit = 'design') =>
+				assessment(id, HISTORIAN_POLICY_ID, state, HISTORIAN_VALIDATOR_ID, recommended === undefined ? [] : [recommended], unit)
+		});
+		return {
+			store: { objects: [...run.store.objects, ...objects], events: [...run.store.events, ...events], content: [...(run.store.content ?? []), ...content] },
+			lane: run.lane
+		};
+	}
+	/** The report of `run` as the command line writes it: its JSON, read back, and its markdown. */
+	const writtenOf = (run: ReturnType<typeof aRun>): { readonly json: Record<string, unknown>; readonly md: string } => {
+		const report = reportOf(run).report;
+		return { json: JSON.parse(JSON.stringify(report)) as Record<string, unknown>, md: renderMarkdown(report) };
+	};
+	/** The markdown's section of the asks, its trailing blank lines left out; and where it stands among the sections. */
+	const sectionOf = (md: string): { readonly lines: readonly string[]; readonly after: boolean; readonly before: boolean } => {
+		const lines = md.split('\n');
+		const at = lines.indexOf(HEADING);
+		if (at === -1) return { lines: [], after: false, before: false };
+		const next = lines.findIndex((l, i) => i > at && l.startsWith('## '));
+		const section = lines.slice(at, next === -1 ? lines.length : next);
+		while (section.at(-1) === '') section.pop();
+		const audit = lines.indexOf('## The audit of hand acts (P7-3)');
+		const verdicts = lines.findIndex((l) => l.startsWith('## The declared verdicts (P7-4g)'));
+		return { lines: section, after: audit !== -1 && audit < at, before: verdicts > at };
+	};
+	const TABLE_HEAD = ['| Unit | Round | Ask | Record | Assessment | Concluded | Recommended act |', '|---|---|---|---|---|---|---|'];
+
+	it('⛔ RED FIRST — L17c-2 (row 33): one round, its first ask’s historical-assessment record failing and naming no assessment, then a Historian’s assessment no record names: the report lists the two asks in that order, neither concluded, and reads the round as the sponsor’s case, not concluded twice — in its JSON and in its markdown, which never says the run paused', () => {
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.record(STAGE_PART.HISTORIAN, 'failing');
+			w.historian('asm_historian_2', 'SATISFIED');
+		});
+		const { json, md } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report’s JSON names no round’s asks').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [
+					{ record: { artifactId: 'art_stage_3', status: 'failing' }, assessment: null, concluded: false, recommendedControlAction: null },
+					{ record: null, assessment: { id: 'asm_historian_2', state: 'SATISFIED' }, concluded: false, recommendedControlAction: null }
+				],
+				reading: { kind: 'SPONSOR_DECIDES', because: 'NOT_CONCLUDED_TWICE' }
+			}
+		]);
+		const section = sectionOf(md);
+		expect(section.lines, 'the report’s markdown does not list the round’s asks').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | art_stage_3, failing | — | no | — |`,
+			`| design | ${ROUND} | 2 | none | asm_historian_2, SATISFIED | no | — |`,
+			'',
+			`- design, round ${ROUND}: the Historian did not reach a judgment of the loop twice; the sponsor decides (NOT_CONCLUDED_TWICE).`
+		]);
+		expect([section.after, section.before], 'the section does not stand after the audit of hand acts and before the declared verdicts').toEqual([true, true]);
+		expect(md, 'the report says the run paused (ruling 5: the sponsor decides; the pause is L17c-3’s)').not.toMatch(/paus/i);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 33; ruling 18): one round, its one ask a Historian’s assessment no record names, recommending REQUEST_HUMAN_DECISION with a reason: the report reads the round as the sponsor’s case, the Historian’s request: it names the act and that a reason was given, and never quotes the reason — in its JSON and in its markdown', () => {
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian('asm_historian_1', 'REJECTED', { action: 'REQUEST_HUMAN_DECISION', reason: REASON });
+		});
+		const { json, md } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report’s JSON names no round’s asks').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [
+					{
+						record: null,
+						assessment: { id: 'asm_historian_1', state: 'REJECTED' },
+						concluded: false,
+						recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reasonGiven: true }
+					}
+				],
+				reading: { kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+			}
+		]);
+		const section = sectionOf(md);
+		expect(section.lines, 'the report’s markdown does not list the round’s ask').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | none | asm_historian_1, REJECTED | no | REQUEST_HUMAN_DECISION, with a reason |`,
+			'',
+			`- design, round ${ROUND}: the Historian asks for the sponsor’s decision, with a reason its assessment’s completion holds; the sponsor decides (REQUEST_HUMAN_DECISION).`
+		]);
+		// ⭐ Ruling 18 (the lead's §8.5) — the reason is a model's prose: neither output holds its words (the report's header rule, NOTHING HERE QUOTES CONTENT).
+		expect(
+			{ json: JSON.stringify(json).includes(REASON), md: md.includes(REASON) },
+			'the report quotes the Historian’s reason (ruling 18: it names the act and that a reason was given, never the reason’s words)'
+		).toEqual({ json: false, md: false });
+		expect(md, 'the report says the run paused (ruling 5)').not.toMatch(/paus/i);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 33): a store holding a round’s stage records but no ask of the Historian — no historical-assessment record and no Historian’s assessment — gives a report whose JSON has the golden report’s fields, the field of the asks left out, not emptied, and whose markdown has the sections of the same run holding no stage record, none of them the asks’ section', () => {
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+		});
+		const stageOf = (o: StoredObject) => (o.state.contentReference as { stage?: { part?: unknown; round?: unknown } } | undefined)?.stage;
+		expect(
+			run.store.objects.filter((o) => o.objectType === 'EVIDENCE' && stageOf(o) !== undefined).map((o) => [stageOf(o)?.part, stageOf(o)?.round]),
+			'arrangement: the store does not hold the round’s two stage records'
+		).toEqual([
+			[STAGE_PART.CHAPTER, ROUND],
+			[STAGE_PART.DIAGNOSIS, ROUND]
+		]);
+		const { json, md } = writtenOf(run);
+		// The fields of the golden report (L17c-1's byte-for-byte control above; read, never written): a field written for every run, emptied where there
+		// is no ask, is not among them, whatever its name.
+		const golden = JSON.parse(readFileSync(join(ROOT, 'verif', 'fixtures', 'phase7-report-golden', 'a-run', 'report.json'), 'utf8')) as Record<string, unknown>;
+		// The same run, its design unit rejected by the round's opening verdict, and no stage record: no round the stage records name.
+		const plain = writtenOf(aRunWithRound(() => undefined));
+		const headings = (text: string) => text.split('\n').filter((l) => l.startsWith('## '));
+
+		expect(Object.keys(json), 'the report’s JSON fields are not the golden report’s').toEqual(Object.keys(golden));
+		expect(headings(md), 'the report’s markdown sections are not those of the run holding no stage record').toEqual(headings(plain.md));
+		expect(headings(md), 'the report’s markdown has a section of the asks').not.toContain(HEADING);
+	});
+
+	// ⭐⭐ L17c-2's code round (the lead's §8.4 rulings 15 and 16, and its round 2: each test seen red before the code) — THE READINGS ROUND 1 DID NOT TEST,
+	// in ruling 16's words: a round whose one ask concluded; a round whose one ask did not, asked once more; a request for the sponsor's decision whose
+	// reason is empty once trimmed, as the page's statement trims it, ~~its act cell the action alone~~ its act cell the action and that no reason was given
+	// (ruling 18); and two rounds of one unit, each round's asks its own (ruling 1's bound, read from the store's rows). At `92108bdf` the report core reads
+	// no stage record: it names no round's asks.
+	it('⛔ RED FIRST — L17c-2 (row 33; ruling 16): one round, its one ask recorded and concluded — its historical-assessment record recorded, naming a Historian’s assessment SATISFIED that recommends nothing: the report reads the round as concluded, in its JSON and in its markdown', () => {
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian('asm_historian_1', 'SATISFIED');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_1');
+		});
+		const { json, md } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report’s JSON names no round’s asks').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [
+					{ record: { artifactId: 'art_stage_3', status: 'recorded' }, assessment: { id: 'asm_historian_1', state: 'SATISFIED' }, concluded: true, recommendedControlAction: null }
+				],
+				reading: { kind: 'CONCLUDED' }
+			}
+		]);
+		expect(sectionOf(md).lines, 'the report’s markdown does not read the round as concluded').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | art_stage_3, recorded | asm_historian_1, SATISFIED | yes | — |`,
+			'',
+			`- design, round ${ROUND}: the Historian concluded (CONCLUDED).`
+		]);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 33; rulings 16 and 18): one round, its one ask recorded and INCONCLUSIVE: the report reads it as the Historian asked once more; and one whose ask requests the sponsor’s decision with a reason empty once trimmed: its reading says the Historian gave no reason, and its act cell names the action and that no reason was given', () => {
+		const again = writtenOf(
+			aRunWithRound((w) => {
+				w.record(STAGE_PART.CHAPTER, 'recorded');
+				w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+				w.historian('asm_historian_1', 'INCONCLUSIVE');
+				w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_1');
+			})
+		);
+		expect(again.json.historianAsks, 'the report’s JSON names no round’s asks').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [
+					{ record: { artifactId: 'art_stage_3', status: 'recorded' }, assessment: { id: 'asm_historian_1', state: 'INCONCLUSIVE' }, concluded: false, recommendedControlAction: null }
+				],
+				reading: { kind: 'ASK_HISTORIAN_AGAIN' }
+			}
+		]);
+		expect(sectionOf(again.md).lines, 'the report’s markdown does not read the round as the Historian asked once more').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | art_stage_3, recorded | asm_historian_1, INCONCLUSIVE | no | — |`,
+			'',
+			`- design, round ${ROUND}: the Historian did not conclude; the rule asks it once more (ASK_HISTORIAN_AGAIN).`
+		]);
+
+		/** A reason that is empty once trimmed, as the page's statement trims it (`sponsorDecidesStatement`). */
+		const BLANK = '  ';
+		const unsaid = writtenOf(
+			aRunWithRound((w) => {
+				w.record(STAGE_PART.CHAPTER, 'recorded');
+				w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+				w.historian('asm_historian_1', 'REJECTED', { action: 'REQUEST_HUMAN_DECISION', reason: BLANK });
+				w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_1');
+			})
+		);
+		expect(unsaid.json.historianAsks, 'the report’s JSON does not read the request, and that no reason was given').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [
+					{
+						record: { artifactId: 'art_stage_3', status: 'recorded' },
+						assessment: { id: 'asm_historian_1', state: 'REJECTED' },
+						concluded: true,
+						recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reasonGiven: false }
+					}
+				],
+				reading: { kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+			}
+		]);
+		expect(sectionOf(unsaid.md).lines, 'the report’s markdown does not say the Historian gave no reason, its act cell the action with no reason').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | art_stage_3, recorded | asm_historian_1, REJECTED | yes | REQUEST_HUMAN_DECISION, with no reason |`,
+			'',
+			`- design, round ${ROUND}: the Historian asks for the sponsor’s decision, and gave no reason; the sponsor decides (REQUEST_HUMAN_DECISION).`
+		]);
+		expect(unsaid.md, 'the report says the run paused (ruling 5)').not.toMatch(/paus/i);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 33; ruling 1, its bound read from the store’s rows): two rounds of one unit — the first holding a Historian’s assessment no record names, then a later declared verdict over the unit rejecting it, the second holding one recorded ask: the report lists the two rounds, the first first, each with its own ask alone', () => {
+		const ROUND_2 = 'asm_design_round2';
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian('asm_historian_1', 'SATISFIED');
+			w.round(ROUND_2);
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian('asm_historian_2', 'INCONCLUSIVE');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_2');
+		});
+		const stageOf = (o: StoredObject) => (o.state.contentReference as { stage?: { part?: unknown; round?: unknown } } | undefined)?.stage;
+		expect(
+			run.store.objects.filter((o) => o.objectType === 'EVIDENCE' && stageOf(o) !== undefined).map((o) => [stageOf(o)?.part, stageOf(o)?.round]),
+			'arrangement: the stage records do not name the first round, then the second'
+		).toEqual([
+			[STAGE_PART.CHAPTER, ROUND],
+			[STAGE_PART.DIAGNOSIS, ROUND],
+			[STAGE_PART.CHAPTER, ROUND_2],
+			[STAGE_PART.DIAGNOSIS, ROUND_2],
+			[STAGE_PART.HISTORIAN, ROUND_2]
+		]);
+		const { json, md } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report does not list each round with its own ask alone, the first round first').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [{ record: null, assessment: { id: 'asm_historian_1', state: 'SATISFIED' }, concluded: false, recommendedControlAction: null }],
+				reading: { kind: 'ASK_HISTORIAN_AGAIN' }
+			},
+			{
+				unit: 'design',
+				round: ROUND_2,
+				asks: [
+					{ record: { artifactId: 'art_stage_5', status: 'recorded' }, assessment: { id: 'asm_historian_2', state: 'INCONCLUSIVE' }, concluded: false, recommendedControlAction: null }
+				],
+				reading: { kind: 'ASK_HISTORIAN_AGAIN' }
+			}
+		]);
+		expect.soft(sectionOf(md).lines, 'the report’s markdown does not list each round’s own ask, the first round first').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | none | asm_historian_1, SATISFIED | no | — |`,
+			`| design | ${ROUND_2} | 1 | art_stage_5, recorded | asm_historian_2, INCONCLUSIVE | no | — |`,
+			'',
+			`- design, round ${ROUND}: the Historian did not conclude; the rule asks it once more (ASK_HISTORIAN_AGAIN).`,
+			`- design, round ${ROUND_2}: the Historian did not conclude; the rule asks it once more (ASK_HISTORIAN_AGAIN).`
+		]);
+	});
+
+	// ⭐ L17c-2's round 2d (the lead's §8.7) — it pins ruling 1's "over that unit" in the window's upper bound, and the mutation round's mutant of `nextRound`'s filter shows its red.
+	it('⭑ CONTROL — L17c-2 (row 33; ruling 1, its second bound over that unit): design’s round, then a round over the implementation unit opening, then a Historian’s assessment over design that no record names: the report reads that assessment as an ask of design’s round, the later round over another unit bounding no window of design’s, and lists the implementation unit’s round with its own ask alone — in its JSON and in its markdown', () => {
+		const OTHER_ROUND = 'asm_implementation_round1';
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.round(OTHER_ROUND, 'implementation');
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian('asm_historian_1', 'SATISFIED', undefined, 'design');
+			w.historian('asm_historian_2', 'SATISFIED', undefined, 'implementation');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_2');
+		});
+		const stageOf = (o: StoredObject) => (o.state.contentReference as { stage?: { part?: unknown; round?: unknown; unitId?: unknown } } | undefined)?.stage;
+		expect(
+			run.store.objects.filter((o) => o.objectType === 'EVIDENCE' && stageOf(o) !== undefined).map((o) => [stageOf(o)?.part, stageOf(o)?.round, stageOf(o)?.unitId]),
+			'arrangement: the stage records do not name design’s round, then the implementation unit’s'
+		).toEqual([
+			[STAGE_PART.CHAPTER, ROUND, 'pwu_design'],
+			[STAGE_PART.DIAGNOSIS, ROUND, 'pwu_design'],
+			[STAGE_PART.CHAPTER, OTHER_ROUND, 'pwu_implementation'],
+			[STAGE_PART.DIAGNOSIS, OTHER_ROUND, 'pwu_implementation'],
+			[STAGE_PART.HISTORIAN, OTHER_ROUND, 'pwu_implementation']
+		]);
+		expect(
+			run.store.events
+				.filter((e) => e.eventType === 'AssuranceAssessmentCompleted' && [ROUND, OTHER_ROUND, 'asm_historian_1', 'asm_historian_2'].includes(e.aggregateId))
+				.sort((a, b) => a.sequence - b.sequence)
+				.map((e) => [e.aggregateId, e.payload.subjectObjectIds]),
+			'arrangement: the log does not complete design’s opening verdict, then the implementation round’s, then the Historian’s assessment over design, then the one over the implementation unit'
+		).toEqual([
+			[ROUND, ['pwu_design']],
+			[OTHER_ROUND, ['pwu_implementation']],
+			['asm_historian_1', ['pwu_design']],
+			['asm_historian_2', ['pwu_implementation']]
+		]);
+		const { json, md } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report does not read the assessment over design as an ask of design’s round, and the implementation unit’s round with its own ask alone').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [{ record: null, assessment: { id: 'asm_historian_1', state: 'SATISFIED' }, concluded: false, recommendedControlAction: null }],
+				reading: { kind: 'ASK_HISTORIAN_AGAIN' }
+			},
+			{
+				unit: 'implementation',
+				round: OTHER_ROUND,
+				asks: [
+					{ record: { artifactId: 'art_stage_5', status: 'recorded' }, assessment: { id: 'asm_historian_2', state: 'SATISFIED' }, concluded: true, recommendedControlAction: null }
+				],
+				reading: { kind: 'CONCLUDED' }
+			}
+		]);
+		expect(sectionOf(md).lines, 'the report’s markdown does not agree: design’s round with the ask no record names, then the implementation unit’s with its own').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | none | asm_historian_1, SATISFIED | no | — |`,
+			`| implementation | ${OTHER_ROUND} | 1 | art_stage_5, recorded | asm_historian_2, SATISFIED | yes | — |`,
+			'',
+			`- design, round ${ROUND}: the Historian did not conclude; the rule asks it once more (ASK_HISTORIAN_AGAIN).`,
+			`- implementation, round ${OTHER_ROUND}: the Historian concluded (CONCLUDED).`
+		]);
+	});
+
+	// ⭐ L17c-2's round 2d, amendment a (its brief's §6) — it pins ruling 2's log order where the ask with no record comes first, and the mutation round's mutant of the sort in `historianAsksOfRows` shows its red.
+	it('⭑ CONTROL — L17c-2 (row 33; ruling 2, the log order): one round, its first ask a Historian’s assessment no record names, recommending REQUEST_HUMAN_DECISION, and its second, later in the log, recorded — its record recorded, its assessment SATISFIED, recommending nothing: the report lists the ask with no record first and the recorded ask second, and reads the round by its latest ask, as concluded — in its JSON and in its markdown', () => {
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian('asm_historian_1', 'REJECTED', { action: 'REQUEST_HUMAN_DECISION', reason: REASON });
+			w.historian('asm_historian_2', 'SATISFIED');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_2');
+		});
+		const { json, md } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report does not list the ask with no record first and the recorded ask second, the round read by its latest ask as concluded').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [
+					{ record: null, assessment: { id: 'asm_historian_1', state: 'REJECTED' }, concluded: false, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reasonGiven: true } },
+					{ record: { artifactId: 'art_stage_3', status: 'recorded' }, assessment: { id: 'asm_historian_2', state: 'SATISFIED' }, concluded: true, recommendedControlAction: null }
+				],
+				reading: { kind: 'CONCLUDED' }
+			}
+		]);
+		expect(sectionOf(md).lines, 'the report’s markdown does not agree: the ask with no record first, the recorded ask second, the round concluded').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | none | asm_historian_1, REJECTED | no | REQUEST_HUMAN_DECISION, with a reason |`,
+			`| design | ${ROUND} | 2 | art_stage_3, recorded | asm_historian_2, SATISFIED | yes | — |`,
+			'',
+			`- design, round ${ROUND}: the Historian concluded (CONCLUDED).`
+		]);
+	});
+
+	// ⭐ L17c-2's round 3, step 1, amendment a (the lead's ruling in `l17c-facts.md` §8.9) — a pin, green at once: it pins that the reading line says whether the LATEST ask gave a reason (`askReadingLine`'s `round.asks.at(-1)`, `run-report-core.ts` 5468), and the mutation round's mutant of that line shows its red.
+	it('⭑ CONTROL — L17c-2 (row 33; rulings 16 and 18, the latest ask): one round whose first ask, recorded and INCONCLUSIVE, recommends nothing and whose latest, recorded, requests the sponsor’s decision with a reason; and one whose first ask recommends RESHAPE_PWU with a reason and whose latest requests the sponsor’s decision with a reason of spaces alone: each round reads as the Historian’s request, and its reading line says whether the LATEST ask gave a reason', () => {
+		/** One round of the design unit — its chapter's and its diagnosis's records, then two asks, each recorded: its assessment, then its record naming it. */
+		const twoAsks = (first: { readonly action: string; readonly reason: string } | undefined, latest: { readonly action: string; readonly reason: string }) =>
+			writtenOf(
+				aRunWithRound((w) => {
+					w.record(STAGE_PART.CHAPTER, 'recorded');
+					w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+					w.historian('asm_historian_1', 'INCONCLUSIVE', first);
+					w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_1');
+					w.historian('asm_historian_2', 'REJECTED', latest);
+					w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_2');
+				})
+			);
+		const readingsOf = (json: Record<string, unknown>) => (json.historianAsks as readonly { readonly reading: unknown }[] | undefined)?.map((r) => r.reading);
+
+		const given = twoAsks(undefined, { action: 'REQUEST_HUMAN_DECISION', reason: REASON });
+		expect.soft(readingsOf(given.json), 'the report’s JSON does not read the round as the Historian’s request, its latest ask, the first having recommended nothing').toEqual([
+			{ kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+		]);
+		expect.soft(sectionOf(given.md).lines.at(-1), 'the reading line does not say the latest ask gave a reason, the first having recommended nothing').toBe(
+			`- design, round ${ROUND}: the Historian asks for the sponsor’s decision, with a reason its assessment’s completion holds; the sponsor decides (REQUEST_HUMAN_DECISION).`
+		);
+
+		const none = twoAsks({ action: 'RESHAPE_PWU', reason: REASON }, { action: 'REQUEST_HUMAN_DECISION', reason: '   ' });
+		expect.soft(readingsOf(none.json), 'the report’s JSON does not read the round as the Historian’s request, its latest ask, the first having recommended RESHAPE_PWU').toEqual([
+			{ kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+		]);
+		expect.soft(sectionOf(none.md).lines.at(-1), 'the reading line does not say the latest ask gave no reason, the first having given one').toBe(
+			`- design, round ${ROUND}: the Historian asks for the sponsor’s decision, and gave no reason; the sponsor decides (REQUEST_HUMAN_DECISION).`
+		);
+	});
+
+	// ⭐ L17c-2's round 3, step 1, amendment a (the lead's ruling in `l17c-facts.md` §8.9) — a pin, green at once: it pins ruling 1's "any later round" as the window's upper bound, the EARLIEST later round over the unit (`unrecordedOf`'s `nextRound`, the module's line 177), and the mutation round's mutant of that line shows its red.
+	it('⭑ CONTROL — L17c-2 (row 33; ruling 1, its bound the earliest later round): three rounds of one unit — the first holding one recorded ask, its record failing and naming no assessment, the second a Historian’s assessment no record names, the third one recorded ask: the report lists the three rounds in that order, each with its own ask alone, the second round bounding the first’s window', () => {
+		const ROUND_2 = 'asm_design_round2';
+		const ROUND_3 = 'asm_design_round3';
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.HISTORIAN, 'failing');
+			w.round(ROUND_2);
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.historian('asm_historian_2', 'INCONCLUSIVE');
+			w.round(ROUND_3);
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.historian('asm_historian_3', 'SATISFIED');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_3');
+		});
+		const stageOf = (o: StoredObject) => (o.state.contentReference as { stage?: { part?: unknown; round?: unknown } } | undefined)?.stage;
+		expect(
+			run.store.objects.filter((o) => o.objectType === 'EVIDENCE' && stageOf(o) !== undefined).map((o) => [stageOf(o)?.part, stageOf(o)?.round]),
+			'arrangement: the stage records do not name the first round, then the second, then the third'
+		).toEqual([
+			[STAGE_PART.CHAPTER, ROUND],
+			[STAGE_PART.HISTORIAN, ROUND],
+			[STAGE_PART.CHAPTER, ROUND_2],
+			[STAGE_PART.CHAPTER, ROUND_3],
+			[STAGE_PART.HISTORIAN, ROUND_3]
+		]);
+		const { json } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report does not list the three rounds in order, each with its own ask alone: the second round does not bound the first’s window').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [{ record: { artifactId: 'art_stage_2', status: 'failing' }, assessment: null, concluded: false, recommendedControlAction: null }],
+				reading: { kind: 'ASK_HISTORIAN_AGAIN' }
+			},
+			{
+				unit: 'design',
+				round: ROUND_2,
+				asks: [{ record: null, assessment: { id: 'asm_historian_2', state: 'INCONCLUSIVE' }, concluded: false, recommendedControlAction: null }],
+				reading: { kind: 'ASK_HISTORIAN_AGAIN' }
+			},
+			{
+				unit: 'design',
+				round: ROUND_3,
+				asks: [
+					{ record: { artifactId: 'art_stage_5', status: 'recorded' }, assessment: { id: 'asm_historian_3', state: 'SATISFIED' }, concluded: true, recommendedControlAction: null }
+				],
+				reading: { kind: 'CONCLUDED' }
+			}
+		]);
+	});
+
+	// ⭐ L17c-2's round 3, step 1, amendment a (the lead's ruling in `l17c-facts.md` §8.9) — a pin, green at once: it pins that a round whose opening verdict the log does not complete has no ask with no record, as the reader's own comment states (`unrecordedOf`'s `if (opening === undefined) return [];`, the module's line 170), and the mutation round's mutant of that line shows its red.
+	it('⭑ CONTROL — L17c-2 (row 33; ruling 1, a round the log does not complete): one round whose opening verdict the log requests and never completes, its one ask recorded, its record failing and naming no assessment, then a Historian’s assessment no record names: the report lists the round with its recorded ask alone, read as the Historian asked once more', () => {
+		const written = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.HISTORIAN, 'failing');
+			w.historian('asm_historian_2', 'SATISFIED');
+		});
+		// The round's opening verdict: its object and its request kept, its completion left out of the log.
+		const run = { ...written, store: { ...written.store, events: written.store.events.filter((e) => !(e.eventType === 'AssuranceAssessmentCompleted' && e.aggregateId === ROUND)) } };
+		const completed = (id: string) => run.store.events.some((e) => e.eventType === 'AssuranceAssessmentCompleted' && e.aggregateId === id);
+		expect(
+			{
+				object: run.store.objects.some((o) => o.id === ROUND),
+				requested: run.store.events.some((e) => e.eventType === 'AssuranceAssessmentRequested' && e.aggregateId === ROUND),
+				completed: completed(ROUND),
+				historian: completed('asm_historian_2')
+			},
+			'arrangement: the store does not hold the round’s opening verdict and its request with no completion, and the Historian’s completion'
+		).toEqual({ object: true, requested: true, completed: false, historian: true });
+		const { json } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report does not list the round with its recorded ask alone, read as the Historian asked once more').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [{ record: { artifactId: 'art_stage_2', status: 'failing' }, assessment: null, concluded: false, recommendedControlAction: null }],
+				reading: { kind: 'ASK_HISTORIAN_AGAIN' }
+			}
+		]);
+	});
+
+	// ⭐ L17c-2's round 3, step 1, amendment b (the lead's ruling 1 in `l17c-facts.md` §8.10) — a pin, green at once: it pins that a recorded ask stands at its record's evidence's FIRST event (ruling 2; `firstSeenAt`'s `!at.has(e.aggregateId)`, the module's line 79) where the page's Admit act has given that evidence a later event, and the mutation round's mutant of that line shows its red.
+	// ⭑ THE ADMISSION, AS THE ENGINE WRITES IT. The page's `admitEvidence` (`apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts` 4040 to 4069) sends `AdmitEvidence` to the EVIDENCE object; the kernel's `admitEvidence`
+	// (`packages/rph-application/src/handlers/assurance.ts` 534 to 579) advances it by `advanceStatus` (`packages/rph-application/src/handlers/kit.ts` 692 to 840): one event, `EvidenceAdmitted`, its aggregate type `EVIDENCE` and its
+	// aggregate id the evidence's (`kit.ts` 824 to 830), its payload `{ evidenceId, status: 'ADMISSIBLE', admissibilityAssessmentId, admittedScope, admittedClaimIds }` (`assurance.ts` 548 to 554; `EvidenceAdmittedPayloadSchema`,
+	// `packages/rph-contracts/src/messages.ts` 1307 to 1313), the last three as the page's command gives them (`+page.server.ts` 4051 to 4066: the unit's open assessment, `pendingAssessmentFor`; the evidence's own scope; no claims);
+	// and the object's `status`, with the `lifecycleStatus` it mirrors, `ADMISSIBLE` (`kit.ts` 819 to 823). The archive's row of the event is its global sequence, the envelope's event type, aggregate type, aggregate id, command id
+	// and correlation id, and its payload (`scripts/phase7/run-report.ts` 134 to 151); the object's first sequence stays its proposal's (122 to 131).
+	// ⭑ THE OPEN ASSESSMENT IT IS ADMITTED UNDER, AS THE ENGINE WRITES IT (amendment c, `build/l17c2-r3s1/amend-c.md` §1; the lead's ruling 4 in `l17c-facts.md` §8.11). The page admits evidence only under an open
+	// assessment of its unit (`pendingAssessmentFor`, `+page.server.ts` 1015 to 1025: an ASSURANCE_ASSESSMENT whose subjects include the unit, EVIDENCE_PENDING, READY or ASSESSING), and its Propose act opens one where
+	// none is (4010 to 4014) by `openAssessmentFor` (1034 to 1060): `RequestAssuranceAssessment` to an ASSURANCE_ASSESSMENT aggregate of its own, over the unit at its semantic version 1, under the demo policy
+	// (`DEMO_POLICY_ID` and `DEMO_POLICY_VERSION`, `apps/rph-demo/src/lib/server/assurance/demo-policy.ts` 24 and 25), naming no claims. The kernel's `requestAssuranceAssessment` (`assurance.ts` 1251 to 1481) creates it
+	// by `createObject` (`kit.ts` 600 to 679): its state the envelope `newEnvelope` builds (`kit.ts` 563 to 597), its actor the principal the bus stamps (`packages/rph-application/src/command-bus.ts` 389 to 401; the
+	// standalone session's, `apps/rph-demo/src/lib/server/identity.ts` 68 to 80), then the assessment's own fields (`assurance.ts` 1423 to 1440), landing READY and requiring no evidence, as the demo policy's one
+	// evidence requirement demands no instance (`demo-policy.ts` 154 to 174; `assurance.ts` 1372 to 1419); and its one command writes two events on that aggregate, `AssuranceAssessmentRequested` and then
+	// `AssuranceEvidenceRequired`, their payloads `assurance.ts` 1459 to 1479 (`kit.ts` 651 to 666). This store holds that assessment, requested after the second ask's completion and before the admission, and never
+	// completed, and the admission names it. The report reads a round's asks from its stage records and the log's completions (`assurance-stage-rows.ts`, `stageRecordsOf`, `completionsIn` and `unrecordedOf`), and an
+	// assessment's state only for an ask's; no record names this one and the log never completes it, so it is no ask.
+	it('⭑ CONTROL — L17c-2 (row 33; ruling 2, a recorded ask at its evidence’s FIRST event): one round, its first ask recorded — a Historian’s assessment INCONCLUSIVE, recommending nothing, then its record, recorded — and its second a Historian’s assessment no record names, REJECTED, requesting the sponsor’s decision with a reason; the first ask’s evidence then admitted, the log’s last event: the report keeps the recorded ask first and reads the round as the Historian’s request — in its JSON and in its markdown', () => {
+		let recordedArtifact = '';
+		const written = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.historian('asm_historian_1', 'INCONCLUSIVE');
+			recordedArtifact = w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_historian_1');
+			w.historian('asm_historian_2', 'REJECTED', { action: 'REQUEST_HUMAN_DECISION', reason: REASON });
+		});
+		const evidence = written.store.objects.find(
+			(o) => o.objectType === 'EVIDENCE' && (o.state.contentReference as { artifactId?: unknown } | undefined)?.artifactId === recordedArtifact
+		)!;
+		// ⭐ Amendment c — the unit's open assessment (see above): the object as the kernel holds it, and its command's two events, requested after the second ask's completion; its
+		// times the command's, the fixture's one stamp.
+		const OPEN = 'asm_design_open';
+		const requestAt = Math.max(...written.store.events.map((e) => e.sequence)) + 1;
+		const operator = { actorId: 'local-professional', actorType: 'HUMAN', displayName: 'Workbench User', executionInstanceId: 'jpwb-workbench-session' };
+		const openAssessment: StoredObject = {
+			id: OPEN,
+			objectType: 'ASSURANCE_ASSESSMENT',
+			state: {
+				id: OPEN,
+				objectType: 'ASSURANCE_ASSESSMENT',
+				schemaVersion: 1,
+				semanticVersion: 1,
+				revision: 0,
+				lifecycleStatus: 'READY',
+				createdAt: '2026-12-09T12:00:00.000Z',
+				createdBy: operator,
+				updatedAt: '2026-12-09T12:00:00.000Z',
+				updatedBy: operator,
+				provenance: { originType: 'USER_INPUT', sourceObjectIds: ['pwu_design'], sourceEventIds: [] },
+				tags: [],
+				extensions: [],
+				assurancePolicyId: DEMO_POLICY_ID,
+				policyVersion: '1.0.0',
+				policySemanticVersion: 1,
+				subjectObjectIds: ['pwu_design'],
+				subjectSemanticVersions: { pwu_design: 1 },
+				claimIds: [],
+				evidenceConsideredIds: [],
+				rejectedEvidence: [],
+				observationIds: [],
+				assessmentState: 'READY',
+				residualUncertainty: [],
+				recommendedControlActions: []
+			},
+			firstSequence: requestAt
+		};
+		const onTheAssessment = (sequence: number, eventType: string, payload: Record<string, unknown>): StoredEvent => ({
+			sequence,
+			eventType,
+			aggregateType: 'ASSURANCE_ASSESSMENT',
+			aggregateId: OPEN,
+			commandId: `ui-${requestAt}`,
+			correlationId: null,
+			payload
+		});
+		const request = [
+			onTheAssessment(requestAt, 'AssuranceAssessmentRequested', {
+				assessmentId: OPEN,
+				assurancePolicyId: DEMO_POLICY_ID,
+				policySemanticVersion: 1,
+				subjectObjectIds: ['pwu_design'],
+				subjectSemanticVersions: { pwu_design: 1 },
+				claimIds: []
+			}),
+			onTheAssessment(requestAt + 1, 'AssuranceEvidenceRequired', { assessmentId: OPEN, assurancePolicyId: DEMO_POLICY_ID, requiredEvidenceIds: [] })
+		];
+		// The admission (see above): its event the log's last, and the object as the store holds it after. ⭐ Amendment c — ~~`Math.max(...written.store.events.map((e) => e.sequence)) + 1`~~:
+		// after the request's two events.
+		const sequence = requestAt + 2;
+		const admission: StoredEvent = {
+			sequence,
+			eventType: 'EvidenceAdmitted',
+			aggregateType: 'EVIDENCE',
+			aggregateId: evidence.id,
+			commandId: `ui-${sequence}`,
+			correlationId: null,
+			payload: {
+				evidenceId: evidence.id,
+				status: 'ADMISSIBLE',
+				// ⭐ Amendment c — ~~`'asm_design_open'`~~: the open assessment's id, an assessment the store now holds.
+				admissibilityAssessmentId: OPEN,
+				admittedScope: typeof evidence.state.scope === 'string' ? evidence.state.scope : '',
+				admittedClaimIds: []
+			}
+		};
+		const run = {
+			...written,
+			store: {
+				...written.store,
+				// ⭐ Amendment c — and the open assessment, its request's two events before the admission.
+				objects: [...written.store.objects.map((o) => (o.id === evidence.id ? { ...o, state: { ...o.state, status: 'ADMISSIBLE', lifecycleStatus: 'ADMISSIBLE' } } : o)), openAssessment],
+				events: [...written.store.events, ...request, admission]
+			}
+		};
+		const sequencesOf = (eventType: string, id: string) => run.store.events.filter((e) => e.eventType === eventType && e.aggregateId === id).map((e) => e.sequence);
+		const [proposed] = sequencesOf('EvidenceProposed', evidence.id);
+		const [completed] = sequencesOf('AssuranceAssessmentCompleted', 'asm_historian_2');
+		const [admitted] = sequencesOf('EvidenceAdmitted', evidence.id);
+		// ⭐ Amendment c — the assessment the store's admission names, as the store holds it.
+		const named = run.store.events.find((e) => e.eventType === 'EvidenceAdmitted' && e.aggregateId === evidence.id)?.payload.admissibilityAssessmentId;
+		const under = typeof named === 'string' ? named : '';
+		const held = run.store.objects.find((o) => o.objectType === 'ASSURANCE_ASSESSMENT' && o.id === under);
+		const [requested] = sequencesOf('AssuranceAssessmentRequested', under);
+		expect(
+			{
+				events: run.store.events.filter((e) => e.aggregateId === evidence.id).map((e) => e.eventType),
+				proposedBeforeTheSecondAsk: proposed !== undefined && completed !== undefined && proposed < completed,
+				admittedAfterIt: completed !== undefined && admitted !== undefined && admitted > completed,
+				admittedLast: admitted === Math.max(...run.store.events.map((e) => e.sequence)),
+				status: run.store.objects.find((o) => o.id === evidence.id)?.state.status,
+				assessmentHeld: held !== undefined,
+				assessmentOverTheUnit: (held?.state.subjectObjectIds as readonly unknown[] | undefined)?.includes('pwu_design') === true,
+				assessmentRequestedBeforeTheAdmission: requested !== undefined && admitted !== undefined && requested < admitted,
+				assessmentCompleted: sequencesOf('AssuranceAssessmentCompleted', under).length > 0
+			},
+			'arrangement: the store does not hold the recorded ask’s evidence proposed before the second ask’s completion and admitted after it, the log’s last event, its status ADMISSIBLE; or the assessment its admission names is not one the store holds, over the unit, requested before the admission and not completed'
+		).toEqual({
+			events: ['EvidenceProposed', 'EvidenceAdmitted'],
+			proposedBeforeTheSecondAsk: true,
+			admittedAfterIt: true,
+			admittedLast: true,
+			status: 'ADMISSIBLE',
+			assessmentHeld: true,
+			assessmentOverTheUnit: true,
+			assessmentRequestedBeforeTheAdmission: true,
+			assessmentCompleted: false
+		});
+		const { json, md } = writtenOf(run);
+
+		expect(json.historianAsks, 'the report does not keep the recorded ask first, at its evidence’s proposal, the round read as the Historian’s request').toEqual([
+			{
+				unit: 'design',
+				round: ROUND,
+				asks: [
+					{ record: { artifactId: 'art_stage_2', status: 'recorded' }, assessment: { id: 'asm_historian_1', state: 'INCONCLUSIVE' }, concluded: false, recommendedControlAction: null },
+					{ record: null, assessment: { id: 'asm_historian_2', state: 'REJECTED' }, concluded: false, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reasonGiven: true } }
+				],
+				reading: { kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+			}
+		]);
+		expect(sectionOf(md).lines, 'the report’s markdown does not agree: the recorded ask first, the ask with no record second, the round read as the Historian’s request').toEqual([
+			HEADING,
+			'',
+			...TABLE_HEAD,
+			`| design | ${ROUND} | 1 | art_stage_2, recorded | asm_historian_1, INCONCLUSIVE | no | — |`,
+			`| design | ${ROUND} | 2 | none | asm_historian_2, REJECTED | no | REQUEST_HUMAN_DECISION, with a reason |`,
+			'',
+			`- design, round ${ROUND}: the Historian asks for the sponsor’s decision, with a reason its assessment’s completion holds; the sponsor decides (REQUEST_HUMAN_DECISION).`
+		]);
 	});
 });

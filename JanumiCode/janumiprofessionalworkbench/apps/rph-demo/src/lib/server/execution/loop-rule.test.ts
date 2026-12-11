@@ -12,7 +12,10 @@
 //     failing or not run, the person's choice — the re-run beside every candidate.
 import { describe, expect, it } from 'vitest';
 // ⭐ L17b7 (D96) — ~~`import { wayBackChoice, type RoundReading } from './loop-rule.js';`~~: and the way back on no action, and its case's words.
-import { noActionCaseWords, wayBackChoice, wayBackIfNoAction, type RoundReading } from './loop-rule.js';
+// ⭐ L17c-2 (row 3) — ~~`import { noActionCaseWords, wayBackChoice, wayBackIfNoAction, type RoundReading } from './loop-rule.js';`~~: and the sponsor's statement.
+import { noActionCaseWords, sponsorDecidesStatement, wayBackChoice, wayBackIfNoAction, type RoundReading } from './loop-rule.js';
+// ⭐ L17c-2 (the lead's §8.6 ruling 19, §8.7) — and whether the Historian gave a reason, from the one module that decides it.
+import { historianReasonOf } from '../assurance/assurance-stage-rows.js';
 
 const SOURCE = { id: 'pwu_source', title: 'Source Construction' };
 const TESTS = { id: 'pwu_tests', title: 'Unit Test Suite' };
@@ -211,6 +214,107 @@ describe('⭐⭐ L17b7 (D96) — the way back a concluded answer recommending no
 			);
 		expect.soft(noActionCaseWords({ kind: 'PERSON_CHOOSES', rerunInPlace: false, candidates: [] }), 'a person’s choice, none offered').toBe(
 			'no way back follows from the diagnosis and the round offers none, so a person then decides what happens next'
+		);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 (`REG-F-677`'s package) — row 3 (design D73 amended 2026-12-08, its line 1415; the lead's §8.3 ruling 4; the third
+// sponsor's case is `REG-F-674`'s) — THE MISSING STEP-BACK NAMED IN EVERY SPONSOR'S CASE. Where the round's reading says the step-back a recurrence brings
+// has no record in the round (`stepBackNotRecorded`), the sponsor's statement names it whichever case the choice shows: the third case's own first sentence,
+// one constant, set after the case's own words and before "No way back is offered: the sponsor decides." At `92108bdf` the choice returns at the Historian's
+// two cases before it reads the missing step-back (`wayBackChoice`, `loop-rule.ts` 93 to 97, then 98), and the statement holds the Historian's case alone
+// (`sponsorDecidesStatement`, 222 to 225). ⭑ The choice's order is unchanged (the CONTROL above, of the Historian's own cases standing before the
+// step-back's); the third case's words stay byte for byte, and so do the other two cases' where no step-back is missing. ⭑ Each statement is taken as the
+// page takes it: the choice from `wayBackChoice` over the reading, then `sponsorDecidesStatement`; each asserted whole.
+describe('⭐⭐ L17c-2 (row 3; D73 amended; the lead’s §8.3 ruling 4) — the missing step-back named in every sponsor’s case', () => {
+	/** The third case's own first sentence (`sponsorDecidesStatement`, `loop-rule.ts` 221), the lead's ruling 4's constant. */
+	const STEP_BACK_MISSING = 'The Historian found a known failure coming back, and the step-back it brings has no record in this round.';
+	const REASON = 'the same failure comes back round on round';
+	const REQUESTED = { concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON } } as const;
+	const REQUESTED_NO_REASON = { concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: '' } } as const;
+	const UNCONCLUDED = { concluded: false, recommendedControlAction: null } as const;
+	/** The sponsor's statement as the page takes it: the choice from `wayBackChoice` over `reading`, then `sponsorDecidesStatement`; any other choice said so. */
+	const statementOf = (reading: RoundReading): string => {
+		const choice = wayBackChoice(reading);
+		return choice.kind === 'SPONSOR_DECIDES' ? sponsorDecidesStatement({ reading, choice }) : `(no sponsor’s case: the choice is ${choice.kind})`;
+	};
+
+	it('⛔ RED FIRST — L17c-2 (row 3): the Historian’s latest ask requesting the sponsor’s decision and the step-back with no record in the round: the statement holds the Historian’s request and its reason, then the missing step-back named, then that no way back is offered', () => {
+		expect(statementOf(round({ historianAsks: [REQUESTED], stepBackNotRecorded: true })), 'the request, with its reason').toBe(
+			'The Historian asks for the sponsor’s decision: “the same failure comes back round on round”. The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the sponsor decides.'
+		);
+		expect.soft(statementOf(round({ historianAsks: [REQUESTED_NO_REASON], stepBackNotRecorded: true })), 'the request, with no reason').toBe(
+			'The Historian asks for the sponsor’s decision, and gave no reason. The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the sponsor decides.'
+		);
+	});
+
+	it('⛔ RED FIRST — L17c-2 (row 3): two asks of the Historian that did not conclude and the step-back with no record in the round: the statement holds that case’s words, then the missing step-back named, then that no way back is offered', () => {
+		expect(statementOf(round({ historianAsks: [UNCONCLUDED, UNCONCLUDED], stepBackNotRecorded: true }))).toBe(
+			'The Historian did not reach a judgment of the loop twice: asked once, and asked once more. The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the sponsor decides.'
+		);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 3): the third sponsor’s case, the step-back with no record after a concluded ask, says it byte for byte as before, the missing step-back named once', () => {
+		const said = statementOf(round({ stepBackNotRecorded: true }));
+		expect(said).toBe('The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the sponsor decides.');
+		expect.soft(said.split(STEP_BACK_MISSING).length - 1, 'the missing step-back is not named once').toBe(1);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 3): with no step-back missing, the Historian’s request, with its reason or with none, and its two asks that did not conclude are each said byte for byte as before', () => {
+		expect.soft(statementOf(round({ historianAsks: [REQUESTED] })), 'the request, with its reason').toBe(
+			'The Historian asks for the sponsor’s decision: “the same failure comes back round on round”. No way back is offered: the sponsor decides.'
+		);
+		expect.soft(statementOf(round({ historianAsks: [REQUESTED_NO_REASON] })), 'the request, with no reason').toBe(
+			'The Historian asks for the sponsor’s decision, and gave no reason. No way back is offered: the sponsor decides.'
+		);
+		expect.soft(statementOf(round({ historianAsks: [UNCONCLUDED, UNCONCLUDED] })), 'two asks that did not conclude').toBe(
+			'The Historian did not reach a judgment of the loop twice: asked once, and asked once more. No way back is offered: the sponsor decides.'
+		);
+	});
+
+	// ⭐ L17c-2 (the lead's §8.6 ruling 19) — it pins the page's present behaviour, and the mutation round's mutant of `historianReasonOf` shows its red.
+	it('⭑ CONTROL — L17c-2 (ruling 19): a request for the sponsor’s decision whose reason is spaces alone is said as one that gave no reason, with and without the step-back missing, byte for byte as before', () => {
+		const REQUESTED_SPACES = { concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: '   ' } } as const;
+		expect.soft(statementOf(round({ historianAsks: [REQUESTED_SPACES] })), 'the request, its reason spaces alone').toBe(
+			'The Historian asks for the sponsor’s decision, and gave no reason. No way back is offered: the sponsor decides.'
+		);
+		expect.soft(statementOf(round({ historianAsks: [REQUESTED_SPACES], stepBackNotRecorded: true })), 'the request, its reason spaces alone, the step-back missing').toBe(
+			'The Historian asks for the sponsor’s decision, and gave no reason. The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the sponsor decides.'
+		);
+	});
+
+	// ⭐ L17c-2 (the lead's §8.7, round 2d) — it pins the function's contract, and the mutation round's mutant of its no-act branch shows its red.
+	it('⭑ CONTROL — L17c-2 (ruling 19): whether the Historian gave a reason, by the one definition — null where there is no act, null or undefined, and where the reason is empty or spaces alone; and the reason trimmed where it holds words', () => {
+		expect(
+			[historianReasonOf(null), historianReasonOf(undefined), historianReasonOf({ reason: '' }), historianReasonOf({ reason: '   ' }), historianReasonOf({ reason: `  ${REASON}  ` })],
+			'the one definition does not give null for no act, null or undefined, nor for a reason empty or of spaces alone, and the reason trimmed for one with spaces around it'
+		).toEqual([null, null, null, null, REASON]);
+	});
+
+	// ⭐ L17c-2's round 3, step 1, amendment c (the lead's ruling 3 in `l17c-facts.md` §8.11; `build/l17c2-r3s1/amend-c.md` §3) — a pin, green at once: it pins that the sponsor's
+	// statement quotes the reason of the round's LATEST ask (`sponsorDecidesStatement`'s `offer.reading.historianAsks.at(-1)`, `loop-rule.ts` 256; rulings 16, 18 and 19) where an
+	// earlier ask gave a reason of its own, and the mutation round's mutant of that line shows its red. ⭐ L17c-2, Codex's review, L17C2-02 (`l17c-facts.md` §8.13, ruling 2; 2026-12-11) — ~~Every statement test above, and every one in the route test, holds a
+	// round of one ask, whose first ask is its latest.~~: every statement test above, and every one in the route test, that quotes the Historian's request (the sponsor's case REQUEST_HUMAN_DECISION, with a reason or with none) holds a round of one ask, whose first ask is its latest.
+	it('⭑ CONTROL — L17c-2 (row 3; rulings 16, 18 and 19, the latest ask): a round whose first ask did not conclude and recommends RESHAPE_PWU with a reason of its own, and whose latest requests the sponsor’s decision with a reason; and one whose latest requests it with a reason of spaces alone: each is the sponsor’s case, the Historian’s request, and its statement says the LATEST ask’s reason, or that it gave none, byte for byte as for a round of one ask', () => {
+		const FIRST = { concluded: false, recommendedControlAction: { action: 'RESHAPE_PWU', reason: 'Build the reader in parts, each checked against a pipe.' } } as const;
+		const REQUESTED_SPACES = { concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: '   ' } } as const;
+
+		const given = round({ historianAsks: [FIRST, REQUESTED] });
+		expect(wayBackChoice(given), 'arrangement: the round whose latest ask gave a reason is not the sponsor’s case, the Historian’s request').toEqual({
+			kind: 'SPONSOR_DECIDES',
+			because: 'REQUEST_HUMAN_DECISION'
+		});
+		expect.soft(statementOf(given), 'the request, its latest ask’s reason, the first ask having given one of its own').toBe(
+			'The Historian asks for the sponsor’s decision: “the same failure comes back round on round”. No way back is offered: the sponsor decides.'
+		);
+
+		const unsaid = round({ historianAsks: [FIRST, REQUESTED_SPACES] });
+		expect(wayBackChoice(unsaid), 'arrangement: the round whose latest ask gave no reason is not the sponsor’s case, the Historian’s request').toEqual({
+			kind: 'SPONSOR_DECIDES',
+			because: 'REQUEST_HUMAN_DECISION'
+		});
+		expect.soft(statementOf(unsaid), 'the request, its latest ask having given no reason, the first ask having given one').toBe(
+			'The Historian asks for the sponsor’s decision, and gave no reason. No way back is offered: the sponsor decides.'
 		);
 	});
 });
