@@ -93,9 +93,10 @@ set reports S3776 on the same seed.
 
 It ran on S1c's tree before its commits (`92108bdf` with S1c's seven changed files uncommitted; the runner records
 the tree when it writes its record), under SonarLint 6.5.0 (language server 6.5.0.80029, SonarJS 14.6.0.46571, JRE
-21.0.13.1), Node 24.22.3, the committed rule set (sha256 `652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020`)
-and the census (sha256 `f39c0b10ea6c9ee4612013c62f5ce9af717799c33bb7b39c80669f98ed81ed73`), from 2026-12-11T14:51:30Z to
-15:18:07Z, after a throwaway run of the same engine. S1c's commits hold the bytes it read of every file in the scope.
+21.0.13.1), Node 24.22.3, the committed rule set (sha256
+`652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020`) and the census (sha256
+`f39c0b10ea6c9ee4612013c62f5ce9af717799c33bb7b39c80669f98ed81ed73`), from 2026-12-11T14:51:30Z to 15:18:07Z, after a
+throwaway run of the same engine. S1c's commits hold the bytes it read of every file in the scope.
 - 511 files listed. The server analysed 508, each named in its own program lines (413 *"Cache HIT"*, 95
   *"Cache MISS"*), and did not analyse the same 3 as in the dry run, in the same words:
   - `apps/rph-demo/src/app.d.ts`: *"0 files indexed"*
@@ -146,9 +147,12 @@ The 6.4.0 sweep exited 4 and its `run.json` says "incomplete", for one file: the
 server did: it said *"No file to analyze"* of it in both. The runner settles a file on the server's line
 *"Analysis detected ..."* only when that line comes more than 700 ms after it opened the file, and a file the server
 takes no input from sends no other signal. For this 17 MB file the line came about 0.58 s after the open under 6.4.0,
-so the runner waited out its 120 s, and about 0.8 s after it under 6.5.0. Which of the two the runner writes for that
-file is a matter of timing, not of the engine: in S1c's sweep, under 6.5.0 too, the line came about 0.55 s after the
-open, and the runner wrote "timeout" (above). This record reads the server's log for what was analysed, as S1b's does.
+so the runner waited out its 120 s, and more than 0.7 s after it under 6.5.0, where the runner settled on the line
+(1.5 s after it, its rule for that line). The runner logs no open time: after a "timeout" it is 120 s before the
+next file's analysis began, less the few milliseconds the server takes to begin one. Which of the two the runner
+writes for that file is a matter of timing, not of the engine: in S1c's sweep, under 6.5.0 too, the line came about
+0.55 s after the open, and the runner wrote "timeout" (above). This record reads the server's log for what was
+analysed, as S1b's does.
 
 ## Not run
 
