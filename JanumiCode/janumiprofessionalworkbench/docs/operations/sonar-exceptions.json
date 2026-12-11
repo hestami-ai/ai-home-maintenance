@@ -230,7 +230,7 @@
 		]
 	},
 	"markerProof": {
-		"$comment": "V-9 (DESIGN-sonar-configuration-management.md V-9): one directive serves both channels. S1 ran it with the bare directive (2026-11-17); S5 completed it with the full marker form for each family of rule name the 23 refusal sites use, and measured V-10's NOSONAR rule (2026-11-18). Each case's messages are the channels' own, copied from the runs' outputs; S1's and S5's seeds and outputs stayed outside the repository. S1b ran the four engine runs again under SonarLint 6.4.0 (2026-12-03), when the engine moved under the sponsor's ruling of that day, each seed set under 6.3.0 too as its control: every case's engine result held, word for word, and the 6.3.0 runs stay as the records of what that engine did. S1's seeds were lost, so S1b keeps its own, with their hashes, in docs/operations/sonar-engine/6.4.0/.",
+		"$comment": "V-9 (DESIGN-sonar-configuration-management.md V-9): one directive serves both channels. S1 ran it with the bare directive (2026-11-17); S5 completed it with the full marker form for each family of rule name the 23 refusal sites use, and measured V-10's NOSONAR rule (2026-11-18). Each case's messages are the channels' own, copied from the runs' outputs; S1's and S5's seeds and outputs stayed outside the repository. S1b ran the four engine runs again under SonarLint 6.4.0 (2026-12-03), when the engine moved under the sponsor's ruling of that day, each seed set under 6.3.0 too as its control: every case's engine result held, word for word, and the 6.3.0 runs stay as the records of what that engine did. S1's seeds were lost, so S1b keeps its own, with their hashes, in docs/operations/sonar-engine/6.4.0/. S1c ran the four engine runs again under SonarLint 6.5.0 (2026-12-11), when the engine moved under the sponsor's ruling of that day, each seed set under 6.4.0 too as its control: every case's engine result held, word for word, and the earlier runs stay as the records of what their engines did. S1c's runs read the seeds S1b keeps.",
 		"runs": [
 			{
 				"id": "S1-engine-ts",
@@ -397,6 +397,74 @@
 				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
 				"censusSha256": "b092dc59829a2fe4a49dc653a6f191c0c53e59dda5006a041ffb920b98031ccf",
 				"files": 11
+			},
+			{
+				"id": "S1c-engine-ts",
+				"date": "2026-12-11",
+				"package": "S1c",
+				"channel": "engine",
+				"tree": "92108bdfda6c8bdfa9c74cd5aa232a4f4ad53c36, with 21 uncommitted paths (the 19 seeds S1b keeps, the census and the matrix's 6.5.0 rows); this run read S1's TypeScript seeds, as S1b re-created them",
+				"engine": {
+					"extension": "6.5.0",
+					"languageServer": "6.5.0.80029",
+					"sonarjs": "14.6.0.46571",
+					"jre": "21.0.13.1"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "4e0622c56f122dd1914fb53c6ac2a60971e0e7b2c6b6bd62c1f2e5897a429c5d",
+				"files": 6
+			},
+			{
+				"id": "S1c-engine-js",
+				"date": "2026-12-11",
+				"package": "S1c",
+				"channel": "engine",
+				"tree": "92108bdfda6c8bdfa9c74cd5aa232a4f4ad53c36, with 21 uncommitted paths (the 19 seeds S1b keeps, the census and the matrix's 6.5.0 rows); this run read S1's JavaScript seeds, as S1b re-created them",
+				"engine": {
+					"extension": "6.5.0",
+					"languageServer": "6.5.0.80029",
+					"sonarjs": "14.6.0.46571",
+					"jre": "21.0.13.1"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "4e0622c56f122dd1914fb53c6ac2a60971e0e7b2c6b6bd62c1f2e5897a429c5d",
+				"files": 2
+			},
+			{
+				"id": "S1c-engine-e2e",
+				"date": "2026-12-11",
+				"package": "S1c",
+				"channel": "engine",
+				"tree": "92108bdfda6c8bdfa9c74cd5aa232a4f4ad53c36, with 21 uncommitted paths (the 19 seeds S1b keeps, the census and the matrix's 6.5.0 rows); this run read S1's two e2e files",
+				"engine": {
+					"extension": "6.5.0",
+					"languageServer": "6.5.0.80029",
+					"sonarjs": "14.6.0.46571",
+					"jre": "21.0.13.1"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "4e0622c56f122dd1914fb53c6ac2a60971e0e7b2c6b6bd62c1f2e5897a429c5d",
+				"files": 2
+			},
+			{
+				"id": "S1c-engine-v9f",
+				"date": "2026-12-11",
+				"package": "S1c",
+				"channel": "engine",
+				"tree": "92108bdfda6c8bdfa9c74cd5aa232a4f4ad53c36, with 21 uncommitted paths (the 19 seeds S1b keeps, the census and the matrix's 6.5.0 rows); this run read S5's eleven seeds, as S1b keeps them (ten byte for byte, and b-full re-created by S1b)",
+				"engine": {
+					"extension": "6.5.0",
+					"languageServer": "6.5.0.80029",
+					"sonarjs": "14.6.0.46571",
+					"jre": "21.0.13.1"
+				},
+				"node": "24.22.3",
+				"ruleSetSha256": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+				"censusSha256": "4e0622c56f122dd1914fb53c6ac2a60971e0e7b2c6b6bd62c1f2e5897a429c5d",
+				"files": 11
 			}
 		],
 		"cases": [
@@ -412,7 +480,9 @@
 					"S5-engine",
 					"S5-lint",
 					"S1b-engine-ts",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-ts",
+					"S1c-engine-v9f"
 				]
 			},
 			{
@@ -424,7 +494,8 @@
 				"runs": [
 					"S1-engine-ts",
 					"S1-lint",
-					"S1b-engine-ts"
+					"S1b-engine-ts",
+					"S1c-engine-ts"
 				]
 			},
 			{
@@ -436,7 +507,8 @@
 				"runs": [
 					"S5-engine",
 					"S5-lint",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-v9f"
 				]
 			},
 			{
@@ -448,7 +520,8 @@
 				"runs": [
 					"S1-engine-ts",
 					"S1-lint",
-					"S1b-engine-ts"
+					"S1b-engine-ts",
+					"S1c-engine-ts"
 				]
 			},
 			{
@@ -460,7 +533,8 @@
 				"runs": [
 					"S1-engine-ts",
 					"S1-lint",
-					"S1b-engine-ts"
+					"S1b-engine-ts",
+					"S1c-engine-ts"
 				]
 			},
 			{
@@ -472,7 +546,8 @@
 				"runs": [
 					"S5-engine",
 					"S5-lint",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-v9f"
 				]
 			},
 			{
@@ -484,7 +559,8 @@
 				"runs": [
 					"S5-engine",
 					"S5-lint",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-v9f"
 				]
 			},
 			{
@@ -496,7 +572,8 @@
 				"runs": [
 					"S5-engine",
 					"S5-lint",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-v9f"
 				]
 			},
 			{
@@ -508,7 +585,8 @@
 				"runs": [
 					"S1-engine-js",
 					"S1-lint",
-					"S1b-engine-js"
+					"S1b-engine-js",
+					"S1c-engine-js"
 				]
 			},
 			{
@@ -520,7 +598,8 @@
 				"runs": [
 					"S1-engine-ts",
 					"S1-lint",
-					"S1b-engine-ts"
+					"S1b-engine-ts",
+					"S1c-engine-ts"
 				]
 			},
 			{
@@ -531,7 +610,8 @@
 				"lint": "Not run.",
 				"runs": [
 					"S1-engine-e2e",
-					"S1b-engine-e2e"
+					"S1b-engine-e2e",
+					"S1c-engine-e2e"
 				]
 			},
 			{
@@ -543,7 +623,8 @@
 				"runs": [
 					"S5-engine",
 					"S5-lint",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-v9f"
 				]
 			},
 			{
@@ -555,7 +636,8 @@
 				"runs": [
 					"S5-engine",
 					"S5-lint",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-v9f"
 				]
 			},
 			{
@@ -567,7 +649,8 @@
 				"runs": [
 					"S5-engine",
 					"S5-lint",
-					"S1b-engine-v9f"
+					"S1b-engine-v9f",
+					"S1c-engine-v9f"
 				]
 			}
 		]

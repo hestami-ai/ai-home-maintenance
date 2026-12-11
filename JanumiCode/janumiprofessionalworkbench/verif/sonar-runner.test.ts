@@ -174,7 +174,7 @@ const prevBuild = (v: string) => v.replace(/\d+$/, (n) => String(Number(n) - 1))
 
 describe('the pinned engine (V-1)', () => {
 	it('reads its pins from the matrix rows the runner checks', () => {
-		expect(pins).toEqual({ extension: '6.4.0', languageServer: '6.4.0.80007', sonarjs: '14.5.0.46527', jre: '21.0.13', node: expect.any(String) });
+		expect(pins).toEqual({ extension: '6.5.0', languageServer: '6.5.0.80029', sonarjs: '14.6.0.46571', jre: '21.0.13.1', node: expect.any(String) });
 	});
 
 	it("finds the pinned extension in the committed layout, with the files it starts the server from", () => {

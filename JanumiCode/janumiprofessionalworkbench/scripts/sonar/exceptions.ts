@@ -489,7 +489,7 @@ export function turnsRulesOff(d: Directive): boolean {
 	return TURNS_RULES_OFF.has(d.label);
 }
 
-/** The engine's own NOSONAR rule (SonarJS 14.4's bundle, and the same function in 14.5's: JAN-SONARCM S1b): the text, less one leading `*`, trimmed, starts with it. */
+/** The engine's own NOSONAR rule (SonarJS 14.4's bundle, and the same function in 14.5's and 14.6's: JAN-SONARCM S1b, S1c): the text, less one leading `*`, trimmed, starts with it. */
 export function isNoSonar(comment: SourceComment): boolean {
 	const v = comment.value.startsWith('*') ? comment.value.slice(1).trim() : comment.value.trim();
 	return v.toUpperCase().startsWith('NOSONAR');
