@@ -32,6 +32,8 @@ import {
 	splitExecutionEnvelope
 } from '../apps/rph-demo/src/lib/server/execution/execution-contract.js';
 import { resolveUndertakingSandbox } from '../apps/rph-demo/src/lib/server/execution/workspace-host.js';
+// ⭐⭐ L17c-1 (row 8) — the assurance stage's helpers' roles, as their exchanges record them (`invokerId`).
+import { HELPER_INVOKER } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
 import { workspaceTreeSha256 } from '../scripts/phase7/node-tests.js';
 import { PHASE7_PHASES, PHASE7_ROOT } from '../scripts/phase7/pwa-content.js';
 import {
@@ -499,6 +501,125 @@ describe('⭐ D7, K9 — each try’s parse outcome, its shortfall named by the 
 			'pwu_1'
 		);
 		expect(k9.map((t) => t.exchangeId)).toEqual(['mine']);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 8 (design D74, D75): the assurance stage's helpers record EXECUTION-plane exchanges under roles of their
+	// own — an `invokerId` with the stage's prefix (`isAssuranceStageExchange`, `src/lib/server/assurance/assurance-stage-roles.ts`) — their subject the
+	// round's opening verdict, never the unit. A unit's archive reads its tries by subject, so a helper's exchange is none of them; the final archive, which
+	// reads every unit's (`triesOf` with its unit null, run-archive.ts 426), read each as a try at `b369669c`. K9 lists them apart, counted and named: the
+	// field `k9StageExchanges` of `checks.json`, beside `k9` — `{ count, exchanges: [{ exchangeId, invokerId }] }`, in the order the store recorded them
+	// — and only where the store holds one: with none, `checks.json` keeps its bytes, the field left out, not emptied.
+	/** The final archive (`06-final`, its unit null) of a store whose dump holds `modelExchanges`: what it returned, and its `checks.json` as written. */
+	const finalArchive = async (label: string, modelExchanges: readonly SnapshotRow[]) => {
+		const run = folder(label);
+		const store = join(run, 'demo.sqlite');
+		walStore(store, 1);
+		const snapshot = snapshotOf({ modelExchanges: [...modelExchanges] });
+		const archiveDir = join(run, 'lane', 'archive', FINAL_ARCHIVE);
+		const made = await archiveUnit({
+			archiveDir,
+			storePath: store,
+			undertakingId: 'und_8',
+			unitId: null,
+			introspect: { text: `${JSON.stringify(snapshot)}\n`, snapshot },
+			capturesBefore: [],
+			refusal: null,
+			reviewedRunLimit: 32,
+			env: { PI_CODING_AGENT_DIR: join(run, 'no-agent') }
+		});
+		const written = join(archiveDir, 'checks.json');
+		// A checks.json not written fails by its name here, not by the read's error, which would print the run's folder.
+		expect(existsSync(written), 'the final archive wrote no checks.json').toBe(true);
+		return { made, checks: JSON.parse(readFileSync(written, 'utf8')) as Record<string, unknown> };
+	};
+	/** An exchange of one of the stage's helpers, as the helper's run records it: the EXECUTION plane, its role, the round's opening verdict its subject. */
+	const stageRow = (id: string, invokerId: string): SnapshotRow =>
+		row(id, { plane: 'EXECUTION', subjectObjectId: 'asm_round_1', invokerId, disposition: 'ACCEPTED', parseOutcome: { outcome: 'PARSED', detail: 'advice' } });
+	/** Two units' tries, and the stage's two helpers' exchanges among them, in the order recorded. */
+	const WITH_THE_STAGE: readonly SnapshotRow[] = [
+		tryRow('mine', 'pwu_1', '{}'),
+		stageRow('hypothesis', HELPER_INVOKER.hypothesizer),
+		tryRow('theirs', 'pwu_2', '{}'),
+		stageRow('unsticking', HELPER_INVOKER.unsticking)
+	];
+	const idsOf = (k9: unknown): string[] => (k9 as readonly { readonly exchangeId: string }[]).map((t) => t.exchangeId);
+
+	it('⛔ RED FIRST — the final archive’s K9 reads no exchange of the assurance stage as a try, and lists them apart in checks.json as k9StageExchanges, counted and named', async () => {
+		const { checks } = await finalArchive('k9-stage', WITH_THE_STAGE);
+		expect([idsOf(checks.k9), checks.k9StageExchanges], 'an exchange of the stage was read as a try, or was not listed apart, counted and named').toEqual([
+			['mine', 'theirs'],
+			{
+				count: 2,
+				exchanges: [
+					{ exchangeId: 'hypothesis', invokerId: HELPER_INVOKER.hypothesizer },
+					{ exchangeId: 'unsticking', invokerId: HELPER_INVOKER.unsticking }
+				]
+			}
+		]);
+	});
+
+	// ⭑ K4 reads what Pi was given: each exchange's materialized input, searched for what Pi folds into a prompt by default. The helpers run on the
+	// executor's harness — Pi, in a copy of the shared workspace (`stage-helper-run.ts`) — and record their prompt as a try does, so K4's question holds
+	// for them as for a try: the final archive's K4 reads each of them still, as at `b369669c`. (The builder's reading of K4, put to the lead.)
+	it('⭑ CONTROL — the final archive’s K4 still reads the inputs of the stage’s exchanges beside the tries: each is a prompt Pi was given', async () => {
+		const { made } = await finalArchive('k4-stage', WITH_THE_STAGE);
+		expect(
+			made.checks.k4.inputs.map((i) => i.exchangeId),
+			'K4 no longer reads a prompt the stage gave Pi'
+		).toEqual(['mine', 'hypothesis', 'theirs', 'unsticking']);
+	});
+
+	it('⭑ CONTROL — with no exchange of the stage in the store, the final archive’s checks.json holds no k9StageExchanges, left out and not emptied, and its K9 reads every unit’s tries as before', async () => {
+		const { checks } = await finalArchive('k9-no-stage', [tryRow('mine', 'pwu_1', '{}'), tryRow('theirs', 'pwu_2', '{}')]);
+		expect([Object.keys(checks), idsOf(checks.k9)], 'the final archive’s checks.json changed where the store holds no exchange of the stage').toEqual([
+			['k4', 'k5', 'k9', 'hashes', 'reviewerCalls', 'archived'],
+			['mine', 'theirs']
+		]);
+	});
+
+	// ⭐⭐ Row 8's general form (the lead's answer of 2026-12-08): the final archive's tries have a second reader that counts, K5 (`k5Check`, run-archive.ts
+	// ~~708~~ ⭐ (L17c-1) 744), which writes their tool calls into `checks.json` (`k5.toolCalls`). K5 follows K9: the stage's helpers are not tries, and
+	// their tool calls ran in the helper's own copy of the workspace (`helperCopyOf`, `src/lib/server/assurance/stage-helper-run.ts` ~~128~~ ⭐ (L17c-1)
+	// 192), so they cannot explain a capture folder in the shared one. K4 keeps reading them (the CONTROL above).
+	/**
+	 * What a run observed of its tool calls, as the product records it (`governedToolCallReport`): each call by the name the host minted, at most 32
+	 * listed, and the count observed — more than it lists only where that bound cut the list.
+	 */
+	const observedCalls = (observedCount: number, ...toolNames: readonly string[]) => ({
+		observation: 'OBSERVED',
+		calls: toolNames.map((toolName, i) => ({ ordinal: i + 1, nameProvenance: 'MINTED_BY_HOST', toolName, outcome: 'COMPLETED' })),
+		observedCount,
+		recordedLimit: 32
+	});
+	const withCalls = (r: SnapshotRow, observedToolCalls: ReturnType<typeof observedCalls>): SnapshotRow => ({ ...r, state: { ...r.state, observedToolCalls } });
+	const thirtyTwo = (toolName: string): string[] => Array.from({ length: 32 }, () => toolName);
+	/** The two units' tries, each with its tool calls: one run_command and one write_file; 33 write_file observed, 32 of them listed. */
+	const TRIES_WITH_CALLS: readonly SnapshotRow[] = [
+		withCalls(tryRow('mine', 'pwu_1', '{}'), observedCalls(2, 'run_command', 'write_file')),
+		withCalls(tryRow('theirs', 'pwu_2', '{}'), observedCalls(33, ...thirtyTwo('write_file')))
+	];
+	/** K5's count of the tries' tool calls, from the numbers above: 2 tries; 2 + 33 observed; 1 listed run_command; 35 less the 34 listed, 1 unlisted. */
+	const TRIES_ALONE = { tries: 2, observed: 35, listedRunCommands: 1, unlisted: 1 };
+	/**
+	 * The stage's two helpers' exchanges among the tries, in the order recorded, each with tool calls of its own: a run_command among them, and a list the
+	 * bound cut.
+	 */
+	const WITH_THE_STAGE_CALLS: readonly SnapshotRow[] = [
+		TRIES_WITH_CALLS[0]!,
+		withCalls(stageRow('hypothesis', HELPER_INVOKER.hypothesizer), observedCalls(2, 'read_file', 'run_command')),
+		TRIES_WITH_CALLS[1]!,
+		withCalls(stageRow('unsticking', HELPER_INVOKER.unsticking), observedCalls(34, ...thirtyTwo('run_command')))
+	];
+	const toolCallsOf = (checks: Record<string, unknown>): unknown => (checks.k5 as { readonly toolCalls?: unknown } | undefined)?.toolCalls;
+
+	it('⛔ RED FIRST — the final archive’s K5 counts the tool calls of the tries alone: its toolCalls are the same with the stage’s exchanges, and their own tool calls, in the store as without them', async () => {
+		const { checks } = await finalArchive('k5-stage', WITH_THE_STAGE_CALLS);
+		expect(toolCallsOf(checks), 'K5 counted the tool calls of the stage’s exchanges as a try’s').toEqual(TRIES_ALONE);
+	});
+
+	it('⭑ CONTROL — with no exchange of the stage in the store, the final archive’s K5 counts the tries’ tool calls: 2 tries, 35 observed, 1 listed run_command, 1 unlisted', async () => {
+		const { checks } = await finalArchive('k5-no-stage', TRIES_WITH_CALLS);
+		expect(toolCallsOf(checks), 'K5 did not count the tries’ tool calls as the numbers give them').toEqual(TRIES_ALONE);
 	});
 });
 

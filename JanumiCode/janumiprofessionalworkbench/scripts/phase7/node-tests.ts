@@ -5,6 +5,9 @@
 // is the run's record, and a tool that wrote a variant over its `bin/` and was killed before restoring it would have
 // changed the evidence it was measuring. A copy left behind by a kill is litter in the OS temp folder; an edit left
 // behind in the archive is a falsified record.
+// ⭐ L17c-1 (`REG-F-662`; the lead's junction ruling, part 2): and a workspace holding a link is refused, naming each,
+// before a copy's folder is made — a copy would follow the link or make it again, so a test could read or write outside
+// its copy.
 //
 // ⛔ A DEADLINE THAT KILLS THE WHOLE TREE. `node --test` starts a process per test file, and a test may start the product;
 // killing only the parent leaves grandchildren holding the pipes, and the wait for them never ends (the shape this
@@ -20,6 +23,7 @@ import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
 	cpSync,
+	lstatSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -319,9 +323,53 @@ export function testFiles(workspace: string, kind: 'unit' | 'e2e'): string[] {
 	return names.map((name) => `test/${kind}/${name}`);
 }
 
-/** A private copy of `workspace` in the OS temp folder — everything but `.git`. */
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-662` (the lead's junction ruling of 2026-11-19, part 2; roadmap
+ * L17c-1, row 6) — THE LINKS A COPY WOULD MEET: each link in `workspace`, by its path in it, `/`-separated, in code-unit
+ * order — walked by `lstat`, so a junction is a link, named and never entered — leaving out what `copyWorkspace`'s copy
+ * leaves out: every entry named `.git`, at any depth, whatever its kind (its filter, `basename(source) !== '.git'`).
+ */
+function linksIn(workspace: string): string[] {
+	const links: string[] = [];
+	const walk = (dir: string, rel: string): void => {
+		for (const name of readdirSync(dir)) {
+			if (name === '.git') continue;
+			const full = join(dir, name);
+			const path = rel === '' ? name : `${rel}/${name}`;
+			const entry = lstatSync(full);
+			if (entry.isSymbolicLink()) links.push(path);
+			else if (entry.isDirectory()) walk(full, path);
+		}
+	};
+	walk(workspace, '');
+	return links.sort((a, b) => Number(a > b) - Number(a < b));
+}
+
+/**
+ * ⭐ L17c-1 (`REG-F-662`; the lead's answers 5 and 7 to round 1b) — `copyWorkspace`'s refusal of a workspace holding a
+ * link, in the lead's words: each link by its path in the workspace (`linksIn`), `a link` for one, `<n> links` for more.
+ * Fixed words and paths inside the workspace alone, never an absolute path, which can hold the account's name.
+ */
+function linkRefusal(links: readonly string[]): string {
+	const held = links.length === 1 ? 'a link' : `${links.length} links`;
+	return (
+		`the workspace is refused, and nothing was copied: it holds ${held} (${links.join(', ')}), and a copy would ` +
+		'follow a link or make it again, letting a test read or write outside its copy (REG-F-662; design D74)'
+	);
+}
+
+/**
+ * A private copy of `workspace` in the OS temp folder — everything but `.git`. ⭐ L17c-1 (`REG-F-662`; the lead's junction
+ * ruling, part 2): refused before its folder is made where the workspace holds a link (`linksIn`), in its own words
+ * (`linkRefusal`), which carry no filesystem code. Given a filter, `cpSync` makes a link again — which Windows refuses
+ * without privilege (the ruling's measurements B and E), and which elsewhere lets a test write outside its copy — and
+ * copying a link's target instead would carry outside content in. ⚠ A copy `cpSync` fails for any other reason still
+ * leaves its folder: a gap recorded at landing, not mended here.
+ */
 export function copyWorkspace(workspace: string, label: string): string {
 	if (!statSync(workspace).isDirectory()) throw new Error(`not a workspace folder: ${basename(workspace)}`);
+	const links = linksIn(workspace);
+	if (links.length > 0) throw new Error(linkRefusal(links));
 	const dir = mkdtempSync(join(tmpdir(), `jpwb-p7-${label}-`));
 	cpSync(workspace, dir, { recursive: true, filter: (source) => basename(source) !== '.git' });
 	return dir;
@@ -335,6 +383,8 @@ export function copyWorkspace(workspace: string, label: string): string {
  * this definition exactly: the re-runner refuses any archive whose digest is not the one recorded for its unit.
  * ⚠ WIDER THAN DESIGN §6's "SHA-256 of `src/`, `test/` and `docs/`": `bin/` and `package.json` decide a run's exit too,
  * so the tree a record is checked against is every file a copy carries.
+ * ⭐ L17c-1 (`REG-F-662`; the lead's junction ruling, part 2) — the definition unchanged, a link's line its target's text:
+ * a workspace holding a link is refused by `copyWorkspace` and never copied, so no copy carries a link for that line.
  */
 export function workspaceTreeSha256(workspace: string): string {
 	const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');

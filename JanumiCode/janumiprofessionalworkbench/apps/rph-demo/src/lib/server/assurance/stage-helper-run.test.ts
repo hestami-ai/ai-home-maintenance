@@ -10,7 +10,7 @@
 // the context's own ports (`mintExecutionTools`), and its turn calls them as a model would — so the copy, the runner and the observer are the
 // product's. ⛔ No model: nothing is sent; one real process runs, `node --version`, in the copy.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInMemoryArtifactStore, createInMemoryWorkspace } from '@janumipwb/rph-ports';
@@ -95,6 +95,37 @@ function arrange(script: (tools: ReturnType<typeof mintExecutionTools>, context:
 	return { at, dir, shared, opened, exchanges, steps, deps, run, disposed: () => disposed };
 }
 
+/**
+ * ⭐ L17c-1 (`REG-F-662`) — a folder as a helper finds it, walked WITHOUT FOLLOWING A LINK: each link's path, and each file's path and text, relative to
+ * the folder, `/`-separated, in name order. A junction is a link to `lstat` (the lead's junction ruling, its measurement), so it is named, never entered.
+ */
+function walkedWithoutFollowing(root: string): { readonly links: string[]; readonly files: { readonly path: string; readonly text: string }[] } {
+	const links: string[] = [];
+	const files: { path: string; text: string }[] = [];
+	const visit = (dir: string, rel: string): void => {
+		for (const name of readdirSync(dir).sort((x, y) => Number(x > y) - Number(x < y))) {
+			const full = join(dir, name);
+			const path = rel === '' ? name : `${rel}/${name}`;
+			const stat = lstatSync(full);
+			if (stat.isSymbolicLink()) links.push(path);
+			else if (stat.isDirectory()) visit(full, path);
+			else files.push({ path, text: readFileSync(full, 'utf8') });
+		}
+	};
+	visit(root, '');
+	return { links, files };
+}
+
+/**
+ * ⭐ L17c-1 (`REG-F-662`; the lead's answer 6 to round 1b) — THE LIMITATION'S WORDS, as the lead set them: `the link <its path> was left out of the copy,
+ * never followed: its target is <its target>, inside the workspace` or `… its target is outside the workspace`, then ` (REG-F-662; design D74)` — the
+ * path and the target relative to the workspace, `/`-separated, `.` for the workspace itself, the target resolved against the link's own folder.
+ */
+const LEFT_OUT_OUTSIDE = 'the link src/outside-link was left out of the copy, never followed: its target is outside the workspace (REG-F-662; design D74)';
+const LEFT_OUT_INNER = 'the link src/inner-link was left out of the copy, never followed: its target is lib, inside the workspace (REG-F-662; design D74)';
+/** Whether `text` holds the absolute path `path`, by either separator. */
+const holdsPath = (text: string, path: string): boolean => text.includes(path) || text.includes(path.replaceAll('\\', '/'));
+
 describe('⭐⭐ L17b1 (D74, D75) — a helper runs in a copy of the shared workspace, removed after', () => {
 	it('⛔ RED FIRST — the copy is `<W>.<role>-<round id>`, handed to Pi’s opener with the executor’s grant and its session’s place; removed after, the session disposed', async () => {
 		const a = arrange(async (tools) => {
@@ -118,6 +149,188 @@ describe('⭐⭐ L17b1 (D74, D75) — a helper runs in a copy of the shared work
 		expect([existsSync(`${a.dir}.hypothesizer-asm_round`), a.disposed()], 'the copy was left, or the session not disposed').toEqual([false, 1]);
 		expect(existsSync(join(a.dir, 'probe.txt')), 'the helper’s write reached the shared workspace').toBe(false);
 		expect(out.ran && out.sharedChanged, 'the shared workspace was read as changed').toEqual([]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-662` (the lead's junction ruling, part 1; roadmap L17c-1, row 5; the design's junction amendment) —
+	// THE HELPERS' COPY LEAVES EVERY LINK OUT AND NAMES IT. `helperCopyOf` copies with `verbatimSymlinks: true`, and on this Node `cpSync` FOLLOWS a Windows
+	// junction (the ruling's measurement A): the copy held the outside folder's file as its own, for a model to be shown, and nothing was recorded. The
+	// junction is made in this file's own temporary folder (`ROOT`, removed after all), to a folder beside the shared workspace, outside it, holding one
+	// file; the copy is walked at the helper's turn without following any link.
+	// ⭐ RESTATED 2026-12-08 (round 1b, part 2 — the lead's answer 6, the limitation's words): the limitation is the lead's sentence, the link by its path in
+	// the workspace and its target said to be outside, never named. Its title was "… and its limitations name the link’s path and its target"; this
+	// test never reached the index.
+	it('⛔ RED FIRST — L17c-1 (REG-F-662): a shared workspace holding a junction to a folder outside it — the helper’s copy holds no link and none of the outside content, and one limitation names the link by its path in the workspace and says its target is outside it, never naming the outside folder', async () => {
+		const OUTSIDE_TEXT = 'outside the shared workspace';
+		let atTheTurn: ReturnType<typeof walkedWithoutFollowing> | undefined;
+		const a = arrange(async (_tools, context) => {
+			atTheTurn = walkedWithoutFollowing(context.workspace.directoryPath!);
+		});
+		const outside = join(a.at, 'outside-target');
+		mkdirSync(outside);
+		writeFileSync(join(outside, 'secret.txt'), OUTSIDE_TEXT);
+		const link = join(a.dir, 'src', 'outside-link');
+		symlinkSync(outside, link, 'junction');
+		expect(lstatSync(link).isSymbolicLink(), 'arrangement: the junction is a link to lstat, as the ruling measured').toBe(true);
+		// ⚠ HERE AND BELOW, NO MESSAGE QUOTES A PATH, A REASON OR A LIMITATION: each holds the temp folder's path, and so the account's name, and a failure's
+		// first line is quoted where the mutants are recorded.
+		expect(readlinkSync(link) === outside, 'arrangement: the link’s target, as readlinkSync gives it, is the folder as made').toBe(true);
+
+		const out = await runStageHelper(a.run, a.deps);
+
+		expect(out.ran, 'the helper did not run').toBe(true);
+		expect(atTheTurn, 'arrangement: the copy was walked at the helper’s turn').toBeDefined();
+		expect.soft(atTheTurn?.files.filter((f) => f.text === OUTSIDE_TEXT).map((f) => f.path), 'the copy holds the outside folder’s content').toEqual([]);
+		expect.soft(atTheTurn?.links, 'the copy holds a link').toEqual([]);
+		expect
+			.soft(
+				out.limitations.filter((l) => l === LEFT_OUT_OUTSIDE).length,
+				`the limitations do not hold the lead’s sentence for the link once (${out.limitations.length} recorded)`
+			)
+			.toBe(1);
+		expect.soft(out.limitations.some((l) => holdsPath(l, outside)), 'a limitation names the outside folder by its absolute path').toBe(false);
+	});
+
+	// ⭐ ITS CONTROL — the same walk over a shared workspace holding no link: the copy as today (the test above it, 99's), its one file read whole, and
+	// no limitation; so a walk that read nothing, or a limitation written for every copy, could not pass.
+	it('⭐ CONTROL — L17c-1 (REG-F-662): a shared workspace holding no link — the helper’s copy holds its file as it is, no link, and no limitation', async () => {
+		let atTheTurn: ReturnType<typeof walkedWithoutFollowing> | undefined;
+		const a = arrange(async (_tools, context) => {
+			atTheTurn = walkedWithoutFollowing(context.workspace.directoryPath!);
+		});
+
+		const out = await runStageHelper(a.run, a.deps);
+
+		// ⚠ As above, no message quotes a reason or a limitation: each can hold the temp folder's path.
+		expect(out.ran, 'the helper did not run').toBe(true);
+		expect(atTheTurn, 'the copy at the helper’s turn is not the shared workspace’s file as it is').toEqual({
+			links: [],
+			files: [{ path: 'src/reader.ts', text: 'export const read = () => "";\n' }]
+		});
+		expect(out.limitations.length, 'a limitation was recorded for a copy holding no link').toBe(0);
+	});
+
+	// ⭐ L17c-1 (`REG-F-662`; the lead's answer 6 to round 1b) — A LINK TO A FOLDER INSIDE THE WORKSPACE IS LEFT OUT TOO, AND ITS TARGET NAMED, RELATIVE. The
+	// workspace holds `lib/` with one file and a junction `src/inner-link` to it, made in this file's own temporary folder (`ROOT`, removed after all).
+	// Followed, the copy holds lib's file twice, the second at `src/inner-link/`; left out, once, at `lib/`, and the limitation names the target as `lib`.
+	it('⛔ RED FIRST — L17c-1 (REG-F-662): a shared workspace holding a junction to its own lib folder — the helper’s copy leaves the link out and holds lib’s file once, at lib/, and one limitation names the link by its path and its target as lib, inside the workspace', async () => {
+		let atTheTurn: ReturnType<typeof walkedWithoutFollowing> | undefined;
+		const a = arrange(async (_tools, context) => {
+			atTheTurn = walkedWithoutFollowing(context.workspace.directoryPath!);
+		});
+		mkdirSync(join(a.dir, 'lib'));
+		writeFileSync(join(a.dir, 'lib', 'shared.ts'), 'export const shared = 1;\n');
+		const link = join(a.dir, 'src', 'inner-link');
+		symlinkSync(join(a.dir, 'lib'), link, 'junction');
+		expect(lstatSync(link).isSymbolicLink(), 'arrangement: the junction is a link to lstat, as the ruling measured').toBe(true);
+
+		const out = await runStageHelper(a.run, a.deps);
+
+		// ⚠ As above, no message quotes a path, a reason or a limitation: each can hold the temp folder's path. The copy's paths are relative to it.
+		expect(out.ran, 'the helper did not run').toBe(true);
+		expect(atTheTurn, 'arrangement: the copy was walked at the helper’s turn').toBeDefined();
+		expect.soft(atTheTurn?.links, 'the copy holds a link').toEqual([]);
+		expect
+			.soft(atTheTurn?.files.map((f) => f.path), 'the copy does not hold the workspace’s files once each, lib’s at lib/ alone')
+			.toEqual(['lib/shared.ts', 'src/reader.ts']);
+		expect
+			.soft(
+				out.limitations.filter((l) => l === LEFT_OUT_INNER).length,
+				`the limitations do not hold the lead’s sentence for the link once (${out.limitations.length} recorded)`
+			)
+			.toBe(1);
+		expect.soft(out.limitations.some((l) => holdsPath(l, a.dir)), 'a limitation names the workspace by its absolute path').toBe(false);
+	});
+
+	// ⭐ L17c-1 (`REG-F-662`; the lead's answer 1 to round 2b) — THE LINKS LEFT OUT ARE NAMED IN CODE-UNIT ORDER OF THEIR PATHS, NEVER IN THE ORDER THE
+	// COPY MET THEM. The workspace holds two junctions to its own `src` folder, `b-link` and `C-link`, made in this file's own temporary folder (`ROOT`,
+	// removed after all). NTFS keeps a folder's entries in case-insensitive order, so the copy meets `b-link` first; in code units `C` (0x43) comes before
+	// `b` (0x62), so the limitations name `C-link` first. Each sentence is found whole and its place read, so no message quotes a limitation.
+	it('⛔ RED FIRST — L17c-1 (REG-F-662): a shared workspace holding two junctions, b-link and C-link — the limitations name them in code-unit order of their paths, C-link first, never in the order the copy met them', async () => {
+		const leftOut = (name: string): string =>
+			`the link ${name} was left out of the copy, never followed: its target is src, inside the workspace (REG-F-662; design D74)`;
+		const a = arrange();
+		for (const name of ['b-link', 'C-link']) symlinkSync(join(a.dir, 'src'), join(a.dir, name), 'junction');
+		expect(
+			['b-link', 'C-link'].map((name) => lstatSync(join(a.dir, name)).isSymbolicLink()),
+			'arrangement: each junction is a link to lstat, as the ruling measured'
+		).toEqual([true, true]);
+		// ⭐ RESTATED 2026-12-08 (L17c-1; the lead's round 2f, work 3) — ~~`expect(readdirSync(a.dir).filter((name) => name.endsWith('-link')), 'arrangement:
+		// the folder lists b-link before C-link, so the copy meets them in that order').toEqual(['b-link', 'C-link'])`~~: it assumed NTFS's listing, which is
+		// case-insensitive, so on a host that keeps case and lists in an order of its own it could fail where the code is right. ⭑ ASKED, NEVER ASSUMED
+		// (`filesystem-workspace.test.ts`'s B-7): the folder is read, and only what holds on any host is asserted — that it lists the two links.
+		// ⭑ WHERE THIS TEST CAN SHOW A MISSING SORT: on a host that lists the two otherwise than code units, as NTFS does, `b-link` first. The copy meets them
+		// in that order, so a copy that names them as it meets them names `b-link` first, and the expectation below reddens (round 2d's red, on this host
+		// before the sort: `expected [ 2, 1, +0 ] to deeply equal [ 2, +0, 1 ]`). ⚠ WHERE IT CANNOT: on a host that lists them in code-unit order, `C-link`
+		// first, the copy meets them in the expected order already, and a copy with no sort passes there too.
+		const listed = readdirSync(a.dir).filter((name) => name.endsWith('-link'));
+		expect([...listed].sort((x, y) => Number(x > y) - Number(x < y)), 'arrangement: the folder lists the two links').toEqual(['C-link', 'b-link']);
+
+		const out = await runStageHelper(a.run, a.deps);
+
+		// ⚠ As above, no message quotes a path, a reason or a limitation: each can hold the temp folder's path. Each sentence's place is read instead.
+		expect(out.ran, 'the helper did not run').toBe(true);
+		expect(
+			[out.limitations.length, out.limitations.indexOf(leftOut('C-link')), out.limitations.indexOf(leftOut('b-link'))],
+			'the limitations are not the two links’ sentences in code-unit order of their paths: [their count, C-link’s place, b-link’s place]'
+		).toEqual([2, 0, 1]);
+	});
+
+	// ⭐ L17c-1 (`REG-F-662`; the lead's answer 1 to round 2d) — BY THE PATH ALONE, NEVER THE WHOLE SENTENCE. The workspace holds two junctions to its own
+	// `src` folder, `a` and `a b`. In code units the path `a`, which begins `a b`, comes first; their sentences sort the other way, `the link a b was …`
+	// before `the link a was …`, since `b` comes before `w`, so a copy that sorted the sentences would name `a b` first. The expectation holds wherever the
+	// links are sorted by path, whatever order the host lists them in. Green at once: it pins the sort by path, where the test above pins that there is one.
+	it('⭐ L17c-1 (REG-F-662): a shared workspace holding two junctions, a and a b — the limitations name a first, in code-unit order of the paths, never in the order of their sentences, which puts a b first', async () => {
+		const leftOut = (name: string): string =>
+			`the link ${name} was left out of the copy, never followed: its target is src, inside the workspace (REG-F-662; design D74)`;
+		const a = arrange();
+		for (const name of ['a', 'a b']) symlinkSync(join(a.dir, 'src'), join(a.dir, name), 'junction');
+		expect(
+			['a', 'a b'].map((name) => lstatSync(join(a.dir, name)).isSymbolicLink()),
+			'arrangement: each junction is a link to lstat, as the ruling measured'
+		).toEqual([true, true]);
+		expect(leftOut('a b') < leftOut('a'), 'arrangement: the two sentences sort a b first, so a sort by sentence names a b first').toBe(true);
+
+		const out = await runStageHelper(a.run, a.deps);
+
+		// ⚠ As above, no message quotes a path, a reason or a limitation: each can hold the temp folder's path. Each sentence's place is read instead.
+		expect(out.ran, 'the helper did not run').toBe(true);
+		expect(
+			[out.limitations.length, out.limitations.indexOf(leftOut('a')), out.limitations.indexOf(leftOut('a b'))],
+			'the limitations are not the two links’ sentences in code-unit order of their paths: [their count, a’s place, a b’s place]'
+		).toEqual([2, 0, 1]);
+	});
+
+	// ⭐ L17c-1 (`REG-F-662`; the lead's answer 6 to round 1b) — A PIN, GREEN AT ONCE: written in round 3, step 1, amendment a, by the lead's ruling on the
+	// twelve branches (`l17c/l17c-facts.md` §7.15, #10), the code already doing what it asks; its mutant is its red. THE WORKSPACE ITSELF IS NAMED `.`: the
+	// workspace holds a junction `self-link` to its own folder, made in this file's own temporary folder (`ROOT`, removed after all), and the limitation
+	// names its target as `., inside the workspace`. ⭑ NOTHING RECURSES: the copy's filter is shown the link before anything below it and leaves it out,
+	// never following it (the junction ruling's measurement C); the shared workspace's file hashes are read by its own listing, which enters no link; and
+	// `ROOT`'s removal does not follow one. Under #10's mutant (the target named by its steps alone) the sentence reads `its target is , inside`.
+	it('⭐ L17c-1 (REG-F-662): a shared workspace holding a junction to its own folder — the helper’s copy leaves the link out, never following it, and one limitation names the link by its path and its target as ., inside the workspace', async () => {
+		const LEFT_OUT_SELF = 'the link self-link was left out of the copy, never followed: its target is ., inside the workspace (REG-F-662; design D74)';
+		let atTheTurn: ReturnType<typeof walkedWithoutFollowing> | undefined;
+		const a = arrange(async (_tools, context) => {
+			atTheTurn = walkedWithoutFollowing(context.workspace.directoryPath!);
+		});
+		const link = join(a.dir, 'self-link');
+		symlinkSync(a.dir, link, 'junction');
+		expect(lstatSync(link).isSymbolicLink(), 'arrangement: the junction is a link to lstat, as the ruling measured').toBe(true);
+		expect(readlinkSync(link) === a.dir, 'arrangement: the junction reads back as the workspace’s own folder').toBe(true);
+
+		const out = await runStageHelper(a.run, a.deps);
+
+		// ⚠ As above, no message quotes a path, a reason or a limitation: each can hold the temp folder's path. The copy's paths are relative to it.
+		expect(out.ran, 'the helper did not run').toBe(true);
+		expect(atTheTurn, 'arrangement: the copy was walked at the helper’s turn').toBeDefined();
+		expect.soft(atTheTurn?.links, 'the copy holds a link').toEqual([]);
+		expect.soft(atTheTurn?.files.map((f) => f.path), 'the copy does not hold the workspace’s one file once').toEqual(['src/reader.ts']);
+		expect
+			.soft(
+				out.limitations.filter((l) => l === LEFT_OUT_SELF).length,
+				`the limitations do not hold the lead’s sentence for the link once (${out.limitations.length} recorded)`
+			)
+			.toBe(1);
+		expect.soft(out.limitations.some((l) => holdsPath(l, a.dir)), 'a limitation names the workspace by its absolute path').toBe(false);
 	});
 
 	it('⛔ RED FIRST — a change to the shared workspace while it runs is returned, path by path, for its answer to be refused', async () => {

@@ -644,7 +644,10 @@ export interface PostLine {
 	readonly status?: number;
 }
 
-/** One `lane/actions/<NN>-<slug>-<action>.json`, without its body. */
+/**
+ * One `lane/actions/<NN>-<slug>-<action>.json`, without its body. ⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4 — or `…-<action>-<k>.json`, the k-th press
+ * (k ≥ 2) of one act in one round, its record's `action` the same; its `press` is not read, its name says it (`actionUnit`).
+ */
 export interface ActionRecord {
 	readonly file: string;
 	readonly action?: string;
@@ -2541,9 +2544,33 @@ function posted(lane: LaneRows, actions: readonly string[], page?: string): numb
 		.length;
 }
 
-/** `<NN>-<slug>` of an action file's name: the unit it was pressed on. */
-const actionUnit = (file: string): string =>
-	/^(\d{2}-[a-z-]+?)-[a-zA-Z]+\.json$/.exec(file.split(/[\\/]/).at(-1) ?? '')?.[1] ?? '';
+/** ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 4's name of a later press: `-<k>` before `.json`, k a whole number (`pressFile`, `phase7-operator.ts`). */
+const LATER_PRESS = /-([1-9]\d*)\.json$/;
+
+/**
+ * ~~`<NN>-<slug>` of an action file's name: the unit it was pressed on.~~ ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 31 (design D81; `REG-F-677`; the
+ * lead's decisions of 2026-12-08, `l17c/l17c-facts.md` §7.1 (1) and §7.3 (6)) — THE UNIT AN ACTION FILE WAS PRESSED ON, READ BY WHAT THE LANE WROTE: the
+ * file's name less the act its record names — `<NN>-<slug>-<action>.json`, or `<NN>-<slug>-<action>-<k>.json` for the k-th press (k ≥ 2) of that act in
+ * that round (`pressFile`) — so `<NN>-<slug>`, whatever its slug holds; ~~`''` where the record names no act, or the name does not end so.~~ ⭐ `''`
+ * where the record names no act, or the name does not end so: a file the reading cannot place, never paired with another — it assures no Mark
+ * Satisfied, and a Mark Satisfied in one is counted unassured (`forbiddenActs`; the lead's answer 5 to round 2a, 2026-12-08). The record's
+ * `action` holds the act and its round (`roundOf`), and the lane writes both the name and the record from it, so neither a digit in a slug, nor a round's
+ * number, nor a press's `-<k>` can move where the unit ends. ⛔ It read the name alone, by `/^(\d{2}-[a-z-]+?)-[a-zA-Z]+\.json$/`, which gave `''` for a slug
+ * holding a digit — a replacement's (`slugAmong`: `design-2`) or a title's own (`wordfreq-e2e-test-suite`) — and for a later press's `-<k>`: units so
+ * named were read as one.
+ */
+const actionUnit = (a: ActionRecord): string => {
+	const name = a.file.split(/[\\/]/).at(-1) ?? '';
+	if (a.action === undefined || a.action === '') return '';
+	// The act's first press in its round: `<NN>-<slug>-<action>.json`.
+	const first = `-${a.action}.json`;
+	if (name.endsWith(first)) return name.slice(0, -first.length);
+	// Its k-th, k from 2: `<NN>-<slug>-<action>-<k>.json`.
+	const later = LATER_PRESS.exec(name);
+	if (later === null || Number(later[1] ?? '') < 2) return '';
+	const pressed = name.slice(0, later.index);
+	return pressed.endsWith(`-${a.action}`) ? pressed.slice(0, -(a.action.length + 1)) : '';
+};
 
 /** The audit's view of the run: who each event belongs to. */
 interface AuditView {
@@ -2715,6 +2742,20 @@ export const REJECTED_RERUN_OPTION = 'RERUN_REJECTED_WORK';
 export const AFTER_RERUN_SUFFIX = 'AfterRerun';
 
 /**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 31 (design D81) — THE ROUND OF ONE ACT OF A UNIT'S SIGN-OFF, READ FROM ITS RECORD'S `action`: `act`, then
+ * the round's suffix as the lane writes it (`roundSuffix`, `phase7-operator.ts`) — none in the first round, `AfterRerun` after the first re-run of the
+ * unit's work, `AfterRerun<n>` after the n-th, n from 2. That suffix; or null where the record names another act, or a suffix no round of the lane's
+ * carries.
+ */
+function roundOf(action: string | undefined, act: string): string | null {
+	if (action?.startsWith(act) !== true) return null;
+	const suffix = action.slice(act.length);
+	if (suffix === '' || suffix === AFTER_RERUN_SUFFIX) return suffix;
+	const n = suffix.startsWith(AFTER_RERUN_SUFFIX) ? suffix.slice(AFTER_RERUN_SUFFIX.length) : '';
+	return /^[1-9]\d*$/.test(n) && Number(n) >= 2 ? suffix : null;
+}
+
+/**
  * ⭐⭐ Package L16 — D71 — why the act is listed and not forbidden: the run plan's rule alone allows it, ~~once per unit~~. ⭐⭐ `JAN-EXEC` Phase 7, package
  * L17b2 — D82 (`REG-D-166` (8); the lead's §16, accepting §15.3 (8)) — ~~"… amends it): once per unit its declared reviews reject at its sign-off, each
  * listed …"~~: no count bounds the way back now, so the note says when the rule presses it — each time the round's records offer it.
@@ -2810,19 +2851,25 @@ function forbiddenActs(v: AuditView, undertakingId: string | null, lane: LaneRow
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L16 — D71 (`REG-D-163` (2)) — AND A MARK SATISFIED AFTER THE RULE'S RE-RUN OF THE WORK ITS DECLARED REVIEWS
 	// REJECTED IS READ AGAINST A RECORD ASSURANCE MADE AFTER IT: the sign-off after that re-run keeps its acts in files of their own
 	// (`AfterRerun`), so each Mark Satisfied is paired with the Record Assurance of its own round, never the refused one before the re-run.
-	const assuredIn = (suffix: string) =>
-		new Set(
-			lane.actions
-				.filter(
-					(a) =>
-						(a.action === `recordAssurance${suffix}` || a.action === `rerunDeclaredReviews${suffix}`) &&
-						a.envelopeType === 'success'
-				)
-				.map((a) => actionUnit(a.file))
-		);
-	const unassuredPresses = ['', AFTER_RERUN_SUFFIX].flatMap((suffix) => {
-		const assured = assuredIn(suffix);
-		return lane.actions.filter((a) => a.action === `markSatisfied${suffix}` && !assured.has(actionUnit(a.file)));
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 31 (design D81) — ~~the rounds `['', AFTER_RERUN_SUFFIX]` alone~~: EVERY ROUND'S, each act's unit read
+	// by what the lane wrote (`actionUnit`) and its round from its record's `action` (`roundOf`) — so a later press of one act in one round (`…-<k>.json`)
+	// is that act of that unit in that round: an accepted one assures its round, and each Mark Satisfied press is one POST.
+	const pressedIn = (a: ActionRecord, round: string): string =>
+		JSON.stringify([actionUnit(a), round]);
+	const assured = new Set(
+		lane.actions.flatMap((a) => {
+			if (a.envelopeType !== 'success') return [];
+			// ⭐⭐ L17c-1 — row 31 (the lead's answer 5 to round 2a, 2026-12-08) — a file the reading cannot place (`actionUnit` reads it `''`) assures
+			// nothing: it is never paired, so a Mark Satisfied it cannot be placed beside is counted.
+			if (actionUnit(a) === '') return [];
+			const round =
+				roundOf(a.action, 'recordAssurance') ?? roundOf(a.action, 'rerunDeclaredReviews');
+			return round === null ? [] : [pressedIn(a, round)];
+		})
+	);
+	const unassuredPresses = lane.actions.filter((a) => {
+		const round = roundOf(a.action, 'markSatisfied');
+		return round !== null && !assured.has(pressedIn(a, round));
 	});
 	const abandons = v.ix.eventsOfType('PwuAbandoned');
 	return [
@@ -4586,7 +4633,8 @@ function unitView(
 				(str(x.state.plane) === 'EXECUTION' && u.object !== null && str(x.state.subjectObjectId) === u.object.id) ||
 				(str(x.state.plane) === 'ASSURANCE' && subjects.has(str(x.state.subjectObjectId)))
 		);
-	const actions = lane.actions.filter((a) => actionUnit(a.file) === archiveNameOf(u.order, u.slug));
+	// ⭐⭐ L17c-1 — row 31 — its own action files, read by what the lane wrote (`actionUnit`): a slug holding a digit, and a later press, included.
+	const actions = lane.actions.filter((a) => actionUnit(a) === archiveNameOf(u.order, u.slug));
 	const readings = exchanges.map((x) => exchangeReading(x, ix.content));
 	return {
 		unit: u,

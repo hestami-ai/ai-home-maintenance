@@ -137,6 +137,12 @@ as register precedent. In practice:
   full sweep of S1b's tree: 509 files listed, 506 analysed (the server did not analyse
   `scripts/mutants/ledger.ts`, above its 5 MiB limit, or the two `.d.ts` files), 348 findings in
   120 files. The record: [`sonar-engine/6.4.0/`](sonar-engine/6.4.0/README.md).
+- **2026-12-11** (JAN-SONARCM S1c, under the sponsor's ruling of that day,
+  *"Toolchain builds 6.5.0 (Recommended)"*): the engine of record is SonarLint 6.5.0: language server 6.5.0.80029,
+  SonarJS 14.6.0.46571, JRE 21.0.13.1, which the IDE installed by itself that day. The rule set is unchanged, and
+  V-9's cases hold under the new engine. Its full sweep of S1c's tree: 511 files listed, 508 analysed (the server did
+  not analyse `scripts/mutants/ledger.ts`, above its 5 MiB limit, or the two `.d.ts` files), 342 findings in 119
+  files. The record: [`sonar-engine/6.5.0/`](sonar-engine/6.5.0/README.md).
 
 ## 7. The runner (JAN-SONARCM S1)
 

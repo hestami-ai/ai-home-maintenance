@@ -20,6 +20,8 @@
 // permitted actions, `  - null, no action: ` and the round's case's words (`noActionCase`, which the part computes by the loop rule's own function and
 // hands in), always — also where the policy permits none, since null is always allowed.
 import type { AssessmentCriterion } from '@janumipwb/rph-contracts';
+// ⭐ L17c-1 (`REG-F-658`) — the one writer of a value, which cannot throw: a value the reader carries where a string is asked for (`asText`).
+import { writtenValue } from '../written-value.js';
 // ⭐ L17b6 (D94; `REG-D-204`) — ~~`import { extractJson } from './agy-cli.js';`~~: the answer is found by `theOneJsonObjectIn`, below.
 import { coerceJudgement, type CoercedJudgement } from './reasoning-review-validator.js';
 
@@ -165,14 +167,15 @@ export interface HistorianAnswer {
 	readonly findings: readonly string[];
 }
 
-/** A value as the reader carries it where a string is asked for and something else is given: its JSON, or its string where it has none. */
+/**
+ * A value as the reader carries it where a string is asked for and something else is given: its JSON, or its string where it has none ⭐ — or, where it
+ * cannot be written, said to be one, and why, in the one writer's words (L17c-1, `REG-F-658`).
+ */
 function asText(v: unknown): string {
 	if (typeof v === 'string') return v;
-	try {
-		return JSON.stringify(v) ?? String(v);
-	} catch {
-		return String(v);
-	}
+	// ⭐ L17c-1 (`REG-F-658`; the lead's remedy) — ~~`try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }`~~, whose fallback threw
+	// too on an array nested past what `String` joins, so the reading threw where it was to name the value: the one writer, which says such a value.
+	return writtenValue(v);
 }
 
 /** ⭐ Ruling 10 — the statement of a cited record the Historian was not given, which is left out of the recurrence's records. */

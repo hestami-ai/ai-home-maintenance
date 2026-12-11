@@ -46,6 +46,8 @@ import {
 import { refusedRequestReason } from '../../apps/rph-demo/src/lib/server/assurance/decision-model-client.js';
 import { decisionModelBody } from '../../apps/rph-demo/src/lib/server/assurance/decision-model-request.js';
 import type { IndicationsSource } from '../../apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.js';
+// ⭐ L17c-1 (`REG-F-658`) — the one writer of a value, which cannot throw: the kind of a line that is not a string (`kindedLine`).
+import { writtenValue } from '../../apps/rph-demo/src/lib/server/written-value.js';
 
 /** Where D54's records are committed, and the files the gate reads, in their order. */
 export const RECORDS_FOLDER = 'docs/tracking/reviewer-qualification/decision-model/';
@@ -343,14 +345,24 @@ export function readDecisionModelRecords(
 const wholeIdentityWords = (i: DecisionModelRecordsIdentity): string => `${i.model} ${i.digest} on Ollama ${i.serverVersion}`;
 
 /** ⭐ §24 ruling 1 — the first line after a file's IDENTITY line whose kind is not PROBE: its number (as `parsed` counts) and its kind. */
-function kindOtherThanProbe(text: string): { readonly line: number; readonly kind: string } | undefined {
+function kindOtherThanProbe(text: string): { readonly line: number; readonly kind: unknown } | undefined {
 	const lines = text.split('\n').filter((l) => l.trim() !== '');
 	for (const [n, line] of lines.slice(1).entries()) {
 		const kind = (JSON.parse(line) as { kind?: unknown }).kind;
-		if (kind !== 'PROBE') return { line: n + 2, kind: String(kind) };
+		// ⭐ L17c-1 (`REG-F-658`) — ~~`return { line: n + 2, kind: String(kind) };`~~, whose `String` threw on a kind nested past what it joins, and made
+		// `[object Object]` of an object, naming no kind the line holds: the kind as read, written where the refusal names it (`kindedLine`).
+		if (kind !== 'PROBE') return { line: n + 2, kind };
 	}
 	return undefined;
 }
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-658` (the lead's remedy; roadmap L17c-1, row 1; the lead's answer 4 to round 1b) — A LINE, BY ITS
+ * KIND, as the refusal names it: a kind that is a string as before (`a CASE line`); any other written by the one writer (`writtenValue`), so an object
+ * reads as its JSON (`a line whose kind is {"of":"CASE"}`) and a value it cannot write is said to be one — never thrown where it was to be named.
+ */
+const kindedLine = (kind: unknown): string =>
+	typeof kind === 'string' ? `a ${kind} line` : `a line whose kind is ${writtenValue(kind)}`;
 
 /** Every body a parsed file holds — scored or refused — each with the file that holds it. */
 const bodiesHeld = (file: { readonly questions: readonly { sha: string }[]; readonly refused: readonly RecordedRefusal[] }): string[] => [
@@ -406,7 +418,8 @@ function withLabelledFile(
 	const foreign = kindOtherThanProbe(labelled.text);
 	if (foreign !== undefined)
 		return {
-			refusal: `${labelled.name} line ${foreign.line} is a ${foreign.kind} line: the second file holds probe questions alone, and every case is scored from the originals (D54; §24 ruling 1)`
+			// ⭐ L17c-1 (`REG-F-658`) — ~~`is a ${foreign.kind} line`~~: the line by its kind (`kindedLine`), a kind that is not a string in the one writer's words.
+			refusal: `${labelled.name} line ${foreign.line} is ${kindedLine(foreign.kind)}: the second file holds probe questions alone, and every case is scored from the originals (D54; §24 ruling 1)`
 		};
 	const repeated = bodiesHeld(file).find((sha) => holders.has(sha));
 	if (repeated !== undefined)

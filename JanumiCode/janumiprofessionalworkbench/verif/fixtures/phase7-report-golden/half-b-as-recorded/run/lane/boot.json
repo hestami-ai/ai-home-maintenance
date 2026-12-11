@@ -1,0 +1,20 @@
+{
+	"startedAt": "2026-10-11T00:00:00.000Z",
+	"mode": "paid",
+	"half": "B",
+	"authorModel": "openai-codex/gpt-5.6-sol",
+	"node": "v24.22.3",
+	"inherited": {},
+	"overlay": {
+		"RPH_DEMO_MODE": null,
+		"JPWB_HARNESS": null,
+		"JPWB_SEED": null,
+		"JPWB_DEMO_DB": null,
+		"JPWB_HISTORIAN_CALL_MS": null,
+		"JPWB_AUTHORING_REVIEW_ALLOWANCE": null,
+		"PI_OFFLINE": null
+	},
+	"readiness": null,
+	"priorReviewerCalls": 100,
+	"refusals": []
+}

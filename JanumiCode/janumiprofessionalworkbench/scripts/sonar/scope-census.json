@@ -41,22 +41,22 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 514,
+		"files": 516,
 		"byRoot": {
-			"apps": 219,
+			"apps": 220,
 			"packages": 141,
 			"scripts": 123,
-			"verif": 31
+			"verif": 32
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 493
+			".ts": 495
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
-			"excluded by **/*.test.ts": 596,
+			"excluded by **/*.test.ts": 599,
 			"excluded by **/__tests__/**": 5
 		}
 	},
@@ -275,6 +275,7 @@
 		"apps/rph-demo/src/lib/server/tools/process-run-observer.ts",
 		"apps/rph-demo/src/lib/server/tools/tool-call-observer.ts",
 		"apps/rph-demo/src/lib/server/workbench.ts",
+		"apps/rph-demo/src/lib/server/written-value.ts",
 		"apps/rph-demo/src/lib/theme.ts",
 		"apps/rph-demo/src/lib/toFlow.ts",
 		"apps/rph-demo/src/lib/walkthrough.ts",
@@ -584,6 +585,7 @@
 		"verif/live-backend-isolation-setup.ts",
 		"verif/live-backend-isolation.reporter.ts",
 		"verif/live-backend-isolation.ts",
+		"verif/production-source.ts",
 		"verif/review-indications-records.ts",
 		"verif/reviewer-qualification-hermetic.ts",
 		"verif/reviewer-qualification-history.ts",

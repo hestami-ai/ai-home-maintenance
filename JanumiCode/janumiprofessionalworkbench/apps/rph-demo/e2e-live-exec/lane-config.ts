@@ -612,7 +612,8 @@ export function phase7SignOffUnitMs(policies: number): number {
  *   · the Historian's one call, which does not repair (ruling 20; `historian-part.ts:581`, `devinHistorianCall`), its exchange on the ASSURANCE plane
  *     (`historian-part.ts:438`; ruling 11).
  * ⚠ The Hypothesizer's turn and, on an open recurrence, the Unsticking Agent's are Pi executor turns, recorded on the EXECUTION plane
- * (`stage-helper-run.ts:202`, `:255`), which the reviewer-call limit does not count, as it counts no Begin & Execute's executor turns (§15.1; §16).
+ * (~~`stage-helper-run.ts:202`, `:255`~~ ⭐ (L17c-1) `stage-helper-run.ts:302`, `:355`), which the reviewer-call limit does not count, as it counts no
+ * Begin & Execute's executor turns (§15.1; §16).
  */
 export const PHASE7_ASSURANCE_STAGE_REVIEWER_CALLS = 2;
 
@@ -624,7 +625,7 @@ export const PHASE7_HISTORIAN_AGAIN_REVIEWER_CALLS = 1;
 
 /**
  * ⭐⭐ L17b2 (§18) — THE HELPER TURNS THE STAGE'S PRESS WAITS FOR: the Hypothesizer's, and the Unsticking Agent's, which an open recurrence can bring in any
- * round (D73, D75) — each one Pi turn (`stage-helper-run.ts:202`, `session.turn`).
+ * round (D73, D75) — each one Pi turn (~~`stage-helper-run.ts:202`~~ ⭐ (L17c-1) `stage-helper-run.ts:302`, `session.turn`).
  */
 export const PHASE7_STAGE_HELPER_TURNS = 2;
 

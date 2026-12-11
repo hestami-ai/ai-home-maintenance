@@ -1,0 +1,635 @@
+{
+	"mode": "paid",
+	"half": "B",
+	"units": [
+		{
+			"order": 1,
+			"slug": "root",
+			"title": "wordfreq Realization",
+			"unitId": "pwu_r",
+			"archive": "01-root",
+			"beginExecute": {
+				"status": 200,
+				"envelopeType": "success",
+				"timedOutAfterMs": null,
+				"requestFailure": null
+			},
+			"after": {
+				"lifecycleState": "EXECUTING",
+				"executionState": "SUCCEEDED",
+				"assuranceState": "UNASSESSED",
+				"planStepState": "SUCCEEDED"
+			},
+			"stopped": false,
+			"upstreamNotAssured": false,
+			"limitCheck": {
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 0,
+				"counted": "none: it runs no model",
+				"total": 104,
+				"limit": 4600,
+				"allowed": true
+			},
+			"recovery": [],
+			"signOff": {
+				"limitCheck": {
+					"prior": 100,
+					"recorded": 0,
+					"reserve": 4,
+					"ahead": 6,
+					"counted": "its declared reviews’ worst case",
+					"total": 110,
+					"limit": 4600,
+					"allowed": true
+				},
+				"recordAssurance": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "UNDER_ASSURANCE",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"rerunDeclared": null,
+				"rerunLimitCheck": null,
+				"markSatisfied": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "SATISFIED",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"refused": null,
+				"notPressed": null,
+				"offered": true
+			},
+			"notStarted": null
+		},
+		{
+			"order": 2,
+			"slug": "specify-wordfreq",
+			"title": "Specify wordfreq",
+			"unitId": "pwu_s",
+			"archive": "02-specify-wordfreq",
+			"beginExecute": {
+				"status": 200,
+				"envelopeType": "success",
+				"timedOutAfterMs": null,
+				"requestFailure": null
+			},
+			"after": {
+				"lifecycleState": "EXECUTING",
+				"executionState": "SUCCEEDED",
+				"assuranceState": "UNASSESSED",
+				"planStepState": "SUCCEEDED"
+			},
+			"stopped": false,
+			"upstreamNotAssured": false,
+			"limitCheck": {
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 210,
+				"counted": "its whole press’s worst case, (3 tries + 32 command runs) × 6 calls",
+				"total": 314,
+				"limit": 4600,
+				"allowed": true
+			},
+			"recovery": [],
+			"signOff": {
+				"limitCheck": {
+					"prior": 100,
+					"recorded": 0,
+					"reserve": 4,
+					"ahead": 12,
+					"counted": "its declared reviews’ worst case",
+					"total": 116,
+					"limit": 4600,
+					"allowed": true
+				},
+				"recordAssurance": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "UNDER_ASSURANCE",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"rerunDeclared": null,
+				"rerunLimitCheck": null,
+				"markSatisfied": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "SATISFIED",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"refused": null,
+				"notPressed": null,
+				"offered": true
+			},
+			"notStarted": null
+		},
+		{
+			"order": 3,
+			"slug": "build-wordfreq",
+			"title": "Build wordfreq",
+			"unitId": "pwu_b",
+			"archive": "03-build-wordfreq",
+			"beginExecute": {
+				"status": 200,
+				"envelopeType": "success",
+				"timedOutAfterMs": null,
+				"requestFailure": null
+			},
+			"after": {
+				"lifecycleState": "EXECUTING",
+				"executionState": "SUCCEEDED",
+				"assuranceState": "UNASSESSED",
+				"planStepState": "SUCCEEDED"
+			},
+			"stopped": false,
+			"upstreamNotAssured": false,
+			"limitCheck": {
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 210,
+				"counted": "its whole press’s worst case, (3 tries + 32 command runs) × 6 calls",
+				"total": 314,
+				"limit": 4600,
+				"allowed": true
+			},
+			"recovery": [],
+			"signOff": {
+				"limitCheck": {
+					"prior": 100,
+					"recorded": 0,
+					"reserve": 4,
+					"ahead": 6,
+					"counted": "its declared reviews’ worst case",
+					"total": 110,
+					"limit": 4600,
+					"allowed": true
+				},
+				"recordAssurance": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "UNDER_ASSURANCE",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"rerunDeclared": null,
+				"rerunLimitCheck": null,
+				"markSatisfied": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "SATISFIED",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"refused": null,
+				"notPressed": null,
+				"offered": true
+			},
+			"notStarted": null
+		},
+		{
+			"order": 4,
+			"slug": "verify-wordfreq-end-to-end",
+			"title": "Verify wordfreq end to end",
+			"unitId": "pwu_v",
+			"archive": "04-verify-wordfreq-end-to-end",
+			"beginExecute": {
+				"status": 200,
+				"envelopeType": "success",
+				"timedOutAfterMs": null,
+				"requestFailure": null
+			},
+			"after": {
+				"lifecycleState": "EXECUTING",
+				"executionState": "SUCCEEDED",
+				"assuranceState": "UNASSESSED",
+				"planStepState": "SUCCEEDED"
+			},
+			"stopped": false,
+			"upstreamNotAssured": false,
+			"limitCheck": {
+				"prior": 100,
+				"recorded": 0,
+				"reserve": 4,
+				"ahead": 210,
+				"counted": "its whole press’s worst case, (3 tries + 32 command runs) × 6 calls",
+				"total": 314,
+				"limit": 4600,
+				"allowed": true
+			},
+			"recovery": [],
+			"signOff": {
+				"limitCheck": {
+					"prior": 100,
+					"recorded": 0,
+					"reserve": 4,
+					"ahead": 6,
+					"counted": "its declared reviews’ worst case",
+					"total": 110,
+					"limit": 4600,
+					"allowed": true
+				},
+				"recordAssurance": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "UNDER_ASSURANCE",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"rerunDeclared": null,
+				"rerunLimitCheck": null,
+				"markSatisfied": {
+					"status": 200,
+					"envelopeType": "success",
+					"timedOutAfterMs": null,
+					"requestFailure": null,
+					"refusal": null,
+					"after": {
+						"lifecycleState": "SATISFIED",
+						"executionState": "SUCCEEDED",
+						"assuranceState": "SATISFIED",
+						"planStepState": "SUCCEEDED"
+					}
+				},
+				"refused": null,
+				"notPressed": null,
+				"offered": true
+			},
+			"notStarted": null
+		}
+	],
+	"authoring": {
+		"request": "Create a PWA for realizing a small command-line product, wordfreq, through requirements, design, implementation with unit tests, and end-to-end verification, with the assurance policies each phase needs.\n\nThe product, as its brief states it:\n\nwordfreq is a command-line tool for Node.js 20 or later, with no dependencies. Usage: node bin/wordfreq.js [options] [file]\n- It reads UTF-8 text from file, or from standard input when no file is given or the file is \"-\".\n- A word is a maximal run of letters, digits or apostrophes (Unicode letters included). Words are folded to lower case unless --case-sensitive is given.\n- It prints the N most frequent words, one per line, as \"<count> <word>\", most frequent first; ties are broken by the word, ascending.\n- Options: -n N or --top N, a positive integer, default 10; --case-sensitive; --stop-words FILE, a file of one word per line whose words are excluded (compared after case folding unless --case-sensitive); -h or --help prints usage to standard output and exits 0.\n- Exit codes: 0 success; 1 the input file is missing or unreadable; 2 a usage error (an unknown option, or a bad N).\n- Errors go to standard error, as one line beginning \"wordfreq: \".\n- Files: bin/wordfreq.js (the entry), src/*.js (ES modules; package.json has \"type\": \"module\"), test/unit/*.test.js and test/e2e/*.test.js run with node --test, and docs/requirements.md, docs/design.md and docs/verification.md.\n",
+		"pwaId": "pwa_agent",
+		"sent": true,
+		"limitCheck": {
+			"prior": 100,
+			"recorded": 0,
+			"reserve": 4,
+			"ahead": 4496,
+			"counted": "the allowance the lane hands the authoring review, which no round of its floor may pass",
+			"total": 4600,
+			"limit": 4600,
+			"allowed": true
+		},
+		"polls": 3,
+		"candidate": {
+			"status": "READY_TO_COMMIT",
+			"candidateHash": "sha256:abababababababababababababababababababababababababababababababab",
+			"detail": null,
+			"remediationAction": null,
+			"commandCount": 9
+		},
+		"parts": 4,
+		"allowanceMs": 49680000,
+		"inventoryCheck": null,
+		"floor": [
+			{
+				"policyId": "floor.schema-invariant",
+				"state": "SATISFIED",
+				"evaluator": null,
+				"producer": null
+			},
+			{
+				"policyId": "floor.identity-provenance",
+				"state": "SATISFIED",
+				"evaluator": null,
+				"producer": null
+			},
+			{
+				"policyId": "floor.reasoning-review",
+				"state": "SATISFIED",
+				"evaluator": "devin/glm-5-3-flash-max",
+				"producer": null,
+				"parts": [
+					{
+						"typeId": "pwutype_verify",
+						"typeName": "Verify wordfreq end to end",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max"
+					},
+					{
+						"typeId": "pwutype_specify",
+						"typeName": "Specify wordfreq",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max"
+					},
+					{
+						"typeId": "pwutype_build",
+						"typeName": "Build wordfreq",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max"
+					},
+					{
+						"typeId": "pwutype_root",
+						"typeName": "wordfreq Realization",
+						"state": "SATISFIED",
+						"evaluator": "devin/glm-5-3-flash-max"
+					}
+				]
+			}
+		],
+		"authorModel": {
+			"configured": "openai-codex/gpt-5.6-sol",
+			"resolved": "openai-codex/gpt-5.6-sol"
+		},
+		"reviewer": "devin/glm-5-3-flash-max",
+		"accept": {
+			"act": "acceptAgentCandidate",
+			"status": 200,
+			"envelopeType": "success",
+			"timedOutAfterMs": null,
+			"requestFailure": null,
+			"refusal": null,
+			"acceptedHash": "sha256:abababababababababababababababababababababababababababababababab"
+		},
+		"typesAsAccepted": [
+			{
+				"name": "Build wordfreq",
+				"pwuKind": "PRODUCT_IMPLEMENTATION",
+				"purpose": "Implement wordfreq and its unit tests.",
+				"workDischarge": "MODEL",
+				"isRoot": false,
+				"prompt": "ACTIVE: Implement {subject} against {criteria}.",
+				"outputContract": "A JSON object whose workProduct holds every file written, in full.",
+				"markers": [
+					"criteria",
+					"subject"
+				],
+				"policyIds": [
+					"pol_requirement_coverage"
+				],
+				"children": []
+			},
+			{
+				"name": "Specify wordfreq",
+				"pwuKind": "REQUIREMENT_DEFINITION",
+				"purpose": "Write the numbered requirements of wordfreq.",
+				"workDischarge": "MODEL",
+				"isRoot": false,
+				"prompt": "ACTIVE: Write {subject} for wordfreq: {purpose}",
+				"outputContract": "A JSON object whose workProduct holds every file written, in full.",
+				"markers": [
+					"purpose",
+					"subject"
+				],
+				"policyIds": [
+					"pol_intent_preservation",
+					"pol_requirement_coverage"
+				],
+				"children": []
+			},
+			{
+				"name": "Verify wordfreq end to end",
+				"pwuKind": "INTEGRATED_PRODUCT_VALIDATION",
+				"purpose": "Run the real tool against its acceptance scenarios.",
+				"workDischarge": "UNDECLARED",
+				"isRoot": false,
+				"prompt": "none",
+				"outputContract": "none",
+				"markers": [],
+				"policyIds": [
+					"pol_intent_preservation"
+				],
+				"children": []
+			},
+			{
+				"name": "wordfreq Realization",
+				"pwuKind": "PRODUCT_REALIZATION",
+				"purpose": "Realize wordfreq from its requirements to its verification.",
+				"workDischarge": "HUMAN",
+				"isRoot": true,
+				"prompt": "none",
+				"outputContract": "none",
+				"markers": [],
+				"policyIds": [
+					"pol_intent_preservation"
+				],
+				"children": [
+					"pwutype_build:M1",
+					"pwutype_specify:M1",
+					"pwutype_verify:M1"
+				]
+			}
+		],
+		"checks": {
+			"types": [
+				{
+					"typeId": "pwutype_verify",
+					"name": "Verify wordfreq end to end",
+					"pwuKind": "INTEGRATED_PRODUCT_VALIDATION",
+					"workDischarge": "UNDECLARED",
+					"isRoot": false,
+					"leaf": true,
+					"promptStatus": null,
+					"markers": [],
+					"renderedLength": 0,
+					"namesProduct": false,
+					"policies": [
+						{
+							"policyId": "pol_intent_preservation",
+							"governance": "GOVERNS"
+						}
+					]
+				},
+				{
+					"typeId": "pwutype_specify",
+					"name": "Specify wordfreq",
+					"pwuKind": "REQUIREMENT_DEFINITION",
+					"workDischarge": "MODEL",
+					"isRoot": false,
+					"leaf": true,
+					"promptStatus": "ACTIVE",
+					"markers": [
+						"purpose",
+						"subject"
+					],
+					"renderedLength": 1512,
+					"namesProduct": true,
+					"policies": [
+						{
+							"policyId": "pol_requirement_coverage",
+							"governance": "GOVERNS"
+						},
+						{
+							"policyId": "pol_intent_preservation",
+							"governance": "GOVERNS"
+						}
+					]
+				},
+				{
+					"typeId": "pwutype_build",
+					"name": "Build wordfreq",
+					"pwuKind": "PRODUCT_IMPLEMENTATION",
+					"workDischarge": "MODEL",
+					"isRoot": false,
+					"leaf": true,
+					"promptStatus": "ACTIVE",
+					"markers": [
+						"criteria",
+						"subject"
+					],
+					"renderedLength": 1475,
+					"namesProduct": false,
+					"policies": [
+						{
+							"policyId": "pol_requirement_coverage",
+							"governance": "DOES_NOT_GOVERN"
+						}
+					]
+				},
+				{
+					"typeId": "pwutype_root",
+					"name": "wordfreq Realization",
+					"pwuKind": "PRODUCT_REALIZATION",
+					"workDischarge": "HUMAN",
+					"isRoot": true,
+					"leaf": false,
+					"promptStatus": null,
+					"markers": [],
+					"renderedLength": 0,
+					"namesProduct": false,
+					"policies": [
+						{
+							"policyId": "pol_intent_preservation",
+							"governance": "GOVERNS"
+						}
+					]
+				}
+			],
+			"findings": [
+				{
+					"check": "model-leaf",
+					"typeId": "pwutype_verify",
+					"typeName": "Verify wordfreq end to end",
+					"registerIds": [
+						"REG-F-505",
+						"REG-F-507"
+					],
+					"detail": "a leaf of the tree declares UNDECLARED with no prompt: a model runs it only when it declares MODEL with an ACTIVE prompt"
+				},
+				{
+					"check": "supplied-markers",
+					"typeId": "pwutype_build",
+					"typeName": "Build wordfreq",
+					"registerIds": [
+						"REG-F-508"
+					],
+					"detail": "its prompt uses {criteria}, which no work unit supplies (it supplies {subject}, {title}, {description}, {purpose}): its step is refused at render"
+				},
+				{
+					"check": "policy-governs",
+					"typeId": "pwutype_build",
+					"typeName": "Build wordfreq",
+					"registerIds": [
+						"REG-F-524"
+					],
+					"detail": "it declares pol_requirement_coverage, which does not govern its kind, PRODUCT_IMPLEMENTATION: and none of its declared policies governs it, so its unit can never be assured"
+				}
+			],
+			"refused": false
+		},
+		"lifecycle": [
+			{
+				"act": "submitForReview",
+				"status": 200,
+				"envelopeType": "success",
+				"timedOutAfterMs": null,
+				"requestFailure": null,
+				"refusal": null
+			},
+			{
+				"act": "validate",
+				"status": 200,
+				"envelopeType": "success",
+				"timedOutAfterMs": null,
+				"requestFailure": null,
+				"refusal": null
+			},
+			{
+				"act": "publish",
+				"status": 200,
+				"envelopeType": "success",
+				"timedOutAfterMs": null,
+				"requestFailure": null,
+				"refusal": null
+			}
+		],
+		"published": true,
+		"unitProblems": [],
+		"archiveFailure": null
+	},
+	"dryRun": null,
+	"end": {
+		"reason": "complete",
+		"at": "2026-12-08T21:40:17.597Z"
+	},
+	"problems": [],
+	"order": {
+		"dependencies": {
+			"root": [
+				"specify-wordfreq",
+				"build-wordfreq",
+				"verify-wordfreq-end-to-end"
+			],
+			"specify-wordfreq": [],
+			"build-wordfreq": [],
+			"verify-wordfreq-end-to-end": []
+		},
+		"pressed": [
+			"specify-wordfreq",
+			"build-wordfreq",
+			"verify-wordfreq-end-to-end",
+			"root"
+		]
+	}
+}

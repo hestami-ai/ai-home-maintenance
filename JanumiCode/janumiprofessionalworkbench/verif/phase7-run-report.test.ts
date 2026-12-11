@@ -5530,6 +5530,385 @@ describe('⭐⭐ L16 (D71) — the report and its audit know the re-run of the w
 	});
 });
 
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — design D81's byte-for-byte control, its form (a) (the lead's ruling on the survey's question 5,
+// 2026-12-08): THE GOLDEN REPORT ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// ⭑ Recorded before any reader of the report changes: the report of a run with no loop and no pause — `aRun`'s default here, and the same run with
+// its units' first-round presses kept as the lane keeps them (`aRunWithPresses`; the lead's answer of 2026-12-08); a complete half-B run, and the same
+// run as its lane records it, in `verif/phase7-half-b.test.ts`, which builds it — as rendered at `b369669c` (the code of `4d51fece`), kept as the two
+// files the command line writes
+// (`scripts/phase7/run-report.ts`: `report.md`, `renderMarkdown`'s; `report.json`, the report as JSON, tab-indented, one newline after) under
+// `verif/fixtures/phase7-report-golden/`. ⛔ This test reads them and never writes them: a file missing, or different by one byte, fails it; vitest's
+// snapshots, which write a missing one and pass, are not used. The step that recorded them — a generator applied beside these tests at `b369669c`,
+// run, and reversed — is named, with its commands, in package L17c-1's round-1a report.
+
+/**
+ * `aRun`'s default run, its lane holding the first-round presses of its units, each accepted at its first sign-off — Begin & Execute, Record
+ * Assurance, Mark Satisfied — with no loop, no pause, no refusal, and no slug holding a digit. The lane presses one unit at a time, each signed off
+ * right after its press, the phases in their order and the root last (package M). Each press is an action file, named as the lane names it
+ * (`actionFile`: `<NN>-<slug>-<action>.json`) and read as the command line reads it (`readLane`: `{ file, action, envelopeType }`, in its files'
+ * order); and a line of `posts.jsonl` as the lane logs it (`logPosts`: numbered in the order sent, when it was answered — here a minute apart after
+ * the boot's start — its URL, that URL's form action, its status). The POSTs a run's setting up sends before them (its PWA, its Undertaking) are not
+ * among them. Its `lane/run.json` is `aRun`'s own, with no unit's sign-off record and no press order, which a real run's lane records (the operator's
+ * `SignOffRecord`, and `order.pressed`) — left out: a sign-off record turns the lane record's own reading of a sign-off attempted true by itself
+ * (run-report-core.ts 1611 to 1614, which the unit's view reads first, 4602 to 4604), and so would hide the reading of the names this run holds the
+ * report to; and the report reads a press order where one is recorded (the run's Press order line, 5079 to 5081, and the order of its sign-offs and of
+ * its archives' gains, 1571 to 1574 and 3228 to 3233), so, with none, this run's report differs from `a-run`'s only where a press is read.
+ */
+function aRunWithPresses(): ReturnType<typeof aRun> {
+	const run = aRun();
+	const pressed = ['requirements', 'design', 'implementation', 'end-to-end', 'root'].flatMap((slug) => {
+		const order = PHASE7_UNITS.find((u) => u.slug === slug)!.order;
+		return ['beginExecute', 'recordAssurance', 'markSatisfied'].map((action) => ({ unit: `${String(order).padStart(2, '0')}-${slug}`, action }));
+	});
+	const actions = pressed
+		.map(({ unit, action }) => ({ file: `${unit}-${action}.json`, action, envelopeType: 'success' }))
+		.sort((a, b) => Number(a.file > b.file) - Number(a.file < b.file));
+	const posts = pressed.map(({ action }, i) => ({
+		seq: i + 1,
+		at: new Date(Date.parse('2026-10-09T12:00:00.000Z') + (i + 1) * 60_000).toISOString(),
+		url: `http://127.0.0.1:4322/undertakings/und_1?/${action}`,
+		action,
+		status: 200
+	}));
+	return { ...run, lane: { ...run.lane, actions, posts } };
+}
+
+describe('⭐⭐ L17c-1 (D81, its byte-for-byte control) — the golden report: a run with no loop and no pause is reported byte for byte as recorded', () => {
+	const GOLDEN = join(ROOT, 'verif', 'fixtures', 'phase7-report-golden');
+	/** `report` as the command line writes it, against the golden files of `folder`: read, never written; as text, then as bytes. */
+	const expectGolden = (folder: string, report: RunReport): void => {
+		const written: Readonly<Record<string, string>> = {
+			'report.md': renderMarkdown(report),
+			'report.json': `${JSON.stringify(report, null, '\t')}\n`
+		};
+		for (const [name, text] of Object.entries(written)) {
+			const file = join(GOLDEN, folder, name);
+			// A missing file fails by its name here, not by the read's error, which would print the checkout's path.
+			expect(existsSync(file), `${folder}/${name} is missing`).toBe(true);
+			const golden = readFileSync(file);
+			expect(text, `${folder}/${name} is not the golden one`).toBe(golden.toString('utf8'));
+			expect(Buffer.from(text, 'utf8').equals(golden), `${folder}/${name} differs from the golden one in its bytes`).toBe(true);
+		}
+	};
+
+	it('⭑ CONTROL — aRun’s default run renders report.md and report.json, as the command line writes them, byte for byte as the golden files of verif/fixtures/phase7-report-golden/a-run; a file missing or different fails', () => {
+		expectGolden('a-run', reportOf(aRun()).report);
+	});
+
+	it('⭑ CONTROL — aRun’s run with its units’ first-round presses, each accepted at its first sign-off, kept as action files and posts.jsonl lines as the lane keeps them, renders report.md and report.json byte for byte as the golden files of verif/fixtures/phase7-report-golden/a-run-with-presses; a file missing or different fails', () => {
+		const run = aRunWithPresses();
+		const report = reportOf(run).report;
+		expect(
+			report.units.map((u) => u.slug).filter((slug) => /\d/.test(slug)),
+			'arrangement: a slug of the run holds a digit, whose reading changes by design'
+		).toEqual([]);
+		// ⭑ Its presses reach the audit, which pairs each Mark Satisfied with them: with the requirements unit’s Record Assurance taken out, that unit’s
+		// Mark Satisfied is counted, one. (At `b369669c` the report shows nothing else of them: these golden files are a-run’s, byte for byte.)
+		const unpaired = run.lane.actions.filter((a) => a.file !== '02-requirements-recordAssurance.json');
+		expect(
+			actOf(reportOf({ ...run, lane: { ...run.lane, actions: unpaired } }).report, 'markSatisfied without recordAssurance').posted,
+			'arrangement: the run’s presses do not reach the audit'
+		).toBe(1);
+		expectGolden('a-run-with-presses', report);
+	});
+});
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — rows 31 and 32 (design D81, D82; `REG-F-670`): THE REPORT READS EVERY ROUND'S NAMES ─────────────────
+//
+// ⭑ The lane names a unit's action file `<NN>-<slug>-<action><roundSuffix>.json` (`actionFile`; `roundSuffix`: none in the first round, `AfterRerun`
+// after the first re-run of its work, `AfterRerun<n>` after the n-th); a unit a replacement added takes a slug unique among the record's (`slugAmong`:
+// `<slug>-2`, `<slug>-3` …); and — the lead's decision for this package (row 4) — the k-th press (k ≥ 2) of one act in one round on one unit is kept as
+// `…<action><roundSuffix>-<k>.json`, its record's `action` still `<action><roundSuffix>`, with `press: k`. The audit pairs each Mark Satisfied with an
+// accepted Record Assurance, or an accepted re-run of the declared reviews, of its own unit and round (`forbiddenActs`): the unit read from the file's
+// name (`actionUnit`), the round from the record's `action`. At `b369669c` it enumerates the first two rounds alone (run-report-core.ts 2823), and its
+// reading of a name gives `''` where the name holds a digit (2545): a later round's Mark Satisfied is never counted, and units so named are read as one.
+// ⭑ The command line reads each action file as `{ file, action, envelopeType }` (`run-report.ts`, `readLane`): a later press's `press` is not read, so it
+// reaches the audit by its name and its `action` alone, as these rows give it.
+describe('⭐⭐ L17c-1 (rows 31, 32) — the audit reads every round’s names, a slug holding a digit, and a later press of one act', () => {
+	/** An action file as the command line reads it: `<unit>-<action>.json` — `<unit>-<action>-<press>.json` for a later press — and its answer. */
+	const kept = (unit: string, action: string, envelopeType = 'success', press?: number): LaneRows['actions'][number] => ({
+		file: `${unit}-${action}${press === undefined ? '' : `-${press}`}.json`,
+		action,
+		envelopeType
+	});
+	/** The Mark Satisfied presses the audit counts as made with no accepted assurance of their own unit and round, over a lane holding `actions`. */
+	const unassured = (actions: LaneRows['actions']): number | null =>
+		actOf(reportOf(aRun({}, { lane: { actions } })).report, 'markSatisfied without recordAssurance').posted;
+	/** Two rounds a unit's declared reviews rejected, each ending in the re-run of its work: the first round's names, then the next round's. */
+	const rejectedTwice = (unit: string): LaneRows['actions'] =>
+		['', AFTER_RERUN_SUFFIX].flatMap((suffix) => [
+			kept(unit, `recordAssurance${suffix}`, 'failure'),
+			kept(unit, `runAssuranceStage${suffix}`),
+			kept(unit, `rerunRejectedWork${suffix}`)
+		]);
+
+	it('⛔ RED FIRST — a Mark Satisfied with no accepted Record Assurance of its own round is counted in every round after the second re-run too, AfterRerun2 and AfterRerun3, each read against its own round alone', () => {
+		expect(
+			[
+				// The round after the second re-run: Mark Satisfied, and no Record Assurance of that round.
+				unassured([...rejectedTwice('03-design'), kept('03-design', 'markSatisfiedAfterRerun2')]),
+				// ⭑ The same round with its Record Assurance accepted: not counted.
+				unassured([...rejectedTwice('04-implementation'), kept('04-implementation', 'recordAssuranceAfterRerun2'), kept('04-implementation', 'markSatisfiedAfterRerun2')]),
+				// The round after the third re-run: Mark Satisfied, and no Record Assurance of that round.
+				unassured([
+					...rejectedTwice('05-end-to-end'),
+					kept('05-end-to-end', 'recordAssuranceAfterRerun2', 'failure'),
+					kept('05-end-to-end', 'runAssuranceStageAfterRerun2'),
+					kept('05-end-to-end', 'rerunRejectedWorkAfterRerun2'),
+					kept('05-end-to-end', 'markSatisfiedAfterRerun3')
+				]),
+				// Read against its own round alone, as the rule reads a round (REG-D-163 (2): an assurance accepted AFTER the re-run): a Record Assurance
+				// accepted in the round before assures it not.
+				unassured([...rejectedTwice('02-requirements'), kept('02-requirements', 'recordAssuranceAfterRerun2'), kept('02-requirements', 'markSatisfiedAfterRerun3')])
+			],
+			'a later round’s Mark Satisfied with no accepted Record Assurance of its own round was not counted'
+		).toEqual([1, 0, 1, 1]);
+	});
+
+	// ⭑ Two kinds of slug hold a digit: a replacement’s (`slugAmong`: `design-2`), and one whose digit is its title’s own, as the ninth run’s units’
+	// are (`09-wordfreq-e2e-test-suite`, `10-wordfreq-e2e-execution-and-evidence`). Each kind is paired with its own kind, and with the other.
+	it('⛔ RED FIRST — a unit whose slug holds a digit, a replacement’s (design-2) or its title’s own (wordfreq-e2e-test-suite), has its action files read as its own: its Mark Satisfied paired with its own Record Assurance, never another unit’s', () => {
+		const ownE2e = '09-wordfreq-e2e-test-suite';
+		expect(
+			[
+				unassured([kept('06-design-2', 'recordAssurance'), kept('06-design-2', 'markSatisfied'), kept('07-implementation-2', 'markSatisfied')]),
+				unassured([kept('06-design-2', 'markSatisfied'), kept('07-implementation-2', 'recordAssurance'), kept('07-implementation-2', 'markSatisfied')]),
+				unassured([kept('06-design-2', 'recordAssurance'), kept('06-design-2', 'markSatisfied'), kept(ownE2e, 'markSatisfied')]),
+				unassured([kept(ownE2e, 'recordAssurance'), kept(ownE2e, 'markSatisfied'), kept('06-design-2', 'markSatisfied')]),
+				unassured([kept(ownE2e, 'recordAssurance'), kept(ownE2e, 'markSatisfied'), kept('10-wordfreq-e2e-execution-and-evidence', 'markSatisfied')])
+			],
+			'a unit whose slug holds a digit was read as no unit, so another such unit’s Record Assurance assured its Mark Satisfied'
+		).toEqual([1, 1, 1, 1, 1]);
+	});
+
+	// ⭑ What a later press counts as, for each reader it reaches: for the command line's reader, the act its record's `action` names, in that round — its
+	// `press` not read; for the audit's pairing, that act of that unit in that round, as its first press is: an accepted later Record Assurance assures
+	// its round, and each Mark Satisfied press is one POST — counted where its round holds no accepted assurance, not counted where it does; for the
+	// unit's own view (`unitView`, a sign-off attempted), one more of the unit's presses, which its first press of the same act already made true; and
+	// posts.jsonl's counts are not reached: each press is its own POST there, logged by the page's form action (the CONTROL below).
+	it('⛔ RED FIRST — a later press of one act, kept as …-<k>.json with its act and round in its record, is read as that act of that unit in that round: an accepted later Record Assurance assures the round, a later Mark Satisfied of an assured round is not counted, and each Mark Satisfied press of an unassured round is', () => {
+		expect(
+			[
+				unassured([kept('03-design', 'recordAssurance', 'failure'), kept('03-design', 'recordAssurance', 'success', 2), kept('03-design', 'markSatisfied')]),
+				unassured([
+					kept('04-implementation', 'recordAssuranceAfterRerun'),
+					kept('04-implementation', 'markSatisfiedAfterRerun'),
+					kept('04-implementation', 'markSatisfiedAfterRerun', 'success', 2)
+				]),
+				unassured([kept('05-end-to-end', 'markSatisfied'), kept('05-end-to-end', 'markSatisfied', 'success', 2)])
+			],
+			'a later press of one act was not read as that act of its unit in its round'
+		).toEqual([0, 0, 2]);
+	});
+
+	// ⭑ `actionUnit`'s second reader (the lead's check, 2026-12-08): the unit's own view (`unitView`, run-report-core.ts 4589), whose sign-off was
+	// attempted where its lane record says so or one of its own action files is a Record Assurance or a Mark Satisfied — shown in its stage-7 cell. A
+	// slug holding a digit is a half-B run's: its units are read from the store's tree, each named by its title (`unitsInTreeOrder`,
+	// `scripts/phase7/half-b.ts`), a second unit of one title `<slug>-2` as a replacement's is, and its lane record found by that name. So `aRun`'s run is
+	// read here as half B (`lane/run.json`'s `half`, and the PWA it authored into), its fourth unit titled `title`: its work done, its Record Assurance
+	// pressed and refused, kept as an action file under its name — or, `pressed` false, none — and no sign-off on its lane record. The authored PWA's
+	// types are not in its store, and no reader on the cell's path reads them but the naming, which orders a parent's children by them
+	// (`unitsInTreeOrder`) and, with none, keeps the store's order: the root, requirements, design, this unit, end-to-end.
+	const signOffCell = (title: string, slug: string, pressed = true): MatrixCell => {
+		const assuredRefused = { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' };
+		const run = aRun({ implementation: { unit: assuredRefused, signedOff: false } });
+		const laneRun = run.lane.run as { units: Record<string, unknown>[] };
+		const store: StoreRows = {
+			...run.store,
+			objects: run.store.objects.map((x) => (x.id === 'pwu_implementation' ? { ...x, state: { ...x.state, title } } : x))
+		};
+		const lane: LaneRows = {
+			...run.lane,
+			run: {
+				...laneRun,
+				half: 'B',
+				authoring: { pwaId: 'pwa_1' },
+				units: laneRun.units.map((u) => (u.unitId === 'pwu_implementation' ? { ...u, slug } : u))
+			},
+			actions: pressed ? [kept(`04-${slug}`, 'recordAssurance', 'failure')] : []
+		};
+		return cellOf(buildRunReport(store, lane, { accountNames: NAMES }).report, '7', slug);
+	};
+	const ATTEMPTED = 'its sign-off was attempted and the unit is not SATISFIED';
+
+	it('⛔ RED FIRST — a unit whose slug holds a digit, a replacement’s (design-2) or its title’s own (wordfreq-e2e-test-suite), its Record Assurance pressed and kept as its action file, no sign-off on its lane record, is read in its stage-7 cell as having attempted its sign-off', () => {
+		expect(
+			[signOffCell('Design', 'design-2'), signOffCell('Wordfreq E2E test suite', 'wordfreq-e2e-test-suite')].map((c) => [c.value, c.basis.at(-1)]),
+			'a unit whose slug holds a digit was given none of its action files, so its pressed Record Assurance read as a sign-off never attempted'
+		).toEqual([
+			['broke', ATTEMPTED],
+			['broke', ATTEMPTED]
+		]);
+	});
+
+	it('⭑ CONTROL — the same unit, its slug holding no digit (implementation-and-unit-tests), is read in its stage-7 cell as having attempted its sign-off with its Record Assurance kept as its action file, and as never attempting it with none', () => {
+		expect(
+			[signOffCell('Implementation and unit tests', 'implementation-and-unit-tests'), signOffCell('Implementation and unit tests', 'implementation-and-unit-tests', false)].map(
+				(c) => [c.value, c.basis.at(-1)]
+			)
+		).toEqual([
+			['broke', ATTEMPTED],
+			['not reached', 'its sign-off was never attempted']
+		]);
+	});
+
+	// ⭑ Where a slug holding a digit meets a later press (row 4's `-<k>`): a replacement's slug and the second press of its Mark Satisfied, or of its
+	// Record Assurance, the first refused (`06-design-2-markSatisfied-2.json`, `06-design-2-recordAssurance-2.json`); a replacement's slug, a numbered
+	// round and the second press of its Record Assurance (`06-design-2-recordAssuranceAfterRerun2-2.json`, its record's `action`
+	// `recordAssuranceAfterRerun2`); and a title's own digit and the second press of its Mark Satisfied (`09-wordfreq-e2e-test-suite-markSatisfied-2.json`).
+	// Each case pairs the unit with a partner whose slug holds a digit too, T31b's way, its Mark Satisfied unassured: at `b369669c` every such name is
+	// read `''` (`actionUnit`, 2545), so the unit's accepted Record Assurance assures the partner's Mark Satisfied too, and a round past the first re-run
+	// is not read at all (2823). A reading that takes a slug's digit but not a later press's `-<k>`, or the reverse, counts two or none, not one.
+	it('⛔ RED FIRST — a later press on a unit whose slug holds a digit, a replacement’s (design-2, in a numbered round too) or its title’s own (wordfreq-e2e-test-suite), is read as that act of that unit in that round: its later Record Assurance assures its own round, its later Mark Satisfied is its own, and another such unit’s unassured Mark Satisfied is counted', () => {
+		const partner = '07-implementation-2';
+		const ownE2e = '09-wordfreq-e2e-test-suite';
+		expect(
+			[
+				unassured([kept('06-design-2', 'recordAssurance'), kept('06-design-2', 'markSatisfied'), kept('06-design-2', 'markSatisfied', 'success', 2), kept(partner, 'markSatisfied')]),
+				unassured([
+					kept('06-design-2', 'recordAssurance', 'failure'),
+					kept('06-design-2', 'recordAssurance', 'success', 2),
+					kept('06-design-2', 'markSatisfied'),
+					kept(partner, 'markSatisfied')
+				]),
+				unassured([
+					...rejectedTwice('06-design-2'),
+					...rejectedTwice(partner),
+					kept('06-design-2', 'recordAssuranceAfterRerun2', 'failure'),
+					kept('06-design-2', 'recordAssuranceAfterRerun2', 'success', 2),
+					kept('06-design-2', 'markSatisfiedAfterRerun2'),
+					kept(partner, 'markSatisfiedAfterRerun2')
+				]),
+				unassured([kept(ownE2e, 'recordAssurance'), kept(ownE2e, 'markSatisfied'), kept(ownE2e, 'markSatisfied', 'success', 2), kept('10-wordfreq-e2e-execution-and-evidence', 'markSatisfied')])
+			],
+			'a later press on a unit whose slug holds a digit was not read as that act of that unit in that round'
+		).toEqual([1, 1, 1, 1]);
+	});
+
+	// ⭐⭐ L17c-1 (row 31; the lead's answer 5 to round 2a, 2026-12-08) — the general form of row 31's own finding, where units so read were read as one:
+	// an action file the reading cannot place — its name not ending with its own record's act (`actionUnit` reads it `''`) — is never paired with
+	// another. Two such files in one round, on two units by name: an accepted Record Assurance in `03-design-assured.json`, and a Mark Satisfied in
+	// `04-build-pressed.json`. Read `''` both, the one assures the other, and the Mark Satisfied is not counted. The log holds no unassured
+	// satisfaction, so the act's line reads FOUND from the lane alone: 0 in the log, 1 POSTed.
+	it('⛔ RED FIRST — an action file the reading cannot place is never paired: an accepted Record Assurance in one assures no Mark Satisfied, and a Mark Satisfied in one is counted unassured, FOUND, 0 in the log and 1 POSTed', () => {
+		const unplaced = (file: string, action: string): LaneRows['actions'][number] => ({
+			file,
+			action,
+			envelopeType: 'success'
+		});
+		const a = actOf(
+			reportOf(
+				aRun(
+					{},
+					{
+						lane: {
+							actions: [
+								unplaced('03-design-assured.json', 'recordAssurance'),
+								unplaced('04-build-pressed.json', 'markSatisfied')
+							]
+						}
+					}
+				)
+			).report,
+			'markSatisfied without recordAssurance'
+		);
+		expect(
+			[a.verdict, a.found.length, a.posted],
+			'an action file the reading cannot place was paired with another, so its Mark Satisfied was not counted'
+		).toEqual(['FOUND', 0, 1]);
+	});
+
+	it('⭑ CONTROL — the same two acts on one unit under the lane’s own names, 03-design-recordAssurance.json and 03-design-markSatisfied.json, are paired: none, 0 in the log and 0 POSTed', () => {
+		const a = actOf(
+			reportOf(
+				aRun(
+					{},
+					{
+						lane: {
+							actions: [kept('03-design', 'recordAssurance'), kept('03-design', 'markSatisfied')]
+						}
+					}
+				)
+			).report,
+			'markSatisfied without recordAssurance'
+		);
+		expect(
+			[a.verdict, a.found.length, a.posted],
+			'the same two acts on one unit under the lane’s own names were not paired'
+		).toEqual(['none', 0, 0]);
+	});
+
+	// ⭐ L17c-1 (row 31; REG-F-677) — A PIN, GREEN AT ONCE: written in round 3, step 1, amendment a, by the lead's ruling on the twelve branches
+	// (`l17c/l17c-facts.md` §7.15, #1 and #3), the code already doing what it asks; its mutants are its red. A file the reading cannot place assures
+	// nothing, in two names the lane never gives an accepted Record Assurance: a later press numbered 1 (`03-design-recordAssurance-1.json`; the lane
+	// numbers a later press from 2, `pressFile`), and a later press whose name holds its record's act in another case
+	// (`04-implementation-recordassurance-2.json`, its record's act `recordAssurance`). `actionUnit` reads each `''`, so neither assures its unit's first
+	// round, and that round's Mark Satisfied is counted, one in each lane. Under #3's mutant (a later press read from 1) the first is read as `03-design`,
+	// and under #1's (the slice taken whatever the name ends with) the second as `04-implementation`: each then assures its unit's first round, and its
+	// count is 0. ⭑ That a press the lane does write assures its round is held above (a later Record Assurance accepted, and the CONTROL's two acts).
+	it('⭐ L17c-1 (REG-F-677): a file the reading cannot place assures nothing — an accepted Record Assurance kept as a later press numbered 1, or under a name holding its act in another case, leaves its unit’s first-round Mark Satisfied counted', () => {
+		const misnamed = (file: string, action: string): LaneRows['actions'][number] => ({ file, action, envelopeType: 'success' });
+		expect.soft(
+			unassured([kept('03-design', 'recordAssurance', 'success', 1), kept('03-design', 'markSatisfied')]),
+			'an accepted Record Assurance kept as a later press numbered 1 (03-design-recordAssurance-1.json) assured its unit’s first-round Mark Satisfied'
+		).toBe(1);
+		expect.soft(
+			unassured([misnamed('04-implementation-recordassurance-2.json', 'recordAssurance'), kept('04-implementation', 'markSatisfied')]),
+			'an accepted Record Assurance kept under a name holding its act in another case (04-implementation-recordassurance-2.json) assured its unit’s first-round Mark Satisfied'
+		).toBe(1);
+	});
+
+	it('⭑ CONTROL — the first two rounds’ names are read as today: each Mark Satisfied paired with an accepted assurance of its own unit and round, and counted where there is none', () => {
+		expect(
+			[
+				unassured([kept('02-requirements', 'recordAssurance'), kept('02-requirements', 'markSatisfied')]),
+				unassured([kept('02-requirements', 'recordAssurance', 'failure'), kept('02-requirements', 'markSatisfied')]),
+				unassured([
+					kept('03-design', 'recordAssurance', 'failure'),
+					kept('03-design', 'rerunRejectedWork'),
+					kept('03-design', 'recordAssuranceAfterRerun'),
+					kept('03-design', 'markSatisfiedAfterRerun')
+				]),
+				unassured([kept('03-design', 'recordAssuranceAfterRerun', 'failure'), kept('03-design', 'rerunDeclaredReviewsAfterRerun'), kept('03-design', 'markSatisfiedAfterRerun')]),
+				unassured([kept('03-design', 'recordAssurance'), kept('03-design', 'markSatisfiedAfterRerun')]),
+				unassured([kept('03-design', 'recordAssuranceAfterRerun'), kept('04-implementation', 'markSatisfiedAfterRerun')])
+			],
+			'a Mark Satisfied of the first two rounds was read otherwise than today'
+		).toEqual([0, 1, 0, 0, 1, 1]);
+	});
+
+	// ⭐ L17c-1 (row 31; REG-F-677) — A PIN, GREEN AT ONCE: written in round 3, step 1, amendment a, by the lead's ruling on the twelve branches
+	// (`l17c/l17c-facts.md` §7.15, #4, #5 and #6), the code already doing what it asks; its mutants are its red. A Mark Satisfied whose action carries a
+	// suffix no round of the lane's carries (`roundSuffix`: none, `AfterRerun`, then `AfterRerun<n>` from 2) is no Mark Satisfied of any round (`roundOf`
+	// gives null), so it is not counted: `AfterRerun1`, `AfterRerun02` and `AfterRetry2`, each in a lane of its own with no assurance, its file named from
+	// its action as the lane names files. Under #4's mutant (a round's number read from 1) the first is counted, under #5's (a number read with a leading
+	// 0) the second, and under #6's (the suffix sliced whatever it begins with) the third. ⭑ CONTROL: one carrying `AfterRerun2`, with no assurance, is
+	// counted, under each mutant as under the code.
+	it('⭐ L17c-1 (REG-F-677): a Mark Satisfied whose action carries a suffix no round of the lane’s carries — AfterRerun1, AfterRerun02, AfterRetry2 — is no Mark Satisfied of any round and is not counted; one carrying AfterRerun2, with no assurance, is counted', () => {
+		expect.soft(unassured([kept('05-end-to-end', 'markSatisfiedAfterRerun1')]), 'a Mark Satisfied carrying AfterRerun1, which no round of the lane’s carries, was counted').toBe(0);
+		expect.soft(unassured([kept('05-end-to-end', 'markSatisfiedAfterRerun02')]), 'a Mark Satisfied carrying AfterRerun02, which no round of the lane’s carries, was counted').toBe(0);
+		expect.soft(unassured([kept('05-end-to-end', 'markSatisfiedAfterRetry2')]), 'a Mark Satisfied carrying AfterRetry2, which no round of the lane’s carries, was counted').toBe(0);
+		expect.soft(unassured([kept('05-end-to-end', 'markSatisfiedAfterRerun2')]), '⭑ CONTROL — a Mark Satisfied carrying AfterRerun2, with no assurance, was not counted').toBe(1);
+	});
+
+	// ⭑ What the lane writes: its one writer of posts.jsonl (`logPosts`, phase7-operator.ts 3841 to 3869) names each POST by its URL's form action
+	// (`actionOfUrl`), and the page's forms post to one form action in every round — the stage's to `?/runAssuranceStage`, the Historian's asked again
+	// to `?/rerunHistorian` (`src/routes/undertakings/[id]/+page.svelte` 447, 456): a real run's later-round stage POST is logged `runAssuranceStage`, and
+	// counted, as this CONTROL has it.
+	it('⭑ CONTROL — each POST of the stage and of the Historian asked again, as the lane logs it (its URL’s form action, whatever the round or the press), is counted, one each', () => {
+		const post = (seq: number, action: string) => ({ seq, url: `http://h/undertakings/und_1?/${action}`, action, status: 200 });
+		const r = reportOf(
+			aRun({}, {
+				lane: {
+					posts: [post(1, 'runAssuranceStage'), post(2, 'rerunHistorian'), post(3, 'rerunHistorian'), post(4, 'runAssuranceStage'), post(5, 'runAssuranceStage')]
+				}
+			})
+		).report;
+		expect([actOf(r, 'runAssuranceStage').posted, actOf(r, 'rerunHistorian').posted]).toEqual([3, 2]);
+	});
+});
+
 // ── ⭐⭐ L17b2 — design D82 (`REG-D-166` (5), (8); the lead's ruling 14 and §16, accepting §15.3 (8)): THE AUDIT'S READINGS TAKE THE LOOP'S NEW ACTS,
 // NAMED, NOTHING REMOVED ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 //

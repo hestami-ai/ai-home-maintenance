@@ -34,7 +34,8 @@
 //     executor's settings trust no project (`pi-executor.ts`). K4 reports them still, as the guard behind that, and
 //     its search shows whether any was taken;
 //   · K5 (`REG-F-517`) — the capture folders a unit added, against its evidence, and every cause of a folder with none;
-//   · K9 (`REG-F-519`) — each try's parse outcome, its shortfall named by the product's own text;
+//   · K9 (`REG-F-519`) — each try's parse outcome, its shortfall named by the product's own text; ⭐ (L17c-1, row 8) the assurance stage's
+//     exchanges no try, listed apart where it reaches one (`k9StageExchanges`);
 //   · the hashes — per file and per folder for `src/`, `test/` and `docs/`, and the whole tree as the manifest takes it;
 //   · the reviewer calls — the ASSURANCE exchanges recorded, a LOWER bound.
 import { createHash } from 'node:crypto';
@@ -61,6 +62,9 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 // ⭐⭐ Package Z2a — D51 — the decision model's requests, known by their identity. ⚠ A pure module.
 import { isDecisionModelExchange } from '../../apps/rph-demo/src/lib/server/assurance/decision-model-request.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 8 (design D74, D75) — the assurance stage's exchanges, known by the one definition the product records its
+// roles by, as the replay recorder knows them (`record-replay-core.ts`). ⚠ A leaf: it imports nothing.
+import { isAssuranceStageExchange } from '../../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
 import { K5_JOIN_CAUSE, K5_OWN_FOLDER_CAUSE, K5_STOP_CAUSE, k5CapCause } from './k5-causes.js';
 import { workspaceTreeSha256 } from './node-tests.js';
 import {
@@ -422,13 +426,26 @@ function evidenceOf(snap: ArchiveSnapshot, unitId: string | null): SnapshotRow[]
 	);
 }
 
-/** The unit's tries — its EXECUTION exchanges, in the order they were recorded; every unit's, when `unitId` is null. */
-function triesOf(snap: ArchiveSnapshot, unitId: string | null): SnapshotRow[] {
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 8 (design D74, D75; the lead's answer 3, 2026-12-08) — THE EXECUTION EXCHANGES WITHIN A CHECK'S REACH: the
+ * unit's, by its subject, in the order they were recorded; every unit's, when `unitId` is null — and there the assurance stage's helpers' too, whose
+ * subject is the round's opening verdict, never a unit. What `triesOf` read before this package. K4 reads them all: each is a prompt Pi was given.
+ */
+function executionExchangesOf(snap: ArchiveSnapshot, unitId: string | null): SnapshotRow[] {
 	return snap.modelExchanges.filter(
 		(x) =>
 			str(x.state.plane) === 'EXECUTION' &&
 			(unitId === null || str(x.state.subjectObjectId) === unitId)
 	);
+}
+
+/**
+ * The unit's tries — its EXECUTION exchanges, in the order they were recorded; every unit's, when `unitId` is null. ⭐⭐ `JAN-EXEC` Phase 7, package
+ * L17c-1 — row 8 (design D74, D75; the lead's answers 3 and 5, 2026-12-08) — and never one of the assurance stage's, known by the product's one
+ * definition (`isAssuranceStageExchange`): a helper's turn is no unit's try. So K9 and K5 read none of them; K9 lists them apart (`k9StageExchanges`).
+ */
+function triesOf(snap: ArchiveSnapshot, unitId: string | null): SnapshotRow[] {
+	return executionExchangesOf(snap, unitId).filter((x) => !isAssuranceStageExchange(x.state));
 }
 
 // ── K9: EACH TRY'S PARSE OUTCOME (`REG-F-519`) ───────────────────────────────────────────────────────────────────────
@@ -487,6 +504,25 @@ export function k9Check(snap: ArchiveSnapshot, unitId: string | null): K9Try[] {
 			detail
 		};
 	});
+}
+
+/** ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 8 — K9's listing of the assurance stage's exchanges: how many, and each by its id and its role. */
+export interface K9StageExchanges {
+	readonly count: number;
+	readonly exchanges: readonly { readonly exchangeId: string; readonly invokerId: string }[];
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 8 (design D74, D75; the lead's answers 3 and 5, 2026-12-08) — THE ASSURANCE STAGE'S EXECUTION-PLANE
+ * EXCHANGES WITHIN K9'S REACH, LISTED APART FROM ITS TRIES: counted, and each named by its id and its role (`invokerId`), in the order they were recorded.
+ * The final archive reaches them, reading every unit's; a unit's archive reads its tries by its subject, which no exchange of the stage names, so lists
+ * none. `checks.json` holds the listing beside `k9` only where it names one (`archiveUnit`): with none, the field is left out, not emptied.
+ */
+export function k9StageExchanges(snap: ArchiveSnapshot, unitId: string | null): K9StageExchanges {
+	const exchanges = executionExchangesOf(snap, unitId)
+		.filter((x) => isAssuranceStageExchange(x.state))
+		.map((x) => ({ exchangeId: x.id, invokerId: str(x.state.invokerId) }));
+	return { count: exchanges.length, exchanges };
 }
 
 // ── THE REVIEWER CALLS (D8) ──────────────────────────────────────────────────────────────────────────────────────────
@@ -848,7 +884,10 @@ export interface K4Input {
 	readonly workspace: string;
 	readonly env: Readonly<Record<string, string | undefined>>;
 	readonly home: string;
-	/** The tries whose recorded executor input is searched. */
+	/**
+	 * The tries whose recorded executor input is searched. ⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 8 — and in the final archive the assurance stage's
+	 * helpers' exchanges beside them, which are no tries but each a prompt Pi was given (`executionExchangesOf`).
+	 */
 	readonly tries: readonly SnapshotRow[];
 	/** The bytes the content store holds under a key: the archived copy, read-only. */
 	readonly contentOf: (storageKey: string) => string | null | undefined;
@@ -1135,6 +1174,8 @@ export interface UnitChecks {
 	readonly k4: K4Check;
 	readonly k5: K5Check;
 	readonly k9: readonly K9Try[];
+	/** ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — row 8 — the assurance stage's exchanges K9 reaches, listed apart: absent where it reaches none. */
+	readonly k9StageExchanges?: K9StageExchanges;
 	readonly hashes: HashCheck;
 	readonly reviewerCalls: ReviewerCalls;
 	/** What this archive holds: each store's backup, each folder's copy, and any purge record beside them. */
@@ -1207,12 +1248,15 @@ export async function archiveUnit(r: ArchiveRequest): Promise<ArchiveOutcome> {
 			workspace,
 			env: r.env,
 			home: homedir(),
-			tries: triesOf(r.introspect.snapshot, r.unitId),
+			// ⭐⭐ L17c-1 — row 8 — ~~`triesOf(r.introspect.snapshot, r.unitId)`~~: every EXECUTION exchange within reach, as before — the stage's
+			// helpers' among them, each a prompt Pi was given — since the tries no longer hold them.
+			tries: executionExchangesOf(r.introspect.snapshot, r.unitId),
 			contentOf: reader.contentOf
 		});
 	} finally {
 		reader.close();
 	}
+	const stage = k9StageExchanges(r.introspect.snapshot, r.unitId);
 	const checks: UnitChecks = {
 		k4,
 		k5: k5Check({
@@ -1224,6 +1268,8 @@ export async function archiveUnit(r: ArchiveRequest): Promise<ArchiveOutcome> {
 			reviewedRunLimit: r.reviewedRunLimit
 		}),
 		k9: k9Check(r.introspect.snapshot, r.unitId),
+		// ⭐⭐ L17c-1 — row 8 — beside K9, where it reaches one of the stage's: left out where it reaches none, so `checks.json` keeps its bytes.
+		...(stage.count === 0 ? {} : { k9StageExchanges: stage }),
 		hashes: hashesOf(archived.workspace.present ? join(r.archiveDir, 'workspace') : null),
 		reviewerCalls: reviewerCalls(r.introspect.snapshot, r.unitId),
 		archived

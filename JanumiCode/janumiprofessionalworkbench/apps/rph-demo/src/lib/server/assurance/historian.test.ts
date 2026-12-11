@@ -21,6 +21,9 @@ import type { AssessmentCriterion } from '@janumipwb/rph-contracts';
 import { coerceJudgement } from './reasoning-review-validator.js';
 import { DEVIN_REVIEWER_PREAMBLE } from '../tools/devin-reviewer.js';
 import { HISTORIAN_ANSWER_FORM, HISTORIAN_VALIDATOR_ID, historianPrompt, readHistorianAnswer } from './historian.js';
+// ⭐ L17c-1 (`REG-F-658`) — the one describer of a thrown value, whose words the one writer quotes, and the statement of a cited record not given.
+import { describedThrow } from '../described-throw.js';
+import { notGivenStatement } from './historian.js';
 
 const SEEDED = ontology.seedPolicies.find((p) => p.policyId === 'pol_historical_consistency')!;
 const CRITERIA = SEEDED.criteria as unknown as readonly AssessmentCriterion[];
@@ -108,6 +111,22 @@ const answer = (extra: Record<string, unknown>): string =>
 		...extra
 	});
 
+/**
+ * ⭐ L17c-1 (`REG-F-658`) — an array nested `depth` deep, `[[…[]…]]`, built by a loop, and its JSON text, written by the same loop: `JSON.stringify` cannot
+ * write it, and `JSON.parse` reads it (register, `REG-F-658`).
+ */
+function nestedArray(depth: number): { readonly value: unknown; readonly text: string } {
+	let value: unknown = [];
+	let opened = '[';
+	let closed = ']';
+	for (let level = 1; level < depth; level++) {
+		value = [value];
+		opened += '[';
+		closed += ']';
+	}
+	return { value, text: `${opened}${closed}` };
+}
+
 describe('⭐⭐ L17b2 (D73; rulings 10, 19, 22) — the Historian’s reader extends the declared parse', () => {
 	// ⭐ RESTATED (L17b6, design D94; `REG-D-204`; the lead's §39, Q1): ~~'⛔ RED FIRST — the declared parse first, unchanged: its rows as
 	// `coerceJudgement` reads them'~~ — the declared parse's `extractJson` no longer finds the Historian's answer: REG-D-204's one object does
@@ -130,6 +149,36 @@ describe('⭐⭐ L17b2 (D73; rulings 10, 19, 22) — the Historian’s reader ex
 		expect.soft(read.answer.recurrence).toEqual({ recurs: true, statement: 'Round one’s stdin failure is back.', earlierRecords: ['asm_round_one'] });
 		expect.soft(read.answer.findings).toEqual([
 			'the recurrence cites asm_never_given, which is not among the records the Historian was given, so it is left out (design D73)'
+		]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-1 — `REG-F-658` (the lead's remedy; roadmap L17c-1, row 1; design D73, amended 2026-11-19) — A VALUE THE READER
+	// CARRIES IS NAMED WITHOUT THROWING, IN THE ONE WRITER'S WORDS. `JSON.parse` reads an array nested 6,000 deep; `JSON.stringify` of it throws, and so
+	// does `String` (register, `REG-F-658`, Node v24.22.3). `asText`'s catch falls back to `String`, so the reading threw where it was to name a cited
+	// record it was not given. The array is built by a loop, and this runtime's own `JSON.stringify` is shown to throw on it first, so the test cannot pass
+	// with a value the writer writes as JSON.
+	it('⛔ RED FIRST — L17c-1 (REG-F-658): an earlier record cited outside those given that is an array nested 6,000 deep is named in the one writer’s words, and the reading does not throw', () => {
+		const NESTED = '⟨an array nested 6,000 deep⟩';
+		const nested = nestedArray(6_000);
+		let thrown: unknown;
+		try {
+			JSON.stringify(nested.value);
+		} catch (e) {
+			thrown = e;
+		}
+		expect(thrown, 'arrangement: JSON.stringify writes the array in this runtime, so the writer’s catch would never be reached').toBeInstanceOf(RangeError);
+		const text = answer({
+			recurrence: { recurs: true, statement: 'Round one’s stdin failure is back.', earlierRecords: ['asm_round_one', NESTED] }
+		}).replace(JSON.stringify(NESTED), nested.text);
+		expect(text.includes(nested.text), 'arrangement: the answer holds the array as JSON text').toBe(true);
+
+		let read: ReturnType<typeof readHistorianAnswer> | undefined;
+		expect(() => {
+			read = readHistorianAnswer(text, { criteria: CRITERIA, givenRecordIds: GIVEN });
+		}, 'the reading threw where it was to name the value').not.toThrow();
+
+		expect(read?.ok ? read.answer.findings : read?.why, 'the value is not named in the one writer’s words').toEqual([
+			notGivenStatement(`a value that cannot be written (${describedThrow(thrown)})`)
 		]);
 	});
 

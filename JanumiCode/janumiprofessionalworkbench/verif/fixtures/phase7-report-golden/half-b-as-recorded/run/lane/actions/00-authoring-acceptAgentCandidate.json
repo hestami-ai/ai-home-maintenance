@@ -1,0 +1,11 @@
+{
+	"action": "acceptAgentCandidate",
+	"status": 200,
+	"envelopeType": "success",
+	"rawBody": "{\"type\":\"success\",\"status\":200,\"data\":\"[{\\\"acceptedCandidate\\\":1},\\\"sha256:abababababababababababababababababababababababababababababababab\\\"]\"}",
+	"decoded": {
+		"acceptedCandidate": "sha256:abababababababababababababababababababababababababababababababab"
+	},
+	"timedOutAfterMs": null,
+	"requestFailure": null
+}

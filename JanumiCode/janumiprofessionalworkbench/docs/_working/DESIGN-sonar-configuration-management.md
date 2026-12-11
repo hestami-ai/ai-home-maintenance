@@ -57,7 +57,7 @@ which together settle how the 11 open findLast findings are fixed.
 ## 1. Basis and authority
 
 **Terms used once and kept.** A *finding* is one issue a Sonar rule reports at one place. A *rule key* is Sonar's id
-for a rule, such as `S3776`. The *engine of record* is SonarQube for IDE ~~6.3.0 (SonarJS 14.4.0.46458)~~ at the version the matrix's `sonarlint` row pins (6.4.0, SonarJS 14.5.0.46527, since 2026-12-03, `JAN-SONARCM` S1b; 6.3.0 before), driven
+for a rule, such as `S3776`. The *engine of record* is SonarQube for IDE ~~6.3.0 (SonarJS 14.4.0.46458)~~ at the version the matrix's `sonarlint` row pins (~~6.4.0, SonarJS 14.5.0.46527, since 2026-12-03, `JAN-SONARCM` S1b; 6.3.0 before~~ 6.5.0, SonarJS 14.6.0.46571, since 2026-12-11, `JAN-SONARCM` S1c; 6.4.0 from 2026-12-03, S1b; 6.3.0 before), driven
 headless by the runner; its results are the ones that count. The *lint channel* is `bun run lint` carrying Sonar's
 rules. The *scope* is the set of files Sonar judges. An *exception* is a finding left in place on purpose, recorded
 with JAN-ENGC-001 §7.4's fields. A *marker* is the comment at the finding that names its rule and its exception. A
@@ -149,7 +149,7 @@ These inform the design and bind nothing:
   warned on 2026-08-20 that the tooling's "hardcoded machine paths ROT".
 - Only a per-user editor setting holds the engine at 6.3.0: Devin's `extensions.json` marks it `"pinned": true`, which
   VS Code-based editors use to stop auto-update (inference from VS Code's meaning of the flag; critic C4). The 6.3.0
-  folder was created on 2026-11-12, the day cycle 6 began (history reviewer). *(The inference failed: on 2026-12-02 the IDE's own extension auto-update installed 6.4.0 beside the 6.3.0 marked pinned and marked 6.3.0 for removal; `docs/operations/sonar-engine/6.4.0/README.md`, `JAN-SONARCM` S1b, 2026-12-03.)*
+  folder was created on 2026-11-12, the day cycle 6 began (history reviewer). *(The inference failed: on 2026-12-02 the IDE's own extension auto-update installed 6.4.0 beside the 6.3.0 marked pinned and marked 6.3.0 for removal; `docs/operations/sonar-engine/6.4.0/README.md`, `JAN-SONARCM` S1b, 2026-12-03.)* *(It failed again on 2026-12-11, when the auto-update installed 6.5.0 beside the 6.4.0 marked pinned: `docs/operations/sonar-engine/6.5.0/README.md`, `JAN-SONARCM` S1c.)*
 - Only 2 of the 29 Sonar commits record the analyzer version (`e31c2f8a`, `a318be36`; history reviewer).
 - Cycle 6's tooling is 40 scripts in a session scratch folder (CM-16). Cycle 1's scratch folders survive as 10 empty
   directories (CM-17).
@@ -400,7 +400,7 @@ it in JPWB, with machine paths from committed configuration. (c) Drop the IDE en
   (`C:/Users/...`, `C:/Program Files/...`) is written in code. **(proposal)** The configuration holds the pinned
   versions and a location relative to the user's profile; the engine's rows (extension 6.3.0, language server
   6.3.0.79979, SonarJS 14.4.0.46458, bundled JRE 21.0.12.1) belong to the matrix's "Sonar runner" coupling group, and
-  the runner uses the Node the matrix records, not a fixed path. *(The engine's rows moved to 6.4.0, 6.4.0.80007, 14.5.0.46527 and 21.0.13 on 2026-12-03: `JAN-SONARCM` S1b.)*
+  the runner uses the Node the matrix records, not a fixed path. *(The engine's rows moved to 6.4.0, 6.4.0.80007, 14.5.0.46527 and 21.0.13 on 2026-12-03: `JAN-SONARCM` S1b.)* *(And to 6.5.0, 6.5.0.80029, 14.6.0.46571 and 21.0.13.1 on 2026-12-11: `JAN-SONARCM` S1c.)*
 - The engine version is pinned and checked at every run. The runner refuses a different version unless it is
   re-baselining (D-4). Between runs, `JAN-TOOLCUR`'s `toolchain:check` (its first `gate:fast` step) also fails when
   the installed SonarLint version drifts from the matrix. **(proposal)** The version recorded with a result is read
@@ -444,7 +444,7 @@ takes about 23 minutes, and a diff is empty once work is committed (F-11). (e) A
 - Existing findings are either recorded exceptions (D-5) or held by a per-file baseline that may not rise, the
   pattern of `coverage:floor` and `guards:export` (F-11).
 - Measure lint time first: typed linting has never been timed on JPWB (F-6, G09).
-- Parity is approximate. The plugin is a 2026-09-28 master snapshot; the engine is SonarJS ~~14.4.0.46458~~ 14.5.0.46527 (since 2026-12-03, `JAN-SONARCM` S1b). So the
+- Parity is approximate. The plugin is a 2026-09-28 master snapshot; the engine is SonarJS ~~14.4.0.46458~~ ~~14.5.0.46527 (since 2026-12-03, `JAN-SONARCM` S1b)~~ 14.6.0.46571 (since 2026-12-11, `JAN-SONARCM` S1c; 14.5.0.46527 from 2026-12-03, S1b). So the
   engine's sweep stays the judge of record (D-4), and the lint channel is the early check.
 
 **(proposals, within this decision)**
@@ -805,7 +805,7 @@ to the committed tree: editing in place "edits the very thing it measures, and a
 
 | # | Check | Predicted red | Why it can go red |
 | --- | --- | --- | --- |
-| V-1 | The runner refuses a wrong engine (D-1) | Point the configuration at a temporary copy of the ~~6.3.0~~ pinned extension folder (6.4.0 since 2026-12-03, `JAN-SONARCM` S1b) whose `package.json` names another version (the extension's and SonarJS's in `jarDependencies`): the runner exits 2 and names both versions. | Today's runner takes the highest installed folder without a word (`batch-runner.js:15`). The obsolete 6.2.0 folder is not the fixture: it is marked for removal (`.obsolete`, CM-18) and may go at the editor's next start (inference). |
+| V-1 | The runner refuses a wrong engine (D-1) | Point the configuration at a temporary copy of the ~~6.3.0~~ pinned extension folder (~~6.4.0 since 2026-12-03, `JAN-SONARCM` S1b~~ 6.5.0 since 2026-12-11, `JAN-SONARCM` S1c; 6.4.0 from 2026-12-03, S1b) whose `package.json` names another version (the extension's and SonarJS's in `jarDependencies`): the runner exits 2 and names both versions. | Today's runner takes the highest installed folder without a word (`batch-runner.js:15`). The obsolete 6.2.0 folder is not the fixture: it is marked for removal (`.obsolete`, CM-18) and may go at the editor's next start (inference). |
 | V-2 | No machine path in committed Sonar tooling (D-1, J5) | A census test over `scripts/sonar/` fails on a copy containing an absolute drive path (for example `C:/Users/` or `C:/Program Files/`). | The runner being moved has two such literals: `C:/Users/mchen/.devin/extensions` (`:14`) and `C:/Program Files/nodejs/node.exe` (`:27`). |
 | V-3 | The scope comes from the properties file (D-1) | (a) A `.ts` file added under `scripts/` without regenerating the census fails the population check. (b) The server's log must list the tsconfigs the 5 globs match. | (b) is red against today's runner by construction: cycle 6's control run of a copy that differs only in passing analyzer properties logged "Found 17" (CM-01, F-4). |
 | V-4 | The engine runs the committed rule set (D-1, J2) | A control rule set that drops S3776, run on a seeded function of cognitive complexity 16: the committed runner reports no S3776, and the server's echo lists S3776 under `excludedRules`. | Today's runner sends `rules:{}` (`batch-runner.js:206`) and reports S3776 on that seed. An echo alone cannot tell "list applied" from "defaults" when the list equals Sonar way, because the settings are changes against the defaults (F-3). |
