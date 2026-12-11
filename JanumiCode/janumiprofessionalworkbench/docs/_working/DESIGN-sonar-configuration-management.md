@@ -1002,7 +1002,7 @@ splitter and one white-space function, exported once, serve every reader. On BAS
 with the baseline and the page. It holds exactly four files: the runner's `run.json` and `results.json` (run schema
 `jpwb-sonar-run/5`, each finding with its code); `sweep.json` (schema `jpwb-sonar-sweep/1`: its kind, `first` or
 `write`; its date, start and commit; its provenance, the engine's fields, Node, the rule set's and the census's
-sha256 and the scope settings' hash; the `previous` record it took, none for `first`; each file it did not analyse,
+sha256 *(Amended 2026-12-10, in S4's roadmap order (4), part G, by both of the sponsor's rulings of 2026-12-09: each sha256 of the file's UTF-8 text with every CR LF pair made LF, by one function; Design F 8.3 §3)* and the scope settings' hash; the `previous` record it took, none for `first`; each file it did not analyse,
 and why (`notAnalysed`); what it `found`, per identity; what it `kept`, per file and identity, for a file it could not
 analyse; each pinned exception it `expired`, by the exception's whole pin; each marked exception past its term, with
 its sites (`expiredMarked`); and its outcome); and `README.md`, for people. A record that a commit in HEAD's history
@@ -1049,7 +1049,7 @@ package that exists to fix findings runs it on its last commit, so that its fall
 no scan. `--next-id` prints the next exception id: one more than the highest the register holds, that any version of
 it in HEAD's history held, or that any proper record lists. `--redact` takes no scan and is refused as `--fit` is: it
 is the check's way out for a machine path in a committed record anywhere but a path field of `sweep.json` (there the
-version is not proper, and `git rm -r` clears it). It rewrites only the `run.json`, `results.json` and `README.md`
+version is not proper, and `git rm -r` clears it) *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's second ruling of 2026-12-09: nor in a `run.json` or `results.json` that does not parse, one that is not valid UTF-8 included, since JSON is UTF-8: `--redact` never rewrites it, and clause 7 names its machine path with the way out "it does not parse, so --redact cannot rewrite it: 6.2b's way out for its folder clears it"; Design F 8.3 §5.5)*. It rewrites only the `run.json`, `results.json` and `README.md`
 files the check names, never `sweep.json`, by the one redaction (D.7) without the account's names (the check judges
 without them): in `run.json` and `results.json`, each string the guard refuses, a server or text field from where its
 machine path begins to the end of its line in that string, and a path field or a key of `results.json` that the PATH
@@ -1069,7 +1069,7 @@ the test so that the line can take a marker and approving a marked exception und
 byte-pinned files are given no end date. Two register rules live in the history reader. Under R-EXP, an expired
 pinned entry stays in the register as its record gives it, or goes; its id never pins another site and takes no new
 exception at all, so a marked entry under such an id is red too (renumber the entry and its markers with `--next-id`,
-under a ruling that names the new id). Under R-RUN, for each identity that some running pinned entry names (one whose
+under a ruling that names the new id *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09: the red prints the new id, and in one sweep each red that prints a new id takes the next in order, `--next-id`'s answer first, then the id after it, in the order the reds name the expired entries, so that each printed id serves its entry; Design F 8.3 §5.3)*). Under R-RUN, for each identity that some running pinned entry names (one whose
 id no proper version lists in `expired`), what the running entries name of it is no more than BASE-001 found of it,
 less the records' expired count of it, never below 0; that count takes each expired entry and identity once, at its
 largest `named` (coarser than the held count's whole pin, on purpose), and while APPROVED is red, R-RUN waits for the
@@ -1102,9 +1102,9 @@ it; (6) the operations page's cycle lines, between two markers; (7) the register
 R-RUN and the machine-path guard; (8) the attribute, by its behaviour, not its file's text:
 `git check-attr text eol filter ident working-tree-encoding --` the baseline, the page and cycle 6's five custody
 files gives the baseline and the page `text` set, `eol` `lf`, and `filter`, `ident` and `working-tree-encoding` unset,
-and each custody file `text`, `filter`, `ident` and `working-tree-encoding` unset, and HEAD's custody blobs keep the
+and each custody file `text`, `filter`, `ident` and `working-tree-encoding` unset *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09: a custody file's `text` is read from `git ls-files --eol`'s attribute column, which must be exactly `-text`, since `check-attr`'s `unset` cannot tell an unset `text` from the value `unset`; and a configured `filter.unset.*` setting is red in its own right; Design F 8.3 §6.8)*, and HEAD's custody blobs keep the
 CR LF bytes `cycle-6/README.md` pins; (9) the run folder: ignored,
-and no path under it in the index, in HEAD's tree or in a commit of HEAD's history. Each red names its way out.
+and no path under it in the index, in HEAD's tree or in a commit of HEAD's history *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09: ignored as `git check-ignore` answers for a path inside it and for a runner-shaped `sweeps/<x>/run.json`; no untracked path under it that git does not ignore; and the untracked paths, the index, HEAD's tree and HEAD's history read in any case of the folder's name; Design F 8.3 §6.9)*. Each red names its way out.
 
 **D.9 Limits, by design.** Editing a flagged line, beyond its white space, makes its finding new. Identical flagged
 lines are counted together. A finding in a file a sweep could not analyse stays held while its code is in that file. A
