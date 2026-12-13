@@ -603,6 +603,9 @@ export function phase7SignOffUnitMs(policies: number): number {
 // and the way back the round's records offer — with no count: the spend limit stays the one hard stop (`REG-D-148`), each press's worst case counted
 // first (`REG-D-135` (4)). ⛔ This module imports nothing, so what the product holds is restated here with its source line, and held to the lane's use by
 // `verif/phase7-live-spec.test.ts` and to its arithmetic by `verif/live-exec-lane-config.test.ts`.
+// ⭐ L17c-2b (design D106; `REG-F-677`) — and each press of the stage or of the re-ask adds exactly one ask of the Historian that the round's
+// rule counts, or is not answered with success, and the round stops there (`loopPress`): no press leaves the rule reading what it read before it
+// while the lane goes on.
 
 /**
  * ⭐⭐ L17b2 (ruling 20, as §16 restates it) — WHAT THE ROUND'S ASSURANCE STAGE COUNTS, IN REVIEWER CALLS: TWO, the ASSURANCE exchanges it records, which
@@ -715,6 +718,11 @@ export const PHASE7_WORKHORSE_TYPE = 'Source Construction';
  * WHY A RUN STILL ENDS FIRST: the spend limit, the one hard stop (`PHASE7_PAID_LIMIT`, `REG-D-148`), is read before each such
  * press, which counts its worst case first — each D71 re-run its 210 calls (`PHASE7_UNIT_REVIEWER_CALLS`), each stage its 2,
  * each re-ask its 1 — so the calls left bound the rounds, and in practice the limit ends a loop long before this timeout.
+ * ⭐ L17c-2b (design D106; `REG-F-677`) — THE CALLS LEFT BOUND THEM, SINCE EACH PRESS OF THE HISTORIAN COUNTS OR STOPS: a press
+ * of the stage or of the re-ask adds one ask the round's rule counts, so the Historian's recorded judgment ends the asks
+ * (D73), or it is not answered with success and the lane's round stops (`loopPress`). Before D106, an ask that left nothing
+ * the rule counts was answered with success and offered again, and where its press recorded no call the limit counts, only
+ * this timeout ended the presses.
  * ⚠ A bound by calls, not by time: rounds that each ran to their time bounds could still outlast it, and Playwright would then
  * end the server mid-act (`REG-F-527`'s class) — disclosed, not closed. Whether the timeout changes is package L17c's, with D82's
  * rules for the live run. Its value is unchanged.

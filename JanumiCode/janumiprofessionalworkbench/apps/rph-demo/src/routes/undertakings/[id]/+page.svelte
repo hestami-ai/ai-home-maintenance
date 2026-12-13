@@ -3,6 +3,10 @@
 	import type { Edge, Node } from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
 	import { enhance } from '$app/forms';
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-540`) — the page's data reloaded after a refused press of the
+	// assurance stage or of the re-ask (`reloadAfterRefusal`, below).
+	import { invalidateAll } from '$app/navigation';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import { getContext } from 'svelte';
 	import { toFlow } from '$lib/toFlow';
 	import { THEME_CONTEXT, type ThemeContext } from '$lib/theme';
@@ -30,6 +34,15 @@
 	} = $props();
 	const themeContext = getContext<ThemeContext>(THEME_CONTEXT);
 	const colorTheme = themeContext.theme;
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-540`'s first remedy, for these two forms alone) — THE STAGE'S AND
+	// THE RE-ASK'S FORMS RELOAD THE PAGE AFTER A REFUSAL: what the default `use:enhance` does (`update()`), and then, after a failure, `invalidateAll()`,
+	// since the default reloads the page's data after a success alone. A press refused because its ask of the Historian was not counted once has recorded
+	// its parts, so the page's offers move with it. ⭑ The reload is an invalidation, which keeps the answer shown (`form`); the page's other forms stay as
+	// `REG-F-540` says.
+	const reloadAfterRefusal: SubmitFunction = () => async ({ result, update }) => {
+		await update();
+		if (result.type === 'failure') await invalidateAll();
+	};
 	// Derive the graph from `data` and sync it into the bindable node/edge state (so it tracks server updates and
 	// doesn't just capture the initial prop value).
 	const flow = $derived(toFlow(data.graph));
@@ -444,7 +457,8 @@
 											     (`assuranceStageOffer`), once per round: the narrative's chapter, the Hypothesizer, and — on an open recurrence — the
 											     Unsticking Agent, each recorded. It records no Decision and moves no state, so it asks for no rationale. -->
 											{#if data.assuranceStageByPwu[p.id]}
-												<form method="POST" action="?/runAssuranceStage" use:enhance class="findingform">
+												<!-- ⭐ L17c-2b — design D106 (1) (`REG-F-540`) — ~~`use:enhance`~~: the page reloaded after a refused press too (`reloadAfterRefusal`). -->
+												<form method="POST" action="?/runAssuranceStage" use:enhance={reloadAfterRefusal} class="findingform">
 													<input type="hidden" name="pwuId" value={p.id} />
 													<button class="mini" type="submit" data-testid="run-assurance-stage">Run the assurance stage</button>
 												</form>
@@ -453,7 +467,8 @@
 											     not conclude once — INCONCLUSIVE, refused at its completion, or not run — as the server reads it (`historianAgainByPwu`, the round's rule): its
 											     part again, recorded. It records no Decision and moves no state, so it asks for no rationale. -->
 											{#if data.historianAgainByPwu[p.id]}
-												<form method="POST" action="?/rerunHistorian" use:enhance class="findingform">
+												<!-- ⭐ L17c-2b — design D106 (1) (`REG-F-540`) — ~~`use:enhance`~~: the page reloaded after a refused press too (`reloadAfterRefusal`). -->
+												<form method="POST" action="?/rerunHistorian" use:enhance={reloadAfterRefusal} class="findingform">
 													<input type="hidden" name="pwuId" value={p.id} />
 													<button class="mini" type="submit" data-testid="ask-historian-again">Ask the Historian again</button>
 												</form>

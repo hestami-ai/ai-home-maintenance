@@ -627,6 +627,12 @@ import { historianAsksOf } from '../assurance/assurance-stage-records.js';
 import { HISTORIAN_VALIDATOR_ID } from '../assurance/historian.js';
 // ⭐⭐ L17c-2 (row 2) — and the stage's own hold, as the round's rule reads it (`WAY_BACK_STAGE_READERS.isRunning`), for the hold's CONTROL.
 import { stageIsRunning } from '../assurance/assurance-stage.js';
+// ⭐⭐ L17c-2b (design D106) — a round's context and the Historian's part and input as D84's driver builds them (T9), a stage record's bytes as its readers
+// read them (C2), and the Historian's policy by its id, edited in place (T10b).
+import { historianContextOf, hypothesizerInputOf, roundContextOf } from '../assurance/assurance-stage.js';
+import { historianInputOf, historianPart } from '../assurance/historian-part.js';
+import { stageBytesOf, stageRecordsIn } from '../assurance/assurance-stage-records.js';
+import { HISTORIAN_POLICY_ID } from '../assurance/assurance-stage-roles.js';
 // ⭐ L17b3 (the review's L17-04) — the page's own demo policy, for an assessment of two units a recurrence can be recorded on.
 import { DEMO_POLICY_ID, DEMO_POLICY_PAYLOAD, DEMO_POLICY_VERSION } from '../assurance/demo-policy.js';
 import { createProcessRunObserver } from '../tools/process-run-observer.js';
@@ -4937,6 +4943,22 @@ describe('⭐⭐ L17b2 (ruling 7) — “Ask the Historian again” (`rerunHisto
 		expect(page, 'the page renders no element naming the missing record').toContain('data-testid="historian-record-missing"');
 	});
 
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231`; `REG-F-540`) — T12b: THE STAGE'S FORM AND THE RE-ASK'S EACH NAME THE ONE
+	// CALLBACK that does what the default `use:enhance` does and then, after a failure, reloads the page's data (`invalidateAll()`), as the page's markup
+	// checks above read the page's source as text. ⭑ THE NAME PROPOSED, for the lead's check: `reloadAfterRefusal` (the design leaves it to the builder). At
+	// `6fa6e5c2` both forms use the plain `use:enhance` (`+page.svelte` 447 and 456). It kills the mutant that gives either form back its plain
+	// `use:enhance`, which T12, pressing the stage's form alone, cannot see for the re-ask's.
+	it('⛔ RED FIRST — L17c-2b (D106 (1); `REG-F-540`): the stage’s form and the re-ask’s form each reload the page’s data after a refusal', () => {
+		const page = readFileSync(new URL('../../../routes/undertakings/[id]/+page.svelte', import.meta.url), 'utf8');
+		/** The opening tag of the page's form that posts to `action`, whole, or '' where the page holds none. */
+		const formTag = (action: string): string => new RegExp(String.raw`<form\b[^>]*\baction="\?/${action}"[^>]*>`).exec(page)?.[0] ?? '';
+		const stage = formTag('runAssuranceStage');
+		const again = formTag('rerunHistorian');
+		expect([stage === '', again === ''], 'arrangement: the page holds no form for the stage, or none for the re-ask').toEqual([false, false]);
+		expect.soft(stage, 'the stage’s form does not name the callback that reloads the page’s data after a refusal').toContain('use:enhance={reloadAfterRefusal}');
+		expect.soft(again, 'the re-ask’s form does not name the callback that reloads the page’s data after a refusal').toContain('use:enhance={reloadAfterRefusal}');
+	});
+
 	it('⛔ RED FIRST — asked again and concluded: the way back by the diagnosis, as at a first answer — here the Hypothesizer not run, so the person’s choice', async () => {
 		seam.sharedOnDisk = true;
 		const r = await verificationRejected();
@@ -5405,6 +5427,674 @@ describe('⭐⭐ L17c-2 (row 2; D73 amended; the lead’s §8.3 rulings 1 to 3) 
 				'the load’s other fields are not as before'
 			)
 			.toEqual([undefined, false, ['Source'], undefined, undefined]);
+	});
+});
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (`REG-D-231`; `REG-F-677`; `REG-D-226` (14)): EACH ASK OF THE HISTORIAN LEAVES EXACTLY ONE
+// THING THE ROUND'S RULE COUNTS, OR ITS PRESS IS ANSWERED AS REFUSED ─────────────────────────────────────────────────────────────────────────────
+//
+// ⭑ (1) A press of the stage or of "Ask the Historian again" reads the round's asks by the rule's one reader (`historianAsksOf`) before its parts and after
+// them; where they did not grow by exactly one, its outcome carries why in a new field — the design's working name, `askNotCounted`, read here through a
+// cast as L17c-2's `asksOf` reads `record`; the code round may rename it — and the page answers the press as refused. (2) The Historian's failing record
+// names the assessment its ask committed, where the kernel holds it, so an ask that throws after its assessment commits is counted once. (3) The
+// Historian's part never throws: where its failing record cannot be written either, it returns its part failing, both throws named, with no record.
+// ⭑ Each ⛔ test is red at `6fa6e5c2` for the reason the design gives (§12.60, T1 to T10b; T8 in `loop-rule.test.ts`, T11 in D84's driver's route test,
+// T12 in the e2e suite, T12b beside the page's markup checks above); each ⭑ CONTROL is green before and after. L17c-2's helpers, scoped to its describe
+// above, are restated here as they are there: `refusingHistorianRecord`, `asksOf`, `failedCall`, `latestHistorianOf`, `recordMissingByPwu`,
+// `rejectedAgain`, and its hold CONTROL's `isHistorianRecord`. ⛔ No model and no devin: the Historian's program is the case's (`seam.historian`).
+describe('⭐⭐ L17c-2b (D106; `REG-D-231`) — each ask of the Historian leaves exactly one thing the round’s rule counts, or its press is answered as refused', () => {
+	/** D106 (1)'s refusal of a stage press whose ask was not counted once, and of a re-ask's, the design's words, each before its field. */
+	const STAGE_NOT_COUNTED = 'The assurance stage ran, and its ask of the Historian was not counted once: ';
+	const AGAIN_NOT_COUNTED = 'The Historian was asked again, and the ask was not counted once: ';
+	/** D106 (1)'s words for a press that left the round's asks at `n` (`historianAskCountRefusal(n, n)`'s, in part). */
+	const noneAdded = (n: number): string => `numbered ${n} before this press and ${n} after it`;
+	const REASON = 'The loop is stuck: the same failure, round on round.';
+	/** The store's refusal of the Historian's record, L17c-2's words (`refusingHistorianRecord`). */
+	const REFUSED_RECORD = 'the store refuses the Historian’s record, for the case';
+	/** L17c-2's: the store refuses the stage's batch that records the Historian's part, in a direct press; every other batch dispatched. */
+	const refusingHistorianRecord = (steps: Parameters<typeof runStepsHere>[0]) =>
+		steps.some((s) => s[0] === 'RecordArtifact' && (s[3] as { artifactType?: unknown }).artifactType === HISTORIAN_PART) ? REFUSED_RECORD : runStepsHere(steps);
+	/** Whether a batch the page dispatches records the Historian's part — of `status` alone, where a case names one — its payload read through a cast. */
+	const recordsTheHistorian = (commands: readonly { readonly commandType: string }[], status?: string): boolean =>
+		commands.some((c) => {
+			const payload = (c as { readonly payload?: { readonly artifactType?: unknown; readonly status?: unknown } }).payload;
+			return c.commandType === 'RecordArtifact' && payload?.artifactType === HISTORIAN_PART && (status === undefined || payload.status === status);
+		});
+	/** L17c-2's: the round's asks as the rule reads them (`historianAsksOf`), each its record's status or `none`, its assessment and state, and its act. */
+	const asksOf = (roundId: string) =>
+		historianAsksOf(getEngine(), roundId).map((a) => {
+			const record = (a as { readonly record?: { readonly status?: unknown } | null }).record;
+			return {
+				record: record === undefined || record === null ? 'none' : String(record.status),
+				assessmentId: a.assessmentId ?? 'none',
+				assessmentState: a.assessmentState ?? 'none',
+				concluded: a.concluded,
+				recommendedControlAction: a.recommendedControlAction
+			};
+		});
+	/** L17c-2's: the Historian's program failing at its call, as execFile rejects one that exited 1: its part failing, and no assessment made. */
+	const failedCall = (): Error =>
+		Object.assign(new Error('the Historian’s program exited 1, for the case'), { code: 1, killed: false, signal: null, stdout: '', stderr: '' });
+	/** L17c-2's: the unit's latest Historian's assessment, its id and state. */
+	const latestHistorianOf = (pwuId: string): { readonly id: string; readonly state: string } => {
+		const latest = historianAssessmentsOf(pwuId).at(-1);
+		return { id: latest?.id ?? '(none)', state: String(latest?.state.assessmentState ?? '') };
+	};
+	/** L17c-2's: what the page's load names, by unit, of the round's Historian's assessments that no record names (`historianRecordMissingByPwu`). */
+	const recordMissingByPwu = (u: Fixture): Record<string, unknown> | undefined =>
+		(unitLoad({ params: { id: u.undertakingId } } as never) as unknown as Record<string, Record<string, unknown> | undefined>).historianRecordMissingByPwu;
+	/** L17c-2's: D71's re-run of the rejected unit's work through the page, its producer writing its tactic record; rejected again: the next round's id. */
+	async function rejectedAgain(r: Rejected): Promise<string> {
+		const before = verdictsOf(r.ids.verification, [COVERAGE])[0]!.assessmentId;
+		seam.onTurn = writesItsTacticRecord(r.u);
+		expect((await press(r.u, 'rerunRejectedWork', { pwuId: r.ids.verification, rationale: 'Re-run it with the findings.' })).error, 'arrangement: D71’s re-run').toBeUndefined();
+		seam.onTurn = undefined;
+		const cov = policyOf(COVERAGE).criteria.map((c) => c.id);
+		seam.answer = (policyId) =>
+			policyId === COVERAGE ? answerOf(COVERAGE, { 0: ['NOT_MET', 'The standard-input mode still exits 1.'] }, cov[0]) : answerOf(policyId);
+		await press(r.u, 'recordAssurance', { pwuId: r.ids.verification });
+		seam.answer = (policyId) => answerOf(policyId);
+		expect(axesOf(r.ids.verification), 'arrangement: the re-run rejected again at its sign-off').toEqual(['UNDER_ASSURANCE', 'SUCCEEDED', 'REJECTED']);
+		const next = verdictsOf(r.ids.verification, [COVERAGE])[0]!.assessmentId;
+		expect(wayBackOffersOf(r.u, r.ids.verification).stage, 'arrangement: the page does not offer the next round’s stage').toEqual({ roundId: next });
+		expect(next, 'arrangement: no next round').not.toBe(before);
+		return next;
+	}
+	/** L17c-2's hold CONTROL's: the Historian's `recorded` record's bytes, as its part writes them — JSON naming its exchange and its assessment. */
+	const isHistorianRecord = (bytes: unknown): boolean => {
+		if (typeof bytes !== 'string') return false;
+		try {
+			const read = JSON.parse(bytes) as { readonly assessmentId?: unknown; readonly exchangeId?: unknown };
+			return typeof read.assessmentId === 'string' && typeof read.exchangeId === 'string';
+		} catch {
+			return false;
+		}
+	};
+	/** Why a press's ask was not counted once, as its outcome carries it (D106 (1)'s new field, by the design's working name), read through a cast. */
+	const notCountedOf = (outcome: unknown): string | undefined => {
+		const field = (outcome as { readonly askNotCounted?: unknown } | undefined)?.askNotCounted;
+		return typeof field === 'string' ? field : undefined;
+	};
+	/** What a press came to: its outcome, or the words of what it threw (`saidOf`). */
+	const settledOf = async <T,>(pressing: Promise<T>): Promise<{ readonly done: T } | { readonly thrown: string }> =>
+		pressing.then(
+			(done) => ({ done }),
+			(e: unknown) => ({ thrown: saidOf(e) })
+		);
+	/** A direct press's arrangement on Pi, as `stageHistorianUnrecorded` makes it: the Historian's bound set, the writer answering, the Historian answering
+	 *  `historian`, the Hypothesizer naming Source. */
+	const piFor = (r: Rejected, historian: NonNullable<typeof seam.historian>) => {
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = historian;
+		return onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+	};
+	/**
+	 * A direct press's `runSteps` that throws where its batch records the Historian's part — of `status` alone, where a case names one, else of every
+	 * status, keyed on the artifact type as `refusingHistorianRecord` is — as a store that cannot be written throws; each throw's words numbered and kept
+	 * (`thrown`); every other batch dispatched (`runStepsHere`).
+	 */
+	function throwingAtHistorianRecord(status?: string) {
+		const thrown: string[] = [];
+		const runSteps = (steps: Parameters<typeof runStepsHere>[0]): string | null => {
+			const at = steps.find((s) => s[0] === 'RecordArtifact' && (s[3] as { artifactType?: unknown }).artifactType === HISTORIAN_PART);
+			const its = String((at?.[3] as { status?: unknown } | undefined)?.status ?? '');
+			if (at === undefined || (status !== undefined && its !== status)) return runStepsHere(steps);
+			const words = `the store cannot write the Historian’s ${its} record (throw ${thrown.length + 1}), for the case`;
+			thrown.push(words);
+			throw new Error(words);
+		};
+		return { runSteps, thrown };
+	}
+	/** The content store, its `put` of the Historian's `recorded` record's bytes throwing (`isHistorianRecord`), as L17c-2's hold CONTROL proxies `put`. */
+	function throwingAtHistorianBytes(base: ReturnType<typeof getArtifactStore>) {
+		const thrown: string[] = [];
+		const store = new Proxy(base, {
+			get(target, property) {
+				if (property === 'put')
+					return async (request: Parameters<typeof base.put>[0]) => {
+						if (!isHistorianRecord(request.bytes)) return target.put(request);
+						const words = `the store cannot write the Historian’s record’s bytes (throw ${thrown.length + 1}), for the case`;
+						thrown.push(words);
+						throw new Error(words);
+					};
+				const value: unknown = Reflect.get(target, property, target);
+				return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+			}
+		});
+		return { store, thrown };
+	}
+	/**
+	 * The engine, the round's opening verdict `roundId` read with its producer the actor id `devin` — the Historian's evaluator's (`historian-part.ts` 802 at `6fa6e5c2`),
+	 * as the CONTROL at `declared-policy-signoff.test.ts` 592 to 614 gives a reviewer the executor's agent id — by a proxy over `loadObject` of that id
+	 * alone, as L17c-2's hold CONTROL proxies the store's `put`; every other read the engine's own.
+	 */
+	function producedByDevin(engine: ReturnType<typeof getEngine>, roundId: string): ReturnType<typeof getEngine> {
+		const devin = { actorId: 'devin', actorType: 'AGENT', displayName: 'the rejected unit’s executor, under the Historian’s agent id' };
+		return new Proxy(engine, {
+			get(target, property) {
+				if (property === 'loadObject')
+					return (id: string) => {
+						const object = target.loadObject(id);
+						return id === roundId && object !== undefined ? { ...object, state: { ...(object.state as Record<string, unknown>), producer: devin } } : object;
+					};
+				const value: unknown = Reflect.get(target, property, target);
+				return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+			}
+		});
+	}
+	/** An escalation rule for CRITICAL, written as the kernel's tests write one (`assurance-independence.test.ts` 884 to 890). */
+	const ESCALATE_CRITICAL = {
+		trigger: 'critical open finding',
+		escalationTarget: 'SECURITY_REVIEWER',
+		requiredPackage: ['subject', 'finding'],
+		escalateOnOpenSeverities: ['CRITICAL']
+	};
+	/** The Historian's stage records' statuses and the assessment each names (`none` where it names none), in the order recorded. */
+	const historianRecordsNaming = () =>
+		stageEvidenceOf(HISTORIAN_PART).map((e) => {
+			const stage = (e.state.contentReference as { stage: { status?: unknown; assessment?: unknown } }).stage;
+			return [String(stage.status), typeof stage.assessment === 'string' ? stage.assessment : 'none'];
+		});
+	/**
+	 * T4's expectations, which T4b and T4c share: the round's one ask failing and naming the Historian's assessment, not concluded; the failing record's
+	 * evidence naming it; the part's why beginning with D106 (2)'s words; and no field set.
+	 */
+	function expectOneAskNaming(done: Awaited<ReturnType<typeof runAssuranceStage>>, r: Rejected): void {
+		const roundId = r.verdicts[0]!.assessmentId;
+		const latest = latestHistorianOf(r.ids.verification);
+		expect([partOf(done, HISTORIAN_PART)?.status, latest.state], 'arrangement: the Historian’s assessment is not committed, or its part not failing').toEqual([
+			'failing',
+			'SATISFIED'
+		]);
+		// ⛔ Red at `6fa6e5c2`: the catch records `{ failed }` naming none (`historian-part.ts` 633 to 634), so the rule's reader adds the assessment at its
+		// completion (`assurance-stage-rows.ts` 173, 178 to 180): two asks, `record: 'none'` with the assessment, then `record: 'failing'` with none.
+		expect(asksOf(roundId), 'the round does not hold one ask — failing, naming the Historian’s assessment, not concluded').toEqual([
+			{ record: 'failing', assessmentId: latest.id, assessmentState: latest.state, concluded: false, recommendedControlAction: null }
+		]);
+		expect.soft(historianRecordsNaming(), 'the failing record’s evidence does not name the assessment').toEqual([['failing', latest.id]]);
+		const why = partOf(done, HISTORIAN_PART)?.why ?? '';
+		const begins = `the Historian failed after its assessment ${latest.id} was recorded: `;
+		expect.soft(why.slice(0, begins.length), `the part’s why does not begin by naming the assessment its ask committed: ${why}`).toBe(begins);
+		expect.soft(notCountedOf(done), 'the press carries why its ask was not counted').toBeUndefined();
+	}
+	/**
+	 * The page's stage, pressed as the page's re-ask test presses it (at `6fa6e5c2`, 4903 to 4908), the Historian answering `answer`, and the page's batch that records its
+	 * `recorded` record throwing, as a store that cannot be written throws (`seam.throwBatch`): its assessment, issued by `runMultiParty`, commits first.
+	 */
+	async function pageStageThrowingAtTheRecord(answer: string) {
+		seam.sharedOnDisk = true;
+		const r = await verificationRejected();
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = () => ({ stdout: answer });
+		seam.throwBatch = { when: (commands) => recordsTheHistorian(commands, 'recorded'), error: new Error('the store cannot write the Historian’s record, for the case') };
+		const pressed = await press(r.u, 'runAssuranceStage', { pwuId: r.ids.verification });
+		seam.throwBatch = undefined;
+		expect(historianAssessmentsOf(r.ids.verification).length, 'arrangement: the Historian’s assessment is not committed, once').toBe(1);
+		expect(historianRecordsNaming().map(([status]) => status), 'arrangement: the Historian’s record did not throw, its failing record kept').toEqual(['failing']);
+		return { r, pressed };
+	}
+
+	it('⛔ RED FIRST — L17c-2b (D106 (1)): a press of the stage whose Historian was not run and whose record the store refuses is answered as refused through the page — the round’s asks 0 before it and 0 after it — its other parts recorded', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		// ⭑ As the kept not-run press (at `6fa6e5c2`, 1219 to 1229): the Historian's bound unset, so it is not run (`historianInputOf`, `historian-part.ts` 663 to 664 at `6fa6e5c2`), and the writer answering;
+		// the store refuses the Historian's record (the page's batch, `stage-deps.ts` 69 to 81), so `assurance-stage.ts` 789 at `6fa6e5c2` keeps none.
+		seam.review = chapterAnswering;
+		seam.refuseBatch = (commands) => (recordsTheHistorian(commands) ? REFUSED_RECORD : undefined);
+		const pressed = await press(r.u, 'runAssuranceStage', { pwuId: r.ids.verification });
+		seam.refuseBatch = undefined;
+		// ⛔ Red at `6fa6e5c2`: the press resolves with its parts (`assurance-stage.ts` 317), and the page answers it with success (`+page.server.ts` 4960).
+		expect(pressed.error ?? `answered with success: ${pressed.advanced ?? ''}`, 'the press is not answered as refused').toContain(STAGE_NOT_COUNTED);
+		expect.soft(pressed.error ?? '', 'the refusal does not say the round’s asks numbered 0 before the press and 0 after it').toContain(noneAdded(0));
+		expect
+			.soft(pressed.error ?? '', 'the refusal does not say what the Historian part was to be recorded as, and why')
+			.toContain('; the Historian part, to be recorded as not-run: its record was refused: ');
+		expect.soft(pressed.advanced, 'the press is answered with success').toBeUndefined();
+		expect.soft(historianAsksOf(getEngine(), roundId), 'the round holds an ask').toEqual([]);
+		expect
+			.soft(
+				['narrative-chapter', 'fault-diagnosis'].map((part) =>
+					stageEvidenceOf(part).map((e) => String((e.state.contentReference as { stage: { status?: unknown } }).stage.status))
+				),
+				'the press’s other parts are not recorded'
+			)
+			.toEqual([['recorded'], ['not-run']]);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (1)): the Historian asked again through the page, its call run and its exchange recorded, its answer not read and its record refused, is answered as refused — 1 before and 1 after — the exchange recorded', async () => {
+		// ⭑ As the page's re-ask test (at `6fa6e5c2`, 4903 to 4908): the stage's ask INCONCLUSIVE and recorded, so the Historian is offered again.
+		seam.sharedOnDisk = true;
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = () => ({ stdout: historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }) });
+		const staged = await press(r.u, 'runAssuranceStage', { pwuId: r.ids.verification });
+		expect(staged.stage?.find((p) => p.part === HISTORIAN_PART)?.status, 'arrangement: the stage’s ask is not recorded').toBe('recorded');
+		expect(historianAsksOf(getEngine(), roundId).length, 'arrangement: the round does not hold one ask').toBe(1);
+		// ⭑ The re-ask: its call run and its exchange recorded (~~752~~ ⭐ `historian-part.ts` 762 at `6fa6e5c2`, the lead's ruling 40, `l17c-facts.md` §8.50), its answer no object (`historian-part.ts` 796 at `6fa6e5c2`, `failing`), and its record refused (`assurance-stage.ts` 789 at `6fa6e5c2`).
+		seam.historian = () => ({ stdout: 'no answer object, for the case' });
+		seam.refuseBatch = (commands) => (recordsTheHistorian(commands) ? REFUSED_RECORD : undefined);
+		const exchanges = historianExchanges().length;
+		const again = await press(r.u, 'rerunHistorian', { pwuId: r.ids.verification });
+		seam.refuseBatch = undefined;
+		// ⛔ Red at `6fa6e5c2`: the page answers the re-ask with success (`+page.server.ts` 4974).
+		expect(again.error ?? `answered with success: ${again.advanced ?? ''}`, 'the re-ask is not answered as refused').toContain(AGAIN_NOT_COUNTED);
+		expect.soft(again.error ?? '', 'the refusal does not say the round’s asks numbered 1 before the press and 1 after it').toContain(noneAdded(1));
+		expect.soft(historianExchanges().length - exchanges, 'the re-ask’s exchange is not recorded, once').toBe(1);
+		expect.soft(historianAsksOf(getEngine(), roundId).length, 'the round does not still hold one ask').toBe(1);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (1)): a direct re-ask whose exchange the store refuses, whose answer is not read and whose record is refused carries why its ask was not counted — 1 before and 1 after — and no exchange is added', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const first = await pressWithHistorian(r, r.ids.source, () => ({ stdout: historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }) }));
+		expect(partOf(first.done, HISTORIAN_PART)?.status, 'arrangement: the stage’s ask is not recorded').toBe('recorded');
+		// ⭑ As T2, its answer not read, so it commits no assessment (`historian-part.ts` 796 at `6fa6e5c2`); and the store refuses its exchange and its record.
+		seam.historian = () => ({ stdout: 'no answer object, for the case' });
+		const exchanges = historianExchanges().length;
+		const assessments = historianAssessmentsOf(r.ids.verification).length;
+		const again = await rerunHistorian(r.ids.verification, { ...first.pi.deps, dispatchExchange: () => ({ status: 'REJECTED' }), runSteps: refusingHistorianRecord });
+		expect('parts' in again ? again.parts.map((p) => p.part) : again.refusedBecause, 'arrangement: the re-ask did not run its Historian alone').toEqual([HISTORIAN_PART]);
+		// ⛔ Red at `6fa6e5c2`: there is no such field (`assurance-stage.ts` 845 returns `historianAgainOfRound`'s outcome); the exchange's refusal is collected, not thrown
+		// (`exchange-recorder.ts` 302 to 321).
+		expect(notCountedOf(again) ?? '(no such field)', 'the re-ask does not carry why its ask was not counted').toContain(noneAdded(1));
+		expect.soft(partOf(again, HISTORIAN_PART)?.why ?? '', 'the Historian part does not say its record was refused').toContain('its record was refused: ');
+		expect.soft(historianExchanges().length - exchanges, 'an exchange is added').toBe(0);
+		expect.soft(historianAssessmentsOf(r.ids.verification).length - assessments, 'a Historian assessment is added').toBe(0);
+		expect.soft(historianAsksOf(getEngine(), roundId).length, 'the round does not still hold one ask').toBe(1);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (2)): the Historian’s assessment committed and a throw at its record’s batch: the part’s failing record names that assessment, and the round holds one ask — failing, that assessment, not concluded — not two', async () => {
+		const r = await verificationRejected();
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		const throwing = throwingAtHistorianRecord('recorded');
+		const done = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: throwing.runSteps });
+		expect(throwing.thrown.length, 'arrangement: the Historian’s record’s batch did not throw, once').toBe(1);
+		expectOneAskNaming(done, r);
+	});
+
+	// ⭑ T4b, as T4 (the lead's §8.42: written "as T4", its title in the same form, naming what differs): the throw at the record's bytes, `put` thrown on
+	// the `recorded` record's bytes alone (`isHistorianRecord`) — the catch's bytes hold no `exchangeId`, and the `failing` helper's `assessmentId: null`.
+	it('⛔ RED FIRST — L17c-2b (D106 (2)): the Historian’s assessment committed and a throw at its record’s bytes: the part’s failing record names that assessment, and the round holds one ask — failing, that assessment, not concluded — not two', async () => {
+		const r = await verificationRejected();
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		const bytes = throwingAtHistorianBytes(pi.deps.store);
+		const done = await runAssuranceStage(r.ids.verification, { ...pi.deps, store: bytes.store });
+		expect(bytes.thrown.length, 'arrangement: the Historian’s record’s bytes did not throw, once').toBe(1);
+		expectOneAskNaming(done, r);
+	});
+
+	// ⭑ T4c, as T4 (the lead's §8.42: written, not left optional): the throw after the assessment's own batch commits (`seam.throwAfterCommit`, on the batch
+	// holding `CompleteAssuranceAssessment`) — a direct press sends that batch through `runSteps`, `pi.deps` having no `runReviewerSteps`. It pins the
+	// kernel's read: a holder set only after the batch returns would fail it.
+	it('⛔ RED FIRST — L17c-2b (D106 (2)): the Historian’s assessment committed and a throw after its own batch: the part’s failing record names that assessment, and the round holds one ask — failing, that assessment, not concluded — not two', async () => {
+		const r = await verificationRejected();
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		seam.throwAfterCommit = {
+			when: (commands) => commands.some((c) => c.commandType === 'CompleteAssuranceAssessment'),
+			error: new Error('the store threw after the Historian’s assessment’s batch committed, for the case')
+		};
+		const done = await runAssuranceStage(r.ids.verification, pi.deps);
+		seam.throwAfterCommit = undefined;
+		expectOneAskNaming(done, r);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (2)): through the page, a throw at the Historian’s record after its INCONCLUSIVE assessment commits leaves one ask: the press answered with success, the Historian offered again, no sponsor’s case, and no missing record named', async () => {
+		const { r, pressed } = await pageStageThrowingAtTheRecord(historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }));
+		const roundId = r.verdicts[0]!.assessmentId;
+		expect(pressed.advanced, `the press is not answered with success: ${pressed.error ?? ''}`).toBe('assurance-stage');
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		// ⛔ Red at `6fa6e5c2`: two asks that did not conclude give `NOT_CONCLUDED_TWICE` (`assurance-stage-rows.ts` 240 to 243; `loop-rule.ts` 252), and a
+		// missing-record sentence (208, 266 to 275).
+		expect(offers.historianAgain, 'the Historian is not offered again').toEqual({ roundId });
+		expect.soft(offers.sponsorDecides, 'the page says the sponsor decides').toBeUndefined();
+		expect.soft(Object.keys(recordMissingByPwu(r.u) ?? {}), 'the page names a missing record').toEqual([]);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (2)): through the page, the same throw after an assessment recommending REQUEST_HUMAN_DECISION with a reason: the sponsor’s case is the Historian’s request, its reason quoted', async () => {
+		const { r, pressed } = await pageStageThrowingAtTheRecord(
+			historianAnswer({ failed: ['HC-02'], recommendation: 'REJECTED', recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON } })
+		);
+		expect(pressed.advanced, `the press is not answered with success: ${pressed.error ?? ''}`).toBe('assurance-stage');
+		const offers = wayBackOffersOf(r.u, r.ids.verification);
+		// ⛔ Red at `6fa6e5c2`: the latest ask is the catch's record, which names no assessment and so has no act (`assurance-stage-rows.ts` 199 to 200, 206),
+		// so the case is `NOT_CONCLUDED_TWICE`.
+		expect(offers.sponsorDecides?.because, 'the sponsor’s case is not the Historian’s request').toBe('REQUEST_HUMAN_DECISION');
+		expect.soft(String(offers.sponsorDecides?.said ?? ''), 'the sponsor’s case does not quote the Historian’s reason').toContain(REASON);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (3)): the Historian’s assessment committed, and both its record’s batch and its failing record’s batch throw: the press resolves, the part failing with no record and both throws named, the assessment counted once, the step-back part still run', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		const throwing = throwingAtHistorianRecord();
+		const settled = await settledOf(runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: throwing.runSteps }));
+		expect(throwing.thrown.length, 'arrangement: the Historian’s record’s batch and its failing record’s batch did not each throw').toBe(2);
+		// ⛔ Red at `6fa6e5c2`: the catch's record (`historian-part.ts` 634) is in no `try`, so the press rejects through `assurance-stage.ts` 611 and 316 to 320.
+		expect('thrown' in settled ? `it rejected: ${settled.thrown}` : 'it resolved', 'the press did not resolve').toBe('it resolved');
+		if (!('done' in settled)) return;
+		const latest = latestHistorianOf(r.ids.verification);
+		const part = partOf(settled.done, HISTORIAN_PART) as StagePartSeen | undefined;
+		expect.soft([part?.status, part?.artifactId], 'the Historian’s part is not failing with no record').toEqual(['failing', undefined]);
+		expect
+			.soft(part?.why, 'the part’s why does not name both throws')
+			.toBe(`the Historian failed after its assessment ${latest.id} was recorded: ${throwing.thrown[0]}; and its record could not be written: ${throwing.thrown[1]}`);
+		expect.soft(asksOf(roundId), 'the assessment is not counted once').toEqual([
+			{ record: 'none', assessmentId: latest.id, assessmentState: latest.state, concluded: false, recommendedControlAction: null }
+		]);
+		expect.soft(notCountedOf(settled.done), 'the press carries why its ask was not counted').toBeUndefined();
+		expect.soft(partOf(settled.done, 'step-back'), 'the step-back part is not run').toBeDefined();
+	});
+
+	// ⭑ T7b, as T7 (the lead's §8.42: written "as T7", its title in the same form, naming what differs): the Historian's call failed (as at `6fa6e5c2` 5119 and 5155),
+	// no assessment made, so the first record written is the `failing` helper's (at `6fa6e5c2`, `historian-part.ts` 780 to 794, from 795) — T7's throws, keyed on the
+	// artifact type alone, throw at it and at the catch's.
+	it('⛔ RED FIRST — L17c-2b (D106 (3)): the Historian’s call failed, no assessment made, and both its record’s batch and its failing record’s batch throw: the press resolves, the part failing with no record and both throws named, and why its ask was not counted carried — the round’s asks 0 before it and 0 after it', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const pi = piFor(r, () => ({ rejects: failedCall() }));
+		const throwing = throwingAtHistorianRecord();
+		const settled = await settledOf(runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: throwing.runSteps }));
+		expect(throwing.thrown.length, 'arrangement: the Historian’s failing record’s batch and the catch’s did not each throw').toBe(2);
+		expect(historianAssessmentsOf(r.ids.verification), 'arrangement: the failed call made an assessment').toEqual([]);
+		// ⛔ Red at `6fa6e5c2`: the press rejects (`historian-part.ts` 634 is in no `try`).
+		expect('thrown' in settled ? `it rejected: ${settled.thrown}` : 'it resolved', 'the press did not resolve').toBe('it resolved');
+		if (!('done' in settled)) return;
+		expect.soft(notCountedOf(settled.done) ?? '(no such field)', 'the press does not carry why its ask was not counted').toContain(noneAdded(0));
+		const part = partOf(settled.done, HISTORIAN_PART) as StagePartSeen | undefined;
+		expect.soft([part?.status, part?.artifactId], 'the Historian’s part is not failing with no record').toEqual(['failing', undefined]);
+		expect
+			.soft(part?.why, 'the part’s why does not name both throws')
+			.toBe(`the Historian failed: ${throwing.thrown[0]}; and its record could not be written: ${throwing.thrown[1]}`);
+		expect.soft(historianAsksOf(getEngine(), roundId), 'the round holds an ask').toEqual([]);
+		expect.soft(partOf(settled.done, 'step-back'), 'the step-back part is not run').toBeDefined();
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (3)): the Historian asked again, its answer recording a recurrence, the round with no step-back record yet, and both its record’s batch and its failing record’s batch throw: the press resolves, the part failing with no record and both throws named, the Unsticking Agent run after it', async () => {
+		// ⭑ As the test at `6fa6e5c2` 4963 (asked again, on Pi, its answer recording a recurrence, the round with no step-back record yet), with T7's `runSteps`.
+		const inconclusive = () => ({ stdout: historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }) });
+		const r = await verificationRejected();
+		const first = await pressWithHistorian(r, null, inconclusive);
+		expect('parts' in first.done && first.done.parts.map((p) => [p.part, p.status]), 'arrangement: the stage brought no Unsticking Agent').toEqual([
+			['narrative-chapter', 'recorded'],
+			['fault-diagnosis', 'recorded'],
+			[HISTORIAN_PART, 'recorded'],
+			['step-back', 'not-run']
+		]);
+		seam.historian = () => ({
+			stdout: historianAnswer({ failed: ['HC-02'], recurrence: { recurs: true, statement: RECURRING, earlierRecords: [r.verdicts[0]!.assessmentId] } })
+		});
+		const asked = first.pi.asked.length;
+		const throwing = throwingAtHistorianRecord();
+		const settled = await settledOf(rerunHistorian(r.ids.verification, { ...first.pi.deps, runSteps: throwing.runSteps }));
+		expect(throwing.thrown.length, 'arrangement: the Historian’s record’s batch and its failing record’s batch did not each throw').toBe(2);
+		// ⛔ Red at `6fa6e5c2`: the re-ask rejects through `assurance-stage.ts` 862 and 845, before 882.
+		expect('thrown' in settled ? `it rejected: ${settled.thrown}` : 'it resolved', 'the re-ask did not resolve').toBe('it resolved');
+		if (!('done' in settled)) return;
+		const part = partOf(settled.done, HISTORIAN_PART) as StagePartSeen | undefined;
+		expect.soft([part?.status, part?.artifactId], 'the Historian’s part is not failing with no record').toEqual(['failing', undefined]);
+		expect.soft(part?.why ?? '', 'the part’s why does not name the first throw').toContain(`: ${throwing.thrown[0]}`);
+		expect.soft(part?.why ?? '', 'the part’s why does not name the second throw').toContain(`; and its record could not be written: ${throwing.thrown[1]}`);
+		expect.soft(partOf(settled.done, 'step-back')?.status, 'the Unsticking Agent is not run after it, its step-back recorded').toBe('recorded');
+		expect.soft(first.pi.asked.slice(asked).at(-1)?.prompt ?? '', 'the Unsticking Agent was not shown the re-ask’s recurrence').toContain(RECURRING);
+	});
+
+	// ⭑ T9's round 1 is the one L17c-2's CONTROL of the rule's second bound (above; at `6fa6e5c2` 5279 to 5285) presses: its Historian concluding and recorded, the
+	// Hypothesizer naming the rejected unit, so D71's re-run is offered.
+	it('⛔ RED FIRST — L17c-2b (D106 (2)): an earlier round’s Historian assessment, committed before a throw stopped its record, is shown to a later round’s Historian as that round’s Historian’s assessment, its failing record naming it', async () => {
+		const r = await verificationRejected();
+		const round1 = r.verdicts[0]!.assessmentId;
+		// ── 1. Round 1's stage, its Historian concluding and recorded.
+		const first = await pressWithHistorian(r, r.ids.verification);
+		expect(partOf(first.done, HISTORIAN_PART)?.status, 'arrangement: round 1’s Historian is not recorded').toBe('recorded');
+		// ── 2. Round 2 (`rejectedAgain`), and its stage pressed, so it holds a chapter part.
+		const round2 = await rejectedAgain(r);
+		const second = await pressWithHistorian(r, r.ids.verification);
+		expect(partOf(second.done, 'narrative-chapter')?.status, 'arrangement: round 2’s stage holds no chapter part').toBe('recorded');
+		const round2Historian = latestHistorianOf(r.ids.verification).id;
+		// ── 3. Round 1's ask again, direct, over round 1's context as D84's driver builds a round's (`d84-roles.ts` 365 and 580), its record's batch throwing
+		// after its assessment commits (T4's).
+		seam.historian = () => ({ stdout: historianAnswer() });
+		const throwing = throwingAtHistorianRecord('recorded');
+		const round = roundContextOf(r.ids.verification, round1, { ...second.pi.deps, runSteps: throwing.runSteps });
+		const asked = await historianPart(historianContextOf(round, await hypothesizerInputOf(round)));
+		expect([asked.status, throwing.thrown.length], 'arrangement: round 1’s ask did not end failing at one throw').toEqual(['failing', 1]);
+		const r7 = latestHistorianOf(r.ids.verification);
+		expect([r7.id === round2Historian, r7.state], 'arrangement: round 1’s ask committed no assessment of its own').toEqual([false, 'SATISFIED']);
+		// ── 4. Round 2's Historian's input, over round 2's context built the same way (`historian-part.ts` 657 at `6fa6e5c2`; it writes and calls nothing).
+		const round2Context = roundContextOf(r.ids.verification, round2, second.pi.deps);
+		const input = await historianInputOf(historianContextOf(round2Context, await hypothesizerInputOf(round2Context)));
+		expect(input.ok ? 'ok' : input.why, 'arrangement: round 2’s Historian is not shown its input').toBe('ok');
+		if (!input.ok) return;
+		const shown = input.records.files.find((f) => f.file === `${r7.id}.json`)?.what ?? '(no such file)';
+		const begins = `the Historian's assessment of an earlier round (${round1})`;
+		// ⛔ Red at `6fa6e5c2`: no record names that assessment, so `historianRecordsOf` leaves it out (`historian-part.ts` 329 to 333).
+		expect(shown.slice(0, begins.length), 'round 1’s assessment its throw left is not shown to round 2’s Historian as round 1’s Historian’s').toBe(begins);
+		expect
+			.soft(
+				historianRecordsNaming().filter(([status]) => status === 'failing'),
+				'round 1’s failing record does not name its assessment'
+			)
+			.toEqual([['failing', r7.id]]);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (1)): a press of the stage whose Historian’s assessment the kernel ends INDEPENDENCE_VIOLATION and whose record the store refuses carries why its ask was not counted — the round’s asks 0 before it and 0 after it', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		// ⭑ As `stageHistorianUnrecorded` presses (at `6fa6e5c2`, 5145 to 5150), without its `unrecordedOf`; the round's producer given the actor id `devin`.
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		const done = await runAssuranceStage(r.ids.verification, { ...pi.deps, engine: producedByDevin(pi.deps.engine, roundId), runSteps: refusingHistorianRecord });
+		expect(partOf(done, HISTORIAN_PART)?.why ?? '', 'arrangement: the Historian’s record is not refused').toContain('its record was refused');
+		expect(latestHistorianOf(r.ids.verification).state, 'arrangement: the kernel did not end the Historian’s assessment INDEPENDENCE_VIOLATION').toBe('INDEPENDENCE_VIOLATION');
+		// ⛔ Red at `6fa6e5c2`: there is no such field, and the press resolves with its parts (`assurance-stage.ts` 317); the rule's reader counts the assessment at no completion.
+		expect(notCountedOf(done) ?? '(no such field)', 'the press does not carry why its ask was not counted').toContain(noneAdded(0));
+		expect.soft(historianAsksOf(getEngine(), roundId), 'the round holds an ask').toEqual([]);
+	});
+
+	it('⛔ RED FIRST — L17c-2b (D106 (1)): a press of the stage whose Historian’s assessment the kernel ends ESCALATED and whose record the store refuses carries why its ask was not counted — the round’s asks 0 before it and 0 after it', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		// ⭑ The Historian's policy edited in place, as `storedPolicyEdited` does (`d84-driver.route.test.ts` 1204 to 1206): an escalation rule for CRITICAL, and
+		// its five criteria as stored, HC-02's `severityIfNotMet` CRITICAL.
+		const stored = getObject(getEngine(), HISTORIAN_POLICY_ID) as unknown as { readonly criteria: readonly { readonly id: string }[] };
+		const criteria = stored.criteria.map((c) => (c.id === 'HC-02' ? { ...c, severityIfNotMet: 'CRITICAL' } : c));
+		expect(
+			runStepsHere([['EditAssurancePolicy', 'ASSURANCE_POLICY', HISTORIAN_POLICY_ID, { policyId: HISTORIAN_POLICY_ID, escalationRules: [ESCALATE_CRITICAL], criteria }]]),
+			'arrangement: the kernel refuses the Historian’s policy edited in place'
+		).toBeNull();
+		const pi = piFor(r, () => ({ stdout: historianAnswer({ failed: ['HC-02'], recommendation: 'REJECTED' }) }));
+		const done = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: refusingHistorianRecord });
+		expect(partOf(done, HISTORIAN_PART)?.why ?? '', 'arrangement: the Historian’s record is not refused').toContain('its record was refused');
+		const latest = latestHistorianOf(r.ids.verification);
+		expect(
+			[latest.state, listByType(getEngine(), 'ASSURANCE_OBSERVATION').some((o) => o.state.assessmentId === latest.id && o.state.severity === 'CRITICAL')],
+			'arrangement: the kernel did not end the Historian’s assessment ESCALATED over a CRITICAL observation'
+		).toEqual(['ESCALATED', true]);
+		// ⛔ Red at `6fa6e5c2`: as T10's — the kernel ends the assessment at Gate D (`assurance.ts` 2095 to 2107 and 2621 to 2627), so `historian-part.ts` 850 passes.
+		expect(notCountedOf(done) ?? '(no such field)', 'the press does not carry why its ask was not counted').toContain(noneAdded(0));
+		expect.soft(historianAsksOf(getEngine(), roundId), 'the round holds an ask').toEqual([]);
+	});
+
+	// ⭑ C1 — kills option (a) as worded ("answer a press as refused where the Historian's record, its own or the catch's, is refused"): an ask whose
+	// assessment completed leaves one thing the rule counts (row 2), so its press is answered with success.
+	it('⭑ CONTROL — L17c-2b (D106 (1); C1): through the page, the Historian’s assessment completed and its record refused is answered with success, with one ask — no record, that assessment, not concluded', async () => {
+		seam.sharedOnDisk = true;
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = () => ({ stdout: historianAnswer() });
+		seam.refuseBatch = (commands) => (recordsTheHistorian(commands) ? REFUSED_RECORD : undefined);
+		const pressed = await press(r.u, 'runAssuranceStage', { pwuId: r.ids.verification });
+		seam.refuseBatch = undefined;
+		const latest = latestHistorianOf(r.ids.verification);
+		expect(latest.state, 'arrangement: the Historian’s assessment is not completed').toBe('SATISFIED');
+		expect([pressed.advanced, pressed.error], '⭑ CONTROL — the press is not answered with success').toEqual(['assurance-stage', undefined]);
+		expect(asksOf(roundId), '⭑ CONTROL — the round does not hold one ask, with no record, naming the assessment').toEqual([
+			{ record: 'none', assessmentId: latest.id, assessmentState: 'SATISFIED', concluded: false, recommendedControlAction: null }
+		]);
+	});
+
+	// ⭑ C2 — kills naming without the kernel's read: the id is minted (`historian-part.ts` 846 at `6fa6e5c2`) and the batch throws before it is dispatched, so nothing is committed, and the
+	// failing record names no assessment the store does not hold.
+	it('⭑ CONTROL — L17c-2b (D106 (2); C2): a throw inside the Historian’s assessment’s own batch, nothing committed: its failing record’s bytes are `{ failed }` byte for byte, and its evidence names no assessment', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		const THROWN = 'the store cannot write the Historian’s assessment, for the case';
+		const done = await runAssuranceStage(r.ids.verification, {
+			...pi.deps,
+			runSteps: (steps) => {
+				if (steps.some((s) => s[0] === 'CompleteAssuranceAssessment')) throw new Error(THROWN);
+				return runStepsHere(steps);
+			}
+		});
+		expect(historianAssessmentsOf(r.ids.verification), 'arrangement: the assessment’s batch committed').toEqual([]);
+		const records = stageRecordsIn(getEngine()).filter((x) => x.part === HISTORIAN_PART && x.roundId === roundId);
+		expect(records.map((x) => [x.status, x.assessmentId ?? 'none']), '⭑ CONTROL — the failing record names an assessment').toEqual([['failing', 'none']]);
+		expect.soft(await stageBytesOf(getArtifactStore(), records[0]!), '⭑ CONTROL — the failing record’s bytes are not `{ failed }` byte for byte').toBe(
+			JSON.stringify({ failed: `the Historian failed: ${THROWN}` })
+		);
+		expect.soft(partOf(done, HISTORIAN_PART)?.why, '⭑ CONTROL — the part’s why is not today’s').toBe(`the Historian failed: ${THROWN}`);
+	});
+
+	// ⭑ P1 — a pin, green at once: written in round 3, step 1, amendment a, by the lead's ruling 27 (`l17c-facts.md` §8.47). It reads the named bytes
+	// (`historian-part.ts` 669), which T4 to T4c do not: an ask whose assessment the kernel holds leaves a failing record whose bytes name that assessment,
+	// as its evidence does. Arranged as T4. The mutation round's mutant of 669 shows its red.
+	it('⭑ CONTROL — L17c-2b (D106 (2); P1): the Historian’s assessment committed and a throw at its record’s batch: its failing record’s bytes are `{ failed, assessmentId }` byte for byte, naming that assessment', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		const throwing = throwingAtHistorianRecord('recorded');
+		const done = await runAssuranceStage(r.ids.verification, { ...pi.deps, runSteps: throwing.runSteps });
+		const latest = latestHistorianOf(r.ids.verification);
+		expect([throwing.thrown.length, latest.state], 'arrangement: the Historian’s record’s batch did not throw once, or its assessment is not committed').toEqual([1, 'SATISFIED']);
+		const records = stageRecordsIn(getEngine()).filter((x) => x.part === HISTORIAN_PART && x.roundId === roundId);
+		expect.soft(records.map((x) => [x.status, x.assessmentId ?? 'none']), '⭑ CONTROL — the round’s Historian records are not one failing record naming the assessment').toEqual([['failing', latest.id]]);
+		const why = `the Historian failed after its assessment ${latest.id} was recorded: ${throwing.thrown[0]}`;
+		expect
+			.soft(records[0] === undefined ? '(no record)' : await stageBytesOf(getArtifactStore(), records[0]), '⭑ CONTROL — the failing record’s bytes are not `{ failed, assessmentId }` byte for byte')
+			.toBe(JSON.stringify({ failed: why, assessmentId: latest.id }));
+		expect.soft(partOf(done, HISTORIAN_PART)?.why, '⭑ CONTROL — the part’s why is not D106 (2)’s words').toBe(why);
+	});
+
+	// ⭑ P2 — a pin, green at once: written in round 3, step 1, amendment a, by the lead's ruling 26 (`l17c-facts.md` §8.47). It reads the kernel's read and
+	// its `try` (`historian-part.ts` 641 to 644). Arranged as T4, the engine the press is given (`deps.engine`) wrapped as `producedByDevin` wraps it, so that
+	// its `loadObject` throws once: at the first read of the Historian's assessment after its record's batch has thrown, which is the catch's read
+	// (`heldAssessmentOf`, 642, from 660), as traced in amendment a; every other read the engine's own. So the part names no assessment, as where the kernel
+	// holds none, and the round's rule counts that assessment at its completion beside the failing record: 0 asks before the press and 2 after it (D106 (1)).
+	// The mutation round's mutants of 641 to 645 and of 644 show its red.
+	it('⭑ CONTROL — L17c-2b (D106 (2) and (3); P2): the Historian’s assessment committed, a throw at its record’s batch, and the kernel’s read of that assessment throwing: the press resolves, its part failing and naming no assessment, its failing record `{ failed }` byte for byte, and why its ask was not counted carried — the round’s asks 0 before it and 2 after it', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		const pi = piFor(r, () => ({ stdout: historianAnswer() }));
+		const throwing = throwingAtHistorianRecord('recorded');
+		const READ_THROWN = 'the kernel cannot read the Historian’s assessment, for the case';
+		// The Historian's assessment, read where its record's batch throws; and the reads of it that threw — one, the first after that throw.
+		let held: string | undefined;
+		const readThrown: string[] = [];
+		const engine = new Proxy(pi.deps.engine, {
+			get(target, property) {
+				if (property === 'loadObject')
+					return (id: string) => {
+						if (held === undefined || id !== held || readThrown.length > 0) return target.loadObject(id);
+						readThrown.push(id);
+						throw new Error(READ_THROWN);
+					};
+				const value: unknown = Reflect.get(target, property, target);
+				return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+			}
+		});
+		const settled = await settledOf(
+			runAssuranceStage(r.ids.verification, {
+				...pi.deps,
+				engine,
+				runSteps: (steps) => {
+					try {
+						return throwing.runSteps(steps);
+					} catch (e) {
+						held = latestHistorianOf(r.ids.verification).id;
+						throw e;
+					}
+				}
+			})
+		);
+		const latest = latestHistorianOf(r.ids.verification);
+		expect(
+			[throwing.thrown.length, readThrown, latest.state],
+			'arrangement: the Historian’s record’s batch did not throw once, or the kernel’s read of its committed assessment did not throw once'
+		).toEqual([1, [latest.id], 'SATISFIED']);
+		expect.soft('thrown' in settled ? `it rejected: ${settled.thrown}` : 'it resolved', '⭑ CONTROL — the press did not resolve').toBe('it resolved');
+		if (!('done' in settled)) return;
+		const why = `the Historian failed: ${throwing.thrown[0]}`;
+		const part = partOf(settled.done, HISTORIAN_PART) as StagePartSeen | undefined;
+		expect.soft([part?.status, part?.why], '⭑ CONTROL — the Historian’s part is not failing, its why the batch’s throw alone, naming no assessment').toEqual(['failing', why]);
+		const records = stageRecordsIn(getEngine()).filter((x) => x.part === HISTORIAN_PART && x.roundId === roundId);
+		expect.soft(records.map((x) => [x.status, x.assessmentId ?? 'none']), '⭑ CONTROL — the round’s Historian records are not one failing record naming no assessment').toEqual([['failing', 'none']]);
+		expect
+			.soft(records[0] === undefined ? '(no record)' : await stageBytesOf(getArtifactStore(), records[0]), '⭑ CONTROL — the failing record’s bytes are not `{ failed }` byte for byte')
+			.toBe(JSON.stringify({ failed: why }));
+		expect.soft(asksOf(roundId), '⭑ CONTROL — the round’s asks are not the assessment no record names, then the failing record naming none').toEqual([
+			{ record: 'none', assessmentId: latest.id, assessmentState: 'SATISFIED', concluded: false, recommendedControlAction: null },
+			{ record: 'failing', assessmentId: 'none', assessmentState: 'none', concluded: false, recommendedControlAction: null }
+		]);
+		expect
+			.soft(notCountedOf(settled.done) ?? '(no such field)', '⭑ CONTROL — the press does not carry why its ask was not counted, the round’s asks 0 before it and 2 after it')
+			.toBe(`the asks of the Historian in this round numbered 0 before this press and 2 after it, where a press adds exactly one (design D106); the Historian part, to be recorded as failing: ${why}`);
+	});
+
+	// ⭑ P3a — a pin, green at once: written in round 3, step 1, amendment a, by the lead's ruling 29 (`l17c-facts.md` §8.47). It reads the parts beside the
+	// stage's refusal (`+page.server.ts` 4963), which the page shows (`+page.svelte` 235) and `press` drops (803 keeps a success's alone): read here from the
+	// failure's `data`, the page's action called as `press` calls it (785 to 787). Arranged as T1. The mutation round's mutant of 4963 shows its red.
+	it('⭑ CONTROL — L17c-2b (D106 (1); P3a): a press of the stage through the page, its Historian not run and its record refused, is refused with its parts beside the words — each part’s name, status, record and why, in the press’s order, the Historian part not-run', async () => {
+		const r = await verificationRejected();
+		const roundId = r.verdicts[0]!.assessmentId;
+		seam.review = chapterAnswering;
+		seam.refuseBatch = (commands) => (recordsTheHistorian(commands) ? REFUSED_RECORD : undefined);
+		const act = (unitPage as Record<string, ((e: never) => Promise<unknown>) | undefined>).runAssuranceStage!;
+		const answered = (await act(event(`/undertakings/${r.u.undertakingId}`, 'runAssuranceStage', { pwuId: r.ids.verification }, r.u.undertakingId) as never)) as
+			| { readonly data?: { readonly error?: string; readonly stage?: readonly StagePartSeen[] } }
+			| undefined;
+		seam.refuseBatch = undefined;
+		expect(answered?.data?.error ?? 'answered with no refusal', 'arrangement: the press is not refused as T1’s is').toContain(STAGE_NOT_COUNTED);
+		const recordOf = (part: string): string => stageRecordsIn(getEngine()).find((x) => x.part === part && x.roundId === roundId)?.artifactId ?? '(no record)';
+		expect.soft(answered?.data?.stage ?? '(no stage)', '⭑ CONTROL — the refusal does not show the press’s parts, each as the page gives it').toEqual([
+			{ part: 'narrative-chapter', status: 'recorded', artifactId: recordOf('narrative-chapter') },
+			{
+				part: 'fault-diagnosis',
+				status: 'not-run',
+				artifactId: recordOf('fault-diagnosis'),
+				why: "the hypothesizer runs on Pi's harness alone — it needs write_file and run_command — and the executor selected is STAND_IN"
+			},
+			{ part: HISTORIAN_PART, status: 'not-run', why: `its record was refused: RecordArtifact: ${REFUSED_RECORD}` },
+			{ part: 'step-back', status: 'not-run', why: 'the round has no open KNOWN_FAILURE_RECURRENCE observation (design D75)' }
+		]);
+	});
+
+	// ⭑ P3b — a pin, green at once: written in round 3, step 1, amendment a, by the lead's ruling 29 (`l17c-facts.md` §8.47). It reads the part beside the
+	// re-ask's refusal (`+page.server.ts` 4980), from the failure's `data` as P3a reads it. Arranged as T2. The mutation round's mutant of 4980 shows its red.
+	it('⭑ CONTROL — L17c-2b (D106 (1); P3b): the Historian asked again through the page, its answer not read and its record refused, is refused with its part beside the words — the Historian part alone, failing, with no record, and its why', async () => {
+		seam.sharedOnDisk = true;
+		const r = await verificationRejected();
+		historianBoundSet();
+		seam.review = chapterAnswering;
+		seam.historian = () => ({ stdout: historianAnswer({ findings: [], recommendation: 'INCONCLUSIVE' }) });
+		const staged = await press(r.u, 'runAssuranceStage', { pwuId: r.ids.verification });
+		expect(staged.stage?.find((p) => p.part === HISTORIAN_PART)?.status, 'arrangement: the stage’s ask is not recorded').toBe('recorded');
+		seam.historian = () => ({ stdout: 'no answer object, for the case' });
+		seam.refuseBatch = (commands) => (recordsTheHistorian(commands) ? REFUSED_RECORD : undefined);
+		const act = (unitPage as Record<string, ((e: never) => Promise<unknown>) | undefined>).rerunHistorian!;
+		const answered = (await act(event(`/undertakings/${r.u.undertakingId}`, 'rerunHistorian', { pwuId: r.ids.verification }, r.u.undertakingId) as never)) as
+			| { readonly data?: { readonly error?: string; readonly stage?: readonly StagePartSeen[] } }
+			| undefined;
+		seam.refuseBatch = undefined;
+		expect.soft(answered?.data?.error ?? 'answered with no refusal', 'arrangement: the re-ask is not refused as T2’s is').toContain(AGAIN_NOT_COUNTED);
+		expect.soft(answered?.data?.stage ?? '(no stage)', '⭑ CONTROL — the refusal does not show the re-ask’s part as the page gives it').toEqual([
+			{ part: HISTORIAN_PART, status: 'failing', why: `its record was refused: RecordArtifact: ${REFUSED_RECORD}` }
+		]);
 	});
 });
 

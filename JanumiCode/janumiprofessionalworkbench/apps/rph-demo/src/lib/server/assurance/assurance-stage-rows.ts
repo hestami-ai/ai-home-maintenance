@@ -10,6 +10,8 @@
 // Historian's validator id, is the kernel's application package's, which loads no engine and no native module.
 // ⭑ The stage records' form and their reading are L17b1's and L17b2's (`assurance-stage-records.ts`, its header), moved here unchanged; that module
 // re-exports each name it exported before, so every importer is unchanged.
+// ⭑ ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-677`) — AND WHETHER A PRESS OF THE STAGE OR OF THE RE-ASK ADDED
+// EXACTLY ONE ASK OF THE HISTORIAN, decided once (`historianAskCountRefusal`), from the round's asks the press read before its parts and after them.
 import { HISTORIAN_VALIDATOR_ID } from '@janumipwb/rph-application';
 
 /**
@@ -242,6 +244,18 @@ export function historianAsksCase(asks: readonly HistorianAskReading[]): Histori
 			? { kind: 'SPONSOR_DECIDES', because: 'NOT_CONCLUDED_TWICE' }
 			: { kind: 'ASK_HISTORIAN_AGAIN' };
 	return { kind: 'CONCLUDED' };
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-677`) — A PRESS ADDS EXACTLY ONE ASK OF THE HISTORIAN, THE CHECK'S
+ * ONE DEFINITION: null where the round's asks numbered one more after a press of the stage or of the re-ask than before it, each read by the rule's one
+ * reader (`historianAsksOf`) under the round's hold; otherwise why its ask was not counted once, both numbers said, which the press's outcome carries and
+ * the page answers as refused. ⭑ It bounds nothing: it counts neither rounds nor asks across presses, only that a press added the one ask it made.
+ */
+export function historianAskCountRefusal(before: number, after: number): string | null {
+	return after === before + 1
+		? null
+		: `the asks of the Historian in this round numbered ${before} before this press and ${after} after it, where a press adds exactly one (design D106)`;
 }
 
 /**

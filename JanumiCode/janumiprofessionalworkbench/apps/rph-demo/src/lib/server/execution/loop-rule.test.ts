@@ -16,6 +16,8 @@ import { describe, expect, it } from 'vitest';
 import { noActionCaseWords, sponsorDecidesStatement, wayBackChoice, wayBackIfNoAction, type RoundReading } from './loop-rule.js';
 // ⭐ L17c-2 (the lead's §8.6 ruling 19, §8.7) — and whether the Historian gave a reason, from the one module that decides it.
 import { historianReasonOf } from '../assurance/assurance-stage-rows.js';
+// ⭐⭐ L17c-2b (design D106 (1)) — the module whole, so T8 reads the check's one definition, which `6fa6e5c2` does not export, through a cast.
+import * as stageRows from '../assurance/assurance-stage-rows.js';
 
 const SOURCE = { id: 'pwu_source', title: 'Source Construction' };
 const TESTS = { id: 'pwu_tests', title: 'Unit Test Suite' };
@@ -316,5 +318,27 @@ describe('⭐⭐ L17c-2 (row 3; D73 amended; the lead’s §8.3 ruling 4) — th
 		expect.soft(statementOf(unsaid), 'the request, its latest ask having given no reason, the first ask having given one').toBe(
 			'The Historian asks for the sponsor’s decision, and gave no reason. No way back is offered: the sponsor decides.'
 		);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231`) — T8: A PRESS OF THE STAGE OR OF THE RE-ASK ADDS EXACTLY ONE ASK OF THE
+// HISTORIAN, by one pure function beside `historianAsksCase` in `assurance-stage-rows.ts`: null where the asks grew by one, else the design's words with
+// their numbers. ⭑ ITS NAME, the design's: `historianAskCountRefusal(before, after)`. At `6fa6e5c2` there is no such export, so it is read here through a
+// cast of the module whole.
+describe('⭐⭐ L17c-2b (D106 (1); `REG-D-231`) — a press adds exactly one ask of the Historian, or says why not', () => {
+	it('⛔ RED FIRST — L17c-2b (D106 (1)): a press adds exactly one ask — the check’s one definition', () => {
+		const check = (stageRows as unknown as Readonly<Record<string, unknown>>).historianAskCountRefusal;
+		expect(typeof check, 'assurance-stage-rows.ts exports no historianAskCountRefusal').toBe('function');
+		const refusal = check as (before: number, after: number) => string | null;
+		/** D106 (1)'s words, the design's, for a press that left the round's asks at `after` from `before`. */
+		const words = (before: number, after: number): string =>
+			`the asks of the Historian in this round numbered ${before} before this press and ${after} after it, where a press adds exactly one (design D106)`;
+		expect.soft([refusal(0, 1), refusal(3, 4)], 'a press that added one ask is refused').toEqual([null, null]);
+		expect
+			.soft(
+				[refusal(0, 0), refusal(1, 1), refusal(0, 2), refusal(2, 1)],
+				'a press that did not add exactly one ask is not refused in the design’s words, with its numbers'
+			)
+			.toEqual([words(0, 0), words(1, 1), words(0, 2), words(2, 1)]);
 	});
 });

@@ -18,6 +18,9 @@
 //     B refuses at completion, read as nothing recommended — by the diagnosis: naming the rejected unit, its own work re-run in place (D71); naming an
 //     earlier candidate, the work sent back to that unit alone (D72); naming none, or a diagnosis refused, failing or not run, the person's choice — the
 //     re-run beside every candidate. ⛔ No count bounds the rounds: the spend limit stays the one hard stop (`REG-D-148`).
+//     ⭐ L17c-2b (design D106; `REG-F-677`) — which holds since each press of the stage or of the re-ask adds exactly one ask this rule reads, or is not
+//     answered with success (the page answers as refused a press of the stage or the re-ask that adds any other number): the rule is never left reading
+//     what it read before an ask while the lane goes on.
 // ⭑ ⭐ L17b7 (design D96; the lead's §64 rulings 1 and 2) — THE WAY BACK IF THE HISTORIAN RECOMMENDS NOTHING (`wayBackIfNoAction`), the rule's own choice
 // over the round's reading with a concluded, no-action ask appended, and its case's words (`noActionCaseWords`), which the Historian's prompt states.
 // ⭑ ITS READING FROM THE RECORD (`wayBackOffer`, below) is the one reading the page's offers, its acts and the lane read (§16 (4): each act checks its own

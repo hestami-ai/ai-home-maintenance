@@ -137,6 +137,8 @@ import { devinFailureKindAndNames } from '../src/lib/server/tools/devin-reviewer
 // reads, each phase's one recovery, the sign-offs and the final screenshot and read, each by the bound it waits (`PHASE7_TEST_TIMEOUT_MS`), and NO
 // round of D82's loop, nor any D71 re-run: the spend limit bounds those, by calls, not by time (`lane-config.ts` says so) — the setup's acts only
 // within an allowance their bounds pass (`PHASE7_SETUP_MS`); re-exported here, where each act names it.
+// ⭐ L17c-2b (design D106; `REG-F-677`) — the spend limit bounds those as `lane-config.ts` says, since each press of the stage or of the re-ask
+// adds one ask the round's rule counts, or is not answered with success, which ends the round (`loopPress`).
 export { PHASE7_SIGN_OFF_MS, PHASE7_UI_MS };
 /** One readiness call (`devin --version`, `devin models list`). */
 export const READINESS_CALL_MS = 120_000;
@@ -3481,8 +3483,10 @@ export async function runTheLane(r: {
 		 *      re-run where the rejected unit is itself of that type — none of that type, or more than one: nothing pressed, the run ends `withheld`, why named;
 		 *   3. the sign-off again after every re-run, under this same rule (`rerunRejected`'s next round); after a send-back, the replacement taken in by the
 		 *      lane's discovery (`follow`, L17a's) and pressed in the page's order, the faulty unit's successor signed off under this same rule.
-		 * No count bounds the rounds: the spend limit does, each press's worst case counted first (`REG-D-135` (4)). A row that offers nothing of it — no
-		 * stage, no statement, no re-ask and no way back — is left as found, as before.
+		 * No count bounds the rounds: the spend limit does, each press's worst case counted first (`REG-D-135` (4)). ⭐ L17c-2b (design D106; `REG-F-677`) —
+		 * Within a round the Historian's recorded judgment ends its asks (D73), since each press of the stage or of the re-ask adds one ask the round's rule
+		 * counts, or is not answered with success and `loopPress` stops the round there. A row that offers nothing of it — no stage, no statement, no re-ask and
+		 * no way back — is left as found, as before.
 		 */
 		const loopRound = async (unit: RunUnit, asRefused: SignOffRecord, round: SignOffRound): Promise<SignOffRecord> => {
 			let rec = asRefused;

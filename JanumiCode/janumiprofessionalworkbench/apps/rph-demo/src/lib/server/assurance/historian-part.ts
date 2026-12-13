@@ -36,6 +36,9 @@
 // ⭑ ⭐ L17b7c — design D100 (`REG-D-211` (1); `REG-F-708`; the lead's §101 rulings Q1 and Q2) — AND WHAT EACH CITATION STANDS FOR, BY ONE DEFINITION WITH
 // THE INDEX: the reader is handed a map (`cited`), made beside the files `records/INDEX.md` is written from — each id given to itself, each record file's
 // name to its id, each recorded conversation's file name to its unit's id — so a recurrence citing its records as the index names them keeps their ids.
+// ⭑ ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (2) and (3) (`REG-D-231` (3), (4); `REG-F-677`) — ITS FAILING RECORD NAMES THE ASSESSMENT ITS
+// ASK COMMITTED, where the kernel holds it (`heldAssessmentOf`), so an ask that throws after its assessment commits is counted once; and IT NEVER THROWS
+// where that record cannot be written either: the part is then failing, both throws named, with no record.
 import { reasoningReviewResultFromJudgement, type FloorCriterion } from '@janumipwb/rph-assurance';
 import type { ActorReference, AssessmentCriterion, RecordModelExchangePayload } from '@janumipwb/rph-contracts';
 import { driveAssessmentToAssessing, listByType, listPwus, type EngineHandle } from '@janumipwb/rph-engine';
@@ -623,15 +626,50 @@ function assessmentSteps(a: {
 	return steps;
 }
 
+/** ⭐ L17c-2b (design D106 (2)) — the holder a part hands its ask: the id of the assessment the ask minted, set where it is minted, before its batch. */
+interface AskMinted {
+	assessmentId?: string;
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (2) (`REG-D-231` (3)) — THE ASSESSMENT A FAILED ASK LEFT IN THE STORE: the id its ask minted, where
+ * the kernel holds an object under it (`loadObject`); none where no id was minted, where the kernel holds none — a throw inside the assessment's own batch
+ * commits nothing — or where the read throws. ⛔ A record must not name an assessment the store does not hold.
+ */
+function heldAssessmentOf(engine: EngineHandle, id: string | undefined): string | undefined {
+	if (id === undefined) return undefined;
+	try {
+		return engine.loadObject(id) === undefined ? undefined : id;
+	} catch {
+		return undefined;
+	}
+}
+
 /**
  * ⭐⭐ THE HISTORIAN'S PART (see the header): one ask, recorded as its part; never throws.
  */
 export async function historianPart(ctx: HistorianPartContext): Promise<HistorianPartOutcome> {
+	// ⭐⭐ L17c-2b (design D106 (2)) — the holder its ask sets where it mints its assessment's id (`historianAsk`), so the catch can name what it committed.
+	const minted: AskMinted = {};
 	try {
-		return await historianAsk(ctx);
+		return await historianAsk(ctx, minted);
 	} catch (e) {
-		const why = `the Historian failed: ${describedThrow(e)}`;
-		return ctx.record(STAGE_PART.HISTORIAN, 'failing', JSON.stringify({ failed: why }), [why]);
+		// ⭐⭐ L17c-2b (design D106 (2)) — ~~`const why = `the Historian failed: ${describedThrow(e)}`;`~~ ~~`return ctx.record(STAGE_PART.HISTORIAN, 'failing',
+		// JSON.stringify({ failed: why }), [why]);`~~: the assessment the ask committed named where the kernel holds it — in the why, in the bytes and as the
+		// record's extra, the writer the default; where it holds none, the bytes and the words byte for byte as before.
+		const assessmentId = heldAssessmentOf(ctx.deps.engine, minted.assessmentId);
+		const why =
+			assessmentId === undefined
+				? `the Historian failed: ${describedThrow(e)}`
+				: `the Historian failed after its assessment ${assessmentId} was recorded: ${describedThrow(e)}`;
+		const named = assessmentId === undefined ? {} : { assessmentId };
+		// ⭐⭐ L17c-2b (design D106 (3)) — the record written inside a `try`, awaited so a rejection is caught: where it throws too, the part is failing, both
+		// throws named, with no record, and the stage goes on.
+		try {
+			return await ctx.record(STAGE_PART.HISTORIAN, 'failing', JSON.stringify({ failed: why, ...named }), [why], undefined, named);
+		} catch (second) {
+			return { part: STAGE_PART.HISTORIAN, status: 'failing', why: `${why}; and its record could not be written: ${describedThrow(second)}` };
+		}
 	}
 }
 
@@ -717,8 +755,12 @@ export async function historianInputOf(ctx: HistorianPartContext): Promise<Histo
 	return { ok: true, runner, bound, copied, policy, records, prompt };
 }
 
-/** One ask: who runs it, its bound, its copy, its folder and its call; its exchange; its assessment; its record. */
-async function historianAsk(ctx: HistorianPartContext): Promise<HistorianPartOutcome> {
+/**
+ * One ask: who runs it, its bound, its copy, its folder and its call; its exchange; its assessment; its record. ⭐ L17c-2b (design D106 (2)) —
+ * ~~`async function historianAsk(ctx: HistorianPartContext): Promise<HistorianPartOutcome>`~~: and the holder its part hands it (`minted`), set where its
+ * assessment's id is minted, before its batch.
+ */
+async function historianAsk(ctx: HistorianPartContext, minted: AskMinted): Promise<HistorianPartOutcome> {
 	const { deps } = ctx;
 	const { engine } = deps;
 	const notRun = (why: string): Promise<HistorianPartOutcome> => ctx.record(STAGE_PART.HISTORIAN, 'not-run', JSON.stringify({ notRun: why }), [why]);
@@ -844,6 +886,8 @@ async function historianAsk(ctx: HistorianPartContext): Promise<HistorianPartOut
 	);
 	const producer = (engine.loadObject(ctx.roundId)?.state as { producer?: ActorReference } | undefined)?.producer;
 	const assessmentId = deps.newId('asm');
+	// ⭐ L17c-2b (design D106 (2)) — the id given to the part's holder where it is minted, before its batch, so a throw at the batch or after it can name it.
+	minted.assessmentId = assessmentId;
 	const refused = (deps.runReviewerSteps ?? deps.runSteps)(
 		assessmentSteps({ assessmentId, policy, pwuId: ctx.pwuId, unitVersion, evaluator, producer, rows, findings, disposition, answer: read.answer, mintId: deps.newId })
 	);

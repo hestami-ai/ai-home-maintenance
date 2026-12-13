@@ -4957,6 +4957,10 @@ export const actions: Actions = {
 		// ⭐ L17b2 — its deps now one form with the re-ask's (`stageDepsOf`), the Historian's assessment issued under the reviewer's credential.
 		const done = await runAssuranceStage(pwuId, stageDepsOf(isTestMode()));
 		if ('refusedBecause' in done) return fail(400, { error: `The assurance stage refused: ${done.refusedBecause}` });
+		// ⭐⭐ L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-677`) — a press whose ask of the Historian was not counted once (`askNotCounted`): answered
+		// as refused, though its parts ran, its parts shown beside the words; the form reloads the page after it (`reloadAfterRefusal`).
+		if (done.askNotCounted !== undefined)
+			return fail(400, { error: `The assurance stage ran, and its ask of the Historian was not counted once: ${done.askNotCounted}`, stage: stagePartsSeen(done.parts) });
 		return { advanced: 'assurance-stage', stage: stagePartsSeen(done.parts) };
 	},
 
@@ -4971,6 +4975,9 @@ export const actions: Actions = {
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
 		const done = await rerunHistorian(pwuId, stageDepsOf(isTestMode()));
 		if ('refusedBecause' in done) return fail(400, { error: `Asking the Historian again refused: ${done.refusedBecause}` });
+		// ⭐⭐ L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-677`) — and its ask not counted once: refused as the stage's press is, its parts shown.
+		if (done.askNotCounted !== undefined)
+			return fail(400, { error: `The Historian was asked again, and the ask was not counted once: ${done.askNotCounted}`, stage: stagePartsSeen(done.parts) });
 		return { advanced: 'historian-asked-again', stage: stagePartsSeen(done.parts) };
 	},
 

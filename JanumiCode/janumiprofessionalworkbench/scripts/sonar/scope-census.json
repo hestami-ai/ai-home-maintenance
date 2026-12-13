@@ -41,9 +41,9 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 512,
+		"files": 513,
 		"byRoot": {
-			"apps": 221,
+			"apps": 222,
 			"packages": 141,
 			"scripts": 119,
 			"verif": 31
@@ -52,7 +52,7 @@
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 491
+			".ts": 492
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
@@ -91,6 +91,7 @@
 		"apps/rph-demo/e2e/assurance-floor-review-failure-hint.e2e.ts",
 		"apps/rph-demo/e2e/assurance-floor-waiver.e2e.ts",
 		"apps/rph-demo/e2e/assurance-floor.e2e.ts",
+		"apps/rph-demo/e2e/assurance-stage-refusal-reload.e2e.ts",
 		"apps/rph-demo/e2e/baselines.e2e.ts",
 		"apps/rph-demo/e2e/browser-identity.e2e.ts",
 		"apps/rph-demo/e2e/cardinality-rail.e2e.ts",

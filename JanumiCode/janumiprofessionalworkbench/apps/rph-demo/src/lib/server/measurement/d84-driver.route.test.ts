@@ -2079,3 +2079,65 @@ describe('⭐⭐ L17c-1 (REG-F-662) — D84’s showing of a role on Pi leaves a
 		expect.soft(shown.files.filter((f) => f.text.includes(OUTSIDE_TEXT)).length, 'the shown folder holds the outside folder’s content').toBe(0);
 	});
 });
+
+// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (3) (`REG-D-231`) — T11: THE HISTORIAN'S PART NEVER THROWS, SO D84'S DRIVER WRITES ITS CALL
+// RECORD. D84's driver records the part's outcome in its call record, written once after the part returns (`d84-roles.ts` 587 to 600); at `6fa6e5c2` a
+// part that throws out of its catch (`historian-part.ts` 634) throws out of `callRole` (`d84-roles.ts` 580), its attempt reserved (569 to 573) and no call record written.
+// ⭑ THE ARRANGEMENT is L17b4's Historian call (`historianShown` and `historianCalled`, in its describe above, 1493 to 1524): the ninth run's case, its case
+// and policy steps, the writer and the Hypothesizer called, the Historian shown and approved, then called by `callRole` with the flag set — its answer
+// recording no recurrence (`quietHistorian`), and the driver's deps given the seam they hold for the stage's batches (`driverDeps`' `runSteps`): the batch
+// that records the Historian's part throws, whatever its status (T7's), every other dispatched.
+describe('⭐⭐ L17c-2b (D106 (3); `REG-D-231`) — D84’s driver writes the Historian’s call record though its part’s records cannot be written', () => {
+	it('⛔ RED FIRST — L17c-2b (D106 (3)): D84’s driver, its Historian’s assessment committed and both its record’s batch and its failing record’s batch throwing, writes its call record, its outcome the part failing with both throws named', async () => {
+		const c = await ninthRunCase();
+		const thrown: string[] = [];
+		const { deps } = driverDeps({
+			runSteps: (steps) => {
+				const at = steps.find((s) => s[0] === 'RecordArtifact' && (s[3] as { artifactType?: unknown }).artifactType === STAGE_PART.HISTORIAN);
+				if (at === undefined) return runStepsHere(steps);
+				const words = `the store cannot write the Historian’s ${String((at[3] as { status?: unknown }).status)} record (throw ${thrown.length + 1}), for the case`;
+				thrown.push(words);
+				throw new Error(words);
+			}
+		});
+		const folder = measurementFolderFor(c.ids.verification);
+		const fake = fakeTransports({ historian: quietHistorian, diagnosis: diagnosisNaming(c.ids.source) });
+		const step = stepper(folder, hostOver(deps, fake.transports));
+		expect((await step('case')).ok && (await step('policy')).ok, 'arrangement: the case and the policy').toBe(true);
+		await prepareApproveCall(step, folder, 'writer');
+		await prepareApproveCall(step, folder, 'hypothesizer');
+		const shown = await step('prepare', { JPWB_D84_ROLE: 'historian' });
+		expect(shown.ok, `arrangement: the Historian is shown — ${shown.said.join('\n')}`).toBe(true);
+		const approved = await step('approve', {
+			JPWB_D84_ROLE: 'historian',
+			JPWB_D84_MANIFEST_SHA256: shownOf(folder, 'historian').sha256,
+			JPWB_D84_WORDS: 'Approved as shown.'
+		});
+		expect(approved.ok, 'arrangement: the Historian is approved').toBe(true);
+		const roundId = readJson<{ reading: { roundId: string } }>(join(folder, D84_LAYOUT.case))!.reading.roundId;
+
+		const called = await callRole('historian', deps, { folder, unitId: c.ids.verification, roundId }, fake.transports, { JPWB_D84_PAID: '1' }).then(
+			(done) => ({ done }),
+			(e: unknown) => ({ thrown: e instanceof Error ? e.message : String(e) })
+		);
+
+		expect(thrown.length, 'arrangement: the Historian’s record’s batch and its failing record’s batch did not each throw').toBe(2);
+		expect(
+			listByType(getEngine(), 'ASSURANCE_ASSESSMENT').filter(
+				(a) => a.state.assurancePolicyId === HISTORIAN_POLICY_ID && ((a.state.subjectObjectIds as string[] | undefined) ?? []).includes(c.ids.verification)
+			).length,
+			'arrangement: the Historian’s assessment is not committed, once'
+		).toBe(1);
+		// ⛔ Red at `6fa6e5c2`: the part throws at `historian-part.ts` 634, out of `historianPart` and `callRole` (`d84-roles.ts` 580), before the call record is written (587 to 600).
+		expect('thrown' in called ? `it rejected: ${called.thrown}` : 'it resolved', 'the driver’s call of the Historian did not resolve').toBe('it resolved');
+		const kept = readJson<CallRecord>(join(roleFolderOf(folder, 'historian'), D84_LAYOUT.call));
+		expect.soft(kept === undefined ? 'no call record' : 'its call record', 'the copy holds no call record of the Historian').toBe('its call record');
+		expect
+			.soft([kept?.outcome?.part, kept?.outcome?.status, kept?.outcome?.artifactId], 'the call record’s outcome is not the Historian’s part failing, with no record')
+			.toEqual([STAGE_PART.HISTORIAN, 'failing', undefined]);
+		expect.soft(kept?.outcome?.why ?? '', 'the call record’s outcome does not name the first throw').toContain(`: ${thrown[0] ?? '(none)'}`);
+		expect
+			.soft(kept?.outcome?.why ?? '', 'the call record’s outcome does not name the second throw')
+			.toContain(`; and its record could not be written: ${thrown[1] ?? '(none)'}`);
+	});
+});

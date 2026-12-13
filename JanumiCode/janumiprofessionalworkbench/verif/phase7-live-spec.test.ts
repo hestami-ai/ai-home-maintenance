@@ -2117,9 +2117,10 @@ function laneOf(script: Script) {
 	const rejectedRounds = new Map<string, number>();
 	/**
 	 * ⭐⭐ L17b2, Stage 3b — THE HARNESS'S BOUND, FOR A SCRIPT — never the lane's: how many times a script may have D71's re-run of one unit pressed
-	 * before this harness stops it (`rerunRejectedWork`). ⛔ The lane has no count (`REG-D-166` (6): "There is no retry count", and "the spend limit
-	 * stays the one hard stop"): this bound is no rule of the run, and holds nothing of the product. No test's script presses the act more than a few
-	 * times; the spend limit, 4,600 calls, stops a round that records its whole worst case (236) after 19.
+	 * before this harness stops it (`rerunRejectedWork`). ⛔ The lane has no count ~~(`REG-D-166` (6):~~ (`REG-D-166`'s MEANING (6), the lead's
+	 * reading: "There is no retry count", and "the spend limit stays the one hard stop"): this bound is no rule of the run, and holds nothing of the
+	 * product. No test's script presses the act more than a few times; the spend limit, 4,600 calls, ~~stops a round that records its whole worst
+	 * case (236) after 19~~ ⭐ (L17c-2b; `REG-F-668`, restated 2026-11-20) stops rounds that each record their whole worst case (260) after about 17.
 	 */
 	const SCRIPTED_ROUNDS_BOUND = 50;
 	/** A unit's sign-off script — ⭐ D71: the round after each re-run of its rejected work, where the script gives one. */
@@ -2296,10 +2297,12 @@ function laneOf(script: Script) {
 			plans.set(unit.unitId!, (plans.get(unit.unitId!) ?? 1) + 1);
 			if (r.after) store.set(unit.unitId!, r.after);
 			reviewerCallCount += r.calls ?? 0;
-			// ⭐⭐ L17b2, Stage 3b — THE HARNESS'S OWN BOUND (`SCRIPTED_ROUNDS_BOUND`): D82 bounds the rounds by the spend limit alone, and a script's round
-			// after its last `again` repeats — so under a rule whose limit never stops (the mutant `PQ7-M235b`, under which it counts no call), or a script
-			// whose acts record no call, the scripted lane pressed this act for ever. Its hands answer at once, so no timer ever fired: vitest's own time
-			// bound could not end the test, and the mutant runner, which sets none, would never have returned. Past the bound the hand throws, saying so.
+			// ⭐⭐ L17b2, Stage 3b — THE HARNESS'S OWN BOUND (`SCRIPTED_ROUNDS_BOUND`): D82 bounds the rounds ~~by the spend limit alone~~ ⭐ (L17c-2b, design
+			// D106) by the Historian's recorded judgment and the spend limit, each press of the Historian counted once by the round's rule or not answered
+			// with success; a script repeats its judgment, so only the limit is left there, and a script's round after its last `again` repeats — so under
+			// a rule whose limit never stops (the mutant `PQ7-M235b`, under which it counts no call), or a script whose acts record no call, the scripted
+			// lane pressed this act for ever. Its hands answer at once, so no timer ever fired: vitest's own time bound could not end the test, and the
+			// mutant runner, which sets none, would never have returned. Past the bound the hand throws, saying so.
 			const round = (rejectedRounds.get(unit.slug) ?? 0) + 1;
 			if (round > SCRIPTED_ROUNDS_BOUND)
 				throw new Error(
@@ -4487,8 +4490,9 @@ describe('⭐⭐ L16 (D71) — the rule’s re-run of the work a unit’s declar
 // then the page read afresh — the sponsor deciding ends the run `withheld`, the case named in the page's words, nothing more pressed; the Historian
 // asked again where offered, its one call counted first, and the page read again; D71's re-run where it alone is offered; the send-back to the one
 // candidate offered; and, the way back the person's choice, the candidate whose TYPE is the workhorse's, read from the store — none or several: nothing
-// pressed, the run ends `withheld`, why named. No count bounds the rounds; the spend limit is the one hard stop. A run with no rejection presses what it
-// presses today.
+// pressed, the run ends `withheld`, why named. No count bounds the rounds; the spend limit is the one hard stop. ⭐ (L17c-2b, design D106) A press of the
+// stage or of the re-ask whose Historian ask the round's rule cannot count once is answered as refused, and ends the round as any refused loop press
+// does (the test of a refused loop press, below). A run with no rejection presses what it presses today.
 /** ⭐ L17b2 — what a page says where the Historian recommends the sponsor's decision, and where it did not conclude twice (the page's words are Stage 2's; the lane carries them). */
 const SAID_STUCK = 'The Historian asks for the sponsor’s decision: the same failure comes back, round on round. No way back is offered: the sponsor decides.';
 const SAID_TWICE = 'The Historian did not reach a judgment, asked twice. No way back is offered: the sponsor decides.';
