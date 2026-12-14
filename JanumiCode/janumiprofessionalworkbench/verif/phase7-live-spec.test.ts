@@ -128,7 +128,7 @@ import {
 import { PHASE7_PWA, PRODUCT_BRIEF, promptMarkers } from '../scripts/phase7/pwa-content.js';
 // ⭐ L17b2 (§18; the lead's ruling 14 and §7) — the page's own words for the sponsor's case, so the page test reads what the page shows.
 import { sponsorDecidesStatement } from '../apps/rph-demo/src/lib/server/execution/loop-rule.js';
-import { PHASE7_ARCHIVE_UNITS } from '../scripts/phase7/run-archive.js';
+import { FINAL_ARCHIVE, PHASE7_ARCHIVE_UNITS } from '../scripts/phase7/run-archive.js';
 import { withheldOf } from '../scripts/phase7/run-report-core.js';
 import { readinessUnitOf, startReadiness } from '@janumipwb/rph-projections';
 
@@ -2041,8 +2041,20 @@ function refusedStore(named: Readonly<Record<string, number>>) {
 }
 type ObjectRowLike = { readonly id: string; readonly state: Record<string, unknown> };
 
+interface ContinuedLaneFixture {
+	readonly metadata: {
+		readonly predecessorId: string;
+		readonly pwaId: string;
+		readonly undertakingId: string;
+		readonly inheritedExchangeIds: readonly string[];
+		readonly inheritedReviewerCalls: number;
+	};
+	readonly read: (snapshot: EngineSnapshot) => EngineSnapshot;
+	readonly rejectFreshSetup?: boolean;
+}
+
 /** A run folder of its own, a store made here, and the hands the run uses, each call logged in order. */
-function laneOf(script: Script) {
+function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 	const lane = openLane(folder('lane'));
 	const calls: string[] = [];
 	/** ⭐ R3-B F2 — each sign-off press the lane asked for, and the bound it gave it. */
@@ -2057,7 +2069,7 @@ function laneOf(script: Script) {
 	let reads = 0;
 	let onDisk: RunRecord | null = null;
 	let onDiskAtMarkSatisfied: RunRecord | null = null;
-	const snapshot = (): EngineSnapshot =>
+	const freshSnapshot = (): EngineSnapshot =>
 		({
 			undertakings: [{ id: 'und_1', state: { name: PHASE7_UNDERTAKING.name } }],
 			pwus: PHASE7_ARCHIVE_UNITS.map((u) => {
@@ -2137,6 +2149,10 @@ function laneOf(script: Script) {
 						}))
 					})
 		}) as unknown as EngineSnapshot;
+	const snapshot = (): EngineSnapshot => {
+		const current = freshSnapshot();
+		return continued?.read(current) ?? current;
+	};
 	/** ⭐⭐ Package L16 — D71 — how many times each unit's work was re-run after its declared reviews rejected it. */
 	const rejectedRounds = new Map<string, number>();
 	/**
@@ -2168,6 +2184,7 @@ function laneOf(script: Script) {
 	const hands: LaneHands = {
 		setUp: async (note) => {
 			calls.push('setUp');
+			if (continued?.rejectFreshSetup === true) throw new Error('continued lane attempted fresh setup');
 			note(null);
 			const titles = script.titles ?? PHASE7_ARCHIVE_UNITS.map((u) => u.title);
 			return new Map(
@@ -2359,13 +2376,23 @@ function laneOf(script: Script) {
 		},
 		archive: async (call) => {
 			calls.push(`archive ${call.name}`);
+			if (continued !== undefined && call.name === '00-inherited') {
+				throw new Error('continued lane attempted to rewrite the inherited boundary');
+			}
 			archives.push(call);
 			return [...call.capturesBefore, `capture-of-${call.name}`];
 		},
 		screenshot: async (name) => {
 			calls.push(`screenshot ${name}`);
 			return null;
-		}
+		},
+		...(continued === undefined
+			? {}
+			: {
+					openExisting: async (target: { readonly pwaId: string; readonly undertakingId: string }) => {
+						calls.push(`openExisting ${target.pwaId} ${target.undertakingId}`);
+					}
+				})
 	};
 	const boot: Boot = {
 		record: {
@@ -2377,7 +2404,8 @@ function laneOf(script: Script) {
 			overlay: overlayOf(script.historianCallMs === undefined ? undefined : { JPWB_HISTORIAN_CALL_MS: script.historianCallMs }),
 			readiness: null,
 			priorReviewerCalls: script.prior ?? 0,
-			refusals: script.refusals ?? []
+			refusals: script.refusals ?? [],
+			...(continued === undefined ? {} : { continuation: continued.metadata })
 		},
 		refusals: script.refusals ?? [],
 		prior: script.prior ?? 0
@@ -2403,6 +2431,159 @@ function laneOf(script: Script) {
 const ALL_COMPLETE = Object.fromEntries(
 	PHASE7_ARCHIVE_UNITS.map((u) => [u.slug, { outcome: answered('success'), after: COMPLETED }])
 );
+
+const CONTINUED_IDENTITIES = {
+	predecessorId: 'synthetic-predecessor',
+	pwaId: 'pwa_inherited',
+	undertakingId: 'und_1'
+};
+
+const decisionExchange = (id: string): ObjectRowLike => ({
+	id,
+	state: {
+		plane: 'ASSURANCE',
+		exchangeRole: 'INITIAL',
+		disposition: 'ACCEPTED',
+		resolvedProvider: { availability: 'REPORTED', evidence: 'PROVIDER_REPORTED', value: 'ollama' }
+	}
+});
+
+const INHERITED_EXCHANGES: readonly ObjectRowLike[] = [
+	{ id: 'mx_old_throw', state: { plane: 'ASSURANCE', exchangeRole: 'INITIAL', disposition: 'NO_RESPONSE' } },
+	{ id: 'mx_old_retry', state: { plane: 'ASSURANCE', exchangeRole: 'RETRY', disposition: 'ACCEPTED' } },
+	{ id: 'mx_old_execution', state: { plane: 'EXECUTION' } },
+	decisionExchange('mx_old_local')
+];
+const NEW_REVIEWER: ObjectRowLike = {
+	id: 'mx_current_review',
+	state: { plane: 'ASSURANCE', exchangeRole: 'INITIAL', disposition: 'ACCEPTED' }
+};
+const NEW_EXECUTION: ObjectRowLike = { id: 'mx_current_execution', state: { plane: 'EXECUTION' } };
+const NEW_LOCAL = decisionExchange('mx_current_local');
+
+function continuationLane(
+	added: readonly ObjectRowLike[] = [],
+	options: {
+		readonly checkIdentity?: boolean;
+		readonly paidPrior?: number;
+		readonly observedInherited?: readonly ObjectRowLike[];
+	} = {}
+) {
+	const fixture: ContinuedLaneFixture = {
+		metadata: {
+			...CONTINUED_IDENTITIES,
+			inheritedExchangeIds: INHERITED_EXCHANGES.map(({ id }) => id),
+			inheritedReviewerCalls: 2
+		},
+		rejectFreshSetup: options.checkIdentity === true,
+		read: (snap) => {
+			const units = snap.pwus.map((unit) =>
+				options.checkIdentity === true && (unit.id === 'pwu_requirements' || unit.id === 'pwu_design')
+					? { ...unit, state: { ...unit.state, title: 'Repeated phase' } }
+					: unit
+			);
+			return {
+				...snap,
+				pwas: [
+					{ id: 'pwa_other', state: { name: 'Shared PWA name', status: 'PUBLISHED' } },
+					{ id: CONTINUED_IDENTITIES.pwaId, state: { name: 'Shared PWA name', status: 'PUBLISHED' } }
+				],
+				undertakings: [
+					{ id: 'und_other', state: { name: PHASE7_UNDERTAKING.name, pwaId: 'pwa_other' } },
+					{ id: CONTINUED_IDENTITIES.undertakingId, state: { name: PHASE7_UNDERTAKING.name, pwaId: CONTINUED_IDENTITIES.pwaId } }
+				],
+				pwus: [
+					{ id: 'pwu_unrelated_root', state: { title: 'Unrelated root', undertakingId: 'und_other' } },
+					...units
+				],
+				pwuTypes: snap.pwuTypes.map((type) => ({
+					...type,
+					state: { ...type.state, pwaId: CONTINUED_IDENTITIES.pwaId }
+				})),
+				modelExchanges: [...(options.observedInherited ?? INHERITED_EXCHANGES), ...added, ...snap.modelExchanges]
+			};
+		}
+	};
+	const lane = laneOf(
+		{
+			paid: options.paidPrior !== undefined,
+			...(options.paidPrior === undefined ? {} : { prior: options.paidPrior }),
+			presses: ALL_COMPLETE,
+			discharges: { root: 'HUMAN', requirements: 'MODEL', design: 'MODEL', implementation: 'MODEL', 'end-to-end': 'MODEL' }
+		},
+		fixture
+	);
+	const inherited = join(lane.lane.archive, '00-inherited');
+	mkdirSync(inherited);
+	const capture = join(inherited, 'introspect.json');
+	const boundary = JSON.stringify({ modelExchanges: INHERITED_EXCHANGES });
+	writeFileSync(capture, boundary);
+	return { ...lane, capture, boundary };
+}
+
+describe('⭐ L17c-4a rows 16–17 — an offline lane over its inherited store', () => {
+	it('⛔ RED FIRST — follows the recorded IDs despite repeated names, skips fresh setup, and leaves the inherited capture intact', async () => {
+		const lane = continuationLane([], { checkIdentity: true });
+		const record = await lane.run();
+		expect(lane.only('openExisting')).toEqual(['openExisting pwa_inherited und_1']);
+		expect(lane.only('setUp', 'beginExecute')).toEqual([]);
+		expect(record.units.map((unit) => unit.unitId)).toEqual(PHASE7_ARCHIVE_UNITS.map((unit) => `pwu_${unit.slug}`));
+		expect(record.units.filter((unit) => unit.title === 'Repeated phase').map((unit) => unit.unitId)).toEqual([
+			'pwu_requirements',
+			'pwu_design'
+		]);
+		expect(JSON.parse(readFileSync(lane.lane.boot, 'utf8'))).toMatchObject({ continuation: CONTINUED_IDENTITIES });
+		expect(lane.archives.map(({ name }) => name)).toEqual([FINAL_ARCHIVE]);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('⛔ RED FIRST — a continued dry lane accepts inherited exchanges at the preserved capture boundary', async () => {
+		const lane = continuationLane();
+		const record = await lane.run();
+		expect(record.end?.reason).toBe('dry-run-stop');
+		expect(record.dryRun?.modelExchanges, 'an inherited exchange spoiled a dry rehearsal').toBe(0);
+		expect(laneVerdict(record)).toEqual([]);
+	});
+
+	it.each([
+		{ role: 'paid reviewer', exchange: NEW_REVIEWER },
+		{ role: 'executor', exchange: NEW_EXECUTION },
+		{ role: 'local decision model', exchange: NEW_LOCAL }
+	])('⛔ RED FIRST — counts only the post-capture $role exchange already present at first lane read and refuses the dry verdict', async ({ exchange }) => {
+		const lane = continuationLane([exchange]);
+		const record = await lane.run();
+		expect(record.end?.reason).toBe('dry-run-stop');
+		expect(record.dryRun?.modelExchanges, 'the exchange count did not respect the capture boundary').toBe(1);
+		expect(laneVerdict(record)).toEqual([expect.stringMatching(/\b1\b.*model exchange/i)]);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('⛔ RED FIRST — an equally sized lane observation can still contain a post-capture exchange', async () => {
+		// Simulate an observation that omits one old row, leaving the sealed boundary whole.
+		const lane = continuationLane([NEW_EXECUTION], { observedInherited: INHERITED_EXCHANGES.slice(1) });
+		const record = await lane.run();
+		expect(lane.archives[0]?.dump.snapshot.modelExchanges).toHaveLength(INHERITED_EXCHANGES.length);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+		expect(record.dryRun?.modelExchanges, 'equal list sizes hid the new exchange').toBe(1);
+		expect(laneVerdict(record)).toEqual([expect.stringMatching(/\b1\b.*model exchange/i)]);
+	});
+
+	it('⭐ CONTROL — paid limit reads inherited and current paid reviewer calls once, excluding execution and local exchanges', async () => {
+		const prior = PHASE7_PAID_LIMIT - PHASE7_NEGATIVE_CONTROL_RESERVE - WHOLE_PRESS - 2;
+		const lane = continuationLane([NEW_REVIEWER, NEW_EXECUTION, NEW_LOCAL], { paidPrior: prior });
+		const record = await lane.run();
+		expect(record.end?.reason).toBe('paid-limit');
+		expect(record.units.find((unit) => unit.unitId === 'pwu_requirements')?.limitCheck).toMatchObject({
+			prior,
+			recorded: 3,
+			reserve: PHASE7_NEGATIVE_CONTROL_RESERVE,
+			ahead: WHOLE_PRESS,
+			total: PHASE7_PAID_LIMIT + 1,
+			allowed: false
+		});
+		expect(lane.only('beginExecute')).toEqual([]);
+	});
+});
 /** Record Assurance and Mark Satisfied, each accepted, the store reading each. */
 const GREEN = {
 	ra: answered('success'),

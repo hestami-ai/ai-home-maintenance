@@ -18,23 +18,39 @@
 // temporary folder: a link resolved, a file that is no folder, and a file or a missing path that cannot be listed.
 // ⚠ ON A COPY OF THE TREE, plant a `.git` at its root: the repository is read from it, so without one the real-host
 // repository test is red by its arrangement, and says so.
-import {
+import { createHash } from 'node:crypto';
+import fs, {
+	cpSync,
 	existsSync,
+	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	realpathSync,
+	renameSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	unlinkSync,
 	writeFileSync
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createSqliteDriver, SCHEMA_SQL, SqliteArtifactStore } from '@janumipwb/rph-persistence';
 import ts from 'typescript';
-import { afterAll, describe, expect, it } from 'vitest';
-import { LIVE_RUN_DIR_VARIABLE } from '../apps/rph-demo/e2e-live-exec/lane-config.js';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import {
+	AUTHORING_REVIEW_ALLOWANCE_VARIABLE,
+	LIVE_RUN_DIR_VARIABLE,
+	PHASE7_HALF_VARIABLE,
+	PHASE7_PAID_VARIABLE,
+	PHASE7_PRIOR_CALLS_VARIABLE,
+	REVIEWER_MODEL_VARIABLE
+} from '../apps/rph-demo/e2e-live-exec/lane-config.js';
+import { bootOf } from '../apps/rph-demo/e2e-live-exec/phase7-operator.js';
 import {
 	MINTED_STORE_VARIABLE,
 	ONE_UNIT_SPEC,
@@ -46,6 +62,16 @@ import {
 	runFolderProblems,
 	type RunFolderHost
 } from '../apps/rph-demo/e2e-live-exec/run-folder.js';
+import { readVerifiedContinuationBoot } from '../scripts/phase7/continuation-custody.js';
+import type { ContinuationReceipt } from '../scripts/phase7/continuation-receipt.js';
+import { workspaceTreeSha256 } from '../scripts/phase7/node-tests.js';
+import {
+	CONTENT_STORE,
+	processOutputDirectoryOf,
+	RECORD_STORE,
+	sessionsFolderOf,
+	workspaceDirectoryOf
+} from '../scripts/phase7/run-archive.js';
 
 /** The root of this drive, or `/`: every path below is built on it, so the fixtures read as this platform's paths. */
 const ROOT = parse(resolve('/')).root;
@@ -523,5 +549,1041 @@ describe('⭐ P7-2 D2 — the host as it is: this filesystem, refusing a real fo
 		const folder = madeUnderTmp();
 		writeFileSync(join(folder, 'demo.sqlite-wal'), '');
 		expect(problemsOf(folder, nodeRunFolderHost())).toContain('it already holds demo.sqlite-wal:');
+	});
+});
+
+describe('L17c-4a D80 — custody at the runner load before the server starts', () => {
+	const SOURCE = 'JPWB_PHASE7_CONTINUE_FROM';
+	const RESUME = 'JPWB_PHASE7_CONTINUED';
+	const AT = '2026-12-12T11:00:00.000Z';
+	const PWA_ID = 'pwa_01ARZ3NDEKTSV4RRFFQ69G5F01';
+	const UNDERTAKING_ID = 'und_01ARZ3NDEKTSV4RRFFQ69G5F02';
+	const END = { reason: 'paused-for-person', at: AT };
+	const WORKSPACE_FILE = 'workspace/workbench-notes.md';
+	const SESSION_FILE = 'sessions/assurance-stage.fixture/session.jsonl';
+	const MATERIAL = [RECORD_STORE, CONTENT_STORE, WORKSPACE_FILE, SESSION_FILE];
+	const roots: { path: string; parent: string }[] = [];
+
+	afterAll(() => {
+		for (const { path, parent } of roots) {
+			const actual = realpathSync.native(path);
+			if (dirname(actual) !== parent || !basename(actual).startsWith('jpwb-d80-custody-'))
+				throw new Error('Refusing to remove a path outside the synthetic custody fixture');
+			rmSync(actual, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+		}
+	});
+
+	const sha256 = (file: string): string =>
+		createHash('sha256').update(readFileSync(file)).digest('hex');
+
+	function recordFixtureObject(
+		record: ReturnType<typeof createSqliteDriver>,
+		id: string,
+		objectType: string,
+		aggregateType: string,
+		eventId: string,
+		eventType: string,
+		state: Record<string, unknown>,
+		payload: Record<string, unknown>
+	): void {
+		record
+			.prepare(
+				'INSERT INTO professional_work_objects(id, object_type, aggregate_type, revision, semantic_version, state, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)'
+			)
+			.run(id, objectType, aggregateType, 1, 1, JSON.stringify(state), AT, AT);
+		record
+			.prepare(
+				'INSERT INTO domain_events(event_id, event_type, aggregate_type, aggregate_id, aggregate_revision, correlation_id, occurred_at, recorded_at, payload) VALUES (?,?,?,?,?,?,?,?,?)'
+			)
+			.run(
+				eventId,
+				eventType,
+				aggregateType,
+				id,
+				1,
+				'fixture',
+				AT,
+				AT,
+				JSON.stringify({
+					eventId,
+					eventType,
+					aggregateType,
+					aggregateId: id,
+					payload
+				})
+			);
+	}
+
+	function writeSyntheticStores(final: string, eventPrefix = 'evt_fixture'): void {
+		const record = createSqliteDriver(join(final, RECORD_STORE));
+		try {
+			record.exec(SCHEMA_SQL);
+			const pwa = {
+				name: 'Synthetic published architecture',
+				version: '1',
+				lifecycleState: 'PUBLISHED'
+			};
+			const undertaking = { name: 'Synthetic undertaking', pwaId: PWA_ID, pwaVersion: '1' };
+			recordFixtureObject(
+				record,
+				PWA_ID,
+				'PROFESSIONAL_WORK_ARCHITECTURE',
+				'ProfessionalWorkArchitecture',
+				`${eventPrefix}_pwa`,
+				'PwaCreated',
+				pwa,
+				{ pwaId: PWA_ID, name: pwa.name, version: pwa.version }
+			);
+			recordFixtureObject(
+				record,
+				UNDERTAKING_ID,
+				'UNDERTAKING',
+				'Undertaking',
+				`${eventPrefix}_undertaking`,
+				'UndertakingCreated',
+				undertaking,
+				{ undertakingId: UNDERTAKING_ID, pwaId: PWA_ID, pwaVersion: undertaking.pwaVersion }
+			);
+			record.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			record.close();
+		}
+		const content = createSqliteDriver(join(final, CONTENT_STORE));
+		try {
+			// Create the same content-plane schema the product uses, without any provider.
+			new SqliteArtifactStore({ driver: content });
+			content.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			content.close();
+		}
+	}
+
+	function setupCustody() {
+		const parent = realpathSync.native(tmpdir());
+		const root = mkdtempSync(join(parent, 'jpwb-d80-custody-'));
+		roots.push({ path: root, parent });
+		const repo = join(root, 'repo');
+		const temporary = join(root, 'tmp');
+		mkdirSync(join(repo, '.git'), { recursive: true });
+		mkdirSync(temporary);
+		const disk = nodeRunFolderHost(join(repo, 'playwright.live-exec.config.ts'));
+		// Use actual fixture files, with an isolated view of the host's repo and temp policy.
+		const inFixture = (path: string): boolean => {
+			const rel = relative(root, path);
+			return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+		};
+		const host: RunFolderHost = {
+			...disk,
+			tmpdir: () => temporary,
+			exists: (path) => inFixture(path) && disk.exists(path),
+			isDirectory: (path) => inFixture(path) && disk.isDirectory(path),
+			list: (path) => (inFixture(path) ? disk.list(path) : [])
+		};
+		const predecessor = join(root, 'predecessor');
+		const final = join(predecessor, 'lane', 'archive', '06-final');
+		const current = join(root, 'current');
+		mkdirSync(final, { recursive: true });
+		mkdirSync(current);
+		writeSyntheticStores(final);
+		for (const [name, bytes] of [
+			[WORKSPACE_FILE, 'Earlier workspace bytes\r\n'],
+			[SESSION_FILE, '{"turn":1}\n']
+		] as const) {
+			const file = join(final, name);
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, bytes);
+		}
+		const checks = {
+			archived: {
+				stores: [RECORD_STORE, CONTENT_STORE].map((name) => ({
+					name,
+					present: true,
+					bytes: statSync(join(final, name)).size,
+					sha256: sha256(join(final, name))
+				})),
+				workspace: { present: true },
+				sessions: { present: true },
+				processOutput: { present: false },
+				tombstones: [] as string[]
+			},
+			hashes: { treeSha256: workspaceTreeSha256(join(final, 'workspace')) }
+		};
+		writeFileSync(join(final, 'checks.json'), JSON.stringify(checks));
+		writeFileSync(
+			join(final, 'introspect.json'),
+			JSON.stringify({
+				pwas: [{ id: PWA_ID, state: { name: 'Synthetic published architecture' } }],
+				undertakings: [
+					{ id: UNDERTAKING_ID, state: { pwaId: PWA_ID, name: 'Synthetic undertaking' } }
+				],
+				pwus: [],
+				evidence: [],
+				artifacts: [],
+				modelExchanges: []
+			})
+		);
+		const predecessorRun = join(predecessor, 'lane', 'run.json');
+		writeFileSync(
+			predecessorRun,
+			JSON.stringify({ mode: 'paid', units: [], end: END, problems: [] })
+		);
+		const predecessorEvidence = () =>
+			Object.fromEntries(
+				[
+					predecessorRun,
+					...[...MATERIAL, 'checks.json', 'introspect.json'].map((path) => join(final, path))
+				].map((file) => [file, sha256(file)])
+			);
+		const receipt = join(current, 'lane', 'continues.json');
+		const inherited = join(current, 'lane', 'archive', '00-inherited');
+		const record = join(current, RECORD_STORE);
+		const content = join(current, CONTENT_STORE);
+		const workspace = join(workspaceDirectoryOf(record, UNDERTAKING_ID), 'workbench-notes.md');
+		const session = join(sessionsFolderOf(record), 'assurance-stage.fixture', 'session.jsonl');
+		const liveMaterial = [record, content, workspace, session];
+		const baselineFiles = () =>
+			MATERIAL.map((path) => ({
+				path,
+				sha256: sha256(join(final, path)),
+				verification: path === RECORD_STORE || path === CONTENT_STORE ? 'recorded' : 'measured'
+			}));
+		// Stage the recorded result of preparation here so handoff tests need not pass through preparation first.
+		function stagePrepared() {
+			mkdirSync(inherited, { recursive: true });
+			cpSync(final, inherited, { recursive: true });
+			writeFileSync(
+				join(inherited, 'checks.json'),
+				JSON.stringify({
+					archivedFiles: baselineFiles(),
+					introspectSha256: sha256(join(final, 'introspect.json'))
+				})
+			);
+			for (const [i, file] of liveMaterial.entries()) {
+				mkdirSync(dirname(file), { recursive: true });
+				cpSync(join(final, MATERIAL[i]!), file);
+			}
+			writeFileSync(
+				receipt,
+				JSON.stringify({
+					version: 1,
+					predecessor: { runFolder: predecessor, end: END },
+					pwaId: PWA_ID,
+					undertakingId: UNDERTAKING_ID,
+					files: baselineFiles()
+				})
+			);
+		}
+		return {
+			host,
+			predecessor,
+			predecessorEvidence,
+			final,
+			current,
+			inherited,
+			receipt,
+			checks,
+			record,
+			liveMaterial,
+			stagePrepared,
+			baselineFiles,
+			prepare: { [LIVE_RUN_DIR_VARIABLE]: current, [SOURCE]: predecessor },
+			reuse: { [LIVE_RUN_DIR_VARIABLE]: current, [RESUME]: '1' }
+		};
+	}
+
+	it('prepares a stopped predecessor with historical per-file hashes absent, sealing the inherited evidence and naming both recorded and measured digests', () => {
+		const f = setupCustody();
+		const original = f.predecessorEvidence();
+
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		expect(existsSync(f.receipt), 'the runner returned without publishing verified custody').toBe(
+			true
+		);
+		expect(JSON.parse(readFileSync(f.receipt, 'utf8'))).toMatchObject({
+			version: 1,
+			predecessor: { runFolder: f.predecessor, end: END },
+			pwaId: PWA_ID,
+			undertakingId: UNDERTAKING_ID,
+			files: expect.arrayContaining(f.baselineFiles())
+		});
+		for (const [i, entry] of f.baselineFiles().entries()) {
+			expect(sha256(join(f.inherited, entry.path)), `inherited ${entry.path}`).toBe(entry.sha256);
+			expect(sha256(f.liveMaterial[i]!), `working copy of ${entry.path}`).toBe(entry.sha256);
+		}
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses a predecessor whose completed archive disagrees with its recorded store hash, without publishing a receipt', () => {
+		const f = setupCustody();
+		f.checks.archived.stores[0]!.sha256 = '0'.repeat(64);
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+		const original = f.predecessorEvidence();
+
+		const refusal = thrownBy(f.prepare, f.host);
+		expect(refusal).toMatch(/demo\.sqlite\b/i);
+		expect(refusal).toMatch(/digest|hash|sha-?256/i);
+		expect(existsSync(f.receipt)).toBe(false);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses a predecessor with an intermediate archive and no completed final archive', () => {
+		const f = setupCustody();
+		cpSync(f.final, join(dirname(f.final), '04-previous'), { recursive: true });
+		unlinkSync(join(f.final, 'checks.json'));
+
+		expect(thrownBy(f.prepare, f.host)).toMatch(/06-final|final archive|checks\.json/i);
+		expect(existsSync(f.receipt)).toBe(false);
+	});
+
+	function inventoryOf(f: ReturnType<typeof setupCustody>) {
+		return [...MATERIAL].sort().map((path) => ({ path, sha256: sha256(join(f.final, path)) }));
+	}
+
+	it('imports a modern final inventory and verifies each copied byte against a recorded digest', () => {
+		const f = setupCustody();
+		const archivedFiles = inventoryOf(f);
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify({ ...f.checks, archivedFiles }));
+		const original = f.predecessorEvidence();
+
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		expect(JSON.parse(readFileSync(f.receipt, 'utf8')).files).toEqual(
+			archivedFiles.map((file) => ({ ...file, verification: 'recorded' }))
+		);
+		for (const [i, path] of MATERIAL.entries()) {
+			const originalDigest = original[join(f.final, path)];
+			expect(sha256(join(f.inherited, path))).toBe(originalDigest);
+			expect(sha256(f.liveMaterial[i]!)).toBe(originalDigest);
+		}
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it.each([
+		['wrong recorded digest', /SHA-256 differs/i],
+		['omitted inventory entry', /unrecorded material/i]
+	] as const)('refuses a modern final inventory with a session’s %s before copying', (problem, cause) => {
+		const f = setupCustody();
+		const inventory = inventoryOf(f);
+		const archivedFiles =
+			problem === 'omitted inventory entry'
+				? inventory.filter(({ path }) => path !== SESSION_FILE)
+				: inventory.map((file) =>
+						file.path === SESSION_FILE ? { ...file, sha256: '0'.repeat(64) } : file
+					);
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify({ ...f.checks, archivedFiles }));
+		const original = f.predecessorEvidence();
+
+		const refusal = thrownBy(f.prepare, f.host);
+		expect(refusal).toMatch(cause);
+		expect(refusal).toContain(SESSION_FILE);
+		expect(readdirSync(f.current)).toEqual([]);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses a mismatched legacy workspace tree digest before copying', () => {
+		const f = setupCustody();
+		f.checks.hashes.treeSha256 = '0'.repeat(64);
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+		const original = f.predecessorEvidence();
+
+		expect(thrownBy(f.prepare, f.host)).toMatch(/workspace tree SHA-256 differs/i);
+		expect(readdirSync(f.current)).toEqual([]);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses a predecessor with an intermediate archive and no final directory before copying', () => {
+		const f = setupCustody();
+		const previous = join(dirname(f.final), '04-previous');
+		const checks = sha256(join(f.final, 'checks.json'));
+		renameSync(f.final, previous);
+
+		expect(existsSync(f.final)).toBe(false);
+		expect(thrownBy(f.prepare, f.host)).toMatch(/06-final archive is absent/i);
+		expect(readdirSync(f.current)).toEqual([]);
+		expect(sha256(join(previous, 'checks.json'))).toBe(checks);
+	});
+
+	it.each([
+		['no terminal end', JSON.stringify({ end: null, units: [] }), /no recorded stopped end/i],
+		[
+			'a malformed end timestamp',
+			JSON.stringify({ end: { reason: END.reason, at: 'not a timestamp' }, units: [] }),
+			/no recorded stopped end/i
+		],
+		['malformed run JSON', '{', /predecessor lane\/run\.json .* JSON/i]
+	] as const)('refuses a predecessor with %s before copying', (_problem, run, cause) => {
+		const f = setupCustody();
+		writeFileSync(join(f.predecessor, 'lane', 'run.json'), run);
+		const original = f.predecessorEvidence();
+
+		expect(thrownBy(f.prepare, f.host)).toMatch(cause);
+		expect(readdirSync(f.current)).toEqual([]);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	function removeRecordLineage(f: ReturnType<typeof setupCustody>, mutation: 'empty' | 'missing') {
+		const record = join(f.final, RECORD_STORE);
+		const driver = createSqliteDriver(record);
+		try {
+			driver.exec(mutation === 'empty' ? 'DELETE FROM domain_events' : 'DROP TABLE domain_events');
+			driver.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			driver.close();
+		}
+		const descriptor = f.checks.archived.stores.find(({ name }) => name === RECORD_STORE)!;
+		descriptor.bytes = statSync(record).size;
+		descriptor.sha256 = sha256(record);
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+	}
+
+	it.each(['empty', 'missing'] as const)(
+		'refuses a predecessor with %s domain_events lineage before copying',
+		(mutation) => {
+			const f = setupCustody();
+			removeRecordLineage(f, mutation);
+			const original = f.predecessorEvidence();
+
+			expect.soft(thrownBy(f.prepare, f.host)).toMatch(/06-final record .*domain_events lineage/i);
+			expect.soft(readdirSync(f.current)).toEqual([]);
+			expect(existsSync(f.receipt)).toBe(false);
+			expect(f.predecessorEvidence()).toEqual(original);
+		}
+	);
+
+	it.each(['empty', 'missing'] as const)(
+		'refuses boot from a sealed record with %s domain_events lineage even when its digests agree',
+		(mutation) => {
+			const f = setupCustody();
+			removeRecordLineage(f, mutation);
+			f.stagePrepared();
+			const original = f.predecessorEvidence();
+
+			expect(() => readVerifiedContinuationBoot(f.current)).toThrow(/inherited record .*domain_events lineage/i);
+			expect(f.predecessorEvidence()).toEqual(original);
+		}
+	);
+
+	it.each([
+		['missing file inventory', /inherited checks\.json is missing its file inventory/i],
+		['missing snapshot digest', /inherited checks\.json needs an introspect\.json SHA-256/i],
+		['invalid snapshot digest', /inherited checks\.json needs an introspect\.json SHA-256/i],
+		['missing snapshot', /inherited introspect\.json is absent/i],
+		['changed snapshot', /inherited introspect\.json SHA-256 differs/i]
+	] as const)('refuses reuse and boot when the sealed v1 capture has a %s', (problem, cause) => {
+		const f = setupCustody();
+		f.stagePrepared();
+		const checksFile = join(f.inherited, 'checks.json');
+		const snapshot = join(f.inherited, 'introspect.json');
+		const checks = JSON.parse(readFileSync(checksFile, 'utf8')) as {
+			archivedFiles?: unknown;
+			introspectSha256?: unknown;
+		};
+		switch (problem) {
+			case 'missing file inventory':
+				delete checks.archivedFiles;
+				break;
+			case 'missing snapshot digest':
+				delete checks.introspectSha256;
+				break;
+			case 'invalid snapshot digest':
+				checks.introspectSha256 = 'SHA-256 not recorded';
+				break;
+			case 'missing snapshot':
+				unlinkSync(snapshot);
+				break;
+			case 'changed snapshot':
+				writeFileSync(snapshot, '{}');
+				break;
+		}
+		writeFileSync(checksFile, JSON.stringify(checks));
+		const original = f.predecessorEvidence();
+
+		expect.soft(thrownBy(f.reuse, f.host)).toMatch(cause);
+		expect.soft(() => readVerifiedContinuationBoot(f.current)).toThrow(cause);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	const TOMBSTONE_EXT = '.jpwb-workspace-tombstones.json';
+	const OUTPUT_FILE = 'process-output/captures/earlier/stdout.txt';
+	const PURGED_WORK = 'purged-notes.txt';
+	const PURGED_OUTPUT = 'captures/earlier/discarded.txt';
+
+	it.each([false, true] as const)(
+		'copies the same Undertaking process-output and purge records beside their live folders (modern inventory: %s)',
+		(modern) => {
+			const f = setupCustody();
+			const workspace = workspaceDirectoryOf(f.record, UNDERTAKING_ID);
+			const output = processOutputDirectoryOf(workspace);
+			const tombstones = [workspace, output].map((folder) => basename(folder) + TOMBSTONE_EXT);
+			const inputs = [OUTPUT_FILE, ...tombstones];
+			const recordPaths = tombstones.map((name) => join(dirname(workspace), name));
+			const capture = join(output, 'captures', 'earlier', 'stdout.txt');
+			mkdirSync(dirname(join(f.final, OUTPUT_FILE)), { recursive: true });
+			writeFileSync(join(f.final, OUTPUT_FILE), 'recorded synthetic output\r\n');
+			writeFileSync(join(f.final, tombstones[0]!), JSON.stringify({ [PURGED_WORK]: { byteSize: 25 } }));
+			writeFileSync(join(f.final, tombstones[1]!), JSON.stringify({ [PURGED_OUTPUT]: { byteSize: 9 } }));
+			f.checks.archived.processOutput.present = true;
+			f.checks.archived.tombstones.push(...tombstones);
+			const inventory = [...MATERIAL, ...inputs].sort().map((path) => ({
+				path,
+				sha256: sha256(join(f.final, path))
+			}));
+			writeFileSync(join(f.final, 'checks.json'), JSON.stringify({
+				...f.checks,
+				...(modern ? { archivedFiles: inventory } : {})
+			}));
+			const original = f.predecessorEvidence();
+
+			expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+			const receipt = JSON.parse(readFileSync(f.receipt, 'utf8')) as { files: unknown[] };
+			for (const [index, name] of inputs.entries()) {
+				const source = sha256(join(f.final, name));
+				expect.soft(receipt.files).toContainEqual({
+					path: name,
+					sha256: source,
+					verification: modern ? 'recorded' : 'measured'
+				});
+				const inherited = join(f.inherited, name);
+				const current = [capture, ...recordPaths][index]!;
+				expect.soft(existsSync(inherited), name).toBe(true);
+				expect.soft(existsSync(current), name).toBe(true);
+				if (existsSync(inherited)) expect.soft(sha256(inherited)).toBe(source);
+				if (existsSync(current)) expect.soft(sha256(current)).toBe(source);
+			}
+			expect(existsSync(join(workspace, PURGED_WORK))).toBe(false);
+			expect(existsSync(join(output, PURGED_OUTPUT))).toBe(false);
+			expect(tombstones.some((name) => existsSync(join(f.current, name)))).toBe(false);
+			if (!existsSync(capture)) return;
+
+			// New captures and purge records belong to the writable copy; the sealed copy must hold the earlier bytes.
+			writeFileSync(join(output, 'captures', 'earlier', 'later.txt'), 'later synthetic capture');
+			writeFileSync(recordPaths[1]!, JSON.stringify({ [PURGED_OUTPUT]: { byteSize: 9 }, 'later.txt': { byteSize: 23 } }));
+			expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+			expect(f.predecessorEvidence()).toEqual(original);
+			for (const name of inputs) expect(sha256(join(f.inherited, name))).toBe(sha256(join(f.final, name)));
+		}
+	);
+
+	it.each(['another Undertaking', 'a duplicate name', 'an absent canonical file'] as const)(
+		'refuses an archive purge record naming %s before copying',
+		(problem) => {
+			const f = setupCustody();
+			const workspace = workspaceDirectoryOf(f.record, UNDERTAKING_ID);
+			const canonical = basename(workspace) + TOMBSTONE_EXT;
+			const named = problem === 'another Undertaking' ? 'another-undertaking' + TOMBSTONE_EXT : canonical;
+			f.checks.archived.tombstones.push(named);
+			if (problem === 'a duplicate name') f.checks.archived.tombstones.push(named);
+			if (problem !== 'an absent canonical file') writeFileSync(join(f.final, named), '{}');
+			writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+			const original = f.predecessorEvidence();
+
+			expect.soft(thrownBy(f.prepare, f.host)).toMatch(/06-final .*purge record/i);
+			expect.soft(readdirSync(f.current)).toEqual([]);
+			expect(f.predecessorEvidence()).toEqual(original);
+		}
+	);
+
+
+	it.each(['inherited', 'working'] as const)(
+		'refuses reuse when the %s copy has lost an archive-listed purge record',
+		(copy) => {
+			const f = setupCustody();
+			const workspace = workspaceDirectoryOf(f.record, UNDERTAKING_ID);
+			const name = basename(workspace) + TOMBSTONE_EXT;
+			const source = join(f.final, name);
+			writeFileSync(source, JSON.stringify({ [PURGED_WORK]: { byteSize: 25 } }));
+			f.checks.archived.tombstones.push(name);
+			writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+			const original = sha256(source);
+			expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+
+			const target = join(copy === 'inherited' ? f.inherited : dirname(workspace), name);
+			if (existsSync(target)) unlinkSync(target);
+
+			expect(thrownBy(f.reuse, f.host)).toMatch(new RegExp(copy + ' purge record.*is absent', 'i'));
+			expect(sha256(source)).toBe(original);
+		}
+	);
+	it('refuses a linked process-output root before copying any writable material', () => {
+		const f = setupCustody();
+		f.checks.archived.processOutput.present = true;
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+		symlinkSync(join(f.final, 'workspace'), join(f.final, 'process-output'), 'junction');
+		const original = f.predecessorEvidence();
+
+		expect.soft(thrownBy(f.prepare, f.host)).toMatch(/archival material process-output is not a regular file or ordinary directory/i);
+		expect.soft(readdirSync(f.current)).toEqual([]);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('publishes the final receipt after copying and verifying the inherited boundary', () => {
+		const path = fileURLToPath(new URL('../scripts/phase7/continuation-custody.ts', import.meta.url));
+		const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
+		const preparation = source.statements.find(
+			(node) => ts.isFunctionDeclaration(node) && node.name?.text === 'prepareContinuation'
+		);
+		if (!preparation) throw new Error('continuation preparation is absent');
+		const calls: ts.CallExpression[] = [];
+		const visit = (node: ts.Node): void => {
+			if (ts.isCallExpression(node)) calls.push(node);
+			ts.forEachChild(node, visit);
+		};
+		visit(preparation);
+		const named = (name: string) => calls.filter((call) => call.expression.getText(source) === name);
+		const copies = named('copyVerifiedFile');
+		const verification = named('verifyInheritedBoundary');
+		const publication = named('renameSync').filter(
+			(call) => call.arguments[1]?.getText(source) === 'join(lane, CONTINUATION_RECEIPT)'
+		);
+
+		expect(copies.length).toBeGreaterThan(0);
+		expect(verification).toHaveLength(1);
+		expect(publication).toHaveLength(1);
+		expect(Math.max(...copies.map(({ end }) => end))).toBeLessThan(verification[0]!.getStart(source));
+		expect(verification[0]!.end).toBeLessThan(publication[0]!.getStart(source));
+	});
+
+	it('hands the genuinely prepared path to a worker retaining the preparation selector without recopying', () => {
+		const f = setupCustody();
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const receipt = sha256(f.receipt);
+		const inherited = sha256(join(f.inherited, WORKSPACE_FILE));
+		const working = f.liveMaterial[2]!;
+		writeFileSync(working, 'synthetic working change after preparation\n');
+
+		expect(liveExecStore({ ...f.prepare, TEST_WORKER_INDEX: '0' }, f.host)).toBe(f.record);
+		expect(readFileSync(working, 'utf8')).toBe('synthetic working change after preparation\n');
+		expect(sha256(f.receipt)).toBe(receipt);
+		expect(sha256(join(f.inherited, WORKSPACE_FILE))).toBe(inherited);
+	});
+
+	it('reads boot identities, inherited exchange IDs and the reviewer count from a genuinely prepared boundary', () => {
+		const f = setupCustody();
+		const archiveRecord = join(f.final, RECORD_STORE);
+		const driver = createSqliteDriver(archiveRecord);
+		const reviewerId = 'mex_fixture_01_reviewer';
+		const executorId = 'mex_fixture_02_executor';
+		try {
+			const exchanges = [[reviewerId, 'ASSURANCE'], [executorId, 'EXECUTION']] as const;
+			for (const [id, plane] of exchanges) {
+				const state = { plane, disposition: 'NO_RESPONSE' };
+				recordFixtureObject(
+					driver,
+					id,
+					'MODEL_EXCHANGE',
+					'ModelExchange',
+					'evt_' + id,
+					'ModelExchangeRecorded',
+					state,
+					state
+				);
+			}
+			driver.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			driver.close();
+		}
+		const descriptor = f.checks.archived.stores.find(({ name }) => name === RECORD_STORE)!;
+		descriptor.bytes = statSync(archiveRecord).size;
+		descriptor.sha256 = sha256(archiveRecord);
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		// The existing fixture dump lists zero exchanges. The stored rows are the boot boundary.
+		expect(readVerifiedContinuationBoot(f.current)).toEqual({
+			predecessorId: basename(f.predecessor),
+			pwaId: PWA_ID,
+			undertakingId: UNDERTAKING_ID,
+			inheritedExchangeIds: [reviewerId, executorId],
+			inheritedReviewerCalls: 1
+		});
+	});
+
+	function bootContinuedPaidHalfB(f: ReturnType<typeof setupCustody>, mode: 'prepare' | 'reuse') {
+		// The pinned successful readiness replies from phase7-live-spec.test.ts.
+		const replies: Record<string, string> = {
+			'--version': 'devin 3000.11.234 (92c83011d113)\n',
+			'models list': 'GLM-5.3 Flash Max   glm-5-3-flash-max\nGLM-5.3 Flash High   glm-5-3-flash-high\nGPT 5   gpt-5\n'
+		};
+		return bootOf({
+			paid: true,
+			env: {
+				...f[mode],
+				[PHASE7_PAID_VARIABLE]: '1',
+				[PHASE7_HALF_VARIABLE]: 'B',
+				[PHASE7_PRIOR_CALLS_VARIABLE]: '3',
+				JPWB_EXECUTOR: 'pi',
+				JPWB_EXECUTOR_MODEL: 'openai-codex/gpt-5.6-sol',
+				JPWB_ASSURANCE_TOOL: 'devin',
+				[REVIEWER_MODEL_VARIABLE.devin]: 'glm-5-3-flash-high'
+			},
+			serverEnv: {
+				RPH_DEMO_MODE: 'server',
+				JPWB_HARNESS: '1',
+				JPWB_SEED: 'empty',
+				JPWB_DEMO_DB: f.record,
+				JPWB_HISTORIAN_CALL_MS: '600000'
+			},
+			store: f.record,
+			run: async (program, args) => {
+				const stdout = replies[args.join(' ')];
+				if (program !== 'devin' || stdout === undefined)
+					throw new Error('unexpected readiness fixture call');
+				return { exitCode: 0, stdout, stderr: '', error: null };
+			}
+		});
+	}
+
+	it.each(['prepare', 'reuse'] as const)(
+		'boots continued paid half B via the %s selector without an author model or allowance',
+		async (mode) => {
+			const f = setupCustody();
+			expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+			const current = createSqliteDriver(f.record);
+			try {
+				const lateExchange = { plane: 'ASSURANCE', disposition: 'NO_RESPONSE' };
+				recordFixtureObject(
+					current,
+					'mex_fixture_after_capture',
+					'MODEL_EXCHANGE',
+					'ModelExchange',
+					'evt_fixture_after_capture',
+					'ModelExchangeRecorded',
+					lateExchange,
+					lateExchange
+				);
+			} finally {
+				current.close();
+			}
+
+			const boot = await bootContinuedPaidHalfB(f, mode);
+			expect(boot.refusals).toEqual([]);
+			expect(boot.record).toMatchObject({
+				mode: 'paid',
+				half: 'B',
+				authorModel: null,
+				overlay: { [AUTHORING_REVIEW_ALLOWANCE_VARIABLE]: null },
+				readiness: { modelsList: { listed: true } },
+				priorReviewerCalls: 3
+			});
+			expect(boot.record.continuation).toEqual({
+				predecessorId: basename(f.predecessor),
+				pwaId: PWA_ID,
+				undertakingId: UNDERTAKING_ID,
+				inheritedExchangeIds: [],
+				inheritedReviewerCalls: 0
+			});
+		}
+	);
+
+	it('refuses continued paid half B boot with only an unpublished receipt', async () => {
+		const f = setupCustody();
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const unpublished = f.receipt + '.partial';
+		renameSync(f.receipt, unpublished);
+		const receipt = sha256(unpublished);
+
+		const boot = await bootContinuedPaidHalfB(f, 'prepare');
+		expect(boot.refusals).toEqual([expect.stringMatching(/inherited boundary.*continues\.json was not published/)]);
+		expect(boot.record.continuation).toBeUndefined();
+		expect(existsSync(f.receipt)).toBe(false);
+		expect(sha256(unpublished)).toBe(receipt);
+	});
+
+	it('admits the same folder after a normal WAL write, without recopying the working store or the inherited history', () => {
+		const f = setupCustody();
+		f.stagePrepared();
+		const original = f.predecessorEvidence();
+		const baseline = f.baselineFiles();
+		const receiptBefore = sha256(f.receipt);
+		const record = createSqliteDriver(f.record);
+		try {
+			const decision = {
+				decisionType: 'APPROVAL',
+				subjectObjectIds: [UNDERTAKING_ID],
+				selectedOption: 'continue',
+				rationale: 'Synthetic handoff choice',
+				authority: { actorId: 'fixture-person', actorType: 'HUMAN', displayName: 'Fixture person' },
+				status: 'PROPOSED'
+			};
+			recordFixtureObject(
+				record,
+				'dec_01ARZ3NDEKTSV4RRFFQ69G5F03',
+				'DECISION',
+				'Decision',
+				'evt_fixture_person',
+				'DecisionProposed',
+				decision,
+				decision
+			);
+		} finally {
+			record.close();
+		}
+		const workingHash = sha256(f.record);
+		expect(workingHash, 'fixture has an ordinary working change').not.toBe(
+			sha256(join(f.inherited, RECORD_STORE))
+		);
+
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+		expect(liveExecStore({ ...f.reuse, TEST_WORKER_INDEX: '0' }, f.host)).toBe(f.record);
+		expect(sha256(f.record)).toBe(workingHash);
+		expect(sha256(f.receipt)).toBe(receiptBefore);
+		for (const entry of baseline)
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses a prepared folder whose current lane boot already exists', () => {
+		const f = setupCustody();
+		f.stagePrepared();
+		const boot = join(f.current, 'lane', 'boot.json');
+		writeFileSync(boot, JSON.stringify({ startedAt: AT, mode: 'dry' }));
+		const before = sha256(boot);
+
+		expect(thrownBy(f.reuse, f.host)).toMatch(/boot\.json/i);
+		expect(sha256(boot)).toBe(before);
+	});
+
+	it.each([
+		['missing continuation receipt', /continues\.json|receipt|manifest/i],
+		['unsupported receipt version', /version/i],
+		['missing inherited file', /00-inherited|inherited|workbench-notes\.md/i],
+		['changed inherited file', /00-inherited|inherited|workbench-notes\.md/i]
+	] as const)('refuses a prepared folder with %s', (problem, expected) => {
+		const f = setupCustody();
+		f.stagePrepared();
+		if (problem === 'missing continuation receipt') {
+			unlinkSync(f.receipt);
+		} else if (problem === 'unsupported receipt version') {
+			writeFileSync(
+				f.receipt,
+				JSON.stringify({ ...JSON.parse(readFileSync(f.receipt, 'utf8')), version: 2 })
+			);
+		} else if (problem === 'missing inherited file') {
+			unlinkSync(join(f.inherited, WORKSPACE_FILE));
+		} else {
+			writeFileSync(join(f.inherited, WORKSPACE_FILE), 'Different synthetic checkpoint bytes');
+		}
+		const original = f.predecessorEvidence();
+
+		expect(thrownBy(f.reuse, f.host)).toMatch(expected);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	function expectReceiptOnlyFileRefusal(
+		expected: string,
+		editFiles: (files: ContinuationReceipt['files']) => ContinuationReceipt['files']
+	): void {
+		const f = setupCustody();
+		f.stagePrepared();
+		const receipt = JSON.parse(readFileSync(f.receipt, 'utf8')) as ContinuationReceipt;
+		const checksFile = join(f.inherited, 'checks.json');
+		const checksDigest = sha256(checksFile);
+		const original = f.predecessorEvidence();
+		expect(receipt.files).toEqual(f.baselineFiles());
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+
+		writeFileSync(f.receipt, JSON.stringify({ ...receipt, files: editFiles(receipt.files) }));
+
+		expect(thrownBy(f.reuse, f.host)).toContain(expected);
+		expect(sha256(checksFile)).toBe(checksDigest);
+		for (const file of receipt.files)
+			expect(sha256(join(f.inherited, file.path)), file.path).toBe(file.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
+	}
+
+	it('refuses a prepared folder whose receipt alone lists a nonexistent workspace file', () => {
+		const path = 'workspace/receipt-only.md';
+		expectReceiptOnlyFileRefusal(`continues.json is missing ${path}`, (files) => [
+			...files,
+			{ path, sha256: '0'.repeat(64), verification: 'measured' }
+		]);
+	});
+
+	it('refuses a prepared folder whose receipt alone records a different workspace file digest', () => {
+		expectReceiptOnlyFileRefusal(`continues.json SHA-256 differs for ${WORKSPACE_FILE}`, (files) =>
+			files.map((file) =>
+				file.path === WORKSPACE_FILE ? { ...file, sha256: '0'.repeat(64) } : file
+			)
+		);
+	});
+
+	it('refuses an independently created writable store in place of the same continuation', () => {
+		const f = setupCustody();
+		f.stagePrepared();
+		const other = join(dirname(f.predecessor), 'different-run');
+		mkdirSync(other);
+		writeSyntheticStores(other, 'evt_different_run');
+		cpSync(join(other, RECORD_STORE), f.record);
+		const workingHash = sha256(f.record);
+
+		expect(thrownBy(f.reuse, f.host)).toMatch(
+			/lineage|provenance|predecessor|working (copy|store)|current (copy|store)|record history/i
+		);
+		expect(sha256(f.record)).toBe(workingHash);
+	});
+
+	const CONTENT = {
+		tenantPrefix: 'fixture-scope',
+		bytes: 'Inherited synthetic artifact',
+		mediaType: 'text/plain',
+		purgeability: 'PURGEABLE_AT_EXPIRY'
+	} as const;
+	const CONTENT_NAME = 'fixture-inherited-name';
+
+	async function stagePreparedWithContent(f: ReturnType<typeof setupCustody>) {
+		const archivePath = join(f.final, CONTENT_STORE);
+		const driver = createSqliteDriver(archivePath);
+		const store = new SqliteArtifactStore({ driver });
+		let ref: Awaited<ReturnType<SqliteArtifactStore['put']>>;
+		try {
+			ref = await store.put(CONTENT);
+			expect((await store.bindName(CONTENT_NAME, ref.storageKey)).bound).toBe(true);
+			driver.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			store.close();
+		}
+		const descriptor = f.checks.archived.stores.find((entry) => entry.name === CONTENT_STORE)!;
+		descriptor.bytes = statSync(archivePath).size;
+		descriptor.sha256 = sha256(archivePath);
+		writeFileSync(join(f.final, 'checks.json'), JSON.stringify(f.checks));
+		f.stagePrepared();
+		return ref;
+	}
+
+	it.each([
+		['content record', false],
+		['content name', true]
+	] as const)('refuses a working content store missing the inherited %s', async (missing, copyRecord) => {
+		const f = setupCustody();
+		const ref = await stagePreparedWithContent(f);
+		const original = f.predecessorEvidence();
+		const baseline = f.baselineFiles();
+		const other = join(dirname(f.current), 'separate-content.sqlite');
+		const alternative = new SqliteArtifactStore({ filename: other });
+		try {
+			if (copyRecord) expect(await alternative.put(CONTENT)).toEqual(ref);
+		} finally {
+			alternative.close();
+		}
+		const current = join(f.current, CONTENT_STORE);
+		cpSync(other, current);
+		const workingHash = sha256(current);
+
+		expect(thrownBy(f.reuse, f.host)).toContain('inherited ' + missing);
+		expect(sha256(current)).toBe(workingHash);
+		expect(f.predecessorEvidence()).toEqual(original);
+		for (const entry of baseline)
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+	});
+
+	it('refuses changed media type with the same inherited content key, bytes and name', async () => {
+		const f = setupCustody();
+		const ref = await stagePreparedWithContent(f);
+		const original = f.predecessorEvidence();
+		const inherited = sha256(join(f.inherited, CONTENT_STORE));
+		const alternativePath = join(dirname(f.current), 'changed-content-metadata.sqlite');
+		const alternative = new SqliteArtifactStore({ filename: alternativePath });
+		try {
+			const mediaType = 'application/octet-stream';
+			expect(await alternative.put({ ...CONTENT, mediaType })).toEqual(ref);
+			expect(await alternative.stat(ref.storageKey)).toMatchObject({ mediaType });
+			expect(await alternative.get(ref.storageKey)).toBe(CONTENT.bytes);
+			expect((await alternative.bindName(CONTENT_NAME, ref.storageKey)).bound).toBe(true);
+			expect(await alternative.resolveName(CONTENT_NAME)).toEqual(ref);
+		} finally {
+			alternative.close();
+		}
+		const working = join(f.current, CONTENT_STORE);
+		cpSync(alternativePath, working);
+		const workingHash = sha256(working);
+
+		expect(thrownBy(f.reuse, f.host)).toContain('missing an inherited content record');
+		expect(sha256(working)).toBe(workingHash);
+		expect(sha256(join(f.inherited, CONTENT_STORE))).toBe(inherited);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('admits later working content additions, a lawful purge and restoration of the same bytes', async () => {
+		const f = setupCustody();
+		const ref = await stagePreparedWithContent(f);
+		const content = join(f.current, CONTENT_STORE);
+		const working = new SqliteArtifactStore({ filename: content });
+		try {
+			const added = await working.put({ ...CONTENT, bytes: 'New synthetic artifact' });
+			expect((await working.bindName('fixture-later-name', added.storageKey)).bound).toBe(true);
+			expect((await working.purge(ref.storageKey)).purged).toBe(true);
+			expect(await working.get(ref.storageKey)).toBeUndefined();
+			expect(await working.resolveName(CONTENT_NAME)).toEqual(ref);
+		} finally {
+			working.close();
+		}
+		const postPurge = sha256(content);
+		expect(postPurge).not.toBe(sha256(join(f.inherited, CONTENT_STORE)));
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+		expect(sha256(content)).toBe(postPurge);
+
+		const restored = new SqliteArtifactStore({ filename: content });
+		try {
+			expect(await restored.put(CONTENT)).toEqual(ref);
+		} finally {
+			restored.close();
+		}
+		const postRestore = sha256(content);
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+		expect(sha256(content)).toBe(postRestore);
+	});
+
+	it('admits distinct continuation stores whose exact file identities round to the same number', () => {
+		const f = setupCustody();
+		f.stagePrepared();
+		const inheritedRecord = join(f.inherited, RECORD_STORE);
+		const inheritedInode = 2n ** 54n;
+		const workingInode = inheritedInode + 1n;
+		expect(Number(inheritedInode)).toBe(Number(workingInode));
+		const actualLstat = fs.lstatSync;
+		// Keep every actual stat property except the two file identities under test.
+		const lstat = vi.spyOn(fs, 'lstatSync').mockImplementation((path, options) => {
+			const stat = actualLstat(path, options);
+			const ino = path === inheritedRecord ? inheritedInode : path === f.record ? workingInode : undefined;
+			if (stat && ino !== undefined) {
+				Object.assign(stat, options?.bigint ? { dev: 1n, ino } : { dev: 1, ino: Number(ino) });
+			}
+			return stat;
+		});
+		syncBuiltinESMExports();
+		try {
+			expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+		} finally {
+			lstat.mockRestore();
+			syncBuiltinESMExports();
+		}
+	});
+
+	it('refuses a working continuation store hard-linked to its inherited archive', () => {
+		const f = setupCustody();
+		f.stagePrepared();
+		const inheritedRecord = join(f.inherited, RECORD_STORE);
+		const sealedHash = sha256(inheritedRecord);
+		unlinkSync(f.record);
+		linkSync(inheritedRecord, f.record);
+
+		expect(thrownBy(f.reuse, f.host)).toContain('the working demo.sqlite shares the inherited archive file');
+		expect(sha256(inheritedRecord)).toBe(sealedHash);
+	});
+
+	it('refuses a continuation selector without a named Phase 7 run folder and mints nothing', () => {
+		for (const env of [{ [SOURCE]: GOOD }, { [RESUME]: '1' }]) {
+			const host = fakeHost();
+			expect.soft(thrownBy(env, host)).toMatch(/JPWB_LIVE_RUN_DIR/);
+			expect.soft(host.minted).toEqual([]);
+		}
+	});
+
+	it('refuses selecting preparation and reuse at the same time without creating a store', () => {
+		const f = setupCustody();
+
+		expect(thrownBy({ ...f.prepare, ...f.reuse }, f.host)).toMatch(
+			/both|together|mutually exclusive|conflict/i
+		);
+		expect(readdirSync(f.current)).toEqual([]);
 	});
 });

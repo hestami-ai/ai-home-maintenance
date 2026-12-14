@@ -31,7 +31,7 @@
 // ⚠ AND IT TAKES NO `test`: the spec takes Playwright's own, and this lane stipulates nothing.
 import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
 	errors,
 	expect,
@@ -51,6 +51,10 @@ import {
 } from '../../../scripts/phase7/pwa-content.js';
 // ⭐ E3 — half B's request, the order its units are read in, the floor's dispositions, and the candidate checks (C1-C4).
 import { candidateChecks, type CandidateChecks } from '../../../scripts/phase7/candidate-checks.js';
+import {
+	readVerifiedContinuationBoot,
+	type VerifiedContinuationBoot
+} from '../../../scripts/phase7/continuation-custody.js';
 import {
 	acceptedState,
 	AUTHORING_FLOOR_POLICIES,
@@ -77,6 +81,8 @@ import {
 import {
 	AUTHOR_MODEL_VARIABLE,
 	AUTHORING_REVIEW_ALLOWANCE_VARIABLE,
+	CONTINUED_VARIABLE,
+	CONTINUE_FROM_VARIABLE,
 	LANE_BUDGET,
 	laneKeysRefusal,
 	phase7Half,
@@ -431,6 +437,10 @@ export interface BootRecord {
 	readonly readiness: Readiness | null;
 	readonly priorReviewerCalls: number | string;
 	readonly refusals: readonly string[];
+	/** D80: the exact inherited identities and the exchange boundary verified before startup. */
+	readonly continuation?: VerifiedContinuationBoot & {
+		readonly policyRevision?: { readonly policyId: string; readonly revision: number };
+	};
 }
 
 export interface Boot {
@@ -536,8 +546,8 @@ function stageWaitPastTheCap(ms: number): number | null {
  * ⭐ D3 — THE BOOT: what the run starts from, and every reason it may not go on. ⛔ Each refusal is the run's, and
  * none is left to the run to find later: the lane's keys (`laneKeysRefusal`), the reviewer this spec readies, devin's
  * readiness, a paid run's prior calls (D8), a server whose store is not the run folder's, and a store the server did
- * not make there (§6 P7-2: "The spec asserts that `<dir>/demo.sqlite` exists"). ⭑ `run` is injected, so verif boots
- * with no devin.
+ * not make there (§6 P7-2: "The spec asserts that `<dir>/demo.sqlite` exists"). D80 also requires the inherited
+ * boundary for a continuation. ⭑ `run` is injected, so verif boots with no devin.
  */
 export async function bootOf(b: {
 	readonly paid: boolean;
@@ -553,7 +563,19 @@ export async function bootOf(b: {
 	const readiness = 'model' in reviewer ? await reviewerReadiness(reviewer.model, b.run) : null;
 	const prior = priorReviewerCalls(b.env);
 	const keys = laneKeysRefusal(b.env);
+	const continued = b.env[CONTINUED_VARIABLE] === '1' || b.env[CONTINUE_FROM_VARIABLE] !== undefined;
+	let continuation: BootRecord['continuation'];
+	const continuationRefusals: string[] = [];
+	if (continued) {
+		try {
+			continuation = readVerifiedContinuationBoot(dirname(b.store));
+			if (continuation === undefined) continuationRefusals.push('the continued run has no verified inherited boundary');
+		} catch (error) {
+			continuationRefusals.push(`the continued run's inherited boundary could not be verified: ${String(error)}`);
+		}
+	}
 	const refusals = [
+		...continuationRefusals,
 		...(keys === undefined ? [] : [keys]),
 		...('refusal' in reviewer ? [reviewer.refusal] : []),
 		...(readiness === null ? [] : readinessRefusals(readiness)),
@@ -561,7 +583,9 @@ export async function bootOf(b: {
 		...historianRefusals(b.paid, overlay, readiness),
 		...(b.paid && typeof prior === 'string' ? [prior] : []),
 		// ⭐⭐ Package O — D26 — A PAID HALF-B SERVER HANDED ANOTHER AUTHORING-REVIEW ALLOWANCE THAN THE ONE THIS RUN COMPUTES.
-		...allowanceRefusal(b.paid, phase7Half(b.env), prior, overlay[AUTHORING_REVIEW_ALLOWANCE_VARIABLE]),
+		...(continued
+			? []
+			: allowanceRefusal(b.paid, phase7Half(b.env), prior, overlay[AUTHORING_REVIEW_ALLOWANCE_VARIABLE])),
 		...(overlay.JPWB_DEMO_DB === b.store
 			? []
 			: [
@@ -582,7 +606,8 @@ export async function bootOf(b: {
 			overlay,
 			readiness,
 			priorReviewerCalls: prior,
-			refusals
+			refusals,
+			...(continuation === undefined ? {} : { continuation })
 		},
 		refusals,
 		prior
@@ -856,11 +881,13 @@ export interface RunRecord {
 	readonly mode: 'dry' | 'paid';
 	/** ⭐ E3 (C1) — the half this run is; absent from a record written before E3, which is half A's. */
 	readonly half?: Phase7Half;
-	/** ⭐ E3 (C2) — §3.2's five in half A; in half B, empty until the PWA is published, then read from it (`runUnitsOf`). */
+	/** D80: this lane started from the existing composition in the inherited store. */
+	readonly continued?: true;
+	/** ⭐ E3 (C2) — §3.2's five in fresh half A. Read from the store in fresh half B and on continuation. */
 	units: RunUnit[];
-	/** ⭐ E3 (C1, C4) — what the authoring half did and found; null in half A. */
+	/** ⭐ E3 (C1, C4) — what the authoring half did and found; null in half A and on continuation. */
 	authoring?: AuthoringRecord | null;
-	/** ⭐ What a dry run read before it stopped: the model exchanges the store holds, which must be none (D1). */
+	/** The dry-run count must be zero (D1). A continuation counts the exchanges since 00-inherited (D80). */
 	dryRun: { readonly modelExchanges: number } | null;
 	/** null while the run is under way. */
 	end: { readonly reason: EndReason; readonly at: string; readonly detail?: string } | null;
@@ -950,6 +977,14 @@ export function unpressed(units: readonly ArchiveUnit[]): RunUnit[] {
 		recovery: [],
 		signOff: null,
 		notStarted: null
+	}));
+}
+
+/** New lane records for units whose identities the store already holds. */
+function unpressedTree(units: readonly TreeUnit[]): RunUnit[] {
+	return unpressed(units.map(({ order, slug, title }) => ({ order, slug, title }))).map((unit, index) => ({
+		...unit,
+		unitId: units[index]!.unitId
 	}));
 }
 
@@ -2289,15 +2324,23 @@ export function runUnitsOf(
 	snap: EngineSnapshot,
 	pwaId: string,
 	undertakingName: string
+) {
+	return runUnitsForUndertaking(snap, pwaId, snap.undertakings.find((u) => u.state.name === undertakingName)?.id);
+}
+
+/** D80: a continued run resolves its exact Undertaking and PWA before reading the composition. */
+function runUnitsForUndertaking(
+	snap: EngineSnapshot,
+	pwaId: string,
+	undertakingId: string | undefined
 ): {
 	readonly units: readonly TreeUnit[];
 	/** The Undertaking's units, BY ID. */
 	readonly rows: ReadonlyMap<string, ObjectRow>;
 	readonly problems: readonly string[];
 } {
-	const undertaking = snap.undertakings.find((u) => u.state.name === undertakingName);
 	const units = snap.pwus.filter(
-		(p) => undertaking !== undefined && p.state.undertakingId === undertaking.id
+		(p) => undertakingId !== undefined && p.state.undertakingId === undertakingId
 	);
 	const tree = unitsInTreeOrder(
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L17a — design D72 (`REG-D-166` (1)) — the CURRENT composition, its parents read through the links.
@@ -2661,10 +2704,7 @@ export async function authorThePwa(r: {
 	const { units, rows, problems } = runUnitsOf(snapshot, pwaId, r.undertakingName);
 	authoring.unitProblems = [...problems];
 	// ⭐ `REG-D-112` (finding 5) — EACH UNIT BY ITS ID from the start: two of one title are two units.
-	r.record.units = unpressed(units.map(({ order, slug, title }) => ({ order, slug, title }))).map((u, i) => ({
-		...u,
-		unitId: units[i]!.unitId
-	}));
+	r.record.units = unpressedTree(units);
 	save();
 	return { rows, snapshot };
 }
@@ -2837,6 +2877,8 @@ export interface LaneHands {
 	readonly setUp: (
 		note: (problem: string | null) => void
 	) => Promise<ReadonlyMap<string, ObjectRow>>;
+	/** Open the Undertaking selected by the continuation's verified identities (D80). */
+	readonly openExisting?: (target: { readonly pwaId: string; readonly undertakingId: string }) => Promise<void>;
 	/** Begin & Execute on the unit's row (`beginExecute`). */
 	readonly beginExecute: (unit: RunUnit) => Promise<ActionOutcome>;
 	/** Load the Undertaking page afresh and show its overview, whose rows carry the acts. */
@@ -2966,15 +3008,19 @@ export async function runTheLane(r: {
 	readonly flushPosts: () => void;
 }): Promise<RunRecord> {
 	const { boot, lane, hands } = r;
+	const continuation = boot.record.continuation;
 	// ⭐ E3 (C1) — THE HALF, as the boot read it; a record written before E3 has none, and is half A's.
 	const half: Phase7Half = boot.record.half ?? 'A';
 	const record: RunRecord = {
 		mode: boot.record.mode,
 		half,
-		// ⭐ E3 (C2) — half A's five, declared; half B's, none until they are read from the published PWA.
-		units: half === 'B' ? [] : unpressed(PHASE7_ARCHIVE_UNITS),
+		...(continuation === undefined ? {} : { continued: true }),
+		// ⭐ E3 (C2), D80 — fresh half A's five, declared. Read the others from the store.
+		units: continuation === undefined && half === 'A' ? unpressed(PHASE7_ARCHIVE_UNITS) : [],
 		authoring:
-			half === 'B' ? authoringRecordOf(PHASE7_HALF_B_REQUEST, boot.record.authorModel ?? null) : null,
+			continuation === undefined && half === 'B'
+				? authoringRecordOf(PHASE7_HALF_B_REQUEST, boot.record.authorModel ?? null)
+				: null,
 		dryRun: null,
 		end: null,
 		problems: []
@@ -3014,13 +3060,32 @@ export async function runTheLane(r: {
 
 	try {
 		// ── 2. THE PWA AND THE UNDERTAKING ──────────────────────────────────────────────────────────────────────────
+		// D80 — on continuation, open the recorded Undertaking and read its current composition by ID.
 		// ⭐⭐ E3 (C1, C2) — HALF B AUTHORS IT THROUGH THE PAGE (`authorThePwa`), and its units are READ FROM THE PUBLISHED
 		// PWA — ⭐ `REG-D-112` (finding 5) each BY ITS ID, which the record already holds — so what instantiation built
 		// against the PWA's tree is the report's stage 2. Half A types §3.2's PWA, and holds the store to its five by their
 		// titles, as before. ⭐ `REG-D-112` (finding 1) — and however half B's authoring ends, its store is archived first
 		// (`authorThenArchive`), so even a run that stopped there is reported.
 		let rowOf: (u: RunUnit) => ObjectRow | undefined;
-		if (record.authoring === null || record.authoring === undefined) {
+		if (continuation !== undefined) {
+			const { pwaId, undertakingId } = continuation;
+			const { snapshot } = await hands.read();
+			if (!snapshot.pwas.some((pwa) => pwa.id === pwaId))
+				throw new Error(`the continued run's recorded PWA ${pwaId} is absent from the store`);
+			const undertaking = snapshot.undertakings.find((row) => row.id === undertakingId);
+			if (undertaking?.state.pwaId !== pwaId)
+				throw new Error(
+					`the continued run's recorded Undertaking ${undertakingId} is absent or does not belong to PWA ${pwaId}`
+				);
+			const { units, rows, problems } = runUnitsForUndertaking(snapshot, pwaId, undertakingId);
+			if (units.length === 0)
+				throw new Error(`the continued run's recorded Undertaking ${undertakingId} has no current units`);
+			record.units = unpressedTree(units);
+			record.problems.push(...problems);
+			rowOf = (u) => rows.get(u.unitId!);
+			if (hands.openExisting === undefined) throw new Error('the lane cannot open an existing Undertaking');
+			await hands.openExisting({ pwaId, undertakingId });
+		} else if (record.authoring === null || record.authoring === undefined) {
 			const created = await hands.setUp(note);
 			const titles = [...created.keys()].sort(byCodeUnit);
 			const declared = record.units.map((u) => u.title).sort(byCodeUnit);
@@ -3055,7 +3120,7 @@ export async function runTheLane(r: {
 		}
 		for (const u of record.units) u.unitId = rowOf(u)!.id;
 		const root = record.units[0]!;
-		const undertakingId = str(rowOf(root)!.state.undertakingId);
+		const undertakingId = continuation?.undertakingId ?? str(rowOf(root)!.state.undertakingId);
 		writeRunRecord(lane, record);
 
 		// ── 3. EACH UNIT: BEGIN & EXECUTE, THE STORE READ, THE RUN ARCHIVED AND CHECKED ─────────────────────────────
@@ -3705,7 +3770,7 @@ export async function runTheLane(r: {
 					PHASE7_UNIT_REVIEWER_CALLS,
 					COUNTED_AHEAD.wholePress
 				);
-			if (half !== 'B') return null;
+			if (half !== 'B' && continuation === undefined) return null;
 			const unreadable = typeUnreadableOf(snapshot, root.unitId!);
 			if (unreadable !== null)
 				return {
@@ -3802,11 +3867,17 @@ export async function runTheLane(r: {
 		notStartedFrom(offers);
 		note(await hands.screenshot(FINAL_ARCHIVE));
 		await archive(FINAL_ARCHIVE, null, null, await hands.read());
-		// ⛔ DRY, WHAT `laneVerdict` HOLDS IT TO (D1): the model exchanges the store holds, read only now — after the
-		// sign-off and the final archive — so that a model call anything before made, the sign-off's rehearsal included, is
-		// counted (D11).
-		if (dry)
-			record.dryRun = { modelExchanges: (await hands.read()).snapshot.modelExchanges.length };
+		// D1, D80: read after the final archive. Exclude the IDs in the immutable capture, including when
+		// a new exchange was already present at the lane's first read.
+		if (dry) {
+			const { modelExchanges } = (await hands.read()).snapshot;
+			if (continuation === undefined) {
+				record.dryRun = { modelExchanges: modelExchanges.length };
+			} else {
+				const inherited = new Set(continuation.inheritedExchangeIds);
+				record.dryRun = { modelExchanges: modelExchanges.filter(({ id }) => !inherited.has(id)).length };
+			}
+		}
 		if (reached.end !== null) return end(reached.end.reason, reached.end.detail);
 		// ⭐⭐ `JAN-EXEC` Phase 7, package O — D24 (design revision 3) — `complete` ONLY WHEN EVERY UNIT WAS PRESSED AND ITS SIGN-OFF
 		// ATTEMPTED: a run whose presses ended with a unit the page never offered, or one pressed and never signed off, ends
@@ -3831,28 +3902,34 @@ export async function runTheLane(r: {
  * children, and each of half A's is a model's, so a dry run presses nothing. What it rehearses instead is THE ORDER: why it
  * is not the one it was meant to be, one line each; none when it is — the order recorded (what each unit waits for); NOTHING
  * pressed; the units the page offered read and recorded not reached in a dry run (`DRY_PRESS_NOT_REACHED`), one at least; and
- * the root withheld, the page's reason recorded (`notStarted`), as D7 moves it last.
+ * the root withheld, the page's reason recorded (`notStarted`), as D7 moves it last. D80's continued rehearsal
+ * records what the page actually offered on each current unit, even when no unit can start or the root is offered.
  */
 function dryOrderShortfalls(record: RunRecord): string[] {
-	const root = record.units[0];
 	const pressed = record.units.filter((u) => u.beginExecute !== null).map((u) => u.title);
-	const rehearsed = record.units.filter((u) => u.notStarted === DRY_PRESS_NOT_REACHED);
-	return [
+	const shortfalls = [
 		...(record.order === null || record.order === undefined
 			? ['the dry run recorded no order: what each unit waits for was not read from the store']
 			: []),
 		...(pressed.length === 0
 			? []
-			: [`the dry run pressed ${pressed.join(', ')}: a dry run presses no unit, each it would press running a model (D1)`]),
-		...(rehearsed.length > 0
-			? []
-			: ['the dry run rehearsed no press: no unit the page offered was read and recorded not reached in a dry run']),
-		...(root?.beginExecute === null && root.notStarted?.startsWith('not started: ') === true
-			? []
-			: [
-					`the dry run did not show the root withheld for the units it waits for (D7): ${root?.notStarted ?? 'nothing recorded'}`
-				])
+			: [`the dry run pressed ${pressed.join(', ')}: a dry run presses no unit, each it would press running a model (D1)`])
 	];
+	if (record.continued === true)
+		return [
+			...shortfalls,
+			...record.units
+				.filter((unit) => unit.beginExecute === null && unit.notStarted === null)
+				.map((unit) => `the continued dry run recorded no start observation for ${unit.title} (${unit.unitId})`)
+		];
+	const root = record.units[0];
+	if (!record.units.some((u) => u.notStarted === DRY_PRESS_NOT_REACHED))
+		shortfalls.push('the dry run rehearsed no press: no unit the page offered was read and recorded not reached in a dry run');
+	if (root?.beginExecute !== null || root.notStarted?.startsWith('not started: ') !== true)
+		shortfalls.push(
+			`the dry run did not show the root withheld for the units it waits for (D7): ${root?.notStarted ?? 'nothing recorded'}`
+		);
+	return shortfalls;
 }
 
 /**
@@ -3907,7 +3984,7 @@ export function laneVerdict(record: RunRecord): string[] {
 	}
 	if (record.mode === 'paid') return [];
 	// ⭐ E3 (C6) — HALF B'S DRY REHEARSAL STOPS BEFORE SEND, so what it proves is the draft, and that nothing was sent.
-	if (record.half === 'B') return halfBDryShortfalls(record);
+	if (record.half === 'B' && record.continued !== true) return halfBDryShortfalls(record);
 	// ⛔ Package M (`REG-D-135` (2); design D7) — ~~the root's press proved, and its sign-off rehearsed up to the reviewer call~~:
 	// the root runs last, after its children, so a dry run proves THE ORDER instead (`dryOrderShortfalls`).
 	return [

@@ -850,6 +850,16 @@ export const PHASE7_PRIOR_CALLS_VARIABLE = 'JPWB_PHASE7_PRIOR_REVIEWER_CALLS';
 
 /** ⭐ C1 — which half the Phase 7 lane runs: unset or blank, half A; `B`, the live agent authors the PWA. */
 export const PHASE7_HALF_VARIABLE = 'JPWB_PHASE7_HALF';
+export const CONTINUE_FROM_VARIABLE = 'JPWB_PHASE7_CONTINUE_FROM';
+export const CONTINUED_VARIABLE = 'JPWB_PHASE7_CONTINUED';
+
+/** The runner independently verifies the requested continuation before it starts the server. */
+export function phase7ContinuationRequested(env: Readonly<Record<string, string | undefined>>): boolean {
+	if (!env[LIVE_RUN_DIR_VARIABLE]?.trim()) return false;
+	const source = env[CONTINUE_FROM_VARIABLE];
+	const continued = env[CONTINUED_VARIABLE];
+	return source === undefined ? continued === '1' : Boolean(source.trim()) && continued === undefined;
+}
 
 export type Phase7Half = 'A' | 'B';
 
@@ -887,7 +897,7 @@ function halfFaults(env: Readonly<Record<string, string | undefined>>): string[]
 				'agent builds it; DESIGN-phase-7-completion.md §4 C1). The value is matched exactly, after trimming.'
 		];
 	const authorModel = (env[AUTHOR_MODEL_VARIABLE] ?? '').trim();
-	if (half === 'B' && authorModel === '')
+	if (half === 'B' && authorModel === '' && !phase7ContinuationRequested(env))
 		return [
 			`  · ${PHASE7_HALF_VARIABLE}='B' runs the live authoring agent, and it is missing ${AUTHOR_MODEL_VARIABLE}, the model ` +
 				"that authors the PWA. Unset, Pi's configured default — or the first model with credentials — authors it, " +
@@ -1015,6 +1025,7 @@ export function phase7AuthoringReviewAllowanceEnv(
 	if (env[LIVE_RUN_DIR_VARIABLE] === undefined) return {};
 	if (env[PHASE7_PAID_VARIABLE] !== '1') return {};
 	if (phase7Half(env) !== 'B') return {};
+	if (phase7ContinuationRequested(env)) return {};
 	const prior = priorCallsOf(env);
 	return {
 		[AUTHORING_REVIEW_ALLOWANCE_VARIABLE]: String(prior === undefined ? 0 : phase7AuthoringReviewAllowance(prior))

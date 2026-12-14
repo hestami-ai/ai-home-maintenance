@@ -45,7 +45,8 @@ import { existsSync, mkdtempSync, readdirSync, realpathSync, statSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LIVE_RUN_DIR_VARIABLE } from './lane-config.js';
+import { CONTINUED_VARIABLE, CONTINUE_FROM_VARIABLE, LIVE_RUN_DIR_VARIABLE } from './lane-config.js';
+import { prepareContinuation, reuseContinuation } from '../../../scripts/phase7/continuation-custody.js';
 
 /** The spec a run collects, as the config's `testMatch` (D1). */
 export const PHASE7_SPEC = '**/phase7.live.ts';
@@ -134,11 +135,23 @@ export function liveExecTestMatch(env: Readonly<Env>): string {
  */
 export function liveExecStore(env: Env, host: RunFolderHost = nodeRunFolderHost()): string {
 	const configured = env[LIVE_RUN_DIR_VARIABLE];
+	const predecessor = env[CONTINUE_FROM_VARIABLE];
+	const continued = env[CONTINUED_VARIABLE];
+	if (predecessor !== undefined && continued !== undefined)
+		throw new Error(`choose exactly one continuation mode: ${CONTINUE_FROM_VARIABLE} and ${CONTINUED_VARIABLE} are mutually exclusive`);
+	if ((predecessor !== undefined || continued !== undefined) && !configured?.trim())
+		throw new Error(`continuation requires a named Phase 7 run folder in ${LIVE_RUN_DIR_VARIABLE}`);
+	if (continued !== undefined && continued !== '1')
+		throw new Error(`${CONTINUED_VARIABLE} must be 1 when reuse is selected`);
+	if (predecessor !== undefined && predecessor.trim() === '')
+		throw new Error(`${CONTINUE_FROM_VARIABLE} must name the stopped predecessor run folder`);
 	if (configured !== undefined) {
 		const folder = configured.trim();
 		if (!isWorkerLoad(env)) {
-			const problems = runFolderProblems(folder, host);
+			const problems = runFolderProblems(folder, host, continued === '1');
 			if (problems.length > 0) throw new Error(runFolderRefusal(configured, problems));
+			if (predecessor !== undefined) prepareContinuation(folder, predecessor.trim());
+			if (continued === '1') reuseContinuation(folder);
 		}
 		return join(folder, STORE_FILE);
 	}
@@ -167,7 +180,7 @@ function runFolderRefusal(configured: string, problems: readonly string[]): stri
 }
 
 /** ⭐ D2 — every reason `folder` cannot be the run folder, one line each; none when it can. */
-export function runFolderProblems(folder: string, host: RunFolderHost): string[] {
+export function runFolderProblems(folder: string, host: RunFolderHost, reuse = false): string[] {
 	if (folder === '') return ['it is empty.'];
 	if (!rootedIndependentlyOfTheProcess(folder))
 		return [
@@ -205,7 +218,7 @@ export function runFolderProblems(folder: string, host: RunFolderHost): string[]
 		);
 	const names = isFolder ? host.list(folder) : undefined;
 	const stores = (names ?? []).filter((n) => n.toLowerCase().startsWith(STORE_FILE));
-	if (stores.length > 0)
+	if (!reuse && stores.length > 0)
 		problems.push(
 			`it already holds ${stores.join(', ')}: a store is seeded only when it is empty, and command ids restart at ` +
 				'every boot, so a run never shares its folder with another.'

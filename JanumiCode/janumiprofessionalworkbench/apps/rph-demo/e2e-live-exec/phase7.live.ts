@@ -222,6 +222,10 @@ test.describe('LIVE — JAN-EXEC Phase 7: §3.2’s PWA, published, run as an Un
 					undertakingPath = new URL(page.url()).pathname;
 					return unitsOf((await freshIntrospect(base)).snapshot, PHASE7_UNDERTAKING.name);
 				},
+				async openExisting({ undertakingId }) {
+					undertakingPath = `/undertakings/${encodeURIComponent(undertakingId)}`;
+					await this.showOverview();
+				},
 				// ⭐ `REG-D-112` (E3's review, finding 5) — EVERY ACT ON A UNIT FINDS ITS ROW BY THE UNIT'S ID (`unitRowById`), never by
 				// its title: a type more than one parent permits gives its title to a unit under each.
 				beginExecute: (unit) => beginExecute(page, unitRowById(page, unit.unitId!), actionFields),

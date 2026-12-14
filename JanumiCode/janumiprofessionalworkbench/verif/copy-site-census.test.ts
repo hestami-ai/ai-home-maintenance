@@ -331,6 +331,13 @@ const LISTED: readonly ListedSite[] = [
 		facts: { filter: 'tests no link', verbatimSymlinks: '—', dereference: '—', sourceTestedForLinksFirst: false }
 	},
 	{
+		site: 'scripts/phase7/continuation-custody.ts › copyVerifiedFile › copyFileSync #1',
+		kind: 'an archive',
+		role: 'D80 N5’s sealed and working copies of a predecessor’s final stores, workspace and sessions, plus the sealed snapshot',
+		rule: 'the selected trees are walked without links, and before each file is copied lstat must identify a regular file. Each destination is created exclusively and its SHA-256 must match the checked source',
+		facts: { sourceTestedForLinksFirst: true }
+	},
+	{
 		site: 'scripts/phase7/finalize-run.ts › main › cpSync #1',
 		kind: 'a run’s results',
 		role: 'the run’s Playwright results (results-live-exec.json), copied into its final copy',

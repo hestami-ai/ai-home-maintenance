@@ -7170,3 +7170,665 @@ describe('⭐⭐ L17c-3 (row 13’s end reading; D79; the lead’s ruling 81 (3)
 		]);
 	});
 });
+
+describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
+	const FINAL = '06-final';
+	const INHERITED = '00-inherited';
+	const PRIOR_CALLS = 40;
+	const PERSON_DETAIL = 'Technical Design: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)';
+	const END = { reason: 'paused-for-person', at: '2026-10-09T12:15:00.000Z' };
+	const DESIGN_TITLE = PHASE7_UNITS.find((unit) => unit.slug === 'design')!.title;
+	const PREDECESSOR_REASON = 'synthetic private predecessor assessment';
+	const CURRENT_REASON = 'synthetic private current assessment';
+	const PREDECESSOR_STATEMENT = 'The sponsor decides on the previous attempt: ' + PREDECESSOR_REASON;
+	const CURRENT_STATEMENT = 'The sponsor decides on the resumed attempt: ' + CURRENT_REASON;
+	const POLICY_AT_BOOT = { policyId: HISTORIAN_POLICY_ID, revision: 5 };
+
+	function pausedLane(sponsorStatement?: string): Record<string, unknown> {
+		const fixture = aRun(
+			{
+				requirements: { review: [] },
+				design: {
+					review: [],
+					unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' },
+					signedOff: false,
+					signOffPressed: 'failure',
+					...(sponsorStatement === undefined
+						? {}
+						: { afterRerun: [{ signOffPressed: 'failure', sponsorDecides: sponsorStatement }] })
+				},
+				implementation: { begun: false },
+				'end-to-end': { begun: false }
+			},
+			{ rootSignedOff: false }
+		);
+		const run = fixture.lane.run as { units: readonly Record<string, unknown>[] };
+		return {
+			...run,
+			end: { ...END, detail: sponsorStatement === undefined ? PERSON_DETAIL : DESIGN_TITLE + ': ' + sponsorStatement },
+			units: run.units.map((unit) => ({
+				...unit,
+				...(unit.slug === 'design' ? { title: DESIGN_TITLE } : {})
+			}))
+		};
+	}
+
+	function writeLane(
+		run: string,
+		record: Record<string, unknown>,
+		boot: Record<string, unknown>,
+		extraArchive: string
+	): string {
+		const lane = join(run, 'lane');
+		const archive = join(lane, 'archive', FINAL);
+		mkdirSync(archive, { recursive: true });
+		mkdirSync(join(lane, 'archive', extraArchive), { recursive: true });
+		writeFileSync(join(lane, 'run.json'), JSON.stringify(record));
+		writeFileSync(join(lane, 'boot.json'), JSON.stringify(boot));
+		writeFileSync(join(lane, 'posts.jsonl'), '');
+		writeFileSync(join(lane, 'archive', extraArchive, 'checks.json'), '{}');
+		return archive;
+	}
+
+	function writeArchive(directory: string, store: StoreRows, policyRevision: number, predecessor: boolean): void {
+		const record = join(directory, 'demo.sqlite');
+		const content = join(directory, 'demo.sqlite.content.sqlite');
+		writeStore(record, store);
+		const db = createSqliteDriver(record);
+		try {
+			db.prepare('UPDATE professional_work_objects SET revision = ? WHERE id = ?').run(policyRevision, HISTORIAN_POLICY_ID);
+			db.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			db.close();
+		}
+		writeContentStore(content, []);
+		mkdirSync(join(directory, 'workspace'));
+		writeFileSync(join(directory, 'workspace', 'reference.txt'), 'synthetic recorded workspace\n');
+		if (predecessor) {
+			mkdirSync(join(directory, 'process-output', 'captures', 'prior-capture'), { recursive: true });
+			writeFileSync(join(directory, 'process-output', 'captures', 'prior-capture', 'stdout.txt'), 'earlier output\n');
+		}
+		const material = digestOf(directory);
+		writeFileSync(
+			join(directory, 'checks.json'),
+			JSON.stringify({
+				archived: {
+					stores: ['demo.sqlite', 'demo.sqlite.content.sqlite'].map((name) => ({
+						name,
+						present: true,
+						sha256: material[name],
+						bytes: statSync(join(directory, name)).size
+					})),
+					workspace: { present: true },
+					processOutput: { present: predecessor },
+					sessions: { present: false }
+				},
+				archivedFiles: Object.keys(material).sort().map((path) => ({ path, sha256: material[path] }))
+			})
+		);
+	}
+
+	function twoLanes({
+		currentSponsor,
+		policyAtBoot,
+		checkpoint = 'matches',
+		auditLog
+	}: {
+		readonly currentSponsor: boolean;
+		readonly policyAtBoot: boolean;
+		readonly checkpoint?: 'matches' | 'missing' | 'different';
+		readonly auditLog?: 'continued' | 'forked';
+	}) {
+		const runs = tempDir('continuation');
+		const predecessor = join(runs, 'predecessor-run');
+		const current = join(runs, 'continued-run');
+		const base = aRun(
+			{ requirements: { begun: false }, design: { tries: [], review: [] }, implementation: { begun: false }, 'end-to-end': { begun: false } },
+			{ rootSignedOff: false }
+		).store;
+		const source = {
+			...base,
+			objects: base.objects.map((row) =>
+				row.id === 'und_1' ? { ...row, state: { ...row.state, pwaId: 'pwa_1', pwaVersion: '1.0.0' } } : row
+			)
+		};
+		const makePolicy = (revision: number): StoredObject => ({
+			objectType: 'ASSURANCE_POLICY',
+			id: HISTORIAN_POLICY_ID,
+			firstSequence: source.objects.length + 1,
+			state: { name: 'Historical consistency', revision }
+		});
+		const exchange = (
+			id: string,
+			firstSequence: number,
+			exchangeRole: 'INITIAL' | 'RETRY',
+			disposition: 'NO_RESPONSE' | 'ACCEPTED',
+			decisionModel = false
+		): StoredObject => ({
+			id,
+			objectType: 'MODEL_EXCHANGE',
+			firstSequence,
+			state: {
+				plane: 'ASSURANCE',
+				subjectObjectId: 'art_design',
+				exchangeRole,
+				disposition,
+				...(decisionModel ? { resolvedProvider: { availability: 'REPORTED', evidence: 'PROVIDER_REPORTED', value: 'ollama' } } : {})
+			}
+		});
+		const inheritedExchanges = [
+			exchange('mex_prior_initial', source.objects.length + 2, 'INITIAL', 'NO_RESPONSE'),
+			exchange('mex_prior_retry', source.objects.length + 3, 'RETRY', 'ACCEPTED'),
+			exchange('mex_prior_decision', source.objects.length + 4, 'INITIAL', 'ACCEPTED', true)
+		];
+		const inheritedEvents = [...source.events];
+		const currentEvents = [...source.events];
+		if (auditLog !== undefined) {
+			const last = source.events.at(-1)?.sequence ?? 0;
+			const skip = (sequence: number, aggregateId: string): StoredEvent => ({
+				sequence,
+				eventType: 'ExecutionStepSkipped',
+				aggregateType: 'EXECUTION_PLAN',
+				aggregateId,
+				commandId: null,
+				payload: {}
+			});
+			inheritedEvents.push(skip(last + 1, 'plan_inherited_skip'));
+			currentEvents.push(
+				skip(last + 1, auditLog === 'forked' ? 'plan_substituted_skip' : 'plan_inherited_skip'),
+				skip(last + 2, 'plan_current_skip')
+			);
+		}
+		const olderStore = {
+			...source,
+			events: inheritedEvents,
+			objects: [...source.objects, makePolicy(4), ...inheritedExchanges]
+		};
+		const currentStore = {
+			...source,
+			events: currentEvents,
+			objects: [
+				...source.objects,
+				makePolicy(6),
+				...inheritedExchanges,
+				exchange('mex_current_review', source.objects.length + 5, 'INITIAL', 'ACCEPTED'),
+				exchange('mex_current_decision', source.objects.length + 6, 'INITIAL', 'ACCEPTED', true)
+			]
+		};
+		const oldBoot = { startedAt: '2026-10-09T12:00:00.000Z', overlay: { JPWB_DEMO_DB: DEMO_DB } };
+		const oldArchive = writeLane(predecessor, pausedLane(PREDECESSOR_STATEMENT), oldBoot, '05-predecessor');
+		const currentRecord = pausedLane(currentSponsor ? CURRENT_STATEMENT : undefined);
+		const currentArchive = writeLane(
+			current,
+			auditLog === undefined
+				? currentRecord
+				: { ...currentRecord, end: { reason: 'complete', at: '2026-10-09T13:45:00.000Z' } },
+			{
+				startedAt: '2026-10-09T13:00:00.000Z',
+				overlay: { JPWB_DEMO_DB: DEMO_DB },
+				inherited: { JPWB_PHASE7_PRIOR_REVIEWER_CALLS: String(PRIOR_CALLS) },
+				continuation: {
+					predecessorId: 'predecessor-run',
+					pwaId: 'pwa_1',
+					undertakingId: 'und_1',
+					inheritedExchangeIds: inheritedExchanges.map(({ id }) => id),
+					inheritedReviewerCalls: 2,
+					...(policyAtBoot ? { policyRevision: POLICY_AT_BOOT } : {})
+				}
+			},
+			'05-current'
+		);
+		writeArchive(oldArchive, olderStore, 4, true);
+		writeArchive(currentArchive, currentStore, 6, false);
+		const files = digestOf(oldArchive);
+		const paths = ['demo.sqlite', 'demo.sqlite.content.sqlite', 'workspace/reference.txt'];
+		const boundary = join(current, 'lane', 'archive', INHERITED);
+		if (checkpoint !== 'missing') {
+			mkdirSync(join(boundary, 'workspace'), { recursive: true });
+			for (const path of paths) cpSync(join(oldArchive, path), join(boundary, path));
+			const introspect = '{}\n';
+			writeFileSync(join(boundary, 'introspect.json'), introspect);
+			const boundaryFiles = digestOf(boundary);
+			writeFileSync(
+				join(boundary, 'checks.json'),
+				JSON.stringify({ archivedFiles: paths.map((path) => ({ path, sha256: boundaryFiles[path] })), introspectSha256: sha(introspect) })
+			);
+			if (checkpoint === 'different') changeCheckpointPolicy(join(boundary, 'demo.sqlite'), makePolicy(6));
+		}
+		writeFileSync(
+			join(current, 'lane', 'continues.json'),
+			JSON.stringify({
+				version: 1,
+				predecessor: { runFolder: predecessor, end: END },
+				pwaId: 'pwa_1',
+				undertakingId: 'und_1',
+				files: paths.map((path) => ({ path, sha256: files[path], verification: 'recorded' }))
+			})
+		);
+		return { predecessor, current, boundary };
+	}
+
+	/** Leave a readable SQLite checkpoint whose bytes disagree with the import receipt. */
+	function changeCheckpointPolicy(file: string, policy: StoredObject): void {
+		const db = createSqliteDriver(file);
+		try {
+			db.prepare('UPDATE professional_work_objects SET state = ? WHERE id = ?').run(
+				JSON.stringify(policy.state),
+				policy.id
+			);
+			db.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			db.close();
+		}
+	}
+
+	type ContinuedReport = RunReport & {
+		readonly run: RunReport['run'] & {
+			readonly continuedFrom?: unknown;
+			readonly bootPolicyRevision?: unknown;
+		};
+		readonly reviewerCalls: RunReport['reviewerCalls'] & {
+			readonly inheritedRecorded?: number;
+			readonly currentRecorded?: number;
+		};
+	};
+
+	it.each([
+		{ name: 'a current person’s step and a policy revision observed at boot', currentSponsor: false, policyAtBoot: true },
+		{ name: 'a current sponsor pause and no boot policy observation', currentSponsor: true, policyAtBoot: false }
+	])('reports both lanes by owner, separates the paid count, and keeps the current pause for $name', ({ currentSponsor, policyAtBoot }) => {
+		const { predecessor, current, boundary } = twoLanes({ currentSponsor, policyAtBoot });
+		const archive = join(current, 'lane', 'archive');
+		const oldBefore = digestOf(predecessor);
+		const archiveBefore = digestOf(archive);
+		const capture = digestOf(boundary);
+		expect(Object.fromEntries(Object.keys(capture).filter((name) => !['checks.json', 'introspect.json'].includes(name)).map((name) => [name, capture[name]]))).toEqual(
+			Object.fromEntries(['demo.sqlite', 'demo.sqlite.content.sqlite', 'workspace/reference.txt'].map((name) => [name, oldBefore['lane/archive/06-final/' + name]]))
+		);
+
+		const result = cli([current]);
+
+		expect(result.code, result.out).toBe(0);
+		const out = join(current, 'lane', 'report');
+		expect(readdirSync(out).sort()).toEqual(['command-manifest.excluded.json', 'command-manifest.json', 'report.json', 'report.md']);
+		const json = readFileSync(join(out, 'report.json'), 'utf8');
+		const md = readFileSync(join(out, 'report.md'), 'utf8');
+		const report = JSON.parse(json) as ContinuedReport;
+		expect.soft(report.run.continuedFrom).toMatchObject({
+			predecessorId: 'predecessor-run',
+			endReason: END.reason,
+			archiveRead: FINAL,
+			archivesPresent: ['05-predecessor', FINAL],
+			inheritedBoundary: INHERITED
+		});
+		expect.soft(report.run.archiveRead).toBe(FINAL);
+		expect.soft(report.run.archivesPresent).toContain('05-current');
+		expect.soft(report.run.archivesPresent).not.toContain('05-predecessor');
+		expect.soft(report.reviewerCalls.recorded).toBe(3);
+		expect.soft(report.reviewerCalls.decisionModelRequests).toBe(2);
+		expect.soft(report.reviewerCalls.limit).toMatchObject({
+			prior: PRIOR_CALLS,
+			recorded: 3,
+			reserve: 4,
+			total: PRIOR_CALLS + 3 + 4
+		});
+		expect.soft(report.reviewerCalls.inheritedRecorded).toBe(2);
+		expect.soft(report.reviewerCalls.currentRecorded).toBe(1);
+		if (policyAtBoot) expect.soft(report.run.bootPolicyRevision).toEqual(POLICY_AT_BOOT);
+		else expect.soft(report.run).not.toHaveProperty('bootPolicyRevision');
+		expect.soft(report.run.endReason).toBe(END.reason);
+		if (currentSponsor) expect.soft(report.run.paused).toContain(DESIGN_TITLE + ': the sponsor decides');
+		else expect.soft(report.run.paused).toBe(PERSON_DETAIL);
+
+		expect.soft({
+			predecessor: md.includes('predecessor-run'),
+			inheritedBoundary: md.includes(INHERITED),
+			predecessorArchive: md.includes('05-predecessor'),
+			inheritedReviews: /\binherited\b[^\n]*\b2\b|\b2\b[^\n]*\binherited\b/i.test(md),
+			currentReviews: /\bcurrent\b[^\n]*\b1\b|\b1\b[^\n]*\bcurrent\b/i.test(md)
+		}).toEqual({
+			predecessor: true,
+			inheritedBoundary: true,
+			predecessorArchive: true,
+			inheritedReviews: true,
+			currentReviews: true
+		});
+		expect.soft(md).toContain(PAUSED_LABEL + ' ' + (currentSponsor ? DESIGN_TITLE + ': the sponsor decides' : PERSON_DETAIL));
+		for (const output of [json, md]) {
+			expect.soft(output).not.toContain(PREDECESSOR_REASON);
+			expect.soft(output).not.toContain(CURRENT_REASON);
+			expect.soft(output.replaceAll(B, '/')).not.toContain(predecessor.replaceAll(B, '/'));
+		}
+		expect(existsSync(join(predecessor, 'lane', 'report'))).toBe(false);
+		expect(digestOf(predecessor)).toEqual(oldBefore);
+		expect(digestOf(archive)).toEqual(archiveBefore);
+	});
+
+	it('audits current events after the inherited prefix and attributes the lane timestamps independently', () => {
+		const { current } = twoLanes({ currentSponsor: false, policyAtBoot: false, auditLog: 'continued' });
+
+		const result = cli([current]);
+
+		expect(result.code, result.out).toBe(0);
+		const out = join(current, 'lane', 'report');
+		const report = JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')) as RunReport;
+		const audit = actOf(report, 'skipStep');
+		expect(audit.verdict).toBe('FOUND');
+		expect(audit.found.map((finding) => finding.aggregateId)).toEqual(['plan_current_skip']);
+		expect(report.audit.eventTypes).toEqual({ ExecutionStepSkipped: 1 });
+		expect(report.run).toMatchObject({
+			startedAt: '2026-10-09T13:00:00.000Z',
+			endReason: 'complete',
+			archiveRead: FINAL,
+			archivesPresent: [INHERITED, '05-current', FINAL],
+			continuedFrom: {
+				predecessorId: 'predecessor-run',
+				startedAt: '2026-10-09T12:00:00.000Z',
+				endReason: END.reason,
+				endedAt: END.at,
+				archivesPresent: ['05-predecessor', FINAL]
+			}
+		});
+		const lines = readFileSync(join(out, 'report.md'), 'utf8').split('\n');
+		expect(lines.find((line) => line.startsWith('- **Run:**'))).toContain('started 2026-10-09T13:00:00.000Z; ended: complete');
+		expect(lines.find((line) => line.startsWith('- **Continued from:**'))).toContain(
+			'predecessor-run, started 2026-10-09T12:00:00.000Z; ended paused-for-person at 2026-10-09T12:15:00.000Z'
+		);
+	});
+
+	it('refuses a substituted event in the current archive’s inherited prefix before writing output', () => {
+		const { predecessor, current } = twoLanes({ currentSponsor: false, policyAtBoot: false, auditLog: 'forked' });
+		const before = digestOf(predecessor);
+		const archive = join(current, 'lane', 'archive');
+		const archiveBefore = digestOf(archive);
+
+		const result = cli([current]);
+
+		expect(result.code, result.out).toBe(2);
+		expect(result.out).toMatch(/refus.*event prefix of the inherited boundary/i);
+		expect(existsSync(join(current, 'lane', 'report'))).toBe(false);
+		expect(digestOf(predecessor)).toEqual(before);
+		expect(digestOf(archive)).toEqual(archiveBefore);
+	});
+
+	it.each(['missing', 'different'] as const)('refuses a %s inherited boundary before writing output', (checkpoint) => {
+		const { predecessor, current } = twoLanes({ currentSponsor: false, policyAtBoot: false, checkpoint });
+		const before = digestOf(predecessor);
+		const currentArchive = join(current, 'lane', 'archive');
+		const archiveBefore = digestOf(currentArchive);
+
+		const result = cli([current]);
+
+		expect.soft(result.code, result.out).toBe(2);
+		expect.soft(result.out).toMatch(/refus/i);
+		expect.soft(result.out).toMatch(/00-inherited|inherited (?:archive|boundary|capture)/i);
+		expect(existsSync(join(current, 'lane', 'report'))).toBe(false);
+		expect(digestOf(predecessor)).toEqual(before);
+		expect(digestOf(currentArchive)).toEqual(archiveBefore);
+	});
+
+	function continuedReportOptions(inherited: StoreRows) {
+		return {
+			accountNames: NAMES,
+			continuation: {
+				pwaId: 'pwa_1',
+				undertakingId: 'und_1',
+				inherited,
+				predecessor: {
+					predecessorId: 'predecessor-run',
+					startedAt: null,
+					endReason: END.reason,
+					endedAt: END.at,
+					archiveRead: FINAL,
+					archivesPresent: [FINAL],
+					inheritedBoundary: INHERITED
+				}
+			}
+		};
+	}
+
+	it('keeps an inherited command out of the current rerun manifest for the same unit on a different tree', () => {
+		const prior = aRun({ design: { commands: 1 } });
+		const twoCommands = aRun({ design: { commands: 2 } });
+		const newId = 'evd_design_2';
+		const extraObjects = twoCommands.store.objects.filter((object) =>
+			object.id === newId || object.id.startsWith('asmt_' + newId + '_') || object.state.subjectObjectId === newId
+		);
+		const newEvent = twoCommands.store.events.find((event) => event.aggregateId === newId)!;
+		const continuedStore: StoreRows = {
+			...prior.store,
+			objects: [...prior.store.objects, ...extraObjects],
+			events: [...prior.store.events, { ...newEvent, sequence: prior.store.events.at(-1)!.sequence + 1 }]
+		};
+		const tree = sha('current tree');
+		const priorReport = reportOf(prior);
+		const current = buildRunReport(
+			continuedStore,
+			{
+				...prior.lane,
+				archives: prior.lane.archives.map((archive) =>
+					archive.name === '03-design' ? { ...archive, workspaceTree: tree } : archive
+				)
+			},
+			continuedReportOptions(prior.store)
+		);
+
+		expect(priorReport.manifest.units).toEqual([{ unit: 'design', treeSha256: sha('design') }]);
+		expect(priorReport.manifest.commands).toMatchObject([{ unit: 'design', evidenceId: 'evd_design_1' }]);
+		expect(current.manifest.units).toEqual([{ unit: 'design', treeSha256: tree }]);
+		expect.soft(current.manifest.commands).toMatchObject([
+			{ unit: 'design', ordinal: 1, evidenceId: newId, argv: ['node', '--test', 'test/design-2.test.js'] }
+		]);
+		expect.soft(current.report.units.find((unit) => unit.slug === 'design')).toMatchObject({ evidence: 1, runs: { recorded: 1 } });
+	});
+
+	function reportOfContinuedCommandReview(options: {
+		readonly state: 'SATISFIED' | 'REJECTED' | 'RUNNING';
+		readonly retained: boolean;
+		readonly requestedBeforeCopy?: boolean;
+	}) {
+		const original = aRun({ design: { commands: 1 } });
+		const evidence = 'evd_design_1';
+		const priorId = 'asmt_evd_design_1_2';
+		const currentId = 'asmt_design_rereview';
+		const exchangeId = 'mex_evd_design_1_0';
+		const priorExchange = original.store.objects.find((object) => object.id === exchangeId)!;
+		const firstSequence = Math.max(
+			original.store.events.at(-1)!.sequence,
+			...original.store.objects.map((object) => object.firstSequence)
+		);
+		const event = (sequence: number, eventType: string, aggregateId: string, token: string, payload: Record<string, unknown> = {}) => ({
+			sequence,
+			eventType,
+			aggregateType: 'ASSURANCE_ASSESSMENT',
+			aggregateId,
+			correlationId: token,
+			commandId: null,
+			payload
+		});
+		const currentToken = 'followup-command-review';
+		const currentRequest = event(firstSequence + 3, 'AssuranceAssessmentRequested', currentId, currentToken);
+		const pending = { status: 'PENDING_CONTENT_PLANE' };
+		const review = {
+			id: currentId,
+			objectType: 'ASSURANCE_ASSESSMENT',
+			state: { assurancePolicyId: 'floor.reasoning-review', subjectObjectIds: [evidence], assessmentState: options.state },
+			firstSequence: currentRequest.sequence
+		};
+		const inherited: StoreRows = {
+			...original.store,
+			events: [
+				...original.store.events,
+				event(firstSequence + 1, 'AssuranceAssessmentRequested', priorId, 'prior-command-review'),
+				event(firstSequence + 2, 'AssuranceAssessmentCompleted', priorId, 'prior-command-review'),
+				...(options.requestedBeforeCopy ? [currentRequest] : [])
+			],
+			objects: [
+				...original.store.objects.map((object) => {
+					if (object.id === priorId) return { ...object, state: { ...object.state, assessmentState: 'REJECTED' } };
+					if (object.id !== exchangeId) return object;
+					return {
+						...object,
+						state: { ...object.state, runToken: 'prior-command-review', materializedInputRef: pending, answerSpanRef: pending }
+					};
+				}),
+				...(options.requestedBeforeCopy ? [{ ...review, state: { ...review.state, assessmentState: 'RUNNING' } }] : [])
+			]
+		};
+		const current: StoreRows = {
+			...inherited,
+			events: [
+				...inherited.events,
+				...(options.requestedBeforeCopy ? [] : [currentRequest]),
+				...(options.state === 'RUNNING'
+					? []
+					: [event(firstSequence + 5, 'AssuranceAssessmentCompleted', currentId, currentToken, { assessmentId: currentId })])
+			],
+			objects: [
+				...inherited.objects.filter((object) => object.id !== currentId),
+				review,
+				...(options.state === 'RUNNING' ? [] : [{
+					...priorExchange,
+					id: 'mex_design_rereview',
+					firstSequence: firstSequence + 4,
+					state: {
+						...priorExchange.state,
+						runToken: currentToken,
+						...(options.retained ? {} : { materializedInputRef: pending, answerSpanRef: pending })
+					}
+				}])
+			]
+		};
+		return buildRunReport(current, original.lane, continuedReportOptions(inherited));
+	}
+
+	it('reports a current rejected re-review of inherited command evidence without offering its command for rerun', () => {
+		const { report, manifest } = reportOfContinuedCommandReview({ state: 'REJECTED', retained: true });
+		expect(report.pairing.rows.filter((row) => row.subjectId === 'evd_design_1')).toMatchObject([
+			{ assessmentId: 'asmt_evd_design_1_2', label: 'answered' },
+			{ assessmentId: 'asmt_design_rereview', label: 'answered' }
+		]);
+		expect(manifest.commands).toEqual([]);
+		const stage = cellOf(report, '4', 'design');
+		expect(stage.value).toBe(null);
+		expect(stage.basis.filter((line) => line.includes('reviewer concluded REJECTED'))).toEqual([
+			'the reviewer concluded REJECTED on command evd_design_1'
+		]);
+	});
+
+	it('reports a current unanswered re-review of inherited command evidence before any completion is recorded', () => {
+		const { report } = reportOfContinuedCommandReview({ state: 'RUNNING', retained: false });
+		const stage = cellOf(report, '4', 'design');
+		expect(stage.value).toBe('broke');
+		expect(stage.basis).toContain('the review of command evd_design_1 is no-answer-recorded');
+	});
+
+	it('reports an unretained exchange of a current re-review on inherited command evidence', () => {
+		const { report } = reportOfContinuedCommandReview({ state: 'SATISFIED', retained: false });
+		const stage = cellOf(report, '8', 'design');
+		expect(stage.value).toBe('broke');
+		expect(stage.basis.join(' ')).toContain('1 exchange retained no bytes of what was asked or what was answered');
+	});
+
+	it('credits a current approval and readable exchange without counting the older refusal or unreadable exchange', () => {
+		const { report } = reportOfContinuedCommandReview({ state: 'SATISFIED', retained: true });
+		const stage = cellOf(report, '4', 'design');
+		expect(stage.value).toBe('as intended');
+		expect(stage.basis.at(-1)).toBe('1 review, each answered SATISFIED');
+		expect(cellOf(report, '8', 'design').value).toBe('as intended');
+	});
+
+	it('reports a re-review of inherited command evidence when its assessment completes on the current side of the copy', () => {
+		const { report } = reportOfContinuedCommandReview({ state: 'REJECTED', retained: true, requestedBeforeCopy: true });
+		const stage = cellOf(report, '4', 'design');
+		expect(stage.value).toBe(null);
+		expect(stage.basis.filter((line) => line.includes('reviewer concluded REJECTED'))).toEqual([
+			'the reviewer concluded REJECTED on command evd_design_1'
+		]);
+	});
+
+	it('counts a new unjoined command capture without charging an unnamed inherited capture to the current unit', () => {
+		const prior = aRun();
+		const current = buildRunReport(
+			prior.store,
+			{
+				...prior.lane,
+				run: { ...(prior.lane.run as Record<string, unknown>), order: { pressed: ['design'] } },
+				archives: [
+					{ name: INHERITED, workspaceTree: null, captures: ['prior-unjoined'] },
+					{ name: '03-design', workspaceTree: sha('current tree'), captures: ['prior-unjoined', 'current-unjoined'] }
+				]
+			},
+			continuedReportOptions(prior.store)
+		);
+
+		expect(current.report.units.find((unit) => unit.slug === 'design')?.runs).toMatchObject({
+			recorded: 0,
+			captured: 1,
+			unrecorded: 1
+		});
+	});
+
+	it.each(['A', 'B'] as const)('credits stage 1 of continued half %s to the recorded PWA by ID', (half) => {
+		const run = aRun();
+		const store = {
+			...run.store,
+			objects: run.store.objects.map((object) =>
+				object.id === 'pwa_1' ? { ...object, state: { ...object.state, name: 'Previously published architecture' } } : object
+			)
+		};
+		const lane = { ...run.lane, run: { ...(run.lane.run as Record<string, unknown>), half } };
+		const result = buildRunReport(store, lane, continuedReportOptions(store));
+
+		expect(result.report.run.half).toBe(half);
+		const stage = cellOf(result.report, '1', 'whole run');
+		expect(stage.value).toBe('as intended');
+		expect(stage.basis).toEqual(['the continued lane reused published PWA pwa_1 from the inherited capture']);
+	});
+
+	it('reports an unpublished recorded PWA despite a different published PWA with the fresh-run name', () => {
+		const run = aRun();
+		const selected = run.store.objects.find((object) => object.id === 'pwa_1')!;
+		const store = {
+			...run.store,
+			objects: [
+				...run.store.objects.map((object) =>
+					object.id === selected.id
+						? { ...object, state: { name: 'Previously drafted architecture', publicationStatus: 'DRAFT' } }
+						: object
+				),
+				{ ...selected, id: 'pwa_competitor' }
+			]
+		};
+		const result = buildRunReport(store, run.lane, continuedReportOptions(store));
+
+		const stage = cellOf(result.report, '1', 'whole run');
+		expect(stage.value).toBe('broke');
+		expect(stage.basis).toEqual(['the recorded PWA pwa_1 is DRAFT in the inherited capture']);
+	});
+
+	it.each(['database row', 'envelope'] as const)('refuses a changed inherited event %s even when its reported fields are identical', (changed) => {
+		const { predecessor, current } = twoLanes({ currentSponsor: false, policyAtBoot: false, auditLog: 'continued' });
+		const archive = join(current, 'lane', 'archive');
+		const db = createSqliteDriver(join(archive, FINAL, 'demo.sqlite'));
+		try {
+			const update = changed === 'database row'
+				? "UPDATE domain_events SET occurred_at = '2026-10-10T12:00:00.000Z'"
+				: "UPDATE domain_events SET payload = json_set(payload, '$.eventId', 'evt_from_other_lineage')";
+			db.exec(update + ' WHERE global_sequence = (SELECT MIN(global_sequence) FROM domain_events)');
+			db.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			db.close();
+		}
+		const before = digestOf(predecessor);
+		const archiveBefore = digestOf(archive);
+
+		const result = cli([current]);
+
+		expect.soft(result.code, result.out).toBe(2);
+		expect.soft(result.out).toMatch(/refus.*event prefix of the inherited boundary/i);
+		expect(existsSync(join(current, 'lane', 'report'))).toBe(false);
+		expect(digestOf(predecessor)).toEqual(before);
+		expect(digestOf(archive)).toEqual(archiveBefore);
+	});
+});

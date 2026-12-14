@@ -41,18 +41,18 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 514,
+		"files": 516,
 		"byRoot": {
 			"apps": 223,
 			"packages": 141,
-			"scripts": 119,
+			"scripts": 121,
 			"verif": 31
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 493
+			".ts": 495
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
@@ -467,6 +467,8 @@
 		"scripts/phase7/archive-scan.ts",
 		"scripts/phase7/candidate-checks.ts",
 		"scripts/phase7/cli.ts",
+		"scripts/phase7/continuation-custody.ts",
+		"scripts/phase7/continuation-receipt.ts",
 		"scripts/phase7/entry.ts",
 		"scripts/phase7/faithful-wordfreq.js",
 		"scripts/phase7/finalize-run.ts",

@@ -37,9 +37,11 @@ import { HELPER_INVOKER } from '../apps/rph-demo/src/lib/server/assurance/assura
 import { workspaceTreeSha256 } from '../scripts/phase7/node-tests.js';
 import { PHASE7_PHASES, PHASE7_ROOT } from '../scripts/phase7/pwa-content.js';
 import {
+	archiveAuthoring,
 	archiveName,
 	archiveUnit,
 	archivedCopyProblem,
+	AUTHORING_ARCHIVE,
 	backupStore,
 	CONTENT_STORE,
 	copyTreeExact,
@@ -508,7 +510,8 @@ describe('⭐ D7, K9 — each try’s parse outcome, its shortfall named by the 
 	// round's opening verdict, never the unit. A unit's archive reads its tries by subject, so a helper's exchange is none of them; the final archive, which
 	// reads every unit's (`triesOf` with its unit null, run-archive.ts 426), read each as a try at `b369669c`. K9 lists them apart, counted and named: the
 	// field `k9StageExchanges` of `checks.json`, beside `k9` — `{ count, exchanges: [{ exchangeId, invokerId }] }`, in the order the store recorded them
-	// — and only where the store holds one: with none, `checks.json` keeps its bytes, the field left out, not emptied.
+	// — and only where the store holds one: with none, ~~`checks.json` keeps its bytes, the field left out, not emptied.~~
+	// ⭐ L17c-4a D80 N5 adds the copied-file inventory independently; this field stays absent.
 	/** The final archive (`06-final`, its unit null) of a store whose dump holds `modelExchanges`: what it returned, and its `checks.json` as written. */
 	const finalArchive = async (label: string, modelExchanges: readonly SnapshotRow[]) => {
 		const run = folder(label);
@@ -570,11 +573,14 @@ describe('⭐ D7, K9 — each try’s parse outcome, its shortfall named by the 
 	});
 
 	it('⭑ CONTROL — with no exchange of the stage in the store, the final archive’s checks.json holds no k9StageExchanges, left out and not emptied, and its K9 reads every unit’s tries as before', async () => {
-		const { checks } = await finalArchive('k9-no-stage', [tryRow('mine', 'pwu_1', '{}'), tryRow('theirs', 'pwu_2', '{}')]);
+		const { checks, made } = await finalArchive('k9-no-stage', [tryRow('mine', 'pwu_1', '{}'), tryRow('theirs', 'pwu_2', '{}')]);
 		expect([Object.keys(checks), idsOf(checks.k9)], 'the final archive’s checks.json changed where the store holds no exchange of the stage').toEqual([
-			['k4', 'k5', 'k9', 'hashes', 'reviewerCalls', 'archived'],
+			['k4', 'k5', 'k9', 'hashes', 'reviewerCalls', 'archivedFiles', 'archived'],
 			['mine', 'theirs']
 		]);
+		const record = made.checks.archived.stores.find((store) => store.name === RECORD_STORE);
+		expect(record?.present).toBe(true);
+		expect(checks.archivedFiles).toEqual([{ path: RECORD_STORE, sha256: record?.present ? record.sha256 : undefined }]);
 	});
 
 	// ⭐⭐ Row 8's general form (the lead's answer of 2026-12-08): the final archive's tries have a second reader that counts, K5 (`k5Check`, run-archive.ts
@@ -906,6 +912,89 @@ describe('⭐ D7, K4 — what Pi loads from around the workspace (REG-F-512), as
 });
 
 describe('⭐ D6, D7 — one archive: the dump, both stores, both folders and the checks, written once', () => {
+	it('⛔ RED FIRST — D80 N5: the completed archive inventories every copied file, including workspace-root and nested session files', async () => {
+		const run = folder('continued-source');
+		const store = join(run, RECORD_STORE);
+		const undertakingId = 'und_archive_inventory';
+		walStore(store, 1);
+		const content = walStore(join(run, CONTENT_STORE), 2);
+		content.exec(
+			'CREATE TABLE artifact_content (storage_key TEXT PRIMARY KEY, bytes TEXT, purged INTEGER NOT NULL DEFAULT 0)'
+		);
+
+		const workspace = workspaceDirectoryOf(store, undertakingId);
+		const output = processOutputDirectoryOf(workspace);
+		const sessions = sessionsFolderOf(store);
+		mkdirSync(join(workspace, 'src'), { recursive: true });
+		mkdirSync(join(output, 'captures', 'local'), { recursive: true });
+		mkdirSync(join(sessions, 'executor', 'unit'), { recursive: true });
+		const sourceFiles = [
+			['workspace/README.md', join(workspace, 'README.md')],
+			['workspace/src/unit.ts', join(workspace, 'src', 'unit.ts')],
+			['process-output/captures/local/stdout.txt', join(output, 'captures', 'local', 'stdout.txt')],
+			['sessions/executor/unit/session.jsonl', join(sessions, 'executor', 'unit', 'session.jsonl')]
+		] as const;
+		for (const [path, source] of sourceFiles) writeFileSync(source, `synthetic ${path}\n`);
+
+		const archiveDir = join(run, 'lane', 'archive', FINAL_ARCHIVE);
+		await archiveUnit({
+			archiveDir,
+			storePath: store,
+			undertakingId,
+			unitId: null,
+			introspect: { text: '{}', snapshot: snapshotOf({}) },
+			capturesBefore: [],
+			refusal: null,
+			reviewedRunLimit: 32,
+			env: { PI_CODING_AGENT_DIR: join(run, 'no-agent') }
+		});
+
+		for (const [path, source] of sourceFiles) {
+			expect(readFileSync(join(archiveDir, path))).toEqual(readFileSync(source));
+		}
+		expect(rowsIn(join(archiveDir, RECORD_STORE))).toBe(1);
+		expect(rowsIn(join(archiveDir, CONTENT_STORE))).toBe(2);
+		const inventory = JSON.parse(readFileSync(join(archiveDir, 'checks.json'), 'utf8')) as {
+			archivedFiles?: readonly { path: string; sha256: string }[];
+		};
+		const paths = [RECORD_STORE, CONTENT_STORE, ...sourceFiles.map(([path]) => path)].sort();
+		expect(inventory.archivedFiles, 'the complete per-file inventory was not written').toEqual(
+			paths.map((path) => ({
+				path,
+				sha256: createHash('sha256').update(readFileSync(join(archiveDir, path))).digest('hex')
+			}))
+		);
+	});
+
+	it('records the two copied stores as the authoring archive’s own material inventory', async () => {
+		const run = folder('archived-authoring');
+		const storePath = join(run, RECORD_STORE);
+		walStore(storePath, 2);
+		walStore(join(run, CONTENT_STORE), 3);
+		expect(AUTHORING_ARCHIVE).toBe('00-authoring');
+		const archiveDir = join(run, 'lane', 'archive', AUTHORING_ARCHIVE);
+
+		const checks = await archiveAuthoring({
+			archiveDir,
+			storePath,
+			introspect: { text: '{}', snapshot: snapshotOf({}) }
+		});
+
+		expect(readdirSync(archiveDir).sort()).toEqual(
+			['checks.json', RECORD_STORE, CONTENT_STORE, 'introspect.json'].sort()
+		);
+		expect(rowsIn(join(archiveDir, RECORD_STORE))).toBe(2);
+		expect(rowsIn(join(archiveDir, CONTENT_STORE))).toBe(3);
+		const inventory = [RECORD_STORE, CONTENT_STORE].map((path) => ({
+			path,
+			sha256: createHash('sha256').update(readFileSync(join(archiveDir, path))).digest('hex')
+		}));
+		expect(checks.archivedFiles).toEqual(inventory);
+		expect(
+			JSON.parse(readFileSync(join(archiveDir, 'checks.json'), 'utf8')).archivedFiles
+		).toEqual(inventory);
+	});
+
 	it('⛔ the archive holds what the unit left, proved, and its checks read it; a second archive of the same name is refused', async () => {
 		const run = folder('archived-run');
 		const store = join(run, 'demo.sqlite');
@@ -970,7 +1059,17 @@ describe('⭐ D6, D7 — one archive: the dump, both stores, both folders and th
 			string,
 			unknown
 		>;
-		expect(Object.keys(checks)).toEqual(['k4', 'k5', 'k9', 'hashes', 'reviewerCalls', 'archived']);
+		expect(Object.keys(checks)).toEqual(['k4', 'k5', 'k9', 'hashes', 'reviewerCalls', 'archivedFiles', 'archived']);
+		const archivedMaterial = [
+			RECORD_STORE,
+			CONTENT_STORE,
+			...['omissions.json', 'stderr.txt', 'stdout.txt'].map((name) => 'process-output/captures/c1/' + name),
+			'workspace/src/index.js'
+		].sort();
+		expect(checks.archivedFiles).toEqual(archivedMaterial.map((path) => ({
+			path,
+			sha256: createHash('sha256').update(readFileSync(join(dir, path))).digest('hex')
+		})));
 		expect(made.checks.archived.stores.map((s) => [s.name, s.present])).toEqual([
 			[RECORD_STORE, true],
 			[CONTENT_STORE, true]
