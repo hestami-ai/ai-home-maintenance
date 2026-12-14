@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { join, posix as posixPath, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -38,6 +38,10 @@ const cli = load('../scripts/sonar/batch-runner.cjs') as RunnerCli;
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 /** A backslash, built, so that no sample path here is written as a machine path. */
 const BACKSLASH = String.fromCodePoint(92);
+
+const fwd = (drive: string, ...parts: string[]): string => [`${drive}:`, ...parts].join('/');
+const bwd = (drive: string, ...parts: string[]): string => [`${drive}:`, ...parts].join(BACKSLASH);
+const fileUri = (drive: string, ...parts: string[]): string => new URL(`file:///${fwd(drive, ...parts)}`).href;
 const committedCensus = JSON.parse(read(CENSUS_FILE)) as Census;
 const properties = read(PROPERTIES_FILE);
 const matrix = JSON.parse(read('scripts/toolchain/matrix.json')) as unknown;
@@ -905,7 +909,7 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 	// Each line is in the server's own form, as the probes of 2026-11-18 logged it (roadmap S4, "What the probes
 	// measured"); only the checkout's path is made up. S1's runner took "Analysis detected 0 issues" for proof, and the
 	// server logs it for a file it dropped too.
-	const ROOT_FWD = 'X:/repo';
+	const ROOT_FWD = fwd('X', 'repo');
 	const at = '[Info - 10:00:00.000]';
 	const start = (...uris: string[]): string =>
 		`${at} [sonarlint : sonarlint-analysis-scheduler] Starting analysis with configuration: [\n  baseDir: X:\\repo\n  activeRules: [440 typescript]\n  inputFiles: [\n${uris.map((u) => `    ${u} (UTF-8) [ts]\n`).join('')}  ]\n]\n`;
@@ -1069,14 +1073,14 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 		expect(core.parseAnalysisStart(start())).toEqual([]);
 		expect(core.parseAnalysisStart(detected(0))).toBeUndefined();
 		expect(core.analysisFileOf({ files: [core.comparablePath(a)], openAtStart: undefined })).toBe(core.comparablePath(a));
-		expect(core.analysisFileOf({ files: [], openAtStart: 'x:/repo/b.ts' })).toBe('x:/repo/b.ts');
+		expect(core.analysisFileOf({ files: [], openAtStart: fwd('x', 'repo', 'b.ts') })).toBe(fwd('x', 'repo', 'b.ts'));
 		expect(core.analysisFileOf(undefined)).toBeUndefined();
 	});
 
 	it('PREDICTED RED (F-3) — "Analysis detected" settles the open file only when the analysis it ends is that file\'s', () => {
 		const open = 'X:\\repo\\scripts\\b.ts';
-		expect(core.detectedSettles({ analysisFile: 'x:/repo/scripts/b.ts', openFile: open, sinceOpenMs: 100 }), 'its own, early').toBe(true);
-		expect(core.detectedSettles({ analysisFile: 'x:/repo/scripts/a.ts', openFile: open, sinceOpenMs: 9_000 }), "another file's, late").toBe(false);
+		expect(core.detectedSettles({ analysisFile: fwd('x', 'repo', 'scripts', 'b.ts'), openFile: open, sinceOpenMs: 100 }), 'its own, early').toBe(true);
+		expect(core.detectedSettles({ analysisFile: fwd('x', 'repo', 'scripts', 'a.ts'), openFile: open, sinceOpenMs: 9_000 }), "another file's, late").toBe(false);
 		expect(core.detectedSettles({ analysisFile: undefined, openFile: open, sinceOpenMs: 100 }), 'no start seen: the earlier rule').toBe(false);
 		expect(core.detectedSettles({ analysisFile: undefined, openFile: open, sinceOpenMs: 900 })).toBe(true);
 	});
@@ -1111,11 +1115,11 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 
 	it('matches a path with [id], either drive-letter case and either slash, and decodes a URI', () => {
 		const open = 'X:\\repo\\apps\\x\\src\\routes\\[id]\\+page.server.ts';
-		const named = 'x:/repo/apps/x/src/routes/[id]/+page.server.ts';
-		const uri = 'file:///X:/repo/apps/x/src/routes/%5Bid%5D/+page.server.ts';
+		const named = fwd('x', 'repo', 'apps', 'x', 'src', 'routes', '[id]', '+page.server.ts');
+		const uri = fileUri('X', 'repo', 'apps', 'x', 'src', 'routes', '%5Bid%5D', '+page.server.ts');
 		expect(judge(open, [start(uri), indexed(1), bridge(1), hit(named)])).toEqual({ analysed: true });
 		expect(judge(open, [hit(named), parseFailed(uri)]).analysed).toBe(false);
-		expect(core.uriPath('file:///E:/a/%5Bid%5D/b.ts')).toBe('E:/a/[id]/b.ts');
+		expect(core.uriPath(fileUri('E', 'a', '%5Bid%5D', 'b.ts'))).toBe(fwd('E', 'a', '[id]', 'b.ts'));
 	});
 
 	it("writes the checkout's path in a message as <root>, in each form, and leaves any other text alone", () => {
@@ -1123,22 +1127,22 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 		expect(core.rootRelativeMessage("'X:\\repo\\pkg\\node_modules\\@a\\dist\\index.js' imported multiple times.", root)).toBe(
 			"'<root>\\node_modules\\@a\\dist\\index.js' imported multiple times."
 		);
-		expect(core.rootRelativeMessage('see x:/repo/pkg/a.ts and file:///X:/repo/pkg/b.ts', root)).toBe('see <root>/a.ts and <root>/b.ts');
+		expect(core.rootRelativeMessage(`see ${fwd('x', 'repo', 'pkg', 'a.ts')} and ${fileUri('X', 'repo', 'pkg', 'b.ts')}`, root)).toBe('see <root>/a.ts and <root>/b.ts');
 		expect(core.rootRelativeMessage('Y:\\other\\pkg\\a.ts, and a plain message', root)).toBe('Y:\\other\\pkg\\a.ts, and a plain message');
 	});
 
 	it("8.4 R1-4 ROOT ENDS — the checkout's path is written <root> only where its folder ends, by the sweep's rule (FOLDER_ENDS: a separator, a line end, the text's end, or a character no file name holds): a sibling folder whose name begins with the root's last segment is left whole, a machine path for the sweep's redaction, never <root>-old (Design F 8.4, §9's runner item; R1-4)", () => {
-		const root = 'E:/work/jpwb';
-		const siblings = ['see E:/work/jpwb-old/node_modules/x/index.d.ts', 'see e:\\work\\jpwb-old\\x.ts', 'see file:///E:/work/jpwb-old/x.ts', 'see E:/work/jpwbx and E:/work/jpwb.bak/y.ts'];
+		const root = fwd('E', 'work', 'jpwb');
+		const siblings = [`see ${fwd('E', 'work', 'jpwb-old', 'node_modules', 'x', 'index.d.ts')}`, `see ${bwd('e', 'work', 'jpwb-old', 'x.ts')}`, `see ${fileUri('E', 'work', 'jpwb-old', 'x.ts')}`, `see ${fwd('E', 'work', 'jpwbx')} and ${fwd('E', 'work', 'jpwb.bak', 'y.ts')}`];
 		expect(
 			siblings.map((m) => core.rootRelativeMessage(m, root)),
 			'a sibling folder, in each form: left whole'
 		).toEqual(siblings);
-		const ends = ['see E:/work/jpwb/x.ts', 'see e:\\work\\jpwb\\x.ts', 'see file:///E:/work/jpwb/x.ts', 'the folder E:/work/jpwb', 'in "E:/work/jpwb": none', 'E:/work/jpwb\nE:/work/jpwb\r\n', 'see E:/work/jpwb-old/a.ts and E:/work/jpwb/b.ts'];
+		const ends = [`see ${fwd('E', 'work', 'jpwb', 'x.ts')}`, `see ${bwd('e', 'work', 'jpwb', 'x.ts')}`, `see ${fileUri('E', 'work', 'jpwb', 'x.ts')}`, `the folder ${fwd('E', 'work', 'jpwb')}`, `in "${fwd('E', 'work', 'jpwb')}": none`, `${fwd('E', 'work', 'jpwb')}\n${fwd('E', 'work', 'jpwb')}\r\n`, `see ${fwd('E', 'work', 'jpwb-old', 'a.ts')} and ${fwd('E', 'work', 'jpwb', 'b.ts')}`];
 		expect(
 			ends.map((m) => core.rootRelativeMessage(m, root)),
 			"where its folder ends: a slash, a backslash, the URI's own, the text's end, a character no file name holds, a line end; each occurrence judged alone"
-		).toEqual(['see <root>/x.ts', 'see <root>\\x.ts', 'see <root>/x.ts', 'the folder <root>', 'in "<root>": none', '<root>\n<root>\r\n', 'see E:/work/jpwb-old/a.ts and <root>/b.ts']);
+		).toEqual(['see <root>/x.ts', 'see <root>\\x.ts', 'see <root>/x.ts', 'the folder <root>', 'in "<root>": none', '<root>\n<root>\r\n', `see ${fwd('E', 'work', 'jpwb-old', 'a.ts')} and <root>/b.ts`]);
 	});
 });
 
@@ -1184,10 +1188,6 @@ describe("Design F's shared pieces: the splitter, white space, a finding's ident
 
 describe("Design F §5.5: the record's machine-path guard — the forms, the redaction, the field table and the guard (S4)", () => {
 	const B = BACKSLASH;
-	/** A sample machine path built from its parts, so that none is written here: a drive, then each part, joined by `/`. */
-	const fwd = (drive: string, ...parts: string[]): string => [`${drive}:`, ...parts].join('/');
-	/** The same, joined by backslashes. */
-	const bwd = (drive: string, ...parts: string[]): string => [`${drive}:`, ...parts].join(B);
 	/** A POSIX path from its parts, each after a `/`. */
 	const posix = (...parts: string[]): string => ['', ...parts].join('/');
 	const ESC = String.fromCodePoint(27);
@@ -1254,12 +1254,12 @@ describe("Design F §5.5: the record's machine-path guard — the forms, the red
 		['longpath', `; open '${B}${B}?${B}${bwd('E', 'wt-x', 'node_modules', '.cache', 'x.json')}'`, [bwd('E', 'wt-x'), `wt-x${B}node_modules`]],
 		['vscode', `; Failed: vscode-${['file:', '', 'vscode-app', 'e%3A', 'wt-x', 'node_modules', 'x.js'].join('/')}`, ['e%3A/wt-x', 'vscode-app/e']],
 		['xfile', `; see x-${['file:', '', '', fwd('E', 'wt-x', 'x.js')].join('/')}`, [fwd('E', 'wt-x')]],
-		['usersuri', `; declared in /${fwd('C', 'Users', 'Public', 'x.js')}`, ['Users/Public']],
+		['usersuri', `; declared in /${fwd('C', 'Users', 'Public', 'x.js')}`, [posixPath.join('Users', 'Public')]],
 		['dtmp', `; log /${fwd('D', 'tmp', 'sonar', 'x.log')}`, [fwd('D', 'tmp'), 'tmp/sonar']],
 		['escnl', `; Received error from analyzer runtime: {"error":"Cannot find module${B}n${fwd('E', 'wt-x', 'node_modules', 'x.js')}"}`, [fwd('E', 'wt-x'), 'wt-x/node_modules']],
 		['ansi', `; ${ESC}[31m${fwd('D', 'builds', 'hestami', 'node.exe')}${ESC}[0m failed`, [fwd('D', 'builds'), 'builds/hestami']],
 		['homepfx', `; loaded ${bwd('C', 'Users', 'someone-admin', 'secret-project', 'x.ts')}`, ['someone-admin', 'secret-project']],
-		['hsperf', `; Cannot open ${bwd('C', 'Users', 'someone', 'AppData', 'Local', 'Temp', 'hsperfdata_someone', '1234')}`, ['hsperfdata_someone', `someone${B}1234`]],
+		['hsperf', `; Cannot open ${bwd('C', 'Users', 'someone', 'FixtureCache', 'Local', 'Temp', 'hsperfdata_someone', '1234')}`, ['hsperfdata_someone', `someone${B}1234`]],
 		['underscore', "; 'tmp_someone' is assigned a value but never used.", ['tmp_someone']]
 	];
 
@@ -1274,10 +1274,10 @@ describe("Design F §5.5: the record's machine-path guard — the forms, the red
 
 	/** The fifth review's shapes (f8scen.py's REDACTSPAN): a path holding a space or an apostrophe, one ending at a name, a relative climb into the profile, two lines. */
 	const REDACTSPAN: readonly (readonly [string, string, readonly string[], string])[] = [
-		['spaceuser', `; declared in ${fwd('C', 'Users', 'John Smith', 'AppData', 'Local', 'x', 'lib.d.ts')}`, ['John Smith', 'Smith/AppData'], ''],
+		['spaceuser', `; declared in ${fwd('C', 'Users', 'John Smith', 'FixtureCache', 'Local', 'x', 'lib.d.ts')}`, ['John Smith', 'Smith/FixtureCache'], ''],
 		['apos', `; File ${fwd('C', 'Users', "O'Brien", 'proj', 'tsconfig.json')} not found`, ["O'Brien", 'Brien/proj'], ''],
 		['x86', `; declared in ${fwd('C', 'Program Files (x86)', 'SonarLint', 'x.d.ts')}`, ['Files (x86)', 'x86)/SonarLint'], ''],
-		['twospace', `; declared in ${fwd('C', 'Users', 'Ann Marie Smith', 'AppData', 'x.d.ts')}`, ['Ann Marie', 'Marie Smith', 'Smith/AppData'], ''],
+		['twospace', `; declared in ${fwd('C', 'Users', 'Ann Marie Smith', 'FixtureCache', 'x.d.ts')}`, ['Ann Marie', 'Marie Smith', 'Smith/FixtureCache'], ''],
 		['nameend', `; Cannot write file in ${bwd('C', 'Users', 'Mei Chen')}`, ['Mei Chen', ' Chen'], ''],
 		['climb', `; see ${['..', '..', '..', 'Users', 'someone', 'x.d.ts'].join(B)}`, [`Users${B}someone`, 'someone'], ''],
 		['twolines', `\nat ${bwd('C', 'Program Files', 'nodejs', 'node.exe')} --max-old-space-size=4096\nand the rest of the reason`, [`Program Files${B}nodejs`, `nodejs${B}node.exe`], 'and the rest of the reason']

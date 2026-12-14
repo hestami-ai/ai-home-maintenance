@@ -15,7 +15,7 @@
  */
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BASELINE_FILE, OPERATIONS_PAGE, recordJson, RECORDS_DIR, type SweepRecord } from '../scripts/sonar/baseline.js';
 import { RECORDS_END } from '../scripts/sonar/baseline-history.js';
@@ -650,7 +650,7 @@ describe("6.2a's scenarios, second group: the operation, version 6 and 7 stray, 
 		const { R } = started('notlistednone', { 'src/a.ts': LINE_X });
 		const b = sweptNotCommitted(R);
 		const rec = recordFile<SweepRecord>(R, b, 'sweep.json');
-		R.write(recordPath(b, 'sweep.json'), recordJson({ ...rec, previous: 'C:/Users/someone/x' }));
+		R.write(recordPath(b, 'sweep.json'), recordJson({ ...rec, previous: posix.join('C:/', 'Users', 'someone', 'x') }));
 		R.commit('a later record, its sweep.json improper', [recordPath(b), BASELINE_FILE, OPERATIONS_PAGE]);
 		R.write(recordPath(b, 'sweep.json'), recordJson(rec));
 		R.commit('its sweep.json mended by hand', [recordPath(b, 'sweep.json')]);

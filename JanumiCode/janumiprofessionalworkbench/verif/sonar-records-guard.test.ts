@@ -147,7 +147,7 @@ describe("The fake engine's markers this part's scenarios use (f8mock.py:106-108
 			"each engine marker's message"
 		).toEqual([
 			`${said('@ENGINEPATH')} (see ${fwd('D', 'someone', 'engine', 'rules.json')})`,
-			`${said('@ENGINEPATHC')}; declared in ${fwd('C', 'Users', 'someone', 'AppData', 'Local', 'x', 'lib.d.ts')}`,
+			`${said('@ENGINEPATHC')}; declared in ${fwd('C', 'Users', 'someone', 'FixtureCache', 'Local', 'x', 'lib.d.ts')}`,
 			`${said('@ENGINEHOME')}; File '${posix('home', 'someone', 'proj', 'a.ts')}' is not in the program`,
 			`${said('@ENGINEUSERS')}; declared in ${posix('Users', 'someone', 'x.js')}`,
 			`${said('@ENGINEPROGFILES')}; declared in ${fwd('C', 'Program Files', 'SonarLint', 'x.d.ts')}`,

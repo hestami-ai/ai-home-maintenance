@@ -743,7 +743,7 @@ const BACKSLASH = String.fromCodePoint(92);
  * none is written here.
  */
 const ENGINE_WORDS: readonly (readonly [string, string])[] = [
-	['@ENGINEPATHC', `; declared in ${['C:', 'Users', 'someone', 'AppData', 'Local', 'x', 'lib.d.ts'].join('/')}`],
+	['@ENGINEPATHC', `; declared in ${['C:', 'Users', 'someone', 'FixtureCache', 'Local', 'x', 'lib.d.ts'].join('/')}`],
 	['@ENGINEPATH', ` (see ${['D:', 'someone', 'engine', 'rules.json'].join('/')})`],
 	['@ENGINEHOME', `; File '${['', 'home', 'someone', 'proj', 'a.ts'].join('/')}' is not in the program`],
 	['@ENGINEUSERS', `; declared in ${['', 'Users', 'someone', 'x.js'].join('/')}`],

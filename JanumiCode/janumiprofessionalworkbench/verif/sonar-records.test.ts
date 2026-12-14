@@ -1270,7 +1270,7 @@ describe('the monthly run: the gate sweeps when the sweep is due, and otherwise 
 			today: DUE,
 			now: NOW,
 			floorLane: false,
-			worktree: 'X:/this',
+			worktree: 'this-worktree',
 			readBaseline: () => baselineSwept(),
 			operation: () => undefined,
 			uncommitted: () => [],
@@ -1330,13 +1330,13 @@ describe('the monthly run: the gate sweeps when the sweep is due, and otherwise 
 	});
 
 	it('PREDICTED RED — claimed by a worktree still sweeping, by one whose record is present, or refused: not run again, the claim\'s file named', () => {
-		const running: Claim = { worktree: 'X:/other', head: 'h', startedAt: new Date(NOW - 1000).toISOString(), status: 'running' };
+		const running: Claim = { worktree: 'other-worktree', head: 'h', startedAt: new Date(NOW - 1000).toISOString(), status: 'running' };
 		const file = ` (its claim: claims/sonar-sweep-${DUE}.1.json)\n`;
 		const busy = deps({ claims: store({ [DUE]: running }) });
-		expect([runDue(busy), busy.lines, busy.swept]).toEqual([0, [`${notRun}X:/other began this sweep at ${running.startedAt} and is running it${file}`], []]);
+		expect([runDue(busy), busy.lines, busy.swept]).toEqual([0, [`${notRun}other-worktree began this sweep at ${running.startedAt} and is running it${file}`], []]);
 		const written: Claim = { ...running, status: 'written', record: `${RECORDS_DIR}/sweep-${DUE}` };
 		const done = deps({ claims: store({ [DUE]: written }) });
-		expect([runDue(done), done.lines]).toEqual([0, [`${notRun}X:/other ran it at ${running.startedAt}; its record, ${RECORDS_DIR}/sweep-${DUE}, lands with that branch${file}`]]);
+		expect([runDue(done), done.lines]).toEqual([0, [`${notRun}other-worktree ran it at ${running.startedAt}; its record, ${RECORDS_DIR}/sweep-${DUE}, lands with that branch${file}`]]);
 		const refused: Claim = { ...running, status: 'refused', reason: 'the baseline was taken under another rule set' };
 		const held = deps({ claims: store({ [DUE]: refused }) });
 		expect([runDue(held), held.swept]).toEqual([0, []]);
@@ -1345,10 +1345,10 @@ describe('the monthly run: the gate sweeps when the sweep is due, and otherwise 
 
 	it('a claim that no longer holds is taken over by the next number: its record is gone, its sweep failed, or it went stale', () => {
 		const t = new Date(NOW - 1000).toISOString();
-		expect(claimHolds({ worktree: 'X:/o', head: 'h', startedAt: t, status: 'written', record: 'r' }, NOW, false, 'h')).toBeUndefined();
-		expect(claimHolds({ worktree: 'X:/o', head: 'h', startedAt: t, status: 'failed' }, NOW, true, 'h')).toBeUndefined();
-		expect(claimHolds({ worktree: 'X:/o', head: 'h', startedAt: new Date(NOW - STALE_CLAIM_MS - 1).toISOString(), status: 'running' }, NOW, false, 'h'), 'stale, and its sweep wrote no record').toBeUndefined();
-		const s = store({ [DUE]: { worktree: 'X:/o', head: 'h', startedAt: t, status: 'written', record: 'r' } });
+		expect(claimHolds({ worktree: 'o-worktree', head: 'h', startedAt: t, status: 'written', record: 'r' }, NOW, false, 'h')).toBeUndefined();
+		expect(claimHolds({ worktree: 'o-worktree', head: 'h', startedAt: t, status: 'failed' }, NOW, true, 'h')).toBeUndefined();
+		expect(claimHolds({ worktree: 'o-worktree', head: 'h', startedAt: new Date(NOW - STALE_CLAIM_MS - 1).toISOString(), status: 'running' }, NOW, false, 'h'), 'stale, and its sweep wrote no record').toBeUndefined();
+		const s = store({ [DUE]: { worktree: 'o-worktree', head: 'h', startedAt: t, status: 'written', record: 'r' } });
 		let during: Claim | undefined;
 		const gone = deps({
 			claims: s,
@@ -1359,15 +1359,15 @@ describe('the monthly run: the gate sweeps when the sweep is due, and otherwise 
 			}
 		});
 		runDue(gone);
-		expect(during, "the claim's next number is this worktree's, running, while it sweeps").toMatchObject({ worktree: 'X:/this', status: 'running' });
-		expect(claimOf(gone, 1), 'the earlier claim is left as it was').toMatchObject({ worktree: 'X:/o' });
+		expect(during, "the claim's next number is this worktree's, running, while it sweeps").toMatchObject({ worktree: 'this-worktree', status: 'running' });
+		expect(claimOf(gone, 1), 'the earlier claim is left as it was').toMatchObject({ worktree: 'o-worktree' });
 	});
 
 	it('due and run: the sweep runs once with its report file, its claim is marked written with the record the report names, and the banner names the files', () => {
 		const d = deps({}, { ...WROTE, record: `${RECORDS_DIR}/sweep-2026-12-19` });
 		expect(runDue(d)).toBe(0);
 		expect(d.swept).toEqual([`claims/sonar-sweep-${DUE}.1.report.json`]);
-		expect(claimOf(d)).toMatchObject({ worktree: 'X:/this', status: 'written', record: `${RECORDS_DIR}/sweep-2026-12-19` });
+		expect(claimOf(d)).toMatchObject({ worktree: 'this-worktree', status: 'written', record: `${RECORDS_DIR}/sweep-2026-12-19` });
 		const text = d.lines.join('');
 		for (const words of [
 			`${RECORDS_DIR}/sweep-2026-12-19/`,
@@ -1426,12 +1426,12 @@ describe('the monthly run: the gate sweeps when the sweep is due, and otherwise 
 		const s = fileClaims(folder);
 		const c = (worktree: string, status: Claim['status'] = 'running'): Claim => ({ worktree, head: 'h', startedAt: 't', status });
 		expect(s.read(DUE)).toBeUndefined();
-		expect(s.take(DUE, c('X:/a'), 0)).toBe(1);
-		expect(s.take(DUE, c('X:/b'), 0)).toBeUndefined();
-		expect(s.read(DUE)).toEqual({ claim: c('X:/a'), generation: 1 });
-		expect(s.take(DUE, c('X:/b'), 1)).toBe(2);
-		s.update(DUE, 1, c('X:/a', 'written'));
-		expect(s.read(DUE)).toEqual({ claim: c('X:/b'), generation: 2 });
+		expect(s.take(DUE, c('a-worktree'), 0)).toBe(1);
+		expect(s.take(DUE, c('b-worktree'), 0)).toBeUndefined();
+		expect(s.read(DUE)).toEqual({ claim: c('a-worktree'), generation: 1 });
+		expect(s.take(DUE, c('b-worktree'), 1)).toBe(2);
+		s.update(DUE, 1, c('a-worktree', 'written'));
+		expect(s.read(DUE)).toEqual({ claim: c('b-worktree'), generation: 2 });
 		expect(readdirSync(folder).sort()).toEqual([`sonar-sweep-${DUE}.1.json`, `sonar-sweep-${DUE}.2.json`]);
 		expect([s.file(DUE, 2), s.report(DUE, 2)]).toEqual([join(folder, `sonar-sweep-${DUE}.2.json`), join(folder, `sonar-sweep-${DUE}.2.report.json`)]);
 	});
@@ -1709,7 +1709,7 @@ describe("S4's second review: the monthly step (F-23, F-25, F-26)", () => {
 	const NOW = Date.parse('2026-12-18T12:00:00Z');
 	const DUE = '2026-12-18';
 	const WROTE: SweepReport = { outcome: 'written', mode: 'write', record: `${RECORDS_DIR}/sweep-${DUE}`, newFindings: 0, reasons: [] };
-	const claim = (more: Partial<Claim> = {}): Claim => ({ worktree: 'X:/b', head: 'b'.repeat(40), startedAt: '2026-12-18T10:00:00.000Z', status: 'refused', reason: 'another rule set', ...more });
+	const claim = (more: Partial<Claim> = {}): Claim => ({ worktree: 'b-worktree', head: 'b'.repeat(40), startedAt: '2026-12-18T10:00:00.000Z', status: 'refused', reason: 'another rule set', ...more });
 
 	function memoryClaims(initial?: Claim): ClaimStore & { claims: Map<number, Claim> } {
 		const claims = new Map<number, Claim>(initial === undefined ? [] : [[1, initial]]);
@@ -1743,7 +1743,7 @@ describe("S4's second review: the monthly step (F-23, F-25, F-26)", () => {
 			today: DUE,
 			now: NOW,
 			floorLane: false,
-			worktree: 'X:/a',
+			worktree: 'a-worktree',
 			readBaseline: () => baselineSwept(),
 			operation: () => undefined,
 			uncommitted: () => [],
@@ -1897,7 +1897,7 @@ describe("S4's third review: the monthly step (F-43, F-44, F-45)", () => {
 	const X = 'x'.repeat(40);
 	const Z = 'z'.repeat(40);
 	const FILE = 'scripts/new-syntax.ts';
-	const claim = (more: Partial<Claim> = {}): Claim => ({ worktree: 'X:/b', head: 'b'.repeat(40), startedAt: '2026-12-18T10:00:00.000Z', status: 'refused', reason: 'another rule set', ...more });
+	const claim = (more: Partial<Claim> = {}): Claim => ({ worktree: 'b-worktree', head: 'b'.repeat(40), startedAt: '2026-12-18T10:00:00.000Z', status: 'refused', reason: 'another rule set', ...more });
 	const WROTE: SweepReport = { outcome: 'written', mode: 'write', record: `${RECORDS_DIR}/sweep-${DUE}`, newFindings: 0, reasons: [] };
 
 	function memoryClaims(...initial: Claim[]): ClaimStore & { claims: Map<number, Claim> } {
@@ -1929,7 +1929,7 @@ describe("S4's third review: the monthly step (F-43, F-44, F-45)", () => {
 			today: DUE,
 			now: NOW,
 			floorLane: false,
-			worktree: 'X:/a',
+			worktree: 'a-worktree',
 			readBaseline: () => baselineSwept(),
 			operation: () => undefined,
 			uncommitted: () => [],
@@ -1956,7 +1956,7 @@ describe("S4's third review: the monthly step (F-43, F-44, F-45)", () => {
 
 	it("PREDICTED RED (F-43, R3M-1) — every claim of the due date is read: a refused commit stays held, and its refusal printed first, after another commit's claim", () => {
 		const store = memoryClaims(claim({ head: X, reason: `unexpected: ${FILE}: the analyzer could not parse it`, cause: { files: { [FILE]: 'f'.repeat(40) } } }));
-		store.claims.set(2, claim({ worktree: 'X:/y', head: 'y'.repeat(40), status: 'failed', reason: 'it crashed: the runner exited 2' }));
+		store.claims.set(2, claim({ worktree: 'y-worktree', head: 'y'.repeat(40), status: 'failed', reason: 'it crashed: the runner exited 2' }));
 		const gate = deps(X, store);
 		runDue(gate);
 		expect(gate.order, 'not swept again for the same answer').toEqual([]);
