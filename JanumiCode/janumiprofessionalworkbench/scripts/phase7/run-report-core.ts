@@ -1186,7 +1186,9 @@ export interface HistorianAskRow {
 /**
  * ⭐⭐ L17c-2 — row 33 — A ROUND THE STAGE RECORDS NAME THAT HOLDS AN ASK: its unit (its slug, or null, as the report's other rows name a unit — by its
  * opening verdict's subject), the round (its opening verdict's id), its asks in the log's order, and the rule's reading of them (`historianAsksCase`):
- * concluded; the Historian asked once more; or the sponsor decides, and why. ⛔ Never that the run paused (ruling 5): the pause is L17c-3's.
+ * concluded; the Historian asked once more; or the sponsor decides, and why. ⛔ Never that the run paused (ruling 5): ~~the pause is L17c-3's~~ ⭐ the
+ * pause is read at the run's end: L17c-3's paused line and `paused`, for a run that ended paused-for-person alone (`pausedOf`; the lead's §8.71
+ * ruling 56).
  */
 export interface HistorianAsksOfRound {
 	readonly unit: string | null;
@@ -1211,6 +1213,13 @@ export interface RunReport {
 		 * OFF, each unit with the page's reason as the lane recorded it (`withheldOf`); null for a run that ended otherwise.
 		 */
 		readonly withheld: readonly WithheldUnit[] | null;
+		/**
+		 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81's "A person's step and a pause"; the lead's §8.71 ruling 56, as
+		 * §8.76 ruling 60 and §8.77 ruling 66 amend it) — WHAT A RUN THAT ENDED `paused-for-person` PAUSED FOR (`pausedOf`): at the sponsor's case, the unit named and that
+		 * the sponsor decides, the page's statement left in the lane's record; otherwise the end's detail, whole, in the lane's own words. ⚠ LEFT OUT,
+		 * never null, for any other end, so the report of a run that did not pause is the one it was before, byte for byte.
+		 */
+		readonly paused?: string;
 		/** ⭐ Package M (D6) — the order the lane pressed in, as its record says it; null for a record made before package M. */
 		readonly pressOrder: readonly string[] | null;
 		readonly archiveRead: string;
@@ -1505,6 +1514,32 @@ export function withheldOf(run: unknown): readonly WithheldUnit[] | null {
 	});
 }
 
+/** ⭐⭐ L17c-3 (the lead's §8.76 ruling 60) — what the paused line says after the unit's title at the sponsor's case: that the sponsor decides. */
+const SPONSOR_DECIDES_PAUSE = 'the sponsor decides; the page’s statement is in the lane’s record (lane/run.json), not quoted here';
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81's "A person's step and a pause"; the lead's §8.71 ruling 56, as §8.76 ruling
+ * 60 and §8.77 ruling 66 amend it) — WHAT A RUN THAT ENDED `paused-for-person` PAUSED FOR, read from its own record, never from the detail's words:
+ *   · THE SPONSOR'S CASE — a unit of the lane's record that holds the page's statement that the sponsor decides (`sponsorDecides`, a string) at any round
+ *     of its sign-off (`signOffRounds`): its title, then that the sponsor decides. ⛔ Never the statement, nor the detail that holds it: the statement may
+ *     quote the Historian's reason, and nothing here quotes content (this file's header; ruling 60, as package L17c-2's ruling 18 keeps the reason out).
+ *     At most one unit holds one: the lane's record is built fresh at each run, and the lane ends at its first such case;
+ *   · otherwise the end's detail, whole, which is then the lane's own words: the person's step (ruling 54), or the way back that is the person's choice
+ *     with no single candidate of the workhorse's type.
+ * Undefined for a run that ended otherwise, so the field and its line are left out (`buildRunReport`, `headerLines`). ⚠ Stated limits: a later change
+ * that carries a unit's record from one run into the next must revisit this reading (ruling 66); and the cause of the third sponsor's case, the step-back
+ * not recorded, is read by no section of the report (ruling 60).
+ */
+function pausedOf(run: unknown): string | undefined {
+	const end = rec(rec(run).end);
+	if (str(end.reason) !== 'paused-for-person') return undefined;
+	const units = rec(run).units;
+	const decides = (Array.isArray(units) ? units : [])
+		.map(rec)
+		.find((u) => signOffRounds(rec(u.signOff)).some((round) => typeof round.sponsorDecides === 'string'));
+	return decides === undefined ? str(end.detail) : `${str(decides.title) || str(decides.slug)}: ${SPONSOR_DECIDES_PAUSE}`;
+}
+
 /**
  * ⭐ E12's polish (fix2's F8) — ONE READ OF THE LIMIT THE LANE RECORDED BEFORE A PAID ACT (D8; `E12F` F2): prior + recorded +
  * reserve + ~~the act's own worst case~~ ⭐ what the act counts (`ahead`, 0 where it counted none; `REG-D-114` (14), as
@@ -1580,6 +1615,19 @@ function signOffOutlasted(signOff: Record<string, unknown>): LaneUnit['signOffOu
 		if (ms !== null) return { act, ms };
 	}
 	return signOff.afterRerun === null || signOff.afterRerun === undefined ? null : signOffOutlasted(rec(signOff.afterRerun));
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — the lead's §8.77 ruling 66 — THE ROUNDS OF A UNIT'S SIGN-OFF, in their order, as the lane keeps them: the first
+ * round's record, then the round after each re-run of the unit's rejected work (D71), each kept inside the round's before it (`afterRerun`, one deeper for
+ * each further round; `phase7-operator.ts`, `SignOffRound.wrap`). ⭑ ONE WALK, recursing as `signOffOutlasted` does, for every reader of a sign-off's
+ * rounds: `pausedOf` reads every round by it, and `limitChecksOf` can (package L17c-5's row 30).
+ */
+function signOffRounds(signOff: Record<string, unknown>): Record<string, unknown>[] {
+	return [
+		signOff,
+		...(signOff.afterRerun === null || signOff.afterRerun === undefined ? [] : signOffRounds(rec(signOff.afterRerun)))
+	];
 }
 
 /**
@@ -5111,6 +5159,8 @@ export function buildRunReport(
 	const findings = findingsByType(lane);
 	// ⭐⭐ L17c-2 (row 33; the lead's §8.3 ruling 5, §8.4 ruling 15) — each round's asks of the Historian, read with the rule's reader.
 	const historianAsks = historianAsksOfRun(ix, units);
+	// ⭐⭐ L17c-3 (row 13's end reading; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it) — what a run that ended `paused-for-person` paused for.
+	const paused = pausedOf(lane.run);
 	const report: RunReport = {
 		tool: 'phase7/run-report',
 		reportVersion: 1,
@@ -5121,6 +5171,8 @@ export function buildRunReport(
 			startedAt,
 			endReason,
 			withheld: withheldOf(lane.run),
+			// ⭐⭐ L17c-3 (ruling 56) — left out, never null, for any end but `paused-for-person`, so the golden reports are byte for byte.
+			...(paused === undefined ? {} : { paused }),
 			pressOrder: pressOrderOf(lane.run),
 			archiveRead: lane.archiveRead,
 			archivesPresent: lane.archives.map((a) => a.name),
@@ -5203,6 +5255,9 @@ function headerLines(r: RunReport): string[] {
 		'',
 		`- **Basis:** ${r.basis}.`,
 		`- **Run:** ${r.run.mode ?? 'mode unrecorded'}${started}; ended: ${r.run.endReason ?? 'unrecorded'}.`,
+		// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it) — and,
+		// a run that ended `paused-for-person`, what it paused for (`pausedOf`), no period added; no line for any other end.
+		...(r.run.paused === undefined ? [] : [`- **Paused for the person:** ${r.run.paused}`]),
 		// ⭐ Package O (D24) — and, a run that ended `withheld`, each unit it never pressed or never signed off, in the lane's words.
 		...(r.run.withheld === null
 			? []

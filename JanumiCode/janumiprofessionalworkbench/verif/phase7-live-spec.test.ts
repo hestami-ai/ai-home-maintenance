@@ -1963,6 +1963,13 @@ interface Script {
 	 */
 	readonly typeNames?: Readonly<Record<string, string>>;
 	/**
+	 * ⭐⭐ L17c-3 (design D79; the lead's §8.71 rulings 53 and 54) — each unit's TYPE's declared discharge, by slug (`workDischarge`: `MODEL`, `HUMAN`), and
+	 * §3.2's tree as instantiation records it: given, the store holds a type per unit, as `typeNames` has it (named as said there, else as the unit is
+	 * titled), each declaring the discharge said here and none where none is said, and each of the four phases names the root as its parent
+	 * (`parentWorkUnitId`); absent, the store holds no parent, and a type only where `typeNames` names the types, as before.
+	 */
+	readonly discharges?: Readonly<Record<string, string>>;
+	/**
 	 * ⭐⭐ L17b2 (§18; ruling 16) — the Historian's time bound as the server was handed it (`JPWB_HISTORIAN_CALL_MS`), on the boot's overlay: absent, the
 	 * overlay holds none, as before.
 	 */
@@ -2069,7 +2076,10 @@ function laneOf(script: Script) {
 						executionState: s?.executionState ?? 'NOT_STARTED',
 						assuranceState: s?.assuranceState ?? 'UNASSESSED',
 						// ⭐ L17b2 — and its type, where the script names the types (`Script.typeNames`).
-						...(script.typeNames === undefined ? {} : { pwuTypeId: `pwut_${u.slug}` })
+						// ⭐ L17c-3 — ~~`...(script.typeNames === undefined ? {} : { pwuTypeId: `pwut_${u.slug}` })`~~: or their discharges (`Script.discharges`);
+						// and, where it gives those, a phase's parent, the root, as instantiation records §3.2's tree.
+						...(script.typeNames === undefined && script.discharges === undefined ? {} : { pwuTypeId: `pwut_${u.slug}` }),
+						...(script.discharges === undefined || u.slug === 'root' ? {} : { parentWorkUnitId: idOf('root') })
 					}
 				};
 			}),
@@ -2109,9 +2119,23 @@ function laneOf(script: Script) {
 			// ⭐ D16 — each named unit's stopped attempt: its work product, its command evidence, and their floors, refused.
 			...refusedStore(script.refusedReviews ?? {}),
 			// ⭐ L17b2 — each unit's type, named as the script says, else as the unit is titled; none where the script names no type.
-			...(script.typeNames === undefined
-				? {}
-				: { pwuTypes: PHASE7_ARCHIVE_UNITS.map((u) => ({ id: `pwut_${u.slug}`, state: { name: script.typeNames?.[u.slug] ?? u.title } })) })
+			// ⭐ L17c-3 — ~~`...(script.typeNames === undefined`~~ ~~`: { pwuTypes: PHASE7_ARCHIVE_UNITS.map((u) => ({ id: `pwut_${u.slug}`, state: { name:
+			// script.typeNames?.[u.slug] ?? u.title } })) })`~~: or where it gives the types' discharges (`Script.discharges`), each type declaring the one
+			// said, none where none is.
+			// ⭐ L17c-3, amendment a (the lead's answer to round 1's question 1) — ~~`? {}`~~ ~~none where the script names no type~~: where it names none,
+			// the store holds no type, and the snapshot holds the list empty (`pwuTypes: []`), as the real one always holds it (`EngineSnapshot.pwuTypes`,
+			// `apps/rph-demo/e2e/support/harness.ts` 49; `/test-api/introspect`), so the lane reads the snapshot as its type says.
+			...(script.typeNames === undefined && script.discharges === undefined
+				? { pwuTypes: [] }
+				: {
+						pwuTypes: PHASE7_ARCHIVE_UNITS.map((u) => ({
+							id: `pwut_${u.slug}`,
+							state: {
+								name: script.typeNames?.[u.slug] ?? u.title,
+								...(script.discharges?.[u.slug] === undefined ? {} : { workDischarge: script.discharges[u.slug] })
+							}
+						}))
+					})
 		}) as unknown as EngineSnapshot;
 	/** ⭐⭐ Package L16 — D71 — how many times each unit's work was re-run after its declared reviews rejected it. */
 	const rejectedRounds = new Map<string, number>();
@@ -2529,6 +2553,31 @@ describe('⭐⭐ THE RUN, IN ITS ORDER — `runTheLane` on hands made here (D1, 
 		).toEqual(['the dry run did not show the root withheld for the units it waits for (D7): nothing recorded']);
 	});
 
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 35 (design D79, D82; the lead's §8.71 ruling 55) — THE VERDICT OF A PAUSE, test first: a paid run that ended
+	// `paused-for-person` ended as the run plan allows (D82's P7-3: the pause is an allowed ending), so the spec's verdict on its own machinery holds nothing;
+	// a dry run is held to `dry-run-stop` as today — it presses nothing (D1), so it cannot reach a pause. The records are a run's own, their end restated,
+	// as the dry verdict's tests above restate theirs. At HEAD `laneVerdict` wants `complete` of every paid run (`phase7-operator.ts` 3852 at `697e784a`).
+	/** The end's detail of a run paused before a person's step (the lead's §8.71 ruling 54). */
+	const PAUSED_BEFORE_DESIGN = 'Design: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)';
+
+	it('⛔ RED FIRST — PAID: a run that ended paused for the person ended as the run plan allows, so its verdict holds nothing (D79, D82)', async () => {
+		const ran = await laneOf({
+			paid: true,
+			presses: ALL_COMPLETE,
+			signOffs: { root: GREEN, requirements: GREEN, design: GREEN, implementation: GREEN, 'end-to-end': GREEN }
+		}).run();
+		const paused: RunRecord = { ...ran, end: { reason: 'paused-for-person', at: ran.end!.at, detail: PAUSED_BEFORE_DESIGN } };
+		expect(laneVerdict(paused), 'the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)').toEqual([]);
+	});
+
+	it('⭑ CONTROL — DRY: a run that ended paused for the person is held to dry-run-stop as today, its verdict’s one line naming the end and its detail', async () => {
+		const green = await laneOf({ paid: false, presses: ALL_COMPLETE }).run();
+		const paused: RunRecord = { ...green, end: { reason: 'paused-for-person', at: green.end!.at, detail: PAUSED_BEFORE_DESIGN } };
+		expect(laneVerdict(paused), 'a dry run that ended paused was not held to dry-run-stop as today').toEqual([
+			`the run ended 'paused-for-person', not 'dry-run-stop': ${PAUSED_BEFORE_DESIGN}`
+		]);
+	});
+
 	// ⛔ MOVED 2026-10-25 (`JAN-EXEC` Phase 7, package M; `REG-D-135` (2); design D6, D7, which name it) — ~~"⭐ PAID: each phase in
 	// order, the limit read before each; a phase that stops is left as found and the later ones run with an unassured
 	// upstream; the sign-off takes each completed phase and the root LAST"~~. Its struck expectations: the presses root,
@@ -2736,6 +2785,81 @@ describe('⭐⭐ THE RUN, IN ITS ORDER — `runTheLane` on hands made here (D1, 
 			'06-final'
 		]);
 		expect([record.end?.reason, laneVerdict(record)]).toEqual(['complete', []]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — rows 9 and 35 (design D79, D82; `REG-D-166` (6), (7); `REG-F-644`; the lead's §8.71 rulings 53, 54 and 55;
+	// N3 (c)) — THE STOP BEFORE A PERSON'S STEP, test first: before each press, a unit whose type declares the work HUMAN and which has no current child is
+	// not pressed (D79, "The lane"). The store holds §3.2's tree with its types declared (`Script.discharges`): the root a HUMAN composite over the four
+	// phases, and Design a HUMAN leaf — a type half A's PWA never declares, which only a PWA half B's agent authors can hold, as Baseline Acceptance
+	// (`REG-F-644`). Requirements, a MODEL leaf before it in the tree's order, is pressed and signed off as today, its record that of the same store with
+	// Design's type declaring MODEL, as §3.2's does. Then the run pauses at Design, neither pressed nor its limit read, and nothing past it is pressed,
+	// though the page offers Implementation and End-to-end too (ruling 54). The end is set as the loop's other ends are, so the final archive is taken (`phase7-operator.ts` 3802
+	// to 3810), and the paid verdict reads the pause as an ending the run plan allows (ruling 55). At HEAD the main loop's `next` checks no type
+	// (`phase7-operator.ts` 3688 to 3690 at `697e784a`), so Design is pressed, and every unit after it.
+	it('⛔ RED FIRST — PAID: a leaf whose type declares the work HUMAN is a person’s step, never pressed by the lane: the MODEL leaf before it in the tree’s order pressed and signed off as today; then the run pauses there, the person’s step neither pressed nor its limit read, nothing past it pressed; it ends paused for the person, the step named, its final archive taken, and its paid verdict none (D79)', async () => {
+		const run = (designDischarge: string) =>
+			laneOf({
+				paid: true,
+				presses: ALL_COMPLETE,
+				signOffs: { root: GREEN, requirements: GREEN, design: GREEN, implementation: GREEN, 'end-to-end': GREEN },
+				discharges: { root: 'HUMAN', requirements: 'MODEL', design: designDischarge, implementation: 'MODEL', 'end-to-end': 'MODEL' }
+			});
+		const l = run('HUMAN');
+		const record = await l.run();
+		// The same store, Design's type declaring the work MODEL, as §3.2's does: a run with no person's step, which presses what the lane presses today.
+		const today = await run('MODEL').run();
+
+		expect([l.only('beginExecute'), record.order?.pressed], 'the person’s step was pressed, or a unit past it').toEqual([
+			['beginExecute requirements'],
+			['requirements']
+		]);
+		expect(record.units[1], 'the MODEL leaf before the person’s step was not pressed and signed off as today').toEqual(today.units[1]);
+		const design = record.units[2]!;
+		expect([design.beginExecute, design.limitCheck, design.signOff], 'the person’s step was pressed, its limit read, or its sign-off attempted').toEqual([
+			null,
+			null,
+			null
+		]);
+		// ⭐ L17c-3, amendment a (the lead's answer to round 1's question 3) — ruling 54's "on the snapshot `pressCheck` already reads (no further read of the
+		// store)", on the hands' log: Requirements' sign-off ends with the read of its Mark Satisfied's answer (`actOf`), and the final archive begins with
+		// its screenshot. Between the two the lane makes exactly one read of the store, `pressCheck`'s before Design, and no press.
+		const acts = ['beginExecute', 'recordAssurance', 'markSatisfied', 'rerunDeclared', 'recover', 'runAssuranceStage', 'rerunHistorian', 'sendWorkBack', 'rerunRejectedWork'];
+		const signedOff = l.calls.indexOf('markSatisfied requirements');
+		const between = l.calls.slice(signedOff + 2, l.calls.indexOf('screenshot 06-final'));
+		expect(
+			{ signOffRead: l.calls[signedOff + 1], reads: between.filter((c) => c === 'read').length, presses: between.filter((c) => acts.includes(c.split(' ')[0]!)) },
+			'between Requirements’ sign-off and the final archive the lane read the store more than once, or pressed (ruling 54)'
+		).toEqual({ signOffRead: 'read', reads: 1, presses: [] });
+		expect([record.end?.reason, record.end?.detail, l.written().end?.reason], 'the run did not end paused for the person, the step named').toEqual([
+			'paused-for-person',
+			`${titleOf('design')}: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)`,
+			'paused-for-person'
+		]);
+		expect(l.archives.map((a) => a.name), 'the final archive was not taken, or a unit past the stop was archived').toEqual(['02-requirements', '06-final']);
+		expect(laneVerdict(record), 'the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)').toEqual([]);
+	});
+
+	// ⭑ CONTROL (L17c-3; the lead's §8.71 ruling 54: "The root (§3.2's, a HUMAN composite with current children) is pressed as today") — 2759's run on a
+	// store whose types are declared (`Script.discharges`): 2759's own store holds no type, so no unit there can be read as a person's step. Here the
+	// root's type declares HUMAN and each phase's MODEL, the four phases its current children: the root is no person's step, and is offered last and
+	// pressed, the run complete, as today. Green at HEAD, which checks no type; it stays green only where the stop reads a composite's children.
+	it('⭑ CONTROL — PAID: §3.2’s tree with its types declared, each phase’s MODEL and the root’s HUMAN: the root, a HUMAN composite whose four phases are its current children, is no person’s step — offered last and pressed, then signed off, the run complete, as today (D79)', async () => {
+		const l = laneOf({
+			paid: true,
+			presses: ALL_COMPLETE,
+			signOffs: { root: GREEN, requirements: GREEN, design: GREEN, implementation: GREEN, 'end-to-end': GREEN },
+			discharges: { root: 'HUMAN', requirements: 'MODEL', design: 'MODEL', implementation: 'MODEL', 'end-to-end': 'MODEL' }
+		});
+		const record = await l.run();
+		const last = ['requirements', 'design', 'implementation', 'end-to-end', 'root'];
+		expect(l.only('beginExecute'), 'the root, a HUMAN composite with current children, was not pressed last, or a phase was not pressed').toEqual(
+			last.map((u) => `beginExecute ${u}`)
+		);
+		expect(record.order?.pressed).toEqual(last);
+		expect(l.only('beginExecute', 'markSatisfied'), 'a unit, the root among them, was not signed off right after it ran').toEqual(
+			last.flatMap((u) => [`beginExecute ${u}`, `markSatisfied ${u}`])
+		);
+		expect([record.end?.reason, laneVerdict(record)], 'the run did not complete').toEqual(['complete', []]);
 	});
 
 	// ── ⭐⭐ `JAN-EXEC` P7-6R R-1f — THE RUN PLAN'S RULE, ACTED AS THE OPERATOR (`REG-D-105` (4)), REHEARSED WITH NO MODEL ───────
@@ -4487,10 +4611,11 @@ describe('⭐⭐ L16 (D71) — the rule’s re-run of the work a unit’s declar
 // THE LOOP AFTER A DECLARED REJECTION, AS THE LANE PRESSES IT ────────────────────────────────────────────────────────────────────────────────────
 //
 // ⭑ After a Record Assurance answered with a refusal and no declared re-run offered: the round's assurance stage, its two reviewer calls counted first;
-// then the page read afresh — the sponsor deciding ends the run `withheld`, the case named in the page's words, nothing more pressed; the Historian
-// asked again where offered, its one call counted first, and the page read again; D71's re-run where it alone is offered; the send-back to the one
-// candidate offered; and, the way back the person's choice, the candidate whose TYPE is the workhorse's, read from the store — none or several: nothing
-// pressed, the run ends `withheld`, why named. No count bounds the rounds; the spend limit is the one hard stop. ⭐ (L17c-2b, design D106) A press of the
+// then the page read afresh — the sponsor deciding ends the run ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3, design D79), the case named in the
+// page's words, nothing more pressed; the Historian asked again where offered, its one call counted first, and the page read again; D71's re-run where
+// it alone is offered; the send-back to the one candidate offered; and, the way back the person's choice, the candidate whose TYPE is the workhorse's,
+// read from the store — none or several: nothing pressed, the run ends ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3, D79), why named. No count
+// bounds the rounds; the spend limit is the one hard stop. ⭐ (L17c-2b, design D106) A press of the
 // stage or of the re-ask whose Historian ask the round's rule cannot count once is answered as refused, and ends the round as any refused loop press
 // does (the test of a refused loop press, below). A run with no rejection presses what it presses today.
 /** ⭐ L17b2 — what a page says where the Historian recommends the sponsor's decision, and where it did not conclude twice (the page's words are Stage 2's; the lane carries them). */
@@ -4502,7 +4627,7 @@ const allPresses = (l: ReturnType<typeof laneOf>): string[] =>
 /** ⭐ L17b2 — a unit's title, by its slug, as the run record names it. */
 const titleOf = (slug: string): string => PHASE7_ARCHIVE_UNITS.find((u) => u.slug === slug)!.title;
 
-describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after a declared rejection: the stage, the Historian asked again, the way back the page offers and the workhorse by type, with no count; the two pausing cases end the run withheld', () => {
+describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after a declared rejection: the stage, the Historian asked again, the way back the page offers and the workhorse by type, with no count; the two pausing cases end the run ~~withheld~~ ⭐ paused for the person (⭐ L17c-3, D79)', () => {
 	it('⛔ RED FIRST — what the stage’s and the re-ask’s counts say: the writer’s and the Historian’s calls counted; the Hypothesizer’s and the Unsticking Agent’s Pi turns named, executor turns the limit does not count (ruling 20, as §16 restates it)', () => {
 		const counted = COUNTED_AHEAD as Readonly<Record<string, unknown>>;
 		const stage = String(counted.assuranceStage);
@@ -4546,7 +4671,7 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 		).toEqual([SATISFIED, true, true]);
 	});
 
-	it('⛔ RED FIRST — the Historian recommending the sponsor’s decision: the page offers no way back and says the sponsor decides; the lane presses nothing more and ends the run withheld, the case named in the page’s words (ruling 14)', async () => {
+	it('⛔ RED FIRST — the Historian recommending the sponsor’s decision: the page offers no way back and says the sponsor decides; the lane presses nothing more and ends the run ~~withheld~~ ⭐ paused for the person, the case named in the page’s words, ⭐ its paid verdict none (ruling 14; ⭐ D79)', async () => {
 		const l = laneOf({
 			paid: true,
 			presses: ALL_COMPLETE,
@@ -4557,13 +4682,15 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 		const presses = allPresses(l);
 		expect([presses.at(-1), loopPresses(l)], 'the lane pressed something after the stage, or no stage').toEqual(['runAssuranceStage design', ['runAssuranceStage design']]);
 		expect(record.units[2]!.signOff?.sponsorDecides, 'the page’s statement that the sponsor decides was not recorded').toBe(SAID_STUCK);
-		expect([record.end?.reason, record.end?.detail ?? ''], 'the run did not end withheld, the case named in the page’s words').toEqual([
-			'withheld',
+		// ⭐ RESTATED (L17c-3; D79; C1 (a), N4 (a)): ~~expect([record.end?.reason, record.end?.detail ?? ''], 'the run did not end withheld, the case named in the page’s words').toEqual(['withheld', expect.stringContaining(`${titleOf('design')}: ${SAID_STUCK}`)]);~~
+		expect([record.end?.reason, record.end?.detail ?? ''], 'the run did not end paused for the person, the case named in the page’s words').toEqual([
+			'paused-for-person',
 			expect.stringContaining(`${titleOf('design')}: ${SAID_STUCK}`)
 		]);
+		expect(laneVerdict(record), 'the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)').toEqual([]);
 	});
 
-	it('⛔ RED FIRST — the Historian not concluded twice: asked again once, then the page says the sponsor decides; the lane presses nothing more and ends the run withheld, the case named in the page’s words (ruling 14)', async () => {
+	it('⛔ RED FIRST — the Historian not concluded twice: asked again once, then the page says the sponsor decides; the lane presses nothing more and ends the run ~~withheld~~ ⭐ paused for the person, the case named in the page’s words, ⭐ its paid verdict none (ruling 14; ⭐ D79)', async () => {
 		const l = laneOf({
 			paid: true,
 			presses: ALL_COMPLETE,
@@ -4584,10 +4711,40 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 			'rerunHistorian design',
 			['runAssuranceStage design', 'rerunHistorian design']
 		]);
-		expect([record.end?.reason, record.end?.detail ?? ''], 'the run did not end withheld, the case named in the page’s words').toEqual([
-			'withheld',
+		// ⭐ RESTATED (L17c-3; D79; C1 (a), N4 (a)): ~~expect([record.end?.reason, record.end?.detail ?? ''], 'the run did not end withheld, the case named in the page’s words').toEqual(['withheld', expect.stringContaining(`${titleOf('design')}: ${SAID_TWICE}`)]);~~
+		expect([record.end?.reason, record.end?.detail ?? ''], 'the run did not end paused for the person, the case named in the page’s words').toEqual([
+			'paused-for-person',
 			expect.stringContaining(`${titleOf('design')}: ${SAID_TWICE}`)
 		]);
+		expect(laneVerdict(record), 'the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)').toEqual([]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 and D73 amended (C1 (a); the lead's §8.71 rulings 52 and 57) — THE THIRD SPONSOR'S CASE, test
+	// first: the step-back the round's recurrence brings has no record in this round, and the page says the sponsor decides in its own words
+	// (`sponsorDecidesStatement`, its `STEP_BACK_NOT_RECORDED` case, as the page shows it, `sponsor-decides`; package L17c-2's row 3). The lane's one site
+	// reads the page's statement for all three cases (`paused`, called at `phase7-operator.ts` 3534), and no test held this one through the lane. At HEAD
+	// `paused` ends the run `withheld` (3404 at `697e784a`).
+	it('⛔ RED FIRST — the step-back not recorded: the page says the sponsor decides, the step-back the round’s recurrence brings having no record; the lane presses nothing more and ends the run paused for the person, the page’s statement whole in its detail, and its paid verdict none (D79)', async () => {
+		const said = sponsorDecidesStatement({ reading: { historianAsks: [] } as never, choice: { kind: 'SPONSOR_DECIDES', because: 'STEP_BACK_NOT_RECORDED' } });
+		const l = laneOf({
+			paid: true,
+			presses: ALL_COMPLETE,
+			signOffs: { root: GREEN, design: { ra: answered('failure'), raAfter: REJECTED, calls: 12, loop: { stage: STAGED, offers: [{ sponsorDecides: said }] } } }
+		});
+		const record = await l.run();
+
+		expect(
+			[said.includes('the step-back it brings has no record in this round'), said.includes('the sponsor decides')],
+			'arrangement: the page’s statement does not name the missing step-back and say the sponsor decides'
+		).toEqual([true, true]);
+		const presses = allPresses(l);
+		expect([presses.at(-1), loopPresses(l)], 'the lane pressed something after the stage, or no stage').toEqual(['runAssuranceStage design', ['runAssuranceStage design']]);
+		expect(record.units[2]!.signOff?.sponsorDecides, 'the page’s statement that the sponsor decides was not recorded').toBe(said);
+		expect([record.end?.reason, record.end?.detail], 'the run did not end paused for the person, the page’s statement whole in its detail').toEqual([
+			'paused-for-person',
+			`${titleOf('design')}: ${said}`
+		]);
+		expect(laneVerdict(record), 'the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)').toEqual([]);
 	});
 
 	it('⛔ RED FIRST — the page offering the send-back to one earlier unit alone (the diagnosis named it): the work sent back there, whatever its type, the act kept', async () => {
@@ -4620,7 +4777,7 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 		]);
 	});
 
-	it('⛔ RED FIRST — the way back the person’s choice: the work sent back to the candidate whose TYPE is the workhorse’s, Source Construction, read from the store, never a title; none of that type, or more than one: nothing pressed, the run ends withheld, why named (ruling 15)', async () => {
+	it('⛔ RED FIRST — the way back the person’s choice: the work sent back to the candidate whose TYPE is the workhorse’s, Source Construction, read from the store, never a title; none of that type, or more than one: nothing pressed, the run ends ~~withheld~~ ⭐ paused for the person, why named, ⭐ its paid verdict none (ruling 15; ⭐ D79)', async () => {
 		expect(PHASE7_WORKHORSE_TYPE, 'the workhorse is not the type the sponsor named').toBe('Source Construction');
 		/** The person's choice: D71's re-run beside two candidates — the first TITLED as the workhorse's type, never of it unless the store says so. */
 		const choice = (typeNames: Readonly<Record<string, string>>) =>
@@ -4669,14 +4826,16 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 				['runAssuranceStage design']
 			]);
 			const detail = record.end?.detail ?? '';
+			// ⭐ RESTATED (L17c-3; D79; C1 (a), N4 (a)): ~~expect.soft([record.end?.reason, detail.includes(`${titleOf('design')}: the way back is the person`), detail.includes(why)], `${why}: the run did not end withheld, why named`).toEqual(['withheld', true, true]);~~
 			expect.soft(
 				[record.end?.reason, detail.includes(`${titleOf('design')}: the way back is the person`), detail.includes(why)],
-				`${why}: the run did not end withheld, why named`
+				`${why}: the run did not end paused for the person, why named`
 			).toEqual([
-				'withheld',
+				'paused-for-person',
 				true,
 				true
 			]);
+			expect.soft(laneVerdict(record), `${why}: the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)`).toEqual([]);
 		}
 	});
 
@@ -4773,7 +4932,7 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 	const REQUIREMENTS = { id: 'pwu_requirements', title: titleOf('requirements') } as const;
 	const IMPLEMENTATION = { id: 'pwu_implementation', title: titleOf('implementation') } as const;
 
-	it('⛔ RED FIRST — the way back the person’s choice, the rejected unit itself the one unit of the workhorse’s type: where the page offers its re-run, its own work re-run in place, never sent back; ⭑ where the page does not offer it, the unit is no candidate — nothing pressed, the run ends withheld, why named (ruling 15)', async () => {
+	it('⛔ RED FIRST — the way back the person’s choice, the rejected unit itself the one unit of the workhorse’s type: where the page offers its re-run, its own work re-run in place, never sent back; ⭑ where the page does not offer it, the unit is no candidate — nothing pressed, the run ends ~~withheld~~ ⭐ paused for the person, why named, ⭐ its paid verdict none (ruling 15; ⭐ D79)', async () => {
 		const lane = (rerun: boolean) =>
 			rejectedDesign(
 				{ stage: STAGED, offers: [{ ...(rerun ? { rerun: true } : {}), sendBack: [REQUIREMENTS, IMPLEMENTATION] }], sendBack: { outcome: answered('success') } },
@@ -4793,13 +4952,15 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 			['runAssuranceStage design']
 		]);
 		const detail = notOfferedRecord.end?.detail ?? '';
+		// ⭐ RESTATED (L17c-3; D79; C1 (a), N4 (a)): ~~expect.soft([notOfferedRecord.end?.reason, detail.includes(`${titleOf('design')}: the way back is the person`), detail.includes('no candidate of the type Source Construction')], '⭑ its re-run not offered: the run did not end withheld, why named').toEqual(['withheld', true, true]);~~
 		expect.soft(
 			[notOfferedRecord.end?.reason, detail.includes(`${titleOf('design')}: the way back is the person`), detail.includes('no candidate of the type Source Construction')],
-			'⭑ its re-run not offered: the run did not end withheld, why named'
-		).toEqual(['withheld', true, true]);
+			'⭑ its re-run not offered: the run did not end paused for the person, why named'
+		).toEqual(['paused-for-person', true, true]);
+		expect.soft(laneVerdict(notOfferedRecord), '⭑ its re-run not offered: the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)').toEqual([]);
 	});
 
-	it('⛔ RED FIRST — D71’s re-run offered beside exactly one send-back candidate is the person’s choice, by type: the rejected unit the workhorse — its own work re-run in place; the candidate the workhorse — the work sent back to it; neither — nothing pressed, the run ends withheld, why named (ruling 15)', async () => {
+	it('⛔ RED FIRST — D71’s re-run offered beside exactly one send-back candidate is the person’s choice, by type: the rejected unit the workhorse — its own work re-run in place; the candidate the workhorse — the work sent back to it; neither — nothing pressed, the run ends ~~withheld~~ ⭐ paused for the person, why named, ⭐ its paid verdict none (ruling 15; ⭐ D79)', async () => {
 		const lane = (typeNames: Readonly<Record<string, string>>) =>
 			rejectedDesign({ stage: STAGED, offers: [{ rerun: true, sendBack: [REQUIREMENTS] }], sendBack: { outcome: answered('success') } }, typeNames);
 		const own = lane({ design: PHASE7_WORKHORSE_TYPE });
@@ -4820,10 +4981,12 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 			'runAssuranceStage design',
 			['runAssuranceStage design']
 		]);
+		// ⭐ RESTATED (L17c-3; D79; C1 (a), N4 (a)): ~~expect.soft([record.end?.reason, (record.end?.detail ?? '').includes('no candidate of the type Source Construction')], 'neither the workhorse: the run did not end withheld, why named').toEqual(['withheld', true]);~~
 		expect.soft(
 			[record.end?.reason, (record.end?.detail ?? '').includes('no candidate of the type Source Construction')],
-			'neither the workhorse: the run did not end withheld, why named'
-		).toEqual(['withheld', true]);
+			'neither the workhorse: the run did not end paused for the person, why named'
+		).toEqual(['paused-for-person', true]);
+		expect.soft(laneVerdict(record), 'neither the workhorse: the paid verdict read the pause as a failure: it is an ending the run plan allows (D82)').toEqual([]);
 	});
 
 	// ⭐⭐ L17b2, Stage 3b — THE HARNESS'S OWN BOUND, HELD (Part I's title pass met a mutant, `PQ7-M235b`, under which this file never ended: the limit
@@ -4971,7 +5134,8 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 		read.push(await sponsorDecides(quiet.row));
 		expect(read, 'the sponsor’s case was not read whole by the row’s own test id, or was read where the row says nothing').toEqual([stuck, twice, null]);
 		// ⭐ L17b2, after the independent review of the committed code (Codex's L17B2C-A01; the lead's r26a) — and the third case beside the other two: the
-		// step-back a recurrence brings has no record in the round. The lane reads it whole, as it reads them, and so ends the run withheld as for them.
+		// step-back a recurrence brings has no record in the round. The lane reads it whole, as it reads them, and so ends the run ~~withheld~~ ⭐ paused
+		// for the person (L17c-3, D79) as for them.
 		const noStepBack = sponsorDecidesStatement({ reading: { historianAsks: [] } as never, choice: { kind: 'SPONSOR_DECIDES', because: 'STEP_BACK_NOT_RECORDED' } });
 		expect(
 			[noStepBack.includes('the step-back it brings has no record in this round'), noStepBack.includes('the sponsor decides')],
@@ -5271,5 +5435,59 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 			writeOnce: [['beginExecute', "actionFile(lane, unit, 'beginExecute')"]],
 			actionFile: ['beginExecute']
 		});
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3, round 3, step 1b — design D79, "The lane" (`REG-D-166` (6), (7); `REG-F-644`; the lead's §8.71 ruling 54 and
+// §8.88 ruling 81 (1)) — RULING 54'S ORDER WHERE IT BITES: before each press `pressCheck` checks the person's step on the snapshot it reads, "before any limit is
+// read" (`phase7-operator.ts`, the comment above `pressCheck`), so a person's step reached while its phase's limit is refused there is a pause, never the
+// limit's end. The stop test (its `it(` at 2799) reaches its person's step far from the limit, so a check that read the phase's limit first and returned only
+// a refusal (`if (unit !== root) { const c = limitCheck(…); if (!c.allowed) return c; }` above the person's check) passes it, and round 3's step 1 found no
+// test that tells the two apart. Here the refusal is staged through `prior`, as the D16 test stages its own (its `it(` at 3571): the prior lets Requirements,
+// a MODEL leaf, through exactly at the limit, its whole press counted (D16), and its press records one call, so the next phase's check, its whole press
+// counted again, stands one call past the limit. Design is that phase, a HUMAN leaf, as in the stop test's store (`Script.discharges`). The same store with
+// Design's type declaring MODEL ends at the limit before Design, its check refused one call past it: the limit the test stages bites there.
+describe('⭐⭐ L17c-3 (D79; the lead’s §8.71 ruling 54 and §8.88 ruling 81 (1)) — ruling 54’s order where it bites: a person’s step reached while its phase’s limit is refused there', () => {
+	it('⭐ ruling 81 (1), the order of ruling 54: PAID — a person’s step reached while its phase’s limit is refused there is checked first: the run ends paused for the person, the step named, never at the limit; the step neither pressed, nor its limit read, nor its sign-off attempted; its final archive taken — where the same store, the step’s type declaring MODEL, ends at the limit before that step (D79; D8)', async () => {
+		// The prior lets Requirements through exactly at the limit, its whole press counted (D16), and its press records one call: so Design's check, its whole
+		// press counted, stands one call past the limit.
+		const prior = PHASE7_PAID_LIMIT - PHASE7_NEGATIVE_CONTROL_RESERVE - WHOLE_PRESS;
+		const run = (designDischarge: string) =>
+			laneOf({
+				paid: true,
+				prior,
+				presses: { ...ALL_COMPLETE, requirements: { outcome: answered('success'), after: COMPLETED, calls: 1 } },
+				signOffs: { root: GREEN, requirements: GREEN, design: GREEN, implementation: GREEN, 'end-to-end': GREEN },
+				discharges: { root: 'HUMAN', requirements: 'MODEL', design: designDischarge, implementation: 'MODEL', 'end-to-end': 'MODEL' }
+			});
+		// The same store, Design's type declaring the work MODEL: the phase's limit is read at Design and refuses it, so the run ends at the limit before Design.
+		const model = run('MODEL');
+		const atTheLimit = await model.run();
+		expect(
+			[model.only('beginExecute'), atTheLimit.units[2]!.beginExecute, atTheLimit.units[2]!.limitCheck, atTheLimit.end?.reason],
+			'arrangement: the same store, Design’s type declaring MODEL, did not end at the limit before Design, its check refused one call past the limit'
+		).toEqual([
+			['beginExecute requirements'],
+			null,
+			{ prior, recorded: 1, reserve: 4, ahead: WHOLE_PRESS, counted: COUNTED_PRESS, total: PHASE7_PAID_LIMIT + 1, limit: PHASE7_PAID_LIMIT, allowed: false },
+			'paid-limit'
+		]);
+
+		const l = run('HUMAN');
+		const record = await l.run();
+		expect([l.only('beginExecute'), record.order?.pressed], 'the person’s step was pressed, or a unit past it').toEqual([['beginExecute requirements'], ['requirements']]);
+		expect(record.units[1], 'Requirements was not pressed and signed off as in the same store with Design’s type declaring MODEL').toEqual(atTheLimit.units[1]);
+		expect([record.end?.reason, record.end?.detail, l.written().end?.reason], 'the run did not end paused for the person, the step named: the phase’s limit was read before the person’s check').toEqual([
+			'paused-for-person',
+			`${titleOf('design')}: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)`,
+			'paused-for-person'
+		]);
+		expect(
+			record.units.flatMap((u) => [u.limitCheck, u.signOff?.limitCheck ?? null]).filter((c) => c !== null && !c.allowed),
+			'a limit check the run recorded refused its act: the run met the limit'
+		).toEqual([]);
+		const design = record.units[2]!;
+		expect([design.beginExecute, design.limitCheck, design.signOff], 'the person’s step was pressed, its limit read, or its sign-off attempted').toEqual([null, null, null]);
+		expect(l.archives.map((a) => a.name), 'the final archive was not taken, or a unit past the stop was archived').toEqual(['02-requirements', '06-final']);
 	});
 });

@@ -41,9 +41,9 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 513,
+		"files": 514,
 		"byRoot": {
-			"apps": 222,
+			"apps": 223,
 			"packages": 141,
 			"scripts": 119,
 			"verif": 31
@@ -52,11 +52,11 @@
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 492
+			".ts": 493
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
-			"excluded by **/*.test.ts": 584,
+			"excluded by **/*.test.ts": 585,
 			"excluded by **/__tests__/**": 5
 		}
 	},
@@ -224,6 +224,7 @@
 		"apps/rph-demo/src/lib/server/execution/loop-detection.ts",
 		"apps/rph-demo/src/lib/server/execution/loop-rule.ts",
 		"apps/rph-demo/src/lib/server/execution/model.ts",
+		"apps/rph-demo/src/lib/server/execution/person-step.ts",
 		"apps/rph-demo/src/lib/server/execution/process-result-floor.ts",
 		"apps/rph-demo/src/lib/server/execution/producer-session.ts",
 		"apps/rph-demo/src/lib/server/execution/recovery-authority.ts",

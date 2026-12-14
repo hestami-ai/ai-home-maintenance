@@ -145,6 +145,10 @@ import { BLOCK_SAYS, BLOCK_SAYS_ANSWER_UNLISTED } from '../apps/rph-demo/src/lib
 import { HISTORIAN_VALIDATOR_ID } from '@janumipwb/rph-application';
 import { STAGE_PART } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-records.js';
 import { HISTORIAN_POLICY_ID } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
+// ⭐⭐ L17c-3, amendment a (the lead's ruling 60) — the page's statement that the sponsor decides, in the page's own words, as the lane records it.
+import { sponsorDecidesStatement } from '../apps/rph-demo/src/lib/server/execution/loop-rule.js';
+// ⭐⭐ L17c-3, amendment b (the lead's ruling 68) — the run plan's workhorse, by its type's name, as the lane names it in a pause's detail.
+import { PHASE7_WORKHORSE_TYPE } from '../apps/rph-demo/e2e-live-exec/lane-config.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const RUN_REPORT = join(ROOT, 'scripts', 'phase7', 'run-report.ts');
@@ -211,6 +215,17 @@ interface PhaseKnobs {
 	readonly signedOff?: boolean;
 	/** The lane's record of a sign-off attempted on this unit: Record Assurance's envelope. */
 	readonly signOffPressed?: 'success' | 'failure';
+	/**
+	 * ⭐⭐ L17c-3, amendment a (the lead's ruling 60) — with `signOffPressed`, the page's statement that the sponsor decides, as the lane records it on
+	 * the unit's sign-off (`signOff.sponsorDecides`): given, that record holds it; absent, the record is as before, byte for byte.
+	 */
+	readonly sponsorDecides?: string;
+	/**
+	 * ⭐⭐ L17c-3, amendment b (the lead's ruling 66) — with `signOffPressed`, the rounds of the unit's sign-off after the rule's re-run of its rejected work
+	 * (D71), in their order, as the lane keeps them (`laterRounds`): each its Record Assurance's envelope, and the page's statement that the sponsor decides
+	 * where that round showed it. Absent, the record is as before, byte for byte.
+	 */
+	readonly afterRerun?: readonly { readonly signOffPressed: 'success' | 'failure'; readonly sponsorDecides?: string }[];
 	/** Begin & Execute outlasted the lane's allowance (D4): the lane recorded no answer, and the run ended here. */
 	readonly timedOutAfterMs?: number;
 	/** What the executor's tries retained: bytes that do not hash to their record, or nothing at all. */
@@ -251,6 +266,26 @@ const POLICY_CRITERIA = new Map<string, readonly { readonly id: string; readonly
 type Slug = 'requirements' | 'design' | 'implementation' | 'end-to-end';
 const SATISFIED: Floor = ['SATISFIED', 'SATISFIED', 'SATISFIED'];
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+/**
+ * ⭐⭐ L17c-3, amendment b (the lead's ruling 66) — THE ROUNDS OF A SIGN-OFF AFTER THE RULE'S RE-RUN, AS THE LANE KEEPS THEM (`PhaseKnobs.afterRerun`): the
+ * lane keeps each later round's record inside the round's before it (`phase7-operator.ts`: `SignOffRound.wrap`, and `afterRerun` beside the re-run
+ * pressed, `rejectedRerun`). So the round before each holds the re-run, answered with success, and the round itself under `afterRerun`, one deeper for
+ * each further round. None, nothing.
+ */
+function laterRounds(rounds: NonNullable<PhaseKnobs['afterRerun']>): Record<string, unknown> {
+	const [round, ...after] = rounds;
+	if (round === undefined) return {};
+	return {
+		rejectedRerun: { status: 200, envelopeType: 'success' },
+		afterRerun: {
+			offered: true,
+			recordAssurance: { status: 200, envelopeType: round.signOffPressed },
+			markSatisfied: null,
+			...(round.sponsorDecides === undefined ? {} : { sponsorDecides: round.sponsorDecides }),
+			...laterRounds(after)
+		}
+	};
+}
 
 /** A run's rows and the lane's files. By default a complete run: the root and the four phases, each SATISFIED. */
 function aRun(
@@ -465,8 +500,19 @@ function aRun(
 			slug: spec.slug,
 			unitId: id,
 			beginExecute,
+			// ⭐ L17c-3, amendment a — ~~`? { signOff: { offered: true, recordAssurance: { status: 200, envelopeType: k.signOffPressed }, markSatisfied: null } }`~~:
+			// and the page's statement that the sponsor decides, where the knob gives it (`PhaseKnobs.sponsorDecides`). ⭐ Amendment b — and the rounds after
+			// the rule's re-run, where the knob gives them (`PhaseKnobs.afterRerun`, `laterRounds`).
 			...(k.signOffPressed
-				? { signOff: { offered: true, recordAssurance: { status: 200, envelopeType: k.signOffPressed }, markSatisfied: null } }
+				? {
+						signOff: {
+							offered: true,
+							recordAssurance: { status: 200, envelopeType: k.signOffPressed },
+							markSatisfied: null,
+							...(k.sponsorDecides === undefined ? {} : { sponsorDecides: k.sponsorDecides }),
+							...laterRounds(k.afterRerun ?? [])
+						}
+					}
 				: {})
 		});
 		if (!begun) continue;
@@ -5964,7 +6010,8 @@ describe('⭐⭐ L17b2 (D82; ruling 14; §16) — the audit names the loop’s n
 //     `REQUEST_HUMAN_DECISION` or `NOT_CONCLUDED_TWICE`;
 //   · the markdown's section `## The Historian’s asks, by round (D73)`, after the audit of hand acts and before the declared verdicts, only where the field
 //     is: a table of the asks, one row each, then one line per round giving the rule's reading. ⛔ It says the sponsor decides; never that the run paused
-//     (ruling 5): the pause is L17c-3's.
+//     (ruling 5): ~~the pause is L17c-3's~~ ⭐ the pause is read at the run's end: L17c-3's paused line, for a run that ended paused-for-person alone
+//     (the lead's §8.71 ruling 56, as amendment a restates the message below).
 describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 and 5) — the report reads each round’s asks of the Historian with the rule’s reader', () => {
 	const DESIGN_POLICY = PHASE7_UNITS.find((u) => u.slug === 'design')!.type.policyIds[0]!;
 	/** The round: its opening verdict's id. */
@@ -6137,7 +6184,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 			`- design, round ${ROUND}: the Historian did not reach a judgment of the loop twice; the sponsor decides (NOT_CONCLUDED_TWICE).`
 		]);
 		expect([section.after, section.before], 'the section does not stand after the audit of hand acts and before the declared verdicts').toEqual([true, true]);
-		expect(md, 'the report says the run paused (ruling 5: the sponsor decides; the pause is L17c-3’s)').not.toMatch(/paus/i);
+		expect(md, 'the report says the run paused (ruling 5: the sponsor decides; ~~the pause is L17c-3’s~~ ⭐ the pause is read at the run’s end: L17c-3’s paused line, for a run that ended paused-for-person alone)').not.toMatch(/paus/i);
 	});
 
 	it('⛔ RED FIRST — L17c-2 (row 33; ruling 18): one round, its one ask a Historian’s assessment no record names, recommending REQUEST_HUMAN_DECISION with a reason: the report reads the round as the sponsor’s case, the Historian’s request: it names the act and that a reason was given, and never quotes the reason — in its JSON and in its markdown', () => {
@@ -6739,6 +6786,387 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 			`| design | ${ROUND} | 2 | none | asm_historian_2, REJECTED | no | REQUEST_HUMAN_DECISION, with a reason |`,
 			'',
 			`- design, round ${ROUND}: the Historian asks for the sponsor’s decision, with a reason its assessment’s completion holds; the sponsor decides (REQUEST_HUMAN_DECISION).`
+		]);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81's "A person's step and a pause"; the lead's §8.71 ruling 56 ⭐ and
+// §8.76 ruling 60, which amends it) — THE REPORT OF A RUN PAUSED FOR THE PERSON, test first: the run line reads as today (`ended: paused-for-person.`); the line
+// after it gives the end's detail whole, `- **Paused for the person:** <the detail>`, no period added, ⭐ where the detail is the lane's own words (the
+// person's step, ruling 54; the way back that is the person's choice, with no single candidate of the workhorse's type ⭐ — ruling 68's test); and the
+// JSON gives it as `paused`, beside `endReason` and `withheld`, which stays null for a pause (`withheldOf`). ⭐ At the sponsor's case the line and the field
+// never give the detail (ruling 60: ~~this describe's last test~~ ⭐ its test; ⭐ at a later round of the unit's sign-off, ruling 66's, which amends it).
+// Both are left out for any other end, so the golden reports are byte for byte. ~~The run~~ ⭐ The first
+// test's run is cut as a pause ⭐ before a person's step cuts it: the HUMAN leaf (design here) and every phase after it never pressed, the root never
+// signed off; its detail is the lane's for that stop (ruling 54). At HEAD the report holds no `paused` field (`RunReport.run`,
+// `scripts/phase7/run-report-core.ts` 1203 to 1221 at `697e784a`; its build, 5118 to 5130 at `697e784a`), and its header gives the withheld line alone after the run line (5205 to
+// 5209 at `697e784a`), so the line after the run line is the press order's.
+describe('⭐⭐ L17c-3 (row 13’s end reading; D79, D81; the lead’s §8.71 ruling 56 ⭐ and §8.76 ruling 60, which amends it) — the report of a run the lane ended paused for the person', () => {
+	const titleOf = (slug: string): string => PHASE7_UNITS.find((u) => u.slug === slug)!.title;
+	/** The end's detail of a run paused before a person's step: the lane's words (ruling 54), no period at its end. */
+	const DETAIL = `${titleOf('design')}: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)`;
+	const PAUSED_LINE = '- **Paused for the person:**';
+	const notBegun = { begun: false } as const;
+	/** The report of `run` as the command line writes it: its JSON, read back, and its markdown. */
+	const writtenOf = (run: ReturnType<typeof aRun>): { readonly json: { readonly run: Record<string, unknown> }; readonly md: string } => {
+		const report = reportOf(run).report;
+		return { json: JSON.parse(JSON.stringify(report)) as { run: Record<string, unknown> }, md: renderMarkdown(report) };
+	};
+	/** The markdown's run line and the line after it; none where it has no run line. */
+	const runLineAndNext = (md: string): readonly (string | undefined)[] => {
+		const lines = md.split('\n');
+		const at = lines.findIndex((l) => l.startsWith('- **Run:**'));
+		return at === -1 ? [] : [lines[at], lines[at + 1]];
+	};
+	/**
+	 * ⭐⭐ Amendment b — moved here from the ruling-60 test, which defined it, so the ruling-66 test reads the same words: the paused line's words, and
+	 * `paused`, at the sponsor's case (ruling 60), Design's.
+	 */
+	const SPONSORS_CASE = `${titleOf('design')}: the sponsor decides; the page’s statement is in the lane’s record (lane/run.json), not quoted here`;
+	/**
+	 * ⭐⭐ Amendment b — A RUN PAUSED FOR THE PERSON AT DESIGN, after its declared reviews rejected it, as the lane records it: Design's Record Assurance
+	 * refused, and `design`'s knobs beside that (the page's statement, the rounds after the rule's re-run); nothing pressed after it, the root never signed
+	 * off; the run's end `detail`; each unit of the lane's record named by its title, as the lane writes it (`RunUnit` is an `ArchiveUnit`). The ruling-60
+	 * test's runs, built as it built them (`pausedFor`, its body moved here, the statement and the detail made parameters), and the ruling-66 and
+	 * ruling-68 tests'.
+	 */
+	const pausedAtDesign = (design: PhaseKnobs, detail: string): ReturnType<typeof aRun> => {
+		const run = aRun(
+			{
+				design: {
+					unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' },
+					signedOff: false,
+					signOffPressed: 'failure',
+					...design
+				},
+				implementation: notBegun,
+				'end-to-end': notBegun
+			},
+			{ rootSignedOff: false, run: { end: { reason: 'paused-for-person', detail } } }
+		);
+		const laneRun = run.lane.run as { units: Record<string, unknown>[] };
+		return { ...run, lane: { ...run.lane, run: { ...laneRun, units: laneRun.units.map((u) => ({ ...u, title: titleOf(String(u.slug)) })) } } };
+	};
+
+	it('⛔ RED FIRST — a run the lane ended paused for the person ⭐ before a person’s step, its detail the lane’s own words (ruling 54; ⭐ ruling 60): its run line reads as today, and the line after it gives the end’s detail whole, no period added; its JSON gives the detail as `paused`, and nothing withheld', () => {
+		const run = aRun(
+			{ design: notBegun, implementation: notBegun, 'end-to-end': notBegun },
+			{ rootSignedOff: false, run: { end: { reason: 'paused-for-person', detail: DETAIL } } }
+		);
+		const { json, md } = writtenOf(run);
+
+		// The run line as today: the run's mode, its start (the boot's, as `aRun` records it), and its end.
+		expect.soft(runLineAndNext(md), 'the report does not give the end’s detail whole, no period added, on the line after its run line').toEqual([
+			'- **Run:** paid, started 2026-10-09T12:00:00.000Z; ended: paused-for-person.',
+			`${PAUSED_LINE} ${DETAIL}`
+		]);
+		expect([json.run.endReason, json.run.paused, json.run.withheld], 'the report’s JSON does not give the detail as `paused`, its `withheld` null').toEqual([
+			'paused-for-person',
+			DETAIL,
+			null
+		]);
+	});
+
+	it('⭑ CONTROL — a run that ended otherwise has neither the paused line nor the field, the field left out and never null: complete; D24’s withheld, its end with a detail; a dry run’s stop', () => {
+		const ends = [
+			['complete', aRun({})],
+			[
+				'withheld',
+				aRun(
+					{ 'end-to-end': notBegun },
+					{ rootSignedOff: false, run: { end: { reason: 'withheld', detail: `${titleOf('end-to-end')} — not started: never pressed` } } }
+				)
+			],
+			[
+				'dry-run-stop',
+				aRun(
+					{ requirements: notBegun, design: notBegun, implementation: notBegun, 'end-to-end': notBegun },
+					{ rootSignedOff: false, run: { mode: 'dry', end: { reason: 'dry-run-stop' }, dryRun: { modelExchanges: 0 } } }
+				)
+			]
+		] as const;
+		for (const [reason, run] of ends) {
+			const { json, md } = writtenOf(run);
+			expect
+				.soft([json.run.endReason, Object.hasOwn(json.run, 'paused'), md.includes(PAUSED_LINE)], `${reason}: the report gives a pause, its field or its line`)
+				.toEqual([reason, false, false]);
+		}
+	});
+
+	// ⭐⭐ L17c-3, amendment a — THE SPONSOR'S CASE, test first (the lead's ruling 60, which amends ruling 56: the report's header rule governs, nothing in
+	// the report quotes content — design section 10, `REG-F-521` W-3 — and package L17c-2's ruling 18 keeps the Historian's reason out). Where the run
+	// paused because the sponsor decides, the record's unit holds the page's statement (`signOff.sponsorDecides` ⭐ at the unit's first round; at any
+	// round, ruling 66: the next test), which may quote the Historian's reason, and the end's detail is `<title>: <that statement>`. So the paused line and
+	// `paused` never give the detail: they name the unit and say the sponsor decides, the statement left in the lane's record; no period added. ~~Two~~ ⭐
+	// Three runs, each paused at Design, its Record Assurance refused: (i) the Historian's request, with a reason of this test's own, whose words appear
+	// nowhere in the report; (ii) the Historian not concluded twice; ⭐ (iii) the step-back not recorded (ruling 65). ⭐ In each, the page's statement
+	// whole appears in neither the markdown nor the JSON (ruling 65). Each lane record names its units by title, as the lane writes it (`RunUnit` is an
+	// `ArchiveUnit`). At HEAD the report holds neither the line nor the field.
+	it('⛔ RED FIRST — ruling 60 (amending 56): a run paused for the person at the sponsor’s case — the Historian’s request with a reason, ~~and~~ the Historian not concluded twice, ⭐ and the step-back not recorded (ruling 65): the paused line and `paused` name the unit and say the sponsor decides, the page’s statement left in the lane’s record and never quoted ⭐ (in each run, the statement whole in neither the markdown nor the JSON: ruling 65); the reason’s words nowhere in the report, its markdown or its JSON', () => {
+		const REASON = 'the tidewater ledger returns the same malformed checksum in its third column';
+		// ⭐ Amendment b — ~~`const SPONSORS_CASE = …`~~: defined once for the describe (`SPONSORS_CASE`), its words unchanged, the ruling-66 test reading it too.
+		const requested = sponsorDecidesStatement({
+			reading: { historianAsks: [{ concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON } }] } as never,
+			choice: { kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+		});
+		const twice = sponsorDecidesStatement({
+			reading: { historianAsks: [{ concluded: false, recommendedControlAction: null }, { concluded: false, recommendedControlAction: null }] } as never,
+			choice: { kind: 'SPONSOR_DECIDES', because: 'NOT_CONCLUDED_TWICE' }
+		});
+		// ⭐ Amendment b (ruling 65) — the third case: the Historian concluded, and the step-back a recurrence brings has no record in this round.
+		const stepBack = sponsorDecidesStatement({
+			reading: { historianAsks: [{ concluded: true, recommendedControlAction: null }], stepBackNotRecorded: true } as never,
+			choice: { kind: 'SPONSOR_DECIDES', because: 'STEP_BACK_NOT_RECORDED' }
+		});
+		/**
+		 * A run paused at Design for the sponsor's case: its Record Assurance refused, the page's statement on its sign-off, nothing pressed after it. ⭐
+		 * Amendment b — its body moved to the describe's `pausedAtDesign`, the statement and the detail made parameters, which the ruling-66 and ruling-68
+		 * tests share.
+		 */
+		const pausedFor = (said: string): ReturnType<typeof aRun> => pausedAtDesign({ sponsorDecides: said }, `${titleOf('design')}: ${said}`);
+		// ⭐ Amendment b — ~~`['NOT_CONCLUDED_TWICE', pausedFor(twice)]`~~ and the first likewise: each case its run and the statement its record holds; and
+		// the third case (ruling 65).
+		const cases = [
+			['REQUEST_HUMAN_DECISION, with a reason', pausedFor(requested), requested],
+			['NOT_CONCLUDED_TWICE', pausedFor(twice), twice],
+			['STEP_BACK_NOT_RECORDED', pausedFor(stepBack), stepBack]
+		] as const;
+		expect(
+			[
+				requested.includes(REASON),
+				JSON.stringify(cases[0][1].lane.run).includes(REASON),
+				twice.includes('did not reach a judgment'),
+				stepBack.includes('the step-back it brings has no record in this round')
+			],
+			'arrangement: the page’s statement does not quote the reason, the lane’s record does not hold it, ~~or~~ the second case is not the Historian not concluded twice, ⭐ or the third is not the step-back not recorded'
+		).toEqual([true, true, true, true]);
+
+		for (const [name, run, said] of cases) {
+			const { json, md } = writtenOf(run);
+			expect
+				.soft(runLineAndNext(md), `${name}: the line after the run line does not name the unit and say the sponsor decides, the statement not quoted`)
+				.toEqual(['- **Run:** paid, started 2026-10-09T12:00:00.000Z; ended: paused-for-person.', `${PAUSED_LINE} ${SPONSORS_CASE}`]);
+			expect
+				.soft([json.run.endReason, json.run.paused, json.run.withheld], `${name}: the report’s JSON does not give the sponsor’s case as paused, its withheld null`)
+				.toEqual(['paused-for-person', SPONSORS_CASE, null]);
+			// ⭐ Amendment b (ruling 65) — the page's statement, whole, in neither the markdown nor the JSON.
+			expect
+				.soft({ markdown: md.includes(said), json: JSON.stringify(json).includes(said) }, `${name}: the report quotes the page’s statement whole, in its markdown or its JSON`)
+				.toEqual({ markdown: false, json: false });
+		}
+		// The reason's words: the sentence whole, and each of its words that no report holds of its own ('malformed' is the report's own word, in its
+		// 'malformed reply' label: `scripts/phase7/run-report-core.ts` 551).
+		const WORDS = [REASON, 'tidewater', 'checksum'];
+		const { json, md } = writtenOf(cases[0][1]);
+		expect(
+			{ markdown: WORDS.filter((w) => md.includes(w)), json: WORDS.filter((w) => JSON.stringify(json).includes(w)) },
+			'the report quotes the Historian’s reason, in its markdown or its JSON'
+		).toEqual({ markdown: [], json: [] });
+	});
+
+	// ⭐⭐ L17c-3, amendment b — THE SPONSOR'S CASE AT A LATER ROUND, test first (the lead's ruling 66, which amends ruling 60: the report reads the record,
+	// never the detail's words, and the record holds the page's statement at whichever round of the unit's sign-off showed it). The lane keeps each later
+	// round's record inside the round's before it (`phase7-operator.ts`: `SignOffRound.wrap`; `afterRerun`), so a sponsor's case in the round after the
+	// rule's re-run (D71) records the statement at `signOff.afterRerun.sponsorDecides`, and none at the top (`laterRounds`). Design here: its first round's
+	// Record Assurance refused, the re-run pressed, its sign-off after it refused again, and there the page's statement: the Historian's request, with a
+	// reason of this test's own, distinct from the ruling-60 test's. A report that reads the top round alone gives the detail whole here, and so quotes the
+	// reason. ⭐ Amendment c (the lead's ruling 70) — and a second run, two rounds deep: Design's first two rounds refused, each followed by the re-run, and
+	// the page's statement in the third round alone (`signOff.afterRerun.afterRerun.sponsorDecides`), with a reason of its own. A report that walks the top
+	// round and the first later round alone passes the first run, and gives the detail whole in the second. At HEAD the report holds neither the line nor
+	// the field ⭐ in either run.
+	it('⛔ RED FIRST — ruling 66 (amending 60): the sponsor’s case in the round after the rule’s re-run, the page’s statement ~~kept one round deep~~ ⭐ kept one round deep, and two (`afterRerun`; ⭐ ruling 70) and none at the top ⭐ or at a round between: the paused line and `paused` name the unit and say the sponsor decides; the statement whole, and the reason’s words, nowhere in the report, its markdown or its JSON', () => {
+		const REASON = 'the granary scale weighs the same barley sack at two different weights';
+		const said = sponsorDecidesStatement({
+			reading: { historianAsks: [{ concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON } }] } as never,
+			choice: { kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+		});
+		const run = pausedAtDesign({ afterRerun: [{ signOffPressed: 'failure', sponsorDecides: said }] }, `${titleOf('design')}: ${said}`);
+		const signOff = (run.lane.run as { units: Record<string, unknown>[] }).units.find((u) => u.slug === 'design')!.signOff as Record<string, unknown>;
+		const after = signOff.afterRerun as Record<string, unknown>;
+		expect(
+			[said.includes(REASON), Object.hasOwn(signOff, 'sponsorDecides'), signOff.rejectedRerun, after.sponsorDecides, Object.hasOwn(after, 'afterRerun')],
+			'arrangement: the statement does not quote the reason, or the lane’s record does not hold it one round deep alone, after the re-run pressed'
+		).toEqual([true, false, { status: 200, envelopeType: 'success' }, said, false]);
+
+		const { json, md } = writtenOf(run);
+		expect
+			.soft(runLineAndNext(md), 'the line after the run line does not name the unit and say the sponsor decides, the statement not quoted')
+			.toEqual(['- **Run:** paid, started 2026-10-09T12:00:00.000Z; ended: paused-for-person.', `${PAUSED_LINE} ${SPONSORS_CASE}`]);
+		expect
+			.soft([json.run.endReason, json.run.paused, json.run.withheld], 'the report’s JSON does not give the sponsor’s case as paused, its withheld null')
+			.toEqual(['paused-for-person', SPONSORS_CASE, null]);
+		// The statement whole, and the reason's words: the sentence whole, and each of its words that no report holds of its own.
+		const QUOTED = [said, REASON, 'granary', 'barley'];
+		expect(
+			{ markdown: QUOTED.filter((w) => md.includes(w)), json: QUOTED.filter((w) => JSON.stringify(json).includes(w)) },
+			'the report quotes the page’s statement whole, or the Historian’s reason, in its markdown or its JSON'
+		).toEqual({ markdown: [], json: [] });
+
+		// ⭐ Amendment c (ruling 70) — TWO ROUNDS DEEP: Design's first two rounds refused, each followed by the re-run, and the page's statement in the third
+		// round alone, the Historian's request with a reason of its own, distinct from the other runs' reasons. Its arrangement and its expectations are the
+		// first run's, one round deeper.
+		const REASON2 = 'the ferry timetable lists the same crossing under two different captains';
+		const said2 = sponsorDecidesStatement({
+			reading: { historianAsks: [{ concluded: true, recommendedControlAction: { action: 'REQUEST_HUMAN_DECISION', reason: REASON2 } }] } as never,
+			choice: { kind: 'SPONSOR_DECIDES', because: 'REQUEST_HUMAN_DECISION' }
+		});
+		const run2 = pausedAtDesign(
+			{ afterRerun: [{ signOffPressed: 'failure' }, { signOffPressed: 'failure', sponsorDecides: said2 }] },
+			`${titleOf('design')}: ${said2}`
+		);
+		const signOff2 = (run2.lane.run as { units: Record<string, unknown>[] }).units.find((u) => u.slug === 'design')!.signOff as Record<string, unknown>;
+		const between = signOff2.afterRerun as Record<string, unknown>;
+		const after2 = between.afterRerun as Record<string, unknown>;
+		expect(
+			[
+				said2.includes(REASON2),
+				Object.hasOwn(signOff2, 'sponsorDecides'),
+				signOff2.rejectedRerun,
+				Object.hasOwn(between, 'sponsorDecides'),
+				between.rejectedRerun,
+				after2.sponsorDecides,
+				Object.hasOwn(after2, 'afterRerun')
+			],
+			'arrangement, two rounds deep: the statement does not quote the reason, or the lane’s record does not hold it two rounds deep alone, after each re-run pressed'
+		).toEqual([true, false, { status: 200, envelopeType: 'success' }, false, { status: 200, envelopeType: 'success' }, said2, false]);
+
+		const written2 = writtenOf(run2);
+		expect
+			.soft(runLineAndNext(written2.md), 'two rounds deep: the line after the run line does not name the unit and say the sponsor decides, the statement not quoted')
+			.toEqual(['- **Run:** paid, started 2026-10-09T12:00:00.000Z; ended: paused-for-person.', `${PAUSED_LINE} ${SPONSORS_CASE}`]);
+		expect
+			.soft(
+				[written2.json.run.endReason, written2.json.run.paused, written2.json.run.withheld],
+				'two rounds deep: the report’s JSON does not give the sponsor’s case as paused, its withheld null'
+			)
+			.toEqual(['paused-for-person', SPONSORS_CASE, null]);
+		const QUOTED2 = [said2, REASON2, 'ferry', 'captains'];
+		expect(
+			{ markdown: QUOTED2.filter((w) => written2.md.includes(w)), json: QUOTED2.filter((w) => JSON.stringify(written2.json).includes(w)) },
+			'two rounds deep: the report quotes the page’s statement whole, or the Historian’s reason, in its markdown or its JSON'
+		).toEqual({ markdown: [], json: [] });
+	});
+
+	// ⭐⭐ L17c-3, amendment b — THE WAY BACK THE PERSON'S CHOICE, test first (the lead's ruling 68): where the way back the page offers is the person's
+	// choice and no single candidate is of the run plan's workhorse type, the lane pauses with a detail in its own words (`phase7-operator.ts`: `paused`,
+	// after the person's choice), and its record holds no statement of the sponsor's at any round; so the paused line and `paused` give that detail whole,
+	// no period added. Two runs, each paused at Design after its declared reviews rejected it: no candidate of the type, and two. Each detail as the lane
+	// builds it, byte for byte, the type's name the lane's own (`PHASE7_WORKHORSE_TYPE`). At HEAD the report holds neither the line nor the field.
+	it('⛔ RED FIRST — ruling 68: a run paused for the person where the way back is the person’s choice and no single candidate is of the workhorse’s type, none or two: the line after the run line gives the lane’s detail whole, no period added; its JSON gives the detail as `paused`, and nothing withheld', () => {
+		const details = [
+			`${titleOf('design')}: the way back is the person’s choice, and no candidate of the type ${PHASE7_WORKHORSE_TYPE}`,
+			`${titleOf('design')}: the way back is the person’s choice, and 2 candidates of the type ${PHASE7_WORKHORSE_TYPE}`
+		];
+		for (const detail of details) {
+			const run = pausedAtDesign({}, detail);
+			expect(JSON.stringify(run.lane.run).includes('sponsorDecides'), `${detail}: arrangement: the lane’s record holds a statement of the sponsor’s`).toBe(false);
+			const { json, md } = writtenOf(run);
+			expect
+				.soft(runLineAndNext(md), `${detail}: the line after the run line does not give the lane’s detail whole, no period added`)
+				.toEqual(['- **Run:** paid, started 2026-10-09T12:00:00.000Z; ended: paused-for-person.', `${PAUSED_LINE} ${detail}`]);
+			expect
+				.soft([json.run.endReason, json.run.paused, json.run.withheld], `${detail}: the report’s JSON does not give the detail as paused, its withheld null`)
+				.toEqual(['paused-for-person', detail, null]);
+		}
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3, round 3, step 1b — row 13's end reading (design D79; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it;
+// the lead's ruling 81 (2) and (3)) — TWO BRANCHES OF `pausedOf` (`scripts/phase7/run-report-core.ts`) THAT NO TEST REACHED, found by round 3's step 1: every
+// run paused at the sponsor's case is built by `pausedAtDesign`, which titles each unit, so the unit is never named by its slug (`str(decides.title) ||
+// str(decides.slug)`); and every paused run comes from `aRun`, whose record always holds its units, so a record with none (`Array.isArray(units) ? units :
+// []`) is never read. One describe for each, below. Each reads its report as the L17c-3 describe above reads its own, whose `writtenOf` and `runLineAndNext`
+// are restated here: that describe's helpers are its own, and none of its lines moves.
+/** The report of `run` as the command line writes it: its JSON, read back, and its markdown; and the markdown's run line and the line after it. */
+const pausedReportOf = (
+	run: ReturnType<typeof aRun>
+): { readonly json: { readonly run: Record<string, unknown> }; readonly md: string; readonly runLines: readonly (string | undefined)[] } => {
+	const report = reportOf(run).report;
+	const md = renderMarkdown(report);
+	const lines = md.split('\n');
+	const at = lines.findIndex((l) => l.startsWith('- **Run:**'));
+	return { json: JSON.parse(JSON.stringify(report)) as { run: Record<string, unknown> }, md, runLines: at === -1 ? [] : [lines[at], lines[at + 1]] };
+};
+/** The run line of a paid run `aRun` records that ended paused for the person: its mode, its start (the boot's, as `aRun` records it) and its end. */
+const PAUSED_RUN_LINE = '- **Run:** paid, started 2026-10-09T12:00:00.000Z; ended: paused-for-person.';
+/** The paused line's label (ruling 56). */
+const PAUSED_LABEL = '- **Paused for the person:**';
+
+// ⭐⭐ L17c-3, round 3, step 1b — the lead's ruling 81 (2): THE SLUG FALLBACK. At the sponsor's case the paused line names the deciding unit by its title, and
+// by its slug where it has none (`str(decides.title) || str(decides.slug)`; ruling 60). The run is one of the ruling-60 test's, paused at Design for the
+// sponsor's case (the Historian not concluded twice), each unit of the lane's record titled as the lane writes it but Design, the deciding unit, whose title
+// is the empty string. The empty string rather than a field left out: a title read with `??` in place of `||` falls back for a title left out, never for an
+// empty one. The end's detail is the lane's for that unit (`${unit.title}: <the page's statement>`).
+describe('⭐⭐ L17c-3 (row 13’s end reading; D79; the lead’s ruling 81 (2)) — the sponsor’s case at a unit with no title: the paused line names it by its slug', () => {
+	it('⭐ ruling 81 (2), the slug fallback of ruling 60: a run paused for the person at the sponsor’s case, the deciding unit with no title (its title the empty string): the paused line and `paused` name the unit by its slug, then say the sponsor decides', () => {
+		const said = sponsorDecidesStatement({
+			reading: { historianAsks: [{ concluded: false, recommendedControlAction: null }, { concluded: false, recommendedControlAction: null }] } as never,
+			choice: { kind: 'SPONSOR_DECIDES', because: 'NOT_CONCLUDED_TWICE' }
+		});
+		const cut = aRun(
+			{
+				design: {
+					unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' },
+					signedOff: false,
+					signOffPressed: 'failure',
+					sponsorDecides: said
+				},
+				implementation: { begun: false },
+				'end-to-end': { begun: false }
+			},
+			{ rootSignedOff: false, run: { end: { reason: 'paused-for-person', detail: `: ${said}` } } }
+		);
+		const laneRun = cut.lane.run as { units: Record<string, unknown>[] };
+		const titleOfUnit = (slug: string): string => (slug === 'design' ? '' : PHASE7_UNITS.find((u) => u.slug === slug)!.title);
+		const units = laneRun.units.map((u): Record<string, unknown> => ({ ...u, title: titleOfUnit(String(u.slug)) }));
+		const run = { ...cut, lane: { ...cut.lane, run: { ...laneRun, units } } };
+		expect(
+			[
+				units.filter((u) => u.title === '').map((u) => u.slug),
+				units.filter((u) => JSON.stringify(u).includes('sponsorDecides')).map((u) => u.slug),
+				(units.find((u) => u.slug === 'design')!.signOff as Record<string, unknown>).sponsorDecides
+			],
+			'arrangement: the deciding unit, Design, does not hold the page’s statement at its sign-off with the empty string as its title, or another unit holds a statement or no title'
+		).toEqual([['design'], ['design'], said]);
+
+		const { json, runLines } = pausedReportOf(run);
+		const named = 'design: the sponsor decides; the page’s statement is in the lane’s record (lane/run.json), not quoted here';
+		expect(runLines, 'the line after the run line does not name the unit by its slug and say the sponsor decides').toEqual([PAUSED_RUN_LINE, `${PAUSED_LABEL} ${named}`]);
+		expect([json.run.endReason, json.run.paused, json.run.withheld], 'the report’s JSON does not give the sponsor’s case as paused, the unit named by its slug, its withheld null').toEqual([
+			'paused-for-person',
+			named,
+			null
+		]);
+	});
+});
+
+// ⭐⭐ L17c-3, round 3, step 1b — the lead's ruling 81 (3): A PAUSED RECORD WITH NO UNITS. `pausedOf` reads a record whose `units` is no array as holding no
+// unit (`Array.isArray(units) ? units : []`), as the record's other readers of its units do (`laneUnits`, `withheldOf`): so no unit holds the sponsor's case,
+// and the end's detail is given whole. The run is round 1's RED test's, paused before a person's step, its detail the lane's own words (ruling 54), with the
+// `units` field taken out of the lane's record.
+describe('⭐⭐ L17c-3 (row 13’s end reading; D79; the lead’s ruling 81 (3)) — a paused record with no units: the report is built, and gives the end’s detail whole', () => {
+	it('⭐ ruling 81 (3), a paused record with no units: a run the lane ended paused for the person, with a detail and with no `units` array, is reported: the line after its run line gives the end’s detail whole, no period added, and its JSON gives it as `paused`, nothing withheld', () => {
+		const detail = `${PHASE7_UNITS.find((u) => u.slug === 'design')!.title}: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)`;
+		const cut = aRun(
+			{ design: { begun: false }, implementation: { begun: false }, 'end-to-end': { begun: false } },
+			{ rootSignedOff: false, run: { end: { reason: 'paused-for-person', detail } } }
+		);
+		const record = Object.fromEntries(Object.entries(cut.lane.run as Record<string, unknown>).filter(([field]) => field !== 'units'));
+		const run = { ...cut, lane: { ...cut.lane, run: record } };
+		expect([Object.hasOwn(record, 'units'), record.end], 'arrangement: the lane’s record holds a `units` field, or does not end paused for the person with the detail').toEqual([
+			false,
+			{ reason: 'paused-for-person', detail }
+		]);
+
+		const { json, runLines } = pausedReportOf(run);
+		expect(runLines, 'the report of a paused record with no units does not give the end’s detail whole, no period added, on the line after its run line').toEqual([
+			PAUSED_RUN_LINE,
+			`${PAUSED_LABEL} ${detail}`
+		]);
+		expect([json.run.endReason, json.run.paused, json.run.withheld], 'the report’s JSON of a paused record with no units does not give the detail as `paused`, its `withheld` null').toEqual([
+			'paused-for-person',
+			detail,
+			null
 		]);
 	});
 });

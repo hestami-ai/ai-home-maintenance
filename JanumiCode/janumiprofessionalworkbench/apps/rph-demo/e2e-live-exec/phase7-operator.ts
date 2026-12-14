@@ -126,6 +126,10 @@ import {
 } from '../src/lib/server/tools/devin-historian.js';
 // ⭐ L17b4 (§15.5 (a); `REG-D-198`) — the one definition a failed readiness call is recorded by: its kind and names, never devin's words.
 import { devinFailureKindAndNames } from '../src/lib/server/tools/devin-reviewer.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 (the lead's §8.71 rulings 53 and 54) — A PERSON'S STEP, by the one predicate the page will read too
+// (package L17c-7): a unit whose type declares the work HUMAN, which no current unit has as its parent, is never pressed (`pressCheck`). ⚠ A pure module:
+// it loads no engine.
+import { isPersonStep } from '../src/lib/server/execution/person-step.js';
 
 // ── THE BOUNDS THE LANE'S OWN ACTS WAIT ──────────────────────────────────────────────────────────────────────────────
 // ⛔ THIS LANE SETS NO ACTION TIMEOUT, so every wait without one runs to the test's: ~~43~~ ~~85~~ ~~103~~ ~~108.7~~ ~~116.6~~ ⭐ 424.2 hours
@@ -827,7 +831,15 @@ export type EndReason =
 	 * paid run that never offered its root read as complete. ⚠ A RESULT, recorded with the page's words — and not the end a paid
 	 * run was meant to reach (`laneVerdict`).
 	 */
-	| 'withheld';
+	| 'withheld'
+	/**
+	 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 and D82's P7-3 (`REG-D-166` (6), (7); the lead's §8.71 rulings 52 and 54) — THE RUN PAUSED FOR
+	 * THE PERSON: before a person's step — a unit whose type declares the work HUMAN and which no current unit has as its parent, which the lane never
+	 * presses (`isPersonStep`, read in `pressCheck`) — or where the round's loop presses nothing more (`paused`): the sponsor decides, or the way back is
+	 * the person's choice and no single candidate is of the workhorse's type. The end's detail names the unit and what is asked of the person, and the
+	 * final archive is taken. ⚠ AN ENDING THE RUN PLAN ALLOWS (D82): a paid run's verdict holds nothing for it (`laneVerdict`; ruling 55).
+	 */
+	| 'paused-for-person';
 
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package M (`REG-D-135` (2); design D6) — THE ORDER, AS THE RUN RECORDS IT: what each unit waits for,
@@ -1914,7 +1926,8 @@ export interface SignOffRecord {
 	readonly sendBack?: { readonly targetId: string; readonly targetTitle: string; readonly act: SignOffAct };
 	/**
 	 * ⭐⭐ L17b2 — ruling 14 — the page's statement that the sponsor decides, whole, as it showed it (`sponsorDecides`): the Historian recommends the
-	 * sponsor's decision, or did not conclude twice. Nothing is pressed after it, and the run ends `withheld`, the statement in its detail.
+	 * sponsor's decision, or did not conclude twice. Nothing is pressed after it, and the run ends ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design
+	 * D79; the lead's §8.71 ruling 52), the statement in its detail.
 	 */
 	readonly sponsorDecides?: string;
 	/**
@@ -2908,6 +2921,9 @@ export interface LaneHands {
  *      pressed (`order.pressed`), its answer kept raw, its state READ FROM THE STORE (`REG-F-540`), the run archived and
  *      checked. ⛔ A press with NO ANSWER ends the run there (`unansweredEnd`, D4). Before each press, the LIMIT, its whole
  *      worst case counted (D8, D16), or the run ends `paid-limit`; half B's root's type unreadable, `root-type-unreadable`.
+ *      ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 (the lead's §8.71 ruling 54) — and before the limit, on the same read of the store, A
+ *      PERSON'S STEP — a unit whose type declares the work HUMAN, which no current unit has as its parent (`isPersonStep`) — is never pressed: the run
+ *      ends `paused-for-person` there, the step named, nothing past it pressed, and its final archive taken.
  *      A unit the page never offers is recorded not started, with the page's reason (`notStarted`; D4). ⛔ DRY, NOTHING IS
  *      PRESSED (D1): the root, which runs no model, waits for its children, and every unit the page offers before it is a
  *      model's — each offered row read and recorded not reached in a dry run (`DRY_PRESS_NOT_REACHED`);
@@ -2932,7 +2948,8 @@ export interface LaneHands {
  *      (6), (8); `REG-D-163` (2)) — A RECORD ASSURANCE ITS DECLARED REVIEWS REJECT, whose row offers no declared re-run: THE ROUND'S LOOP
  *      (`loopRound`) — the round's assurance stage, then the page read afresh: the sponsor's case, the Historian asked again, and the way back it offers
  *      (D71's re-run, D72's send-back, or the workhorse by this PWA's type where the way back is the person's choice) — each press's worst case counted
- *      first, with no count of the rounds; the sign-off again after every re-run; where it presses nothing more, the run ends `withheld`, the case
+ *      first, with no count of the rounds; the sign-off again after every re-run; where it presses nothing more, the run ends ~~`withheld`~~ ⭐
+ *      `paused-for-person` (L17c-3; design D79; the lead's §8.71 ruling 52), the case
  *      named. ~~DRY, THE ROOT'S SIGN-OFF STOPS BEFORE THE
  *      REVIEWER CALL (`REG-D-112` (b)) … the sign-off recorded `DRY_SIGN_OFF_NOT_REACHED`~~ ⛔ Package M (D7): a dry run
  *      presses no unit, so it reaches no sign-off;
@@ -2977,8 +2994,9 @@ export async function runTheLane(r: {
 	};
 	/**
 	 * The end a press with no answer reached, kept for a throw after it. ⭐⭐ L17b2 (ruling 14) — or the end the loop reached where it presses nothing
-	 * more (`paused`): the sponsor decides, or the workhorse cannot be chosen — `withheld`, its case named; the run's loop then breaks, as for an act with
-	 * no answer, and the final archive is taken.
+	 * more (`paused`): the sponsor decides, or the workhorse cannot be chosen — ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design D79; the lead's
+	 * §8.71 ruling 52), its case named; the run's loop then breaks, as for an act with no answer, and the final archive is taken. ⭐⭐ L17c-3 (ruling 54) —
+	 * or the pause before a person's step (`pressCheck`), set here by the main loop, which then breaks the same way.
 	 */
 	const reached: { end: RunEnd | null } = { end: null };
 	/**
@@ -3396,12 +3414,16 @@ export async function runTheLane(r: {
 		/**
 		 * ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — the lead's ruling 14 (§17.13 (4), accepted at §18) — WHERE THE LOOP PRESSES NOTHING MORE: the sponsor
 		 * decides — the Historian recommends the sponsor's decision, or did not conclude twice — or the way back is the person's choice and the workhorse
-		 * cannot be chosen. The run ends `withheld`, its detail `<title>: <why>` (for the sponsor's case, the page's statement, whole), and is archived as at
-		 * every end: the end is set as an act with no answer sets it (`reached`), so the run's loop breaks, takes the final archive and ends there. ⛔ No new
-		 * end reason: `paused-for-person` is design D79's, package L17c's.
+		 * cannot be chosen. The run ends ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design D79; the lead's §8.71 ruling 52), its detail `<title>: <why>`
+		 * (for the sponsor's case, the page's statement, whole), and is archived as at
+		 * every end: the end is set as an act with no answer sets it (`reached`), so the run's loop breaks, takes the final archive and ends there. ⛔ ~~No new
+		 * end reason: `paused-for-person` is design D79's, package L17c's.~~ ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 (design D79; the lead's §8.71 ruling 52) —
+		 * THE END REASON IS D79'S OWN, `paused-for-person`: an ending the run plan allows (D82), which the paid verdict reads so (`laneVerdict`, ruling 55).
+		 * The details are as before, byte for byte; D24's `withheld` stays the end of a run that left a unit never pressed or never signed off.
 		 */
 		const paused = (unit: RunUnit, rec: SignOffRecord, round: SignOffRound, detail: string): SignOffRecord => {
-			reached.end = { reason: 'withheld', detail };
+			// ⭐⭐ L17c-3 (D79; ruling 52) — ~~`reached.end = { reason: 'withheld', detail };`~~: the run paused for the person, its detail unchanged.
+			reached.end = { reason: 'paused-for-person', detail };
 			unit.signOff = round.wrap(rec);
 			writeRunRecord(lane, record);
 			return rec;
@@ -3476,11 +3498,13 @@ export async function runTheLane(r: {
 		 * §16 accepting §15.3 (2)) — THE ROUND'S LOOP, after a Record Assurance answered with a refusal whose row offers no declared re-run:
 		 *   1. the round's assurance stage, where the row offers it — its two reviewer calls counted first, waited for up to the bound the boot's settings
 		 *      give it (`phase7AssuranceStageMs`); refused, or with no answer, the round stops there;
-		 *   2. then the page, read afresh: the sponsor's case — nothing more is pressed, the run ends `withheld`, the page's statement named (`paused`); the
+		 *   2. then the page, read afresh: the sponsor's case — nothing more is pressed, the run ends ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design
+		 *      D79; the lead's §8.71 ruling 52), the page's statement named (`paused`); the
 		 *      Historian asked again where offered — its one call counted first, waited for `phase7HistorianAgainMs` — then the page read again; else the way
 		 *      back it offers: D71's re-run alone (`rerunRejected`); the send-back to the one unit offered, whatever its type (`sendBack`); or, the way back
 		 *      the person's choice, the one candidate whose TYPE is the workhorse's (`PHASE7_WORKHORSE_TYPE`, read from the store by `typeNameOf`), or D71's
-		 *      re-run where the rejected unit is itself of that type — none of that type, or more than one: nothing pressed, the run ends `withheld`, why named;
+		 *      re-run where the rejected unit is itself of that type — none of that type, or more than one: nothing pressed, the run ends ~~`withheld`~~ ⭐
+		 *      `paused-for-person` (L17c-3; D79), why named;
 		 *   3. the sign-off again after every re-run, under this same rule (`rerunRejected`'s next round); after a send-back, the replacement taken in by the
 		 *      lane's discovery (`follow`, L17a's) and pressed in the page's order, the faulty unit's successor signed off under this same rule.
 		 * No count bounds the rounds: the spend limit does, each press's worst case counted first (`REG-D-135` (4)). ⭐ L17c-2b (design D106; `REG-F-677`) —
@@ -3660,9 +3684,20 @@ export async function runTheLane(r: {
 		 * ⭐ D8, D16 (`REG-D-135` (4)) — THE CHECK BEFORE A PRESS: a phase counts its whole press's worst case; half B's root, the
 		 * agent's, a MODEL root's whole press or none (`rootLimitCheck`), and a root whose type the lane cannot read is never
 		 * pressed (`root-type-unreadable`; the lead's round-4 item 2); §3.2's root runs no model, and half A's is unchecked.
+		 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79, "The lane" (`REG-D-166` (6), (7); `REG-F-644`; the lead's §8.71 ruling 54) — AND FIRST, ON THE
+		 * SAME READ AND BEFORE ANY LIMIT IS READ, A PERSON'S STEP (`isPersonStep`): a unit whose type declares the work HUMAN, which no current unit has as its
+		 * parent, is never pressed — the check answers the pause (`pause`), its detail naming the step, and the loop below ends the run there, its final
+		 * archive taken. §3.2's root, a HUMAN composite with current children, is no person's step, and is checked as before.
 		 */
-		const pressCheck = async (unit: RunUnit): Promise<LimitCheck | null | RunEnd> => {
+		const pressCheck = async (unit: RunUnit): Promise<LimitCheck | null | RunEnd | { readonly pause: RunEnd }> => {
 			const { snapshot } = await hands.read();
+			if (isPersonStep(unit.unitId!, snapshot.pwus, snapshot.pwuTypes))
+				return {
+					pause: {
+						reason: 'paused-for-person',
+						detail: `${unit.title}: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)`
+					}
+				};
 			if (unit !== root)
 				return limitCheck(
 					boot.prior as number,
@@ -3697,6 +3732,13 @@ export async function runTheLane(r: {
 				continue;
 			}
 			const checked = await pressCheck(next);
+			// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 (the lead's §8.71 ruling 54) — A PERSON'S STEP: not pressed, nor its limit read, nor
+			// anything past it; the run pauses here. ⛔ Never by the return below, which takes no final archive: the end is set as the loop's own pauses set
+			// it (`reached`, as `paused` does), so the loop breaks, the final archive is taken, and the run ends there, after it.
+			if (checked !== null && 'pause' in checked) {
+				reached.end = checked.pause;
+				break;
+			}
 			if (checked !== null && 'reason' in checked) {
 				notStartedFrom(offers);
 				return end(checked.reason, checked.detail);
@@ -3840,7 +3882,9 @@ function halfBDryShortfalls(record: RunRecord): string[] {
 
 /**
  * ⭐ WHAT THE SPEC ASSERTS OF ITS OWN MACHINERY, once the record is written: why this run is not the run it was meant to
- * be, one line each; none when it is. PAID, it must COMPLETE. DRY, it must stop where a dry run stops, having PROVED THE
+ * be, one line each; none when it is. ~~PAID, it must COMPLETE.~~ ⭐⭐ (`JAN-EXEC` Phase 7, package L17c-3; design D79, D82; the lead's §8.71
+ * ruling 55) PAID, it must COMPLETE, or end `paused-for-person`: a pause is an ending the run plan allows (D82's P7-3), so it holds nothing. DRY, it
+ * must stop where a dry run stops, having PROVED THE
  * ROOT'S PRESS (§6 P7-2: "the dry run also proves one press, its saved response and one archive-and-check cycle"):
  * answered `success`, the store reading its execution and its step SUCCEEDED — AND THE ROOT'S SIGN-OFF REHEARSED UP TO THE
  * REVIEWER CALL (~~design §6 P7-2 D11: … Record Assurance and Mark Satisfied each answered `success`, and the store … reading
@@ -3851,6 +3895,9 @@ function halfBDryShortfalls(record: RunRecord): string[] {
 export function laneVerdict(record: RunRecord): string[] {
 	const wanted: EndReason = record.mode === 'paid' ? 'complete' : 'dry-run-stop';
 	const ended = record.end;
+	// ⭐⭐ L17c-3 (D79, D82; ruling 55) — a paid run that ended paused for the person ended as the run plan allows: nothing to say of it. ⛔ A dry run
+	// presses nothing (D1), so it cannot reach a pause: it is held to `dry-run-stop`, as before.
+	if (record.mode === 'paid' && ended?.reason === 'paused-for-person') return [];
 	if (ended?.reason !== wanted) {
 		const endedAs = ended === null ? 'with no end recorded' : `'${ended.reason}'`;
 		return [
