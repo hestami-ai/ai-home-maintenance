@@ -174,7 +174,7 @@ function rExpOf(records: readonly FolderRecord[], entries: readonly Entry[], tre
 
 /** R-EXP's third form (F:L360-362) for EXC-001, which `record` expired as P1's whole pin, with the next id `next`. */
 const otherSite = (record: string, next: string): string =>
-	`EXC-001 was expired by ${record} as src/p.ts \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes ${next}, and a ruling that names it`;
+	`EXC-001 was expired by ${record} as src/p.ts \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes ${next}, and a ruling that approves it`;
 
 /** The CONTROL's verdict on a fixture's checkout on `day`, the clock's UTC day it is given (Design F §5.3, §6). */
 function checkOn(R: JpwbRepo, day: string): string[] {
@@ -398,9 +398,18 @@ describe("clause 7, S5's part: S5's form and its pinned join on the day the CONT
 			'',
 			'BASE-001, the engine baseline, is approved.',
 			'',
+			'- Approves: BASE-001 SonarJS engine baseline `verif/floors/sonar-engine.baseline.json`; Not temporary.',
+			'',
+			'**Status:** RULED.',
+			'',
 			'### REG-D-900 — SPONSOR RULING: two exceptions',
 			'',
 			'EXC-001 and EXC-002 are approved until 2026-12-01.',
+			'',
+			'- Approves: EXC-001 typescript:S7 (`sonarjs/fixture-rule`) pinned at `src/p.ts`, line `let w = 0; // @S7` (1); Temporary: expiry 2026-12-01.',
+			'- Approves: EXC-002 typescript:S1 (`sonarjs/fixture-rule`) at `src/m.ts` (1); Temporary: expiry 2026-12-01.',
+			'',
+			'**Status:** RULED.',
 			''
 		].join('\n');
 		R.write(RULINGS_FILE, rulings);
@@ -453,11 +462,11 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		expect(rexp([{ ...two, term: { temporary: true, expiry: '2027-06-01' } }]), 'renewed: the second form').toEqual([renewal]);
 		expect(rexp([{ ...two, approval: { ruling: 'REG-D-901', kind: 'sponsor' } }]), 'its ruling changed: the second form').toEqual([renewal]);
 		expect(asked, 'no way out so far prints a new id').toBe(0);
-		const repointed = `EXC-001 was expired by ${passed.folder} as src/p.ts \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes EXC-042, and a ruling that names it`;
+		const repointed = `EXC-001 was expired by ${passed.folder} as src/p.ts \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes EXC-042, and a ruling that approves it`;
 		expect(rexp([repinned(two, { path: 'src/q.ts' })]), "pointed at q.ts's line, while a file stands at the record's path: the third form").toEqual([repointed]);
 		expect(rexp([pinEntry('EXC-001', 'src/p.ts', LINE_K, 1, '2026-12-01')]), "pointed at another line of its file: the third form").toEqual([repointed]);
 		expect(rexp([exceptionEntry('EXC-001', { locations: [{ path: 'src/q.ts', markers: 1 }] }, { temporary: true, expiry: '2027-06-01' })]), 'a marked entry under the expired id').toEqual([
-			"EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (EXC-042)"
+			"EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (EXC-042)"
 		]);
 		expect(asked, 'the third form and the marked entry each print --next-id\'s answer').toBe(3);
 		expect(rexp([two, pinEntry('EXC-002', 'src/q.ts', LINE_W, 9, '2026-12-01')]), 'an entry no record has expired is not R-EXP\'s').toEqual([]);
@@ -497,7 +506,7 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		const passed = sweptRecord('write', WRITE_AT, files, [two]);
 		const red = rExpProblems([first, passed], registerOf([{ ...two, rule: { ...two.rule, key: 'typescript:S1' } }]), (path) => path === 'src/p.ts' || path === 'src/q.ts', () => 'EXC-042');
 		expect(red, 'its rule alone changed: one red, naming the record, in the other-site form').toEqual([
-			`EXC-001 was expired by ${passed.folder} as src/p.ts \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes EXC-042, and a ruling that names it`
+			`EXC-001 was expired by ${passed.folder} as src/p.ts \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes EXC-042, and a ruling that approves it`
 		]);
 	});
 
@@ -512,7 +521,7 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		expect(control(R), 'P1 raised').toEqual([`REGISTER: EXC-001 names 2; ${folder} expired it naming 1: an expired entry's count never rises (lower it back, or remove it)`]);
 		setExceptions(R, [exceptionEntry('EXC-001', { locations: [{ path: 'src/q.ts', markers: 1 }] }, { temporary: true, expiry: '2027-06-01' })]);
 		expect(control(R), 'a marked entry under the expired id').toEqual([
-			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (EXC-002)"
+			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (EXC-002)"
 		]);
 		setExceptions(R, [P1]);
 		expect(control(R), 'put back as the record gives it').toEqual([]);
@@ -533,9 +542,9 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		setExceptions(T, [marked('EXC-001', 'src/q.ts'), marked('EXC-002', 'src/p.ts')]);
 		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
 		const renumber = (id: string, next: string): string =>
-			`REGISTER: ${id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (${next})`;
+			`REGISTER: ${id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (${next})`;
 		expect(control(T, recording(gitPort(T.root), asked)), 'a marked entry under each of two expired ids').toEqual([renumber('EXC-001', 'EXC-003'), renumber('EXC-002', 'EXC-004')]);
-		const history = JSON.stringify(['rev-list', '--full-history', 'HEAD', '--', REGISTER_FILE]);
+		const history = JSON.stringify(['rev-list', '--full-history', '--parents', 'HEAD', '--', REGISTER_FILE]);
 		expect(asked.filter((q) => JSON.stringify(q.args) === history).length, "the register's history asked once").toBe(1);
 		const questions = asked.map((q) => JSON.stringify(q));
 		expect(
@@ -549,7 +558,7 @@ describe('clause 7, the register rules: R-EXP and R-RUN, pure and through the CO
 		writeCommitted(T, WRITE_AT);
 		const marked = (id: string, path: string): Entry => exceptionEntry(id, { locations: [{ path, markers: 1 }] }, { temporary: true, expiry: '2027-06-01' });
 		setExceptions(T, [marked('EXC-001', 'src/q.ts'), marked('EXC-002', 'src/p.ts')]);
-		const told = control(T).map((r) => /under a ruling that names the new id \((EXC-\d+)\)$/u.exec(r)?.[1] ?? r);
+		const told = control(T).map((r) => /under a ruling that approves the new id \((EXC-\d+)\)$/u.exec(r)?.[1] ?? r);
 		expect(told.length, 'a marked entry under each of two expired ids: two ways out').toBe(2);
 		setExceptions(T, [marked(told[0] ?? '', 'src/q.ts'), marked(told[1] ?? '', 'src/p.ts')]);
 		expect([new Set(told).size, control(T)], 'each renumbered as its way out printed: two ids, and nothing red').toEqual([2, []]);
@@ -951,16 +960,17 @@ describe("--next-id: the id a new exception takes, printed with no scan before a
 		const reading = readHistory(port);
 		const from = asked.length;
 		expect(nextIdOf(port, JSON.parse(R.read(REGISTER_FILE) ?? 'null'), reading), "its one function's answer").toBe('EXC-013');
-		const commits = R.git('rev-list', '--full-history', 'HEAD', '--', REGISTER_FILE)
+		const commits = R.git('rev-list', '--full-history', '--parents', 'HEAD', '--', REGISTER_FILE)
 			.split('\n')
-			.filter((c) => c !== '');
+			.filter((c) => c !== '')
+			.map((line) => line.split(' ')[0] ?? '');
 		expect(
 			asked.slice(from).map((a) => [a.kind, ...a.args]),
 			'its questions of git, exactly'
-		).toEqual([['out', 'rev-list', '--full-history', 'HEAD', '--', 'docs/operations/sonar-exceptions.json'], ...commits.map((c) => ['status', 'cat-file', 'blob', `${c}:./docs/operations/sonar-exceptions.json`])]);
+		).toEqual([['out', 'rev-list', '--full-history', '--parents', 'HEAD', '--', 'docs/operations/sonar-exceptions.json'], ...commits.map((c) => ['status', 'cat-file', 'blob', `${c}:./docs/operations/sonar-exceptions.json`])]);
 	});
 
-	it("§5.3 NEXT ID LENIENT — --next-id reads each version of the register leniently and each record as PROPER reads it: a version whose JSON is not a register's form holds no id (its exceptions not a list, or entries that are no entry with a text id), and an id outside S5's form, EXC- and three digits (EXC-50, EXC-0500), is none; a proper record that leaves out expiredMarked, as schema /1 lets it, counts its expired ids", () => {
+	it("§5.3 NEXT ID LENIENT — --next-id reads each version of the register and each record as PROPER reads it: a version that does not read as a register (its exceptions not a list, or entries that are no entry with a text id) counts every EXC- and three digits its raw text holds (Design F 8.4 §5.3), and in a version that reads as one, an id outside S5's form, EXC- and three digits (EXC-50, EXC-0500), is none; a proper record that leaves out expiredMarked, as schema /1 lets it, counts its expired ids", () => {
 		const R = jpwbRepo('nextidlenient');
 		R.write('src/p.ts', LINE_W);
 		writeRegister(R, [runningPin('EXC-001')]);
@@ -977,18 +987,59 @@ describe("--next-id: the id a new exception takes, printed with no scan before a
 			R.commit('the register put back', [REGISTER_FILE]);
 		};
 		committedAs({ ...FIXTURE_REGISTER, exceptions: { id: 'EXC-090' } }, 'the register committed with its exceptions not a list');
-		expect(printed(), 'a version whose exceptions are not a list holds no id').toEqual(prints('EXC-002'));
+		expect(printed(), 'a version whose exceptions are not a list: the ids its raw text holds, EXC-090').toEqual(prints('EXC-091'));
 		committedAs({ ...FIXTURE_REGISTER, exceptions: [null, 'EXC-091', { id: 92 }, runningPin('EXC-001')] }, 'the register committed with entries that are no entry with a text id');
-		expect(printed(), 'entries that are no entry with a text id hold no id').toEqual(prints('EXC-002'));
+		expect(printed(), 'entries that are no entry with a text id: the ids its raw text holds, EXC-091 and EXC-001').toEqual(prints('EXC-092'));
 		committedAs({ ...FIXTURE_REGISTER, exceptions: [runningPin('EXC-001'), { ...runningPin('EXC-001'), id: 'EXC-50' }, { ...runningPin('EXC-001'), id: 'EXC-0500' }] }, "ids outside S5's form committed: EXC-50 and EXC-0500");
-		expect(printed(), "an id outside S5's form, EXC- and three digits, is not an id").toEqual(prints('EXC-002'));
+		expect(printed(), "a version that reads as a register: an id outside S5's form, EXC- and three digits, is not an id").toEqual(prints('EXC-092'));
 		// A record of schema /1 may leave out expiredMarked (PROPER reads it as none): its expired ids count all the same.
-		const unmarked = sweepRecord('write', WRITE_AT, { commit: R.head(), expired: [pinOfW('EXC-011', 'src/p.ts', 'REG-D-900', '2026-12-01')] });
+		const unmarked = sweepRecord('write', WRITE_AT, { commit: R.head(), expired: [pinOfW('EXC-111', 'src/p.ts', 'REG-D-900', '2026-12-01')] });
 		const folder = recordFolderName(unmarked.date, unmarked.commit);
 		R.write(`${RECORDS_DIR}/${folder}/sweep.json`, recordJson(Object.fromEntries(Object.entries(unmarked).filter(([key]) => key !== 'expiredMarked'))));
-		R.commit('a proper record that leaves out expiredMarked, listing EXC-011 in expired', [`${RECORDS_DIR}/${folder}`]);
+		R.commit('a proper record that leaves out expiredMarked, listing EXC-111 in expired', [`${RECORDS_DIR}/${folder}`]);
 		expect(readHistory(gitPort(R.root)).proper().map((v) => [v.folder, 'expiredMarked' in (v.rec as object)]), 'the record is proper, with no expiredMarked').toEqual([[folder, false]]);
-		expect(printed(), 'a proper record with no expiredMarked: its expired ids count').toEqual(prints('EXC-012'));
+		expect(printed(), 'a proper record with no expiredMarked: its expired ids count').toEqual(prints('EXC-112'));
+	});
+
+	it("8.4 NEXT ID RAW — a version of the register that does not read as a register (here, text cut short) counts every EXC- and three digits its raw text holds, a superset of the ids it held, so that no id only such a version held is handed out again (Design F 8.4 §5.3; the lead's answers-8, reading 2)", () => {
+		const R = jpwbRepo('nextidraw');
+		R.write('src/p.ts', LINE_W);
+		writeRegister(R, [runningPin('EXC-001')]);
+		R.commit('code, and EXC-001', ['src/p.ts', REGISTER_FILE]);
+		R.write(REGISTER_FILE, '{ "exceptions": [ { "id": "EXC-050" }, cut short\n');
+		R.commit('the register committed cut short, holding EXC-050', [REGISTER_FILE]);
+		writeRegister(R, [runningPin('EXC-001')]);
+		R.commit('the register put back', [REGISTER_FILE]);
+		expect(nextIdSaid(R), 'the id its raw text holds counts').toEqual(prints('EXC-051'));
+	});
+
+	it("8.4 NEXT ID PURE — nextIdFrom, the count over parsed versions, reads a version that does not read as a register as --next-id reads its text: every EXC- and three digits its JSON holds (its exceptions not a list, or entries that are no entry with a text id); a version that is none holds no id (Design F 8.4 §5.3; the lead's answers-8, reading 2)", () => {
+		const next = (version: unknown): string => nextIdFrom(registerOf([]), [], [version]);
+		expect([
+			next({ ...FIXTURE_REGISTER, exceptions: { id: 'EXC-090' } }),
+			next({ ...FIXTURE_REGISTER, exceptions: [null, 'EXC-091', { id: 92 }] }),
+			next(undefined)
+		]).toEqual(['EXC-091', 'EXC-092', 'EXC-001']);
+	});
+
+	it("8.4 NEXT ID WORK TREE — --next-id refuses a work-tree register that parses as JSON but does not read as a register, as it refuses one that does not parse: its exceptions not a list, an entry that is no object, an entry with no text id; exit 2 with its report, no id printed and nothing written; nextIdFrom, the pure part, throws on each rather than count it; put right, the register is read and the id printed (CONTROL) (the build's reading, Appendix L)", () => {
+		const R = jpwbRepo('nextidtree');
+		R.write('src/p.ts', LINE_W);
+		writeRegister(R, [runningPin('EXC-001')]);
+		R.commit('code, and EXC-001', ['src/p.ts', REGISTER_FILE]);
+		const why = `${REGISTER_FILE} cannot be read (it does not read as a register: an object whose exceptions are a list of objects, each with a text id), and --next-id reads the ids it holds: put it right, then --next-id`;
+		const shapes: readonly (readonly [string, unknown])[] = [
+			['its exceptions not a list', { ...FIXTURE_REGISTER, exceptions: { id: 'EXC-090' } }],
+			['an entry that is no object', { ...FIXTURE_REGISTER, exceptions: [null, runningPin('EXC-001')] }],
+			['an entry with no text id', { ...FIXTURE_REGISTER, exceptions: [runningPin('EXC-001'), { ...runningPin('EXC-001'), id: 92 }] }]
+		];
+		for (const [what, register] of shapes) {
+			R.write(REGISTER_FILE, `${JSON.stringify(register, null, '\t')}\n`);
+			expect(nextIdSaid(R), what).toEqual([EXIT.REFUSED, '', `sonar:sweep refused: ${why}\n`, { outcome: 'refused', mode: 'next-id', reasons: [why] }]);
+			expect(() => nextIdFrom(register, [], []), `${what}: nextIdFrom`).toThrow(why);
+		}
+		writeRegister(R, [runningPin('EXC-001')]);
+		expect(nextIdSaid(R), 'CONTROL: the register put right').toEqual(prints('EXC-002'));
 	});
 
 	it("§5.3 NEXT ID REFUSALS — --next-id refuses, exit 2 with its report, printing no id and writing nothing: as §6 refuses its environment (Q7: a shallow clone could hand out an id twice), a register it cannot read (not JSON, or no file), and EXC-999 used, since S5's id form is EXC- and three digits (R18), though with EXC-998 the highest it prints EXC-999, the last id that form takes; and clause 7's R-EXP, whose way out prints the same function's answer, says there is none", () => {
@@ -1017,7 +1068,7 @@ describe("--next-id: the id a new exception takes, printed with no scan before a
 		writeCommitted(T, WRITE_AT);
 		setExceptions(T, [exceptionEntry('EXC-001', { locations: [{ path: 'src/q.ts', markers: 1 }] }, { temporary: true, expiry: '2027-06-01' }), pinEntry('EXC-999', 'src/q.ts', LINE_W, 1, '2027-06-01')]);
 		expect(control(T), "R-EXP's way out, past EXC-999").toEqual([
-			`REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (none, since ${none})`
+			`REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (none, since ${none})`
 		]);
 	});
 
@@ -1030,7 +1081,7 @@ describe("--next-id: the id a new exception takes, printed with no scan before a
 		setExceptions(T, [marked('EXC-001', 'src/q.ts'), marked('EXC-002', 'src/p.ts'), pinEntry('EXC-998', 'src/r.ts', LINE_W, 1, '2027-06-01')]);
 		const none = "no exception id is left: EXC-999 has been used, and S5's id form is EXC- and three digits; a wider form is its own package";
 		const renumber = (id: string, next: string): string =>
-			`REGISTER: ${id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (${next})`;
+			`REGISTER: ${id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (${next})`;
 		expect(control(T), 'a marked entry under each of two expired ids, EXC-998 the highest').toEqual([renumber('EXC-001', 'EXC-999'), renumber('EXC-002', `none, since ${none}`)]);
 		expect(nextIdSaid(T), "--next-id: the first way out's id").toEqual(prints('EXC-999'));
 	});
@@ -1040,7 +1091,7 @@ describe("--next-id: the id a new exception takes, printed with no scan before a
 		const { folder } = writeCommitted(T, WRITE_AT);
 		setExceptions(T, [pinEntry('EXC-001', 'src/s.ts', LINE_W, 1, '2027-03-01', { ruling: 'REG-D-901' }), pinEntry('EXC-002', 'src/t.ts', LINE_W, 1, '2027-03-01', { ruling: 'REG-D-901' })]);
 		const elsewhere = (id: string, path: string, next: string): string =>
-			`REGISTER: ${id} was expired by ${folder} as ${path} \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes ${next}, and a ruling that names it`;
+			`REGISTER: ${id} was expired by ${folder} as ${path} \`letw=0;//@S7\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes ${next}, and a ruling that approves it`;
 		expect(control(T), 'each pointed at another site: EXC-003, then EXC-004').toEqual([elsewhere('EXC-001', 'src/p.ts', 'EXC-003'), elsewhere('EXC-002', 'src/q.ts', 'EXC-004')]);
 		expect(nextIdSaid(T), "--next-id: the first way out's id").toEqual(prints('EXC-003'));
 	});
@@ -1104,7 +1155,7 @@ describe("the model's scenarios of R-EXP and --next-id through the fake runner a
 		setExceptions(R, [markedEntry('EXC-001', 'src/q.ts', '2027-06-01', 'REG-D-901')]);
 		R.commit('EXC-001 and EXC-002 removed; a marked entry takes the id EXC-001', [REGISTER_FILE]);
 		expect(control(R), 'a marked entry under an id a record expired as a pin').toEqual([
-			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (EXC-003)"
+			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (EXC-003)"
 		]);
 		// The model asks its next_free_id over the proper records and the register alone (f8scen.py's MARKEDREUSE): here the
 		// register's history holds EXC-002 too, so only that part of --next-id's one function shows the expiredMarked ids count.
@@ -1121,7 +1172,7 @@ describe("the model's scenarios of R-EXP and --next-id through the fake runner a
 		setExceptions(R, [markedEntry('EXC-001', 'src/q.ts', '2027-12-01', 'REG-D-900')]);
 		R.commit('the expired pin continued as a marked exception under its own id and its old ruling, a new expiry', [REGISTER_FILE]);
 		expect(control(R), 'a marked entry under an id a pin record expired').toEqual([
-			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (EXC-002)"
+			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (EXC-002)"
 		]);
 	});
 
@@ -2045,5 +2096,215 @@ describe("Step 11's part e: which versions each reader of the records reads, eac
 			{ kind: 'commit', words: STRAY_SAYS.commitStaged },
 			{ kind: 'commit', words: STRAY_SAYS.commitStaged }
 		]);
+	});
+});
+
+// ── The reused number (S4; Design F 8.4 §5.3, O1 in the option's words) ─────────────────────────────────────────────
+
+/** A decision register holding a heading for each of `ids`, in that order, each with one live Status (a fixture: the reused-number check reads which headings it holds). */
+function rulingsHolding(...ids: readonly string[]): string {
+	return ['# A decision register (a fixture)', '', '## Rulings', '', ...ids.flatMap((id) => [`### ${id} — SPONSOR RULING: a fixture ruling`, '', '**Status:** RULED.', '', `${id}'s words.`, '']), ''].join('\n');
+}
+
+/** The marked entry EXC-005 of src/m.ts until 2027-06-01, approved by `ruling`: the CONTROL reads S5's form and its pinned join alone, so no marker is needed. */
+const reusedEntry = (ruling: string): Entry => markedEntry('EXC-005', 'src/m.ts', '2027-06-01', ruling);
+
+/** The reused-number red (Design F 8.4 §5.3), REGISTER:, for `id`, which left the register at the commit `at` while the decision register held `ruling`. */
+const reusedRed = (id: string, at: string, ruling: string): string =>
+	`REGISTER: ${id} left the register at ${short(at)}, and its ruling ${ruling} was filed by then: a reused number needs a new ruling: cite a ruling filed after it left that approves its line, or take --next-id's id under a ruling that approves it`;
+
+/** The reused-number red where the decision register cannot be read at the commit `at` where `id` left. */
+const reusedUnread = (id: string, at: string): string =>
+	`REGISTER: ${id} left the register at ${short(at)}, where the decision register cannot be read: a reused number needs a new ruling: take --next-id's id under a ruling that approves it`;
+
+/** A fixture whose register held EXC-005 under REG-D-990, the ruling filed with it, then lost it: the commit where it left. */
+function leftOnce(name: string): { readonly R: JpwbRepo; readonly left: string } {
+	const R = jpwbRepo(name);
+	R.write('src/m.ts', 'let m = 0;\n');
+	R.write(RULINGS_FILE, rulingsHolding('REG-D-990'));
+	setExceptions(R, [reusedEntry('REG-D-990')]);
+	R.commit('EXC-005 under REG-D-990, the ruling filed with it', ['src/m.ts', RULINGS_FILE, REGISTER_FILE]);
+	expect(control(R), 'held under the ruling filed with it: green').toEqual([]);
+	setExceptions(R, []);
+	const left = R.commit('EXC-005 removed', [REGISTER_FILE]);
+	expect(control(R), 'removed: green').toEqual([]);
+	return { R, left };
+}
+
+describe("the reused number: an id that has left the register is red when it is held again, until it cites a ruling filed after it left that approves its line (S4; Design F 8.4 §5.3, O1 in the option's words; the sponsor's ruling of 2026-12-11)", () => {
+	it("8.4 REUSED — EXC-005 held under REG-D-990, removed, then held again under REG-D-990: red, naming the commit where it left and the ruling the decision register held there; REG-D-991 filed after, the entry still citing REG-D-990: red alike; under REG-D-991: green (the round trip)", () => {
+		const { R, left } = leftOnce('reused');
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		R.commit('EXC-005 held again under REG-D-990', [REGISTER_FILE]);
+		expect(control(R), 'held again under the ruling the decision register held where it left').toEqual([reusedRed('EXC-005', left, 'REG-D-990')]);
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990', 'REG-D-991'));
+		R.commit('REG-D-991 filed, after EXC-005 left', [RULINGS_FILE]);
+		expect(control(R), 'REG-D-991 filed, the entry still citing REG-D-990: red alike').toEqual([reusedRed('EXC-005', left, 'REG-D-990')]);
+		setExceptions(R, [reusedEntry('REG-D-991')]);
+		R.commit('EXC-005 under REG-D-991', [REGISTER_FILE]);
+		expect(control(R), 'under a ruling filed after it left: green').toEqual([]);
+	});
+
+	it("8.4 REUSED SAME COMMIT — a ruling filed in the commit where the id leaves is held at that commit, so the id stays red under it (failing closed: the lead's reading, answers-6)", () => {
+		const R = jpwbRepo('reusedsame');
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990'));
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		R.commit('EXC-005 under REG-D-990', [RULINGS_FILE, REGISTER_FILE]);
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990', 'REG-D-991'));
+		setExceptions(R, []);
+		const left = R.commit('EXC-005 removed, and REG-D-991 filed in the same commit', [RULINGS_FILE, REGISTER_FILE]);
+		setExceptions(R, [reusedEntry('REG-D-991')]);
+		R.commit('EXC-005 held again under REG-D-991', [REGISTER_FILE]);
+		expect(control(R), 'a ruling filed where it left').toEqual([reusedRed('EXC-005', left, 'REG-D-991')]);
+	});
+
+	it("8.4 REUSED TWICE — an id that left twice needs a ruling filed after its second leaving: under REG-D-991, filed after the first, green; removed again and held again under it: red, naming the second leaving; a ruling held at both leavings is named at the later; under REG-D-992, filed after both: green (the lead's reading, answers-6)", () => {
+		const { R } = leftOnce('reusedtwice');
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990', 'REG-D-991'));
+		setExceptions(R, [reusedEntry('REG-D-991')]);
+		R.commit('REG-D-991 filed, and EXC-005 held again under it', [RULINGS_FILE, REGISTER_FILE]);
+		expect(control(R), 'under a ruling filed after its first leaving: green').toEqual([]);
+		setExceptions(R, []);
+		const second = R.commit('EXC-005 removed again', [REGISTER_FILE]);
+		setExceptions(R, [reusedEntry('REG-D-991')]);
+		R.commit('EXC-005 held again under REG-D-991', [REGISTER_FILE]);
+		expect(control(R), 'REG-D-991, held where it left the second time').toEqual([reusedRed('EXC-005', second, 'REG-D-991')]);
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		R.commit('EXC-005 under REG-D-990, held at both leavings', [REGISTER_FILE]);
+		expect(control(R), 'REG-D-990, held at both: named at the later').toEqual([reusedRed('EXC-005', second, 'REG-D-990')]);
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990', 'REG-D-991', 'REG-D-992'));
+		setExceptions(R, [reusedEntry('REG-D-992')]);
+		R.commit('REG-D-992 filed after the second leaving, and cited', [RULINGS_FILE, REGISTER_FILE]);
+		expect(control(R), 'under a ruling filed after both: green').toEqual([]);
+	});
+
+	it("8.4 REUSED UNREAD — where the decision register cannot be read at the commit where the id left (no commit holds it then), the entry is red whatever ruling it cites, a ruling filed later among them; the way out is a new id, --next-id's, under a ruling that approves it: green (Design F 8.4 §5.3)", () => {
+		const R = jpwbRepo('reusedunread');
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		R.commit('EXC-005 under REG-D-990, no decision register committed', [REGISTER_FILE]);
+		setExceptions(R, []);
+		const left = R.commit('EXC-005 removed', [REGISTER_FILE]);
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		R.commit('EXC-005 held again', [REGISTER_FILE]);
+		expect(control(R), 'the decision register unread where it left').toEqual([reusedUnread('EXC-005', left)]);
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990', 'REG-D-991'));
+		setExceptions(R, [reusedEntry('REG-D-991')]);
+		R.commit('REG-D-991 filed now, and cited', [RULINGS_FILE, REGISTER_FILE]);
+		expect(control(R), 'a ruling filed after it left: still red, since that leaving cannot be judged').toEqual([reusedUnread('EXC-005', left)]);
+		expect(nextIdSaid(R), "--next-id's answer").toEqual(prints('EXC-006'));
+		setExceptions(R, [{ ...reusedEntry('REG-D-991'), id: 'EXC-006' }]);
+		R.commit('the entry renumbered to EXC-006, under REG-D-991', [REGISTER_FILE]);
+		expect(control(R), "--next-id's id: green").toEqual([]);
+	});
+
+	it("8.4 REUSED NOT A REGISTER — a version of the register that does not read as one holds no id here, so each id the version before it held has left there (failing closed: the lead's reading, answers-8): the register committed as text that is not JSON, then put back holding EXC-005 under REG-D-990: red, naming that commit", () => {
+		const R = jpwbRepo('reusednotregister');
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990'));
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		const held = R.commit('EXC-005 under REG-D-990', [RULINGS_FILE, REGISTER_FILE]);
+		R.write(REGISTER_FILE, 'not a register\n');
+		const broken = R.commit('the register committed as text that is not JSON', [REGISTER_FILE]);
+		R.git('checkout', held, '--', REGISTER_FILE);
+		R.commit('the register put back, holding EXC-005', [REGISTER_FILE]);
+		expect(control(R), 'left where the register read as none').toEqual([reusedRed('EXC-005', broken, 'REG-D-990')]);
+	});
+
+	it("8.5 REUSED BROKEN PARENT — a version of the register that does not read as one holds, as the version before a commit, every EXC- and three digits its raw text holds (--next-id's reading), so an id only it held leaves at the next version that lacks it; as the version an id leaves at it still holds none, though its text names the id (Design F 8.5 §5.3; the lead's ruling Q4, failing closed both ways)", () => {
+		const P = jpwbRepo('reusedbrokenparent');
+		P.write(RULINGS_FILE, rulingsHolding('REG-D-990'));
+		setExceptions(P, []);
+		const empty = P.commit('the register holding no entry, REG-D-990 filed', [RULINGS_FILE, REGISTER_FILE]);
+		P.write(REGISTER_FILE, '{"exceptions": [{"id": "EXC-005"\n');
+		P.commit('EXC-005 written into a register that does not parse', [REGISTER_FILE]);
+		P.git('checkout', empty, '--', REGISTER_FILE);
+		const left = P.commit('the register put right, without EXC-005', [REGISTER_FILE]);
+		setExceptions(P, [reusedEntry('REG-D-990')]);
+		P.commit('EXC-005 held again under REG-D-990', [REGISTER_FILE]);
+		expect(control(P), 'held only by the broken version: it left at the next version that lacks it').toEqual([reusedRed('EXC-005', left, 'REG-D-990')]);
+		const C = jpwbRepo('reusedbrokenchild');
+		C.write(RULINGS_FILE, rulingsHolding('REG-D-990'));
+		setExceptions(C, [reusedEntry('REG-D-990')]);
+		const held = C.commit('EXC-005 under REG-D-990', [RULINGS_FILE, REGISTER_FILE]);
+		C.write(REGISTER_FILE, '{"exceptions": [{"id": "EXC-005"\n');
+		const broken = C.commit('the register cut short, its text still naming EXC-005', [REGISTER_FILE]);
+		C.git('checkout', held, '--', REGISTER_FILE);
+		C.commit('the register put back, holding EXC-005', [REGISTER_FILE]);
+		expect(control(C), 'the broken version as the one it leaves at: it holds none, though its text names the id').toEqual([reusedRed('EXC-005', broken, 'REG-D-990')]);
+	});
+
+	it("8.4 REUSED EXPIRED MARKED — an id a record lists in expiredMarked alone is not R-EXP's (E6-7), so it keeps the reused-number red: EXC-002, marked, expired by a --write, removed, then held again under the ruling the decision register held where it left: red; and EXC-001, in the record's expired, is R-EXP's alone (Design F 8.4 §5.3; the lead's answers-8, Q5)", () => {
+		const { R } = twoPins('reusedmarked', { 'src/p.ts': LINE_W, 'src/q.ts': markedSite('EXC-002') }, [P1, markedEntry('EXC-002', 'src/q.ts', '2026-12-01', 'REG-D-900')]);
+		const { folder } = writeCommitted(R, WRITE_AT);
+		const rec = recordFile<SweepRecord>(R, folder, 'sweep.json');
+		expect([rec.expired.map((x) => x.entry), rec.expiredMarked.map((x) => x.entry)], "the --write's record: EXC-001 in expired, EXC-002 in expiredMarked").toEqual([['EXC-001'], ['EXC-002']]);
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-900', 'REG-D-990'));
+		R.commit('the decision register', [RULINGS_FILE]);
+		setExceptions(R, []);
+		const left = R.commit('EXC-001 and EXC-002 removed', [REGISTER_FILE]);
+		setExceptions(R, [markedEntry('EXC-002', 'src/q.ts', '2027-06-01', 'REG-D-900')]);
+		R.commit('EXC-002 held again, marked, under REG-D-900', [REGISTER_FILE]);
+		expect(control(R), 'an expiredMarked id held again').toEqual([reusedRed('EXC-002', left, 'REG-D-900')]);
+		setExceptions(R, [markedEntry('EXC-001', 'src/q.ts', '2027-06-01', 'REG-D-900'), markedEntry('EXC-002', 'src/q.ts', '2027-06-01', 'REG-D-900')]);
+		R.commit('EXC-001 held again as well, marked, under REG-D-900', [REGISTER_FILE]);
+		expect(control(R), "an expired id held again: R-EXP's alone, beside the expiredMarked id's red").toEqual([
+			reusedRed('EXC-002', left, 'REG-D-900'),
+			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (EXC-003)"
+		]);
+	});
+
+	it("8.4 REUSED MERGE — a merge that brings back an id one line removed holds it again: line a removes EXC-005, line b keeps it, b merged into a keeping it: red, naming a's removal, since that commit lacks it while its parent held it (failing closed; told to the lead with part H's report)", () => {
+		const R = jpwbRepo('reusedmerge');
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-990'));
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		R.commit('EXC-005 under REG-D-990', [RULINGS_FILE, REGISTER_FILE]);
+		const a = R.git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+		R.git('branch', 'b');
+		setExceptions(R, []);
+		const left = R.commit('a: EXC-005 removed', [REGISTER_FILE]);
+		R.git('checkout', '-q', 'b');
+		R.write('src/n.ts', 'let n = 1;\n');
+		R.commit('b: another file, EXC-005 kept', ['src/n.ts']);
+		R.git('checkout', '-q', a);
+		R.git('merge', '-q', '--no-ff', '--no-commit', 'b');
+		setExceptions(R, [reusedEntry('REG-D-990')]);
+		R.git('add', '--', REGISTER_FILE);
+		R.commitIndex("b merged into a, keeping b's EXC-005");
+		expect(R.git('rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' '), 'a merge commit: two parents').toHaveLength(3);
+		expect(control(R), "held again by the merge, left at a's removal").toEqual([reusedRed('EXC-005', left, 'REG-D-990')]);
+	});
+
+	it("8.4 REUSED NO QUESTION — the register holding no entry, the check asks git nothing of the register's history, of a version of it, or of the decision register (the cost on the real tree, whose register holds none: Design F 8.4 §5.3)", () => {
+		const R = jpwbRepo('reusednoentry');
+		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
+		expect(control(R, recording(gitPort(R.root), asked)), 'green').toEqual([]);
+		expect(asked.length, 'the recording port is asked: the CONTROL reads git through it').toBeGreaterThan(0);
+		expect(
+			asked.filter((q) => (q.args.includes('rev-list') && q.args.includes(REGISTER_FILE)) || q.args.some((a) => a.endsWith(`:./${REGISTER_FILE}`) || a.includes(RULINGS_FILE))),
+			"no question of the register's history, of a version of it, or of the decision register"
+		).toEqual([]);
+	});
+
+	it("8.4 REUSED ONE READING — the reused-number red and an R-EXP way out that prints --next-id's answer, in one run of the CONTROL through a port with no answeringOnce: the reused number's red first, then R-EXP's; the register's history asked once, with --parents, and no question twice (ENV-2); EXC-001, which left and is held again but is in a record's expired, is R-EXP's alone", () => {
+		const { R } = twoPins('reusedonce', { 'src/p.ts': LINE_W, 'src/q.ts': LINE_W }, [P1]);
+		writeCommitted(R, WRITE_AT);
+		R.write(RULINGS_FILE, rulingsHolding('REG-D-900', 'REG-D-990'));
+		setExceptions(R, [markedEntry('EXC-005', 'src/q.ts', '2027-06-01', 'REG-D-900')]);
+		R.commit('the decision register; EXC-001 removed, EXC-005 marked under REG-D-900', [RULINGS_FILE, REGISTER_FILE]);
+		setExceptions(R, []);
+		const left = R.commit('EXC-005 removed', [REGISTER_FILE]);
+		setExceptions(R, [markedEntry('EXC-001', 'src/q.ts', '2027-06-01', 'REG-D-900'), markedEntry('EXC-005', 'src/q.ts', '2027-06-01', 'REG-D-900')]);
+		R.commit('a marked entry under the expired EXC-001, and EXC-005 held again', [REGISTER_FILE]);
+		const asked: { readonly kind: string; readonly args: readonly string[]; readonly input: string }[] = [];
+		expect(control(R, recording(gitPort(R.root), asked)), 'both reds, in their order').toEqual([
+			reusedRed('EXC-005', left, 'REG-D-900'),
+			"REGISTER: EXC-001: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (EXC-006)"
+		]);
+		const history = JSON.stringify(['rev-list', '--full-history', '--parents', 'HEAD', '--', REGISTER_FILE]);
+		expect(asked.filter((q) => JSON.stringify(q.args) === history).length, "the register's history asked once").toBe(1);
+		const questions = asked.map((q) => JSON.stringify(q));
+		expect(
+			questions.filter((q, i) => questions.indexOf(q) !== i),
+			'no question twice'
+		).toEqual([]);
 	});
 });

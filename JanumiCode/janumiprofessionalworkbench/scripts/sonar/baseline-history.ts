@@ -62,6 +62,8 @@ import {
 	REGISTER_FILE,
 	registerProblems,
 	RULE_SET_FILE,
+	RULINGS_FILE,
+	rulingsOf,
 	type BaselineItem,
 	type Entry,
 	type Marker,
@@ -439,7 +441,7 @@ function expiredPinProblem(e: Entry, p: Pinned, items: readonly Listed[], exists
 	}
 	const [first] = items;
 	if (first === undefined) return undefined;
-	return `${e.id} was expired by ${first.folder} as ${first.item.path} \`${first.item.code}\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes ${nextId()}, and a ruling that names it`;
+	return `${e.id} was expired by ${first.folder} as ${first.item.path} \`${first.item.code}\`: an id a record has expired never pins another site: put it back as that record gives it, or remove it; a new pin takes ${nextId()}, and a ruling that approves it`;
 }
 
 /**
@@ -458,7 +460,7 @@ export function rExpProblems(versions: readonly FolderRecord[], register: Regist
 		const items = listed.get(e.id);
 		if (items === undefined) continue;
 		if (e.pinned === undefined) {
-			out.push(`${e.id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that names the new id (${nextId()})`);
+			out.push(`${e.id}: an id a pin's record has expired takes no new exception: renumber the entry and its markers (--next-id), under a ruling that approves the new id (${nextId()})`);
 			continue;
 		}
 		const red = expiredPinProblem(e, e.pinned, items, exists, nextId);
@@ -470,11 +472,14 @@ export function rExpProblems(versions: readonly FolderRecord[], register: Regist
 // ── The next exception id (Design F §5.3, F:L324-333; the build plan's R18 and Q7) ──────────────────────────────────
 
 /**
- * §5.3's one question of the register's history for the next id: each commit of HEAD's history that changed the
- * register, as `git rev-list --full-history HEAD -- docs/operations/sonar-exceptions.json` lists them, so that a side
- * line's versions count (F:L325-326), never git's default simplification.
+ * §5.3's one question of the register's history, for the next id and for the reused number alike (Design F 8.4): each
+ * commit of HEAD's history that changed the register, and every merge, each with its parents rewritten to the
+ * register's history, as `git rev-list --full-history --parents HEAD -- docs/operations/sonar-exceptions.json` lists
+ * them, newest first, so that a side line's versions count (F:L325-326), never git's default simplification, and a
+ * version can be set beside its parents' (where an id left the register). At ee4ee1d8 it lists 75 commits, 11 without
+ * --parents: the merges are the cost of reading where an id left.
  */
-export const REGISTER_HISTORY_ARGS: readonly string[] = Object.freeze(['rev-list', '--full-history', 'HEAD', '--', REGISTER_FILE]);
+export const REGISTER_HISTORY_ARGS: readonly string[] = Object.freeze(['rev-list', '--full-history', '--parents', 'HEAD', '--', REGISTER_FILE]);
 
 /** Why there is no next id (R18): every id S5's form takes, EXC- and three digits, has been used. --next-id refuses with its words, and R-EXP's ways out print them. */
 export class NoIdLeft extends Error {
@@ -484,11 +489,56 @@ export class NoIdLeft extends Error {
 	}
 }
 
-/** A register's ids, read leniently (§5.3): each entry's id where it holds a list of entries; none from a value that is not a register. */
-function idsIn(register: unknown): string[] {
-	if (!isJsonObject(register) || !Array.isArray(register.exceptions)) return [];
-	const entries: unknown[] = register.exceptions;
-	return entries.flatMap((e) => (isJsonObject(e) && typeof e.id === 'string' ? [e.id] : []));
+/**
+ * Why --next-id reads no id from the work tree's register though it parses (§5.3; the build's reading, Appendix L): it
+ * does not read as a register (`registerIds`). Read as holding no id, it would not fail closed (the lead's answers-8,
+ * reading 2); unlike a version in HEAD's history, the work tree can be put right. --next-id refuses with its words, as
+ * it refuses a register that does not parse.
+ */
+export class NotARegister extends Error {
+	constructor() {
+		super(`${REGISTER_FILE} cannot be read (it does not read as a register: an object whose exceptions are a list of objects, each with a text id), and --next-id reads the ids it holds: put it right, then --next-id`);
+		this.name = 'NotARegister';
+	}
+}
+
+/**
+ * A version of the register's entries' ids, in its order, where it reads as a register (Design F 8.4 §5.3): a JSON
+ * object whose `exceptions` is a list of objects, each with a text id; undefined where it does not (not JSON, or any
+ * entry that is no object with a text id). The one reading of a version, which --next-id's count and the reused
+ * number's check both take.
+ */
+function registerIds(version: unknown): string[] | undefined {
+	if (!isJsonObject(version) || !Array.isArray(version.exceptions)) return undefined;
+	const ids: string[] = [];
+	for (const e of version.exceptions as readonly unknown[]) {
+		if (!isJsonObject(e) || typeof e.id !== 'string') return undefined;
+		ids.push(e.id);
+	}
+	return ids;
+}
+
+/**
+ * The work tree's register's ids, for --next-id's count (§5.3): its entries' ids, where it reads as a register
+ * (`registerIds`, the one reading of a version); NotARegister where it does not, which --next-id refuses before it
+ * reads HEAD's records (the build's reading, Appendix L). R-EXP's ways out read only a register S5's form holds.
+ */
+export function workTreeIds(register: unknown): string[] {
+	const ids = registerIds(register);
+	if (ids === undefined) throw new NotARegister();
+	return ids;
+}
+
+/** EXC- and three digits, wherever a text holds them. */
+const RAW_ID = /EXC-\d{3}/g;
+
+/**
+ * The ids --next-id counts in a version of the register (Design F 8.4 §5.3; the lead's answers-8, reading 2): its
+ * entries' ids where it reads as a register (`registerIds`); where it does not, every EXC- and three digits its text
+ * holds, a superset of the ids it held, so that no id only such a version held is handed out again.
+ */
+function countedIds(version: unknown, text: string): string[] {
+	return registerIds(version) ?? text.match(RAW_ID) ?? [];
 }
 
 /** The ids a record lists in `expired` and in `expiredMarked`, which a record of schema `/1` may leave out. */
@@ -508,59 +558,126 @@ function idNumbered(n: number): string {
 
 /**
  * The next exception id's number (§5.3), pure: one more than the highest id that `register` holds, that any of
- * `versions` (the register's versions in HEAD's history, each read leniently: one that is not a register holds none)
- * held, or that any of `records` lists in `expired` or in `expiredMarked` (E6-7, E7-3); 1 where none is. Each id is
- * read by S5's id form, `ID`, its one definition. Past 999 as well: `idNumbered` refuses it.
+ * `versionIds` (the ids --next-id counts in each of the register's versions in HEAD's history: `countedIds`) holds, or
+ * that any of `records` lists in `expired` or in `expiredMarked` (E6-7, E7-3); 1 where none is. Each id is read by S5's
+ * id form, `ID`, its one definition. Past 999 as well: `idNumbered` refuses it.
  */
-function nextIdNumber(register: unknown, records: readonly SweepRecord[], versions: readonly unknown[]): number {
+function nextIdNumber(register: unknown, records: readonly SweepRecord[], versionIds: readonly (readonly string[])[]): number {
 	let highest = 0;
-	for (const id of [...idsIn(register), ...versions.flatMap((v) => idsIn(v)), ...records.flatMap((r) => idsListedBy(r))]) {
+	for (const id of [...workTreeIds(register), ...versionIds.flat(), ...records.flatMap((r) => idsListedBy(r))]) {
 		if (ID.test(id)) highest = Math.max(highest, Number(id.slice('EXC-'.length)));
 	}
 	return highest + 1;
 }
 
 /**
- * The next exception id (§5.3), pure: `nextIdNumber`'s, written EXC- and three digits; EXC-001 where none is. So one
- * line never hands out an id twice, not even one an entry held and lost before its term. Past EXC-999 there is none
- * (R18): NoIdLeft.
+ * The next exception id (§5.3), pure: `nextIdNumber`'s over the register, the records and the register's `versions`
+ * (each a parsed version, its text its JSON's), written EXC- and three digits; EXC-001 where none is. So one line never
+ * hands out an id twice, not even one an entry held and lost before its term. Past EXC-999 there is none (R18):
+ * NoIdLeft.
  */
 export function nextIdFrom(register: unknown, records: readonly SweepRecord[], versions: readonly unknown[]): string {
-	return idNumbered(nextIdNumber(register, records, versions));
+	return idNumbered(
+		nextIdNumber(
+			register,
+			records,
+			versions.map((v) => countedIds(v, v === undefined ? '' : JSON.stringify(v)))
+		)
+	);
+}
+
+/** One commit of the register's history (REGISTER_HISTORY_ARGS): the commit, its parents there, and its version's text, undefined where that commit holds no register (one that removed it). */
+interface RegisterVersion {
+	readonly commit: string;
+	readonly parents: readonly string[];
+	readonly text: string | undefined;
 }
 
 /**
- * Every version of the register in HEAD's history: its text at each commit REGISTER_HISTORY_ARGS lists, as `git cat-file
- * blob <commit>:./docs/operations/sonar-exceptions.json` gives it (through the status wrapper), read leniently (§5.3):
- * its JSON, or undefined where that commit holds no register (one that removed it) or its text does not parse.
+ * The register's history, read when first asked and then kept: each commit REGISTER_HISTORY_ARGS lists, with its
+ * parents, and its version's text as `git cat-file blob <commit>:./docs/operations/sonar-exceptions.json` gives it
+ * (through the status wrapper). One reading in a run of the CONTROL, which --next-id's count and the reused number's
+ * check share, so that each question goes to git once (ENV-2).
  */
-function registerVersions(port: GitPort): unknown[] {
-	const commits = port
-		.out(REGISTER_HISTORY_ARGS)
-		.split('\n')
-		.filter((c) => c !== '');
-	return commits.map((commit) => {
-		const answer = port.status(['cat-file', 'blob', `${commit}:./${REGISTER_FILE}`]);
-		return answer.status === 0 ? jsonOf(answer.out) : undefined;
-	});
+function registerHistoryOf(port: GitPort): () => readonly RegisterVersion[] {
+	let read: readonly RegisterVersion[] | undefined;
+	return () => {
+		read ??= answerLines(port.out(REGISTER_HISTORY_ARGS)).map((line) => {
+			const [commit = '', ...parents] = line.split(' ');
+			const answer = port.status(['cat-file', 'blob', `${commit}:./${REGISTER_FILE}`]);
+			return { commit, parents, text: answer.status === 0 ? answer.out : undefined };
+		});
+		return read;
+	};
 }
 
 /**
- * `--next-id`'s answer (§5.3), its one function, which R-EXP's ways out print too: `nextIdFrom` over the register as
- * `register` holds it, every version of it in HEAD's history, and the record of every proper version of `reading`.
- * Throws NoIdLeft past EXC-999 (R18).
+ * `--next-id`'s answer (§5.3), its one function, which R-EXP's ways out print too: `nextIdFrom`'s count over the
+ * register as `register` holds it, every version of it in HEAD's history (`countedIds`), and the record of every proper
+ * version of `reading`. Throws NoIdLeft past EXC-999 (R18).
  */
 export function nextIdOf(port: GitPort, register: unknown, reading: Reading): string {
-	return idNumbered(nextIdNumberOf(port, register, reading));
+	return idNumbered(nextIdNumberOf(registerHistoryOf(port), register, reading));
 }
 
-/** `nextIdOf`'s number, before `idNumbered` writes it or refuses it past EXC-999: R-EXP's ways out count on from it (Design F 8.3 §5.3, Appendix K's 5). */
-function nextIdNumberOf(port: GitPort, register: unknown, reading: Reading): number {
+/** `nextIdOf`'s number, over the register's history `history`, before `idNumbered` writes it or refuses it past EXC-999: R-EXP's ways out count on from it (Design F 8.3 §5.3, Appendix K's 5). */
+function nextIdNumberOf(history: () => readonly RegisterVersion[], register: unknown, reading: Reading): number {
 	return nextIdNumber(
 		register,
 		reading.proper().map((v) => v.rec),
-		registerVersions(port)
+		history().map((v) => (v.text === undefined ? [] : countedIds(jsonOf(v.text), v.text)))
 	);
+}
+
+/** What every reused-number red says before its way out (Design F 8.4 §5.3). */
+const REUSED_WAY = 'a reused number needs a new ruling:';
+
+/**
+ * The reused number (§5.3; Design F 8.4, O1 in the option's words): an entry whose id has left the register is red
+ * until it cites a ruling whose heading the decision register held at no commit where its id left. An id leaves at a
+ * commit of the register's history whose version lacks it while a parent's version held it; a version that does not
+ * read as a register (`registerIds`) holds no id as the version an id leaves at, so every id its parents held leaves
+ * there, and holds the ids its raw text holds as a parent's version, by --next-id's reading (`countedIds`, one
+ * definition), so that an id it held leaves where a later version drops it (version 8.5, the lead's ruling Q4: fail
+ * closed both ways); a merge that keeps an id one parent lacks takes nothing out. The decision register is read at each
+ * such commit (`git cat-file`), and its
+ * headings by the approval check's reader (`rulingsOf`, one definition); where it cannot be read, the entry is red
+ * whatever it cites. Each red names the latest such commit (rev-list's first) where the cited ruling was held or the
+ * decision register cannot be read. An id a proper version lists in `expired` is R-EXP's alone (E6-7: the skip, read by
+ * R-EXP's own function, `listedById`); one a record lists in `expiredMarked` alone is judged here. The history is read only while the register holds an entry
+ * this check judges, so a register with none asks git nothing (the real tree's cost).
+ */
+function reusedNumberProblems(port: GitPort, history: () => readonly RegisterVersion[], register: Register, reading: Reading): string[] {
+	const skipped = listedById(reading.proper());
+	const judged = register.exceptions.filter((e) => !skipped.has(e.id));
+	if (judged.length === 0) return [];
+	const versions = history();
+	const held = new Map(versions.map((v) => [v.commit, new Set(registerIds(jsonOf(v.text)) ?? [])] as const));
+	const heldBefore = new Map(versions.map((v) => [v.commit, new Set(v.text === undefined ? [] : countedIds(jsonOf(v.text), v.text))] as const));
+	const rulingsAt = new Map<string, ReadonlySet<string> | undefined>();
+	const rulingsHeldAt = (commit: string): ReadonlySet<string> | undefined => {
+		if (!rulingsAt.has(commit)) {
+			const answer = port.status(['cat-file', 'blob', `${commit}:./${RULINGS_FILE}`]);
+			rulingsAt.set(commit, answer.status === 0 ? new Set(rulingsOf(answer.out).keys()) : undefined);
+		}
+		return rulingsAt.get(commit);
+	};
+	const out: string[] = [];
+	for (const e of judged) {
+		const left = versions.filter((v) => !(held.get(v.commit)?.has(e.id) ?? false) && v.parents.some((p) => heldBefore.get(p)?.has(e.id) ?? false));
+		for (const v of left) {
+			const rulings = rulingsHeldAt(v.commit);
+			if (rulings === undefined) {
+				out.push(`REGISTER: ${e.id} left the register at ${short(v.commit)}, where the decision register cannot be read: ${REUSED_WAY} take --next-id's id under a ruling that approves it`);
+				break;
+			}
+			if (rulings.has(e.approval.ruling)) {
+				out.push(`REGISTER: ${e.id} left the register at ${short(v.commit)}, and its ruling ${e.approval.ruling} was filed by then: ${REUSED_WAY} cite a ruling filed after it left that approves its line, or take --next-id's id under a ruling that approves it`);
+				break;
+			}
+		}
+	}
+	return out;
 }
 
 /** Every entry id some record lists in `expired`. */
@@ -1969,46 +2086,140 @@ function worktreeList(port: GitPort): WorktreeLine[] {
 	return out;
 }
 
-/** A remote-tracking ref's remote and branch, `refs/remotes/<remote>/<branch>`: the remote its first segment, as git's default fetch refspec names it. */
-const REMOTE_TRACKING = /^refs\/remotes\/([^/]+)\/(.+)$/;
+/** A remote-tracking ref: one under refs/remotes/, which a fetch would bring back. */
+const REMOTE_TRACKING = 'refs/remotes/';
 
 /**
- * A ref's own way out (§5.1, F:L253-254): a symbolic ref goes with the ref it points to, which holds the same commit and
- * is named beside it; a remote-tracking ref, which a fetch would bring back, is deleted on its remote, then pruned, on
- * the sponsor's word each time, since a deletion on the origin is an outward act (the build plan's Q6: as §6.3's way
- * out and §9's redo say it, F:L710-711, L978-980); a branch a holding worktree has checked out is deleted once that
- * worktree no longer has it, since git refuses to delete such a branch (measured on git 2.53.0); any other: delete the ref.
+ * A ref's own way out (§5.1, F:L253-254 of version 8.1; Design F 8.4): a symbolic ref goes with the ref it points to, which holds the
+ * same commit and is named beside it; a remote-tracking ref, or a ref THE MAIN LINE names (`mainLineRefs`), tell the
+ * lead, never told to delete anything, since no way out prints a command that deletes a branch on a remote, an outward
+ * act (a fetch would bring a remote-tracking ref back; 8.3 printed one, on the sponsor's word each time); a branch a
+ * holding worktree has checked out is deleted once that worktree no longer has it, since git refuses to delete such a
+ * branch (measured on git 2.53.0); any other: delete the ref.
  */
-function refWay(r: RefLine, checkedOut: ReadonlyMap<string, string>): string {
+function refWay(r: RefLine, checkedOut: ReadonlyMap<string, string>, mainLine: ReadonlySet<string>): string {
 	if (r.symref !== '') return `a symbolic ref to ${r.symref}: it goes with that ref`;
-	const remote = REMOTE_TRACKING.exec(r.ref);
-	if (remote !== null) return `on the sponsor's word each time (a deletion on the origin is an outward act): git push ${remote[1]} --delete ${remote[2]}, then git fetch --prune, since a fetch would bring the ref back`;
+	if (r.ref.startsWith(REMOTE_TRACKING) || mainLine.has(r.ref)) return 'tell the lead';
 	const worktree = checkedOut.get(r.ref);
 	if (worktree !== undefined) return `delete the ref once the worktree ${worktree}, which has it checked out, holds another commit or is removed: git refuses to delete a branch a worktree has checked out`;
 	return 'delete the ref';
 }
 
+/** The holders of some commits, as §5.1's questions find them: the stash entries, highest number first; the refs, in for-each-ref's order (by name); and the worktrees, in git's order. */
+interface Holders {
+	readonly entries: readonly { readonly n: number; readonly commit: string }[];
+	readonly refs: readonly RefLine[];
+	readonly worktrees: readonly WorktreeLine[];
+}
+
 /**
- * §5.1 (F:L250-255): every holder of `commits` (the commits that add a proper first version HEAD's history lacks), each
- * with its own way out, in Design F's order. The stash entries that hold one (`git stash list --format="%gd %H"`, then
- * `git merge-base --is-ancestor <commit> <entry>` through the status wrapper), in one item, highest number first, to be
- * dropped in that order, since each drop renumbers the entries above it (W5-6), and never refs/stash, whose deletion
- * drops every entry; then each other ref that holds one (`git for-each-ref --contains`), with its kind's way out
- * (`refWay`); then each worktree whose HEAD holds one (`git worktree list --porcelain`): check out another commit there,
- * or remove it. A worktree whose HEAD is git's null id holds nothing and is never asked of merge-base, which exits 128 on
- * it; the sweep's own worktree is asked as any other, and never holds one, since its HEAD's history is the one read. Each
- * holder of more than one of them is named once.
+ * §5.1 (F:L250-255): every holder of `commits` (the commits that add a proper first version HEAD's history lacks), as
+ * git's questions find them, in this order: the stash entries that hold one (`git stash list --format="%gd %H"`, then
+ * `git merge-base --is-ancestor <commit> <entry>` through the status wrapper), highest number first, never refs/stash,
+ * whose deletion drops every entry; each worktree whose HEAD holds one (`git worktree list --porcelain`), a worktree
+ * whose HEAD is git's null id holding nothing and never asked of merge-base, which exits 128 on it, the sweep's own
+ * worktree asked as any other (it never holds one, since its HEAD's history is the one read); then each other ref that
+ * holds one (`git for-each-ref --contains`, one question).
  */
-export function holdersOf(port: GitPort, commits: readonly string[]): string[] {
+function holdersFound(port: GitPort, commits: readonly string[]): Holders {
 	const holds = (tip: string): boolean => commits.some((c) => yesOrNo(port, ['merge-base', '--is-ancestor', c, tip]));
 	const entries = stashEntries(port).filter((e) => holds(e.commit));
 	entries.sort((a, b) => b.n - a.n);
-	const dropOrder = entries.map((e) => `stash@{${e.n}}`).join(', ');
-	const stash = entries.length === 0 ? [] : [`${dropOrder} (git stash drop each, in this order)`];
 	const worktrees = worktreeList(port).filter((w) => w.head !== NO_COMMIT && holds(w.head));
-	const checkedOut = new Map(worktrees.flatMap((w) => (w.branch === undefined ? [] : [[w.branch, w.path] as const])));
-	const refs = refsHolding(port, commits).map((r) => `${r.ref} (${refWay(r, checkedOut)})`);
-	return [...stash, ...refs, ...worktrees.map((w) => `the worktree ${w.path} (its HEAD: check out another commit there, or remove it)`)];
+	return { entries, refs: refsHolding(port, commits), worktrees };
+}
+
+/** The stash entries of `holders`, as one holder names them: highest number first, to be dropped in that order, since each drop renumbers the entries above it (W5-6). */
+function entriesNamed(holders: Holders): string[] {
+	return holders.entries.length === 0 ? [] : [holders.entries.map((e) => `stash@{${e.n}}`).join(', ')];
+}
+
+/**
+ * §5.1 (F:L250-255 of version 8.1; Design F 8.5): every holder of `commits`, each with its own way out, in Design F's
+ * order (each holder of more than one of them named once): the stash entries, in one item, "git stash drop each, in this
+ * order"; each other ref, with its kind's way out (`refWay`), a ref `mainLine` holds (THE MAIN LINE's names,
+ * `mainLineRefs`; none unless given) told to the lead; then each worktree whose HEAD holds one: one whose HEAD is a
+ * branch `mainLine` holds told to the lead, as that branch's ref is (the lead's ruling Q3, by the same names), any other
+ * to check out another commit there, or be removed.
+ */
+export function holdersOf(port: GitPort, commits: readonly string[], mainLine: ReadonlySet<string> = new Set()): string[] {
+	const holders = holdersFound(port, commits);
+	const checkedOut = new Map(holders.worktrees.flatMap((w) => (w.branch === undefined ? [] : [[w.branch, w.path] as const])));
+	return [
+		...entriesNamed(holders).map((e) => `${e} (git stash drop each, in this order)`),
+		...holders.refs.map((r) => `${r.ref} (${refWay(r, checkedOut, mainLine)})`),
+		...holders.worktrees.map((w) =>
+			w.branch !== undefined && mainLine.has(w.branch)
+				? `the worktree ${w.path} (its HEAD is ${w.branch}, a branch of the main line: tell the lead)`
+				: `the worktree ${w.path} (its HEAD: check out another commit there, or remove it)`
+		)
+	];
+}
+
+/** Every holder of `commits`, in `holdersOf`'s order, each named bare: the one way out is told after them all (Design F 8.4 §5.1: the main line's merge, or none where it cannot be read). */
+export function holderNames(port: GitPort, commits: readonly string[]): string[] {
+	const holders = holdersFound(port, commits);
+	return [...entriesNamed(holders), ...holders.refs.map((r) => r.ref), ...holders.worktrees.map((w) => `the worktree ${w.path}`)];
+}
+
+// ── THE MAIN LINE (Design F 8.4 §5.1; the sponsor's ruling of 2026-12-11) ────────────────────────────────────────────
+
+/** THE MAIN LINE as the operations page declares it: the branch on the remote that is the main line, and the local branches it is committed on. */
+export interface MainLine {
+	readonly remote: string;
+	readonly branch: string;
+	readonly locals: readonly string[];
+}
+
+/** The one form of the operations page's line that declares THE MAIN LINE, as a refusal names it (§5.1). */
+const MAIN_LINE_FORM = '- The main line: the branch `<branch>` on the remote `<remote>`, committed locally on `<local>`.';
+
+/** That form, read whole, as a line: each name in a code span, never empty, with no white space and no backtick; the local branches joined by ", ". */
+const MAIN_LINE = /^- The main line: the branch `([^`\s]+)` on the remote `([^`\s]+)`, committed locally on (`[^`\s]+`(?:, `[^`\s]+`)*)\.$/;
+
+/** Line numbers as a refusal lists them: "4 and 6", "4, 5 and 7". */
+function lineNumbers(ns: readonly number[]): string {
+	return ns.length < 2 ? ns.join('') : `${ns.slice(0, -1).join(', ')} and ${ns.at(-1) ?? ''}`;
+}
+
+/**
+ * THE MAIN LINE as `page` (the operations page's text) declares it (Design F 8.4 §5.1): its one line of MAIN_LINE_FORM,
+ * read whole, by lines as §2's splitter reads them (LF, CR LF or a lone CR); where the page holds no such line, or more
+ * than one, none is declared, and why, by those lines' numbers.
+ */
+export function mainLineOf(page: string): { readonly declared: MainLine } | { readonly undeclared: string } {
+	const found: { readonly n: number; readonly line: MainLine }[] = [];
+	core.splitLines(page).forEach((text, i) => {
+		const m = MAIN_LINE.exec(text);
+		if (m !== null) found.push({ n: i + 1, line: { remote: m[2] ?? '', branch: m[1] ?? '', locals: (m[3] ?? '').split(', ').map((l) => l.slice(1, -1)) } });
+	});
+	const [one, ...more] = found;
+	if (one === undefined) return { undeclared: `${OPERATIONS_PAGE} declares no main line in its one form (${MAIN_LINE_FORM})` };
+	if (more.length > 0) return { undeclared: `${OPERATIONS_PAGE} declares the main line on more than one line (lines ${lineNumbers(found.map((f) => f.n))})` };
+	return { declared: one.line };
+}
+
+/** The refs that carry one of THE MAIN LINE's names (§5.1): `refs/heads/<name>` and `refs/remotes/<remote>/<name>`, for its branch and each of its local branches. */
+export function mainLineRefs(line: MainLine): Set<string> {
+	return new Set([line.branch, ...line.locals].flatMap((n) => [`refs/heads/${n}`, `refs/remotes/${line.remote}/${n}`]));
+}
+
+/**
+ * THE MAIN LINE as --first's refusal reads it (§5.1): the line the work tree's operations page declares (`mainLineOf`),
+ * with its remote-tracking ref, `refs/remotes/<remote>/<branch>`, here (`git show-ref --verify --quiet`, through the
+ * status wrapper: 0 here, 1 not); or why it cannot be read, so that no holder is told a way out (fail closed). Asked only
+ * once a proper first record HEAD's history lacks is held elsewhere.
+ */
+export function mainLineHere(port: GitPort): { readonly line: MainLine; readonly ref: string } | { readonly why: string } {
+	const read = mainLineOf(port.readWorkTree(OPERATIONS_PAGE) ?? '');
+	if ('undeclared' in read) return { why: read.undeclared };
+	const ref = `refs/remotes/${read.declared.remote}/${read.declared.branch}`;
+	return yesOrNo(port, ['show-ref', '--verify', '--quiet', ref]) ? { line: read.declared, ref } : { why: `the main line's remote-tracking ref ${ref} is not here` };
+}
+
+/** Whether `ref` holds the version `v`: one of the commits that add it is an ancestor of the ref (`git merge-base --is-ancestor`, through the status wrapper), so that merging it brings the record (§5.1; version 8.5: asked of each version). */
+export function mainLineHolds(port: GitPort, v: FirstElsewhere, ref: string): boolean {
+	return v.adders.some((c) => yesOrNo(port, ['merge-base', '--is-ancestor', c, ref]));
 }
 
 // ── The CONTROL: the check's verdict on a checkout (Design F §6) ─────────────────────────────────────────────────
@@ -2033,13 +2244,13 @@ export const MARKERS_WAY = `put them back where they were and stage the page (gi
 const MARKERS_MISSING = `PAGE: its two markers are missing: ${MARKERS_WAY}`;
 /**
  * The way out for a commit of HEAD's history that no line has merged yet (§6.3, F:L709-713): its commit taken out of
- * this branch's history, and, on the sponsor's word each time (the lead's condition on (e)), each remote branch that
- * holds it deleted, so that no line merges it later. One definition, which clause 3's way out and clause 9's both give
- * (§6.9, F:L757-758: "as 3's way out").
+ * this branch's history, and, if a remote branch holds it, tell the lead, so that no line merges it later (Design F 8.4:
+ * no way out prints a command that deletes a branch on a remote, an outward act; 8.3 printed one, on the sponsor's word
+ * each time). One definition, which clause 3's way out and clause 9's both give (§6.9, F:L757-758: "as 3's way out").
  */
 const TAKE_ITS_COMMIT_OUT =
-	"take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later";
-/** Clause 3's way out for two first records (§6.3): a mistake no line has merged first, on the sponsor's word each time for the origin (the lead's condition on (e)). */
+	"take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, if a remote branch holds it, tell the lead, so that no line merges it later";
+/** Clause 3's way out for two first records (§6.3): a mistake no line has merged first, a remote branch that holds it told to the lead (Design F 8.4). */
 const TWO_FIRSTS_WAY = `if one was committed by mistake and no line has merged it, ${TAKE_ITS_COMMIT_OUT}; once a line has merged it, no command clears this: the sponsor rules which one BASE-001 approved, and a package records it`;
 /**
  * Clause 3's way out for none (Design F 8.2 §6.3: the lead's ruling on REG-D-223's open points, measured in order (4)
@@ -2050,11 +2261,12 @@ const NO_FIRST_WAY = `if a proper first record is not whole (a sweep.json commit
 /**
  * Clause 3's way out for none where HEAD's history holds proper records but no proper first record at all (Design F
  * 8.3 §6.3, Appendix K's 6: a later record brought onto a line without the first's): the commits that add those records
- * taken out, on the sponsor's word each time for the origin (TAKE_ITS_COMMIT_OUT's form, for many commits), or a line
- * that holds the first record merged; --first refuses meanwhile (§5.1: HEAD's history holds a proper record already).
+ * taken out, a remote branch that holds them told to the lead (TAKE_ITS_COMMIT_OUT's form, for many commits: Design F
+ * 8.4), or a line that holds the first record merged, the main line once S4 has landed (§5.1); --first refuses
+ * meanwhile (§5.1: HEAD's history holds a proper record already).
  */
 const NO_FIRST_AT_ALL_WAY =
-	"HEAD's history holds proper records but no proper first record at all: take the commits that add those records out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds them (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges them later; or merge a line that holds the first record (BASE-001's data commit); --first refuses while any proper record remains";
+	"HEAD's history holds proper records but no proper first record at all: take the commits that add those records out of this branch's history (the last commit: git reset --keep HEAD~1), and, if a remote branch holds them, tell the lead, so that no line merges them later; or merge a line that holds the first record (BASE-001's data commit; once S4 has landed, the main line); --first refuses while any proper record remains";
 
 /** Clause 3's way out for none (§6.3; Design F 8.3, Appendix K's 6): 8.2's where a proper first version exists, not whole; where none exists at all, NO_FIRST_AT_ALL_WAY. */
 function noFirstWay(reading: Reading): string {
@@ -2343,12 +2555,12 @@ function fileStandsAt(root: string, path: string): boolean {
  * for none (`nextIdNumberOf`, asked only by a red that prints an id, and once in the run however many print one: ENV-2);
  * then R-RUN against the approved record, waiting while APPROVED is red (F:L367: for the ruling).
  */
-function registerRuleProblems(port: GitPort, reading: Reading, register: Register, registerJson: unknown, approvedHolds: boolean): string[] {
+function registerRuleProblems(port: GitPort, reading: Reading, register: Register, registerJson: unknown, approvedHolds: boolean, history: () => readonly RegisterVersion[]): string[] {
 	const versions = reading.proper();
 	const exists = (path: string): boolean => fileStandsAt(port.root, path);
 	let next: number | undefined;
 	const nextId = (): string => {
-		const n = next ?? nextIdNumberOf(port, registerJson, reading);
+		const n = next ?? nextIdNumberOf(history, registerJson, reading);
 		next = n + 1;
 		return nextIdWords(() => idNumbered(n));
 	};
@@ -2504,7 +2716,7 @@ const ATTRIBUTE_ARGS: readonly string[] = ['check-attr', '-z', ...ATTRIBUTE_NAME
 const OWN_LINE: Readonly<Record<string, string>> = { text: 'set', eol: 'lf', filter: 'unset', ident: 'unset', 'working-tree-encoding': 'unset' };
 
 /**
- * What the custody lines set for each custody file that check-attr's values tell (F:L729-730; Design F 8.3 §6.8):
+ * What the custody lines set for each custody file that check-attr's values tell (F:L729-730 of version 8.1; Design F 8.3 §6.8):
  * filter, ident and working-tree-encoding unset. Its text is read from its attribute column (CUSTODY_COLUMN), since
  * check-attr's `unset` is both `-text` and the value `unset`, which leaves the file to its eol (R6-1); its eol is not
  * read, since a file whose text is unset has no line ending git converts.
@@ -2614,10 +2826,11 @@ function configuredKeys(port: GitPort): string[] {
 /**
  * Whether a name in the environment the tooling runs git in is GIT_ATTR_SOURCE as git reads it: by its exact name, or,
  * on Windows, in any ASCII case, since git for Windows reads a variable's name in any case (git 2.53.0 read
- * git_attr_source and Git_Attr_Source as GIT_ATTR_SOURCE: measured in order (4)'s G6, finding K-2).
+ * git_attr_source and Git_Attr_Source as GIT_ATTR_SOURCE: measured in order (4)'s G6, finding K-2). The one comparison
+ * (`core.sameEnvName`), which git's environment for the tooling takes too (Design F 8.4, §9's runner item).
  */
 function namesAttrSource(name: string): boolean {
-	return name === 'GIT_ATTR_SOURCE' || (process.platform === 'win32' && name.replace(/[a-z]/g, (ch) => ch.toUpperCase()) === 'GIT_ATTR_SOURCE');
+	return core.sameEnvName(name, 'GIT_ATTR_SOURCE');
 }
 
 /**
@@ -2894,7 +3107,7 @@ function zPaths(out: Uint8Array): string[] {
 		.filter((p) => p !== '');
 }
 
-/** Clause 9's way out where git does not ignore a path under the run folder (F:L756; Design F 8.3, §6's ways out for 9): the rule put back, or the rules that put its paths back removed or narrowed. */
+/** Clause 9's way out where git does not ignore a path under the run folder (F:L756 of version 8.1; Design F 8.3, §6's ways out for 9): the rule put back, or the rules that put its paths back removed or narrowed. */
 const RUN_FOLDER_RULE_WAY = `put ${RUN_FOLDER}/ back in the JPWB root's .gitignore, or remove or narrow the rules that put its paths back`;
 
 /** Where a listed path is held (Design F 8.3 §6.9): untracked and not ignored, with the question that lists it. */
@@ -2909,7 +3122,7 @@ const RUN_FOLDER_LISTED_PLACE = `untracked and not ignored (git ${RUN_FOLDER_LIS
  */
 const RUN_FOLDER_OTHER_CASE_WAY = `its folder is named in another case, which the rule does not match: rename it ${RUN_FOLDER}; if git then still lists it, ${RUN_FOLDER_RULE_WAY}`;
 
-/** Clause 9's red for the rule (F:L744-745, L756; Design F 8.3 §6.9): each of its questions that exits 1 named, the path inside the run folder's, then the runner-shaped path's; none where both exit 0. */
+/** Clause 9's red for the rule (F:L744-745, L756 of version 8.1; Design F 8.3 §6.9): each of its questions that exits 1 named, the path inside the run folder's, then the runner-shaped path's; none where both exit 0. */
 function runFolderRuleRed(port: GitPort): string[] {
 	const unignored = [RUN_FOLDER_RULE_ARGS, RUNNER_RULE_ARGS].filter((args) => !yesOrNo(port, args));
 	if (unignored.length === 0) return [];
@@ -2923,13 +3136,12 @@ function listedWay(path: string): string {
 
 /**
  * Clause 9's way out for a path a commit of HEAD's history holds (F:L756-760): its commit taken out of this branch's
- * history before any line merges it, as clause 3's way out (`TAKE_ITS_COMMIT_OUT`, one definition: the reset, and, on
- * the sponsor's word each time, the remote branches that hold it deleted); once a line has merged it, a ruling, then a
- * package.
+ * history before any line merges it, as clause 3's way out (`TAKE_ITS_COMMIT_OUT`, one definition: the reset, and, if
+ * a remote branch holds it, tell the lead: Design F 8.4); once a line has merged it, a ruling, then a package.
  */
 const RUN_FOLDER_HISTORY_WAY = `while no line has merged it, ${TAKE_ITS_COMMIT_OUT}; once a line has merged it, no command clears this: a ruling, then a package`;
 
-/** Where clause 9 finds a path under the run folder held (F:L742-743; Design F 8.3 §6.9): listed as untracked and not ignored, in the index, in HEAD's tree, and the commits of HEAD's history that hold it, by 8 digits. */
+/** Where clause 9 finds a path under the run folder held (F:L742-743 of version 8.1; Design F 8.3 §6.9): listed as untracked and not ignored, in the index, in HEAD's tree, and the commits of HEAD's history that hold it, by 8 digits. */
 interface RunFolderHolds {
 	readonly listed: boolean;
 	readonly index: boolean;
@@ -2937,7 +3149,7 @@ interface RunFolderHolds {
 	readonly commits: readonly string[];
 }
 
-/** Clause 9's red for a path under the run folder (F:L744-745, L756-760; Design F 8.3 §6.9): every place that holds it, in this order, the listing first, and the part of F's way out each needs. */
+/** Clause 9's red for a path under the run folder (F:L744-745, L756-760 of version 8.1; Design F 8.3 §6.9): every place that holds it, in this order, the listing first, and the part of F's way out each needs. */
 function heldRed(path: string, holds: RunFolderHolds): string {
 	const history = holds.commits.length > 0;
 	const places = [...(holds.listed ? [RUN_FOLDER_LISTED_PLACE] : []), ...(holds.index ? ['in the index'] : []), ...(holds.head ? ["in HEAD's tree"] : []), ...(history ? [`in HEAD's history (${holds.commits.join(', ')})`] : [])];
@@ -2974,9 +3186,11 @@ export function runFolderProblems(port: GitPort): string[] {
 /**
  * The clauses over one reading, in Design F's order: 2a, which comes first while it is red (F:L747); 2b, 2c and 2d;
  * then clause 1 before any proper version, silent while 6.2a holds this tree's uncommitted first record (W7-13), or F-8
- * to 7's BASE-001 once one exists; then clause 7's S5, its form and its pinned join on `today`, always; and, once a
- * proper version exists, on a register S5's form holds, clause 7's R-EXP and R-RUN. 2a and clause 1 share one run of
- * 6.2a. Clause 7's machine-path guard follows them (`clauseProblems`).
+ * to 7's BASE-001 once one exists; then clause 7's S5, its form and its pinned join on `today`, always; then, on a
+ * register S5's form holds, the reused number (Design F 8.4 §5.3), always; and, once a proper version exists, on such
+ * a register, clause 7's R-EXP and R-RUN. 2a and clause 1 share one run of 6.2a; the reused number and `--next-id`'s
+ * answer share one reading of the register's history (`registerHistoryOf`: ENV-2). Clause 7's machine-path guard
+ * follows them (`clauseProblems`).
  */
 function clausesBeforeTheGuard(port: GitPort, reading: Reading, today: string): string[] {
 	const committed = committedRun(port, reading);
@@ -2993,11 +3207,13 @@ function clausesBeforeTheGuard(port: GitPort, reading: Reading, today: string): 
 	const items = 'items' in register ? register.items : undefined;
 	const registerJson = jsonOf(registerText);
 	const s5 = items === undefined ? { problems: [] } : s5Clause(port, registerJson, today);
-	if (reading.proper().length === 0) return [...out, ...(committed.pending() ? [] : beforeProblems(baselineText, items ?? [])), ...s5.problems];
+	const history = registerHistoryOf(port);
+	const reused = s5.register === undefined ? [] : reusedNumberProblems(port, history, s5.register, reading);
+	if (reading.proper().length === 0) return [...out, ...(committed.pending() ? [] : beforeProblems(baselineText, items ?? [])), ...s5.problems, ...reused];
 	const recorded = recordedProblems(port, reading, baselineText, items);
 	if (s5.register === undefined) return [...out, ...recorded, ...s5.problems];
 	const approvedHolds = approvedProblems(reading, items?.find((b) => b.id === 'BASE-001')).length === 0;
-	return [...out, ...recorded, ...s5.problems, ...registerRuleProblems(port, reading, s5.register, registerJson, approvedHolds)];
+	return [...out, ...recorded, ...s5.problems, ...reused, ...registerRuleProblems(port, reading, s5.register, registerJson, approvedHolds, history)];
 }
 
 /** The clauses over one reading (`clausesBeforeTheGuard`), then clause 7's machine-path guard, clause 8, the attribute, and clause 9, the run folder, in Design F's order, which hold always, before any proper version as well as after (F:L611-612, L722-745). */

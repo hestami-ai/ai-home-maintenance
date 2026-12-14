@@ -98,6 +98,7 @@ import {
 	historyQueryArgs,
 	indexFolderWhole,
 	JPWB_PREFIX,
+	mainLineOf,
 	nStar,
 	OPERATION_STATES,
 	operationInProgress,
@@ -261,6 +262,16 @@ writeFileSync(OWN_GIT_CONFIG, '');
 function ownGit(args: readonly string[], env: NodeJS.ProcessEnv = {}): { readonly status: number | null; readonly stdout: string; readonly stderr: string } {
 	const r = spawnSync('git', [...args], { encoding: 'utf8', env: { ...FIXTURE_ENV, ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: OWN_GIT_CONFIG } });
 	return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/** JSON.parse's words for a text that does not parse, as this runtime gives them (the sweep's own reader runs here too). */
+function parseError(text: string): string {
+	try {
+		JSON.parse(text);
+	} catch (e) {
+		return e instanceof Error ? e.message : String(e);
+	}
+	throw new Error(`${JSON.stringify(text)} parses`);
 }
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -756,6 +767,44 @@ describe('the command: its modes and its report (F-12)', () => {
 		const o = commandOn(R, ['--first'], seamsAt(R, SWEPT_AT, {}, { spawn }));
 		expect([o.code, o.report, o.refused]).toEqual([EXIT.CRASHED, { outcome: 'crashed', mode: 'first', reasons: ['bun cannot be started here'] }, 'sonar:sweep crashed: bun cannot be started here\n']);
 		expect(R.git('status', '--porcelain', '--untracked-files=all'), 'nothing written').toBe('');
+	});
+
+	it("8.4 R3-4 CENSUS NAMED — a committed scope census that does not parse: the sweep crashes (exit 5) before its scan, and its crash text names the census file before the parser's words (Design F 8.4, §9's runner item; R3-4)", () => {
+		const R = jpwbRepo('censusnamed');
+		R.write('src/a.ts', LINE_X);
+		R.commit('code', ['src/a.ts']);
+		const bad = '{ "files": [\n';
+		R.write(CENSUS_FILE, bad);
+		R.git('add', '--', CENSUS_FILE);
+		R.git('commit', '-q', '-m', 'a census that does not parse, committed as written (commit() would regenerate it)');
+		expect(R.git('show', `HEAD:./${CENSUS_FILE}`), 'HEAD holds the census as written').toBe(bad);
+		const asked: string[] = [];
+		const spawn: Spawn = (args) => {
+			asked.push(args.join(' '));
+			return { status: 0 };
+		};
+		const o = commandOn(R, ['--first'], seamsAt(R, SWEPT_AT, {}, { spawn }));
+		const reason = `${CENSUS_FILE}: ${parseError(bad)}`;
+		expect([o.code, o.report, o.refused]).toEqual([EXIT.CRASHED, { outcome: 'crashed', mode: 'first', reasons: [reason] }, `sonar:sweep crashed: ${reason}\n`]);
+		expect(asked, 'before its scan: neither the build nor the runner').toEqual([]);
+	});
+
+	it("8.4 R3-4 RUN FILE NAMED — the runner's run.json that does not parse: the sweep crashes (exit 5) after its scan, and its crash text names the file, from the JPWB root, before the parser's words, as for each JSON file the sweep reads through its one reader: the census, the toolchain's matrix and machine paths, and the runner's run.json and results.json (Design F 8.4; R3-4's general form)", () => {
+		const R = jpwbRepo('runjsonnamed');
+		R.write('src/a.ts', LINE_X);
+		R.commit('code', ['src/a.ts']);
+		const bad = '{ "schema": \n';
+		let file = '';
+		const after = (): void => {
+			const sweeps = join(R.root, '.sonar-remediation', 'sweeps');
+			const runs = readdirSync(sweeps);
+			expect(runs, "the runner's one run folder").toHaveLength(1);
+			file = `.sonar-remediation/sweeps/${runs[0]}/run.json`;
+			writeFileSync(join(R.root, file), bad);
+		};
+		const o = commandOn(R, ['--first'], seamsAt(R, SWEPT_AT, { after }));
+		const reason = `${file}: ${parseError(bad)}`;
+		expect([o.code, o.report, o.refused]).toEqual([EXIT.CRASHED, { outcome: 'crashed', mode: 'first', reasons: [reason] }, `sonar:sweep crashed: ${reason}\n`]);
 	});
 });
 
@@ -2495,6 +2544,59 @@ describe("S4's design review: the environment git runs in (ENV-5)", () => {
 		expect(GIT_VARIABLES_LEFT_OUT, "census.ts's list is runner-core's, so the runner and the tooling run git alike (B7-13)").toBe(left);
 		expect(gitEnvironment, "census.ts's environment is runner-core's").toBe(core.gitEnvironment);
 	});
+
+	it("8.4 ENV ANY CASE — on Windows, git's environment for the tooling leaves out each name of the list in any ASCII case, as git for Windows reads a variable's name (git 2.53.0 read git_dir and Git_Dir as GIT_DIR: part H's measurement), and keeps a name that only another case mapping folds onto one (g\u0131t_dir, git_config_parameter\u017f), which git does not read so; elsewhere it leaves out the exact names alone; by default, this platform's rule (Design F 8.4, §9's runner item)", () => {
+		const env = { git_dir: 'x', GIT_DIR: 'y', Git_Work_Tree: 'w', 'g\u0131t_dir': 'i', 'git_config_parameter\u017f': 's', git_attr_source: 'a', Path: 'p' };
+		const exact = { git_dir: 'x', Git_Work_Tree: 'w', 'g\u0131t_dir': 'i', 'git_config_parameter\u017f': 's', git_attr_source: 'a', Path: 'p' };
+		expect(core.gitEnvironment(env, 'win32'), 'on Windows: every ASCII case of a listed name left out; GIT_ATTR_SOURCE, which git does not clear, kept in its case').toEqual({
+			'g\u0131t_dir': 'i',
+			'git_config_parameter\u017f': 's',
+			git_attr_source: 'a',
+			Path: 'p'
+		});
+		expect(core.gitEnvironment(env, 'linux'), 'on Linux: the exact names alone').toEqual(exact);
+		expect(core.gitEnvironment(env, 'darwin'), 'on macOS: the exact names alone').toEqual(exact);
+		expect(core.gitEnvironment(env), "by default, this platform's rule").toEqual(core.gitEnvironment(env, process.platform));
+	});
+
+	it("8.4 ONE COMPARISON — one function says whether an environment variable's name is one git reads as a given name (sameEnvName): the exact name everywhere, and on Windows any ASCII case of it, no other case mapping (Design F 8.4, §9's runner item)", () => {
+		const rows: [string, NodeJS.Platform, boolean][] = [
+			['GIT_ATTR_SOURCE', 'linux', true],
+			['git_attr_source', 'linux', false],
+			['GIT_ATTR_SOURCE', 'win32', true],
+			['git_attr_source', 'win32', true],
+			['Git_Attr_Source', 'win32', true],
+			['git_attr_\u017fource', 'win32', false],
+			['g\u0131t_attr_source', 'win32', false],
+			['GIT_ATTR_SOURCE_X', 'win32', false],
+			['GIT_ATTR_SOURC', 'win32', false]
+		];
+		expect(
+			rows.map(([name, platform]) => core.sameEnvName(name, 'GIT_ATTR_SOURCE', platform)),
+			rows.map(([name, platform]) => `${name} on ${platform}`).join('; ')
+		).toEqual(rows.map(([, , same]) => same));
+		expect(core.sameEnvName('git_attr_source', 'GIT_ATTR_SOURCE'), "by default, this platform's rule").toBe(process.platform === 'win32');
+	});
+
+	it.runIf(process.platform === 'win32')(
+		"8.4 ENV ANY CASE MEASURED — on Windows, git run through git's environment for the tooling, git_dir set to an empty folder, answers for the repository it runs in, since the filter leaves the name out; set straight, without the filter, git reads it as GIT_DIR and refuses (the control); g\u0131t_dir, which the filter keeps, git does not read (Design F 8.4; part H's measurement, git 2.53.0)",
+		() => {
+			const repo = join(scratch, 'envcase');
+			const empty = join(scratch, 'envcase-empty');
+			mkdirSync(empty, { recursive: true });
+			expect(ownGit(['init', '-q', repo]).status, 'a repository').toBe(0);
+			const own: NodeJS.ProcessEnv = { ...FIXTURE_ENV, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: OWN_GIT_CONFIG };
+			const gitDir = (env: NodeJS.ProcessEnv): [number | null, string] => {
+				const r = spawnSync('git', ['rev-parse', '--git-dir'], { cwd: repo, encoding: 'utf8', env });
+				return [r.status, r.status === 0 ? r.stdout.trim() : (r.stderr.trim().split('\n')[0] ?? '')];
+			};
+			expect(gitDir(own), 'nothing set: git answers for its repository').toEqual([0, '.git']);
+			const [status, said] = gitDir({ ...own, git_dir: empty });
+			expect([status, said.startsWith('fatal: not a git repository')], `the control: git_dir set straight, git reads it as GIT_DIR (${said})`).toEqual([128, true]);
+			expect(gitDir(core.gitEnvironment({ ...own, git_dir: empty })), 'through the filter: git_dir left out').toEqual([0, '.git']);
+			expect(gitDir(core.gitEnvironment({ ...own, 'g\u0131t_dir': empty })), 'g\u0131t_dir, kept by the filter: git does not read it').toEqual([0, '.git']);
+		}
+	);
 });
 
 // ── The real layout, and Design F's shared pieces on git (S4; Design F §5.1, §6, §9) ─────────────────────────────
@@ -4108,7 +4210,7 @@ describe("the CONTROL on git, over records the tests write themselves: the envir
 		expect(approved === undefined ? undefined : reading.whole(approved), 'whole at the second').toBe(rest);
 	});
 
-	it("(e) APPROVED WAYS — two first records, one a probe's committed by mistake and on a remote branch: APPROVED names each with its blob, the reset of the last commit, and, on the sponsor's word each time, the remote branch's deletion; once reset away, green (PUSHEDFIRST)", () => {
+	it("(e) APPROVED WAYS — two first records, one a probe's committed by mistake and on a remote branch: APPROVED names each with its blob, the reset of the last commit, and, if a remote branch holds it, tell the lead, never a printed deletion (Design F 8.4); once reset away, green (PUSHEDFIRST)", () => {
 		const R = jpwbRepo('pushedfirst');
 		R.write('src/a.ts', XY_SOURCE);
 		const code = R.commit('code', ['src/a.ts']);
@@ -4124,9 +4226,10 @@ describe("the CONTROL on git, over records the tests write themselves: the envir
 		const blobOf = (r: FixtureRecord): string => R.git('rev-parse', `HEAD:./${RECORDS_DIR}/${r.folder}/sweep.json`).trim();
 		const approved = control(R).filter((p) => p.startsWith('APPROVED:'));
 		expect(approved, 'APPROVED: each first record with its blob, and the ways out').toEqual([
-			`APPROVED: 2 first records (${probe.folder}:${short(blobOf(probe))}, ${real.folder}:${short(blobOf(real))}): if one was committed by mistake and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later; once a line has merged it, no command clears this: the sponsor rules which one BASE-001 approved, and a package records it`
+			`APPROVED: 2 first records (${probe.folder}:${short(blobOf(probe))}, ${real.folder}:${short(blobOf(real))}): if one was committed by mistake and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, if a remote branch holds it, tell the lead, so that no line merges it later; once a line has merged it, no command clears this: the sponsor rules which one BASE-001 approved, and a package records it`
 		]);
-		expect(approved[0], "the reset, then the sponsor's word before the remote branch's deletion").toMatch(/git reset --keep HEAD~1\b.*on the sponsor's word each time.*git push <remote> --delete <branch>/);
+		expect(approved[0], 'the reset, then the lead told of a remote branch that holds it').toMatch(/git reset --keep HEAD~1\b.*if a remote branch holds it, tell the lead/);
+		expect(approved[0], 'no way out prints a deletion on a remote').not.toMatch(/--delete/);
 		R.git('reset', '-q', '--keep', 'HEAD~1');
 		R.git('update-ref', '-d', 'refs/remotes/origin/work');
 		expect(control(R), 'reset away, and its remote branch deleted').toEqual([]);
@@ -5601,11 +5704,15 @@ describe("Design F's --first, through the fake runner: one clock reading, §5.1'
 		// any commit before it can hold.
 		const { folder } = firstCommitted(R);
 		expect(control(R), 'the data commit').toEqual([]);
-		R.write(REGISTER_FILE, `${JSON.stringify({ ...FIXTURE_REGISTER, exceptions: [pinned], baselines: [base001(folder)] }, null, '\t')}\n`);
+		// A new entry, so a new id (Design F 8.4 §5.3): EXC-001 left the register at the commit before, and held again it
+		// would be a reused number, a red of its own that this order does not read.
+		R.write(REGISTER_FILE, `${JSON.stringify({ ...FIXTURE_REGISTER, exceptions: [{ ...pinned, id: 'EXC-002' }], baselines: [base001(folder)] }, null, '\t')}\n`);
 		R.commit('a pinned entry whose file holds no line of its code, beside BASE-001', [REGISTER_FILE]);
 		const rRun =
-			'REGISTER: S1 `constq=9;`: the running pins EXC-001 pin 1 finding(s); BASE-001 found 0, and the records have expired 0 of them, so at most 0 can be pinned: each finding BASE-001 found is pinned once at most (lower or remove a running pin)';
-		expect(refused("S5's pinned join, and a proper record already", R), "S5's join and R-RUN, the check's, before the proper record").toBe(checkRed(s5Join, rRun));
+			'REGISTER: S1 `constq=9;`: the running pins EXC-002 pin 1 finding(s); BASE-001 found 0, and the records have expired 0 of them, so at most 0 can be pinned: each finding BASE-001 found is pinned once at most (lower or remove a running pin)';
+		expect(refused("S5's pinned join, and a proper record already", R), "S5's join and R-RUN, the check's, before the proper record").toBe(
+			checkRed('REGISTER: EXC-002: its pinned file src/a.ts holds no line `const q = 9;`: fix its path or code', rRun)
+		);
 		setBaselines(R, [base001(folder)]);
 		R.commit('the register put back, BASE-001 in it', [REGISTER_FILE]);
 		expect(control(R), 'the register put back').toEqual([]);
@@ -6188,5 +6295,74 @@ describe("Design F's --fit, through the command and with no scan: its refusals i
 		).toEqual(RECORD_NAMES.map((n) => `${RECORDS_DIR}/${B.folder}/${n}`));
 		R.commitIndex("--fit's output");
 		expect(control(R), 'one commit of what --fit staged is green').toEqual([]);
+	});
+});
+
+// ── THE MAIN LINE, and no way out that deletes a branch on a remote (S4; Design F 8.4 §5.1, §6.3, §6.9) ───────────────
+
+describe("THE MAIN LINE: declared once on the operations page, by one line read whole; and no text of the tooling prints a deletion on a remote (S4; Design F 8.4 §5.1, §6.3, §6.9; the sponsor's ruling of 2026-12-11)", () => {
+	const NONE = `${OPERATIONS_PAGE} declares no main line in its one form (- The main line: the branch \`<branch>\` on the remote \`<remote>\`, committed locally on \`<local>\`.)`;
+	const twice = (lines: string): string => `${OPERATIONS_PAGE} declares the main line on more than one line (lines ${lines})`;
+
+	it("8.4 MAIN LINE DECLARED — mainLineOf reads the page's one line of the form, whole: the branch, the remote, and each local branch in a code span, joined by ', ', on a page of LF or CR LF lines; a page with none, a line in any other form, or two or more such lines declares none, and says which, by its lines (Design F 8.4 §5.1)", () => {
+		const page = (...lines: string[]): string => ['# ops', '', 'Prose.', ...lines, ''].join('\n');
+		const real = '- The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`.';
+		const declared = { declared: { remote: 'origin', branch: 'jan-exec/phase7c', locals: ['p7c-z'] } };
+		expect(mainLineOf(page(real)), 'the form, one local branch').toEqual(declared);
+		expect(mainLineOf(page(real).replaceAll('\n', '\r\n')), 'CR LF lines').toEqual(declared);
+		expect(mainLineOf(page('- The main line: the branch `trunk` on the remote `up`, committed locally on `trunk`, `t2`.')), 'two local branches').toEqual({
+			declared: { remote: 'up', branch: 'trunk', locals: ['trunk', 't2'] }
+		});
+		expect(mainLineOf(page()), 'none').toEqual({ undeclared: NONE });
+		const other = [
+			'- The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on p7c-z.',
+			'-  The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`.',
+			'  - The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`.',
+			'- The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`',
+			'- The main line: the branch `jan-exec/phase7c` on the remote `origin`.',
+			'- the main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`.',
+			'- The main line: the branch `a b` on the remote `origin`, committed locally on `p7c-z`.',
+			'- The main line: the branch `` on the remote `origin`, committed locally on `p7c-z`.',
+			'- The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`,`p7`.',
+			'* The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`.'
+		];
+		expect(
+			other.map((line) => mainLineOf(page(line))),
+			'a line in any other form declares nothing'
+		).toEqual(other.map(() => ({ undeclared: NONE })));
+		expect(mainLineOf(page(other[0] ?? '', real)), 'a line in another form beside the one: the one').toEqual(declared);
+		expect(mainLineOf(page(real, 'x', real)), 'the one line twice').toEqual({ undeclared: twice('4 and 6') });
+		expect(mainLineOf(page(real, '- The main line: the branch `t` on the remote `o`, committed locally on `t`.', 'x', real)), 'three').toEqual({ undeclared: twice('4, 5 and 7') });
+	});
+
+	it("8.4 MAIN LINE REAL PAGE — the real operations page declares the main line once, in its form (the lead updates the line when a phase changes its branch)", () => {
+		const line = mainLineOf(read(OPERATIONS_PAGE));
+		expect('declared' in line ? 'declared' : line.undeclared, JSON.stringify(line)).toBe('declared');
+	});
+
+	it("8.4 NO REMOTE DELETION — no string of the sweep's, the check's or the runner's code, as TypeScript parses it (a template's parts read whole), prints a command that deletes a branch on a remote (git push <remote> --delete <branch>), nor does a line of the operations page: a remote branch that holds what a way out takes away is the lead's to clear, an outward act (Design F 8.4 §5.1, §6.3, §6.9)", () => {
+		const DELETION = /\bpush\b.*--delete\b|--delete\b.*\bpush\b/;
+		const files = readdirSync(join(ROOT, 'scripts/sonar'))
+			.filter((f) => /\.(?:ts|cjs)$/.test(f))
+			.map((f) => `scripts/sonar/${f}`);
+		expect(files, 'the scripts read, the history reader and the runner among them').toEqual(expect.arrayContaining(['scripts/sonar/baseline-history.ts', 'scripts/sonar/sweep.ts', 'scripts/sonar/runner-core.cjs']));
+		const printed = (rel: string): string[] => {
+			const sf = ts.createSourceFile(rel, read(rel), ts.ScriptTarget.Latest, true, rel.endsWith('.cjs') ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+			const out: string[] = [];
+			const visit = (n: ts.Node): void => {
+				const text = ts.isTemplateExpression(n) ? n.head.text + n.templateSpans.map((s) => `\${${s.expression.getText(sf)}}${s.literal.text}`).join('') : ts.isStringLiteralLike(n) ? n.text : undefined;
+				if (text !== undefined && DELETION.test(text)) out.push(`${rel}: ${text}`);
+				ts.forEachChild(n, visit);
+			};
+			visit(sf);
+			return out;
+		};
+		expect(files.flatMap(printed), 'a string that prints a deletion on a remote').toEqual([]);
+		expect(
+			read(OPERATIONS_PAGE)
+				.split('\n')
+				.filter((l) => DELETION.test(l)),
+			"the operations page's lines"
+		).toEqual([]);
 	});
 });

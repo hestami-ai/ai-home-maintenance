@@ -36,7 +36,7 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { accountNames, noAccountName, type UserRecord } from '../phase7/archive-scan.js';
 import {
 	approvedEngineProblems,
@@ -88,11 +88,16 @@ import {
 	firstsElsewhere,
 	foldersToPutBack,
 	heldCount,
+	holderNames,
 	holdersOf,
 	indexBits,
+	mainLineHere,
+	mainLineHolds,
+	mainLineRefs,
 	MARKERS_WAY,
 	nextIdOf,
 	NoIdLeft,
+	NotARegister,
 	operationInProgress,
 	operationRefusal,
 	pageRegion,
@@ -110,6 +115,7 @@ import {
 	ruleKeysOf,
 	runningNotes,
 	sparseRefusals,
+	workTreeIds,
 	type PageRegion,
 	type PutBack,
 	type Reading,
@@ -226,8 +232,18 @@ export interface Outcome {
 /** The rule set the runner sends, whose hash a baseline records. */
 const RULES_FILE = 'scripts/sonar/rules.json';
 
-function readJson<T>(path: string): T {
-	return JSON.parse(readFileSync(path, 'utf8')) as T;
+/**
+ * The JSON file `rel` (its path from the JPWB root `root`), parsed: one that does not parse is an error that names the
+ * file before the parser's words, so that a crash text says which file (Design F 8.4, R3-4), for every caller: the
+ * census, the runner's run.json and results.json, and the toolchain's matrix and machine paths.
+ */
+function readJson<T>(root: string, rel: string): T {
+	const text = readFileSync(join(root, rel), 'utf8');
+	try {
+		return JSON.parse(text) as T;
+	} catch (e) {
+		throw new Error(`${rel}: ${e instanceof Error ? e.message : String(e)}`);
+	}
 }
 
 /**
@@ -237,8 +253,8 @@ function readJson<T>(path: string): T {
  */
 export function engineHere(root: string): Engine {
 	try {
-		const matrix = readJson<unknown>(join(root, 'scripts/toolchain/matrix.json'));
-		const machine = readJson<unknown>(join(root, 'scripts/toolchain/machine-paths.json'));
+		const matrix = readJson<unknown>(root, 'scripts/toolchain/matrix.json');
+		const machine = readJson<unknown>(root, 'scripts/toolchain/machine-paths.json');
 		return core.findEngine(core.sonarLintPaths(machine), core.pinsFromMatrix(matrix)).versions;
 	} catch (e) {
 		throw new SweepRefusal(`the engine is not here (${e instanceof Error ? e.message : String(e)})`);
@@ -641,19 +657,36 @@ function properBeforeFirstOf(port: GitPort): string[] {
 const NO_HOLDER_NAMED = 'nothing this sweep can name: no stash entry, ref or worktree it reads holds it, and git log --all reaches it (git log --all --source names the ref it reaches it by)';
 
 /**
- * §5.1 (F:L248-255): --first when §6's query, run with --all and each stash entry's commit in place of HEAD, lists a
- * proper first version HEAD's history lacks (`firstsElsewhere`), since a line that merged it would hold two first records
- * (§6.3): refused, naming each such version's folder with the commits that add it, and every holder of those commits
- * with its own way out (`holdersOf`), so that a first sweep runs again only once no ref, worktree or stash entry holds an
- * old one (§9's redo, F:L981-987). Asked by `properBeforeFirstOf` once HEAD's history holds no proper version.
+ * §5.1 (F:L248-255 of version 8.1; Design F 8.5): --first when §6's query, run with --all and each stash entry's commit
+ * in place of HEAD, lists a proper first version HEAD's history lacks (`firstsElsewhere`), since a line that merged it
+ * would hold two first records (§6.3): refused, naming each such version's folder with the commits that add it, and
+ * every holder of those commits, so that a first sweep runs again only once no ref, worktree or stash entry holds an old
+ * one (§9's redo, F:L981-987 of version 8.1). THE MAIN LINE is read then (`mainLineHere`): where it cannot be read (the
+ * operations page declares it nowhere or twice, or its remote-tracking ref is not here), each holder is named bare, and
+ * no way out is told (fail closed). Otherwise the versions are taken one by one (version 8.5): those its remote-tracking
+ * ref holds (`mainLineHolds`) in one problem, their holders named bare, then the one way out, the merge of the main
+ * line; the others in a second problem after it, each holder with its own way out (`holdersOf`), the refs and the
+ * worktrees carrying the main line's names told to the lead; the refusal joins the two as it joins any check's problems.
+ * Asked by `properBeforeFirstOf` once HEAD's history holds no proper version.
  */
 function heldElsewhereOf(port: GitPort): string[] {
 	const elsewhere = firstsElsewhere(port, readingBefore(port, (r) => r.versions));
 	if (elsewhere.length === 0) return [];
-	const versions = elsewhere.map((v) => `${v.folder} (added by ${v.adders.map((c) => c.slice(0, 8)).join(', ')})`);
-	const holders = holdersOf(port, elsewhere.flatMap((v) => v.adders));
-	const named = holders.length > 0 ? holders.join('; ') : NO_HOLDER_NAMED;
-	return [`--first is the first sweep, and a proper first record HEAD's history lacks is held elsewhere (a line that merged it would hold two first records): ${versions.join(', ')}, held by ${named}`];
+	const versionText = (v: (typeof elsewhere)[number]): string => `${v.folder} (added by ${v.adders.map((c) => c.slice(0, 8)).join(', ')})`;
+	const said = (versions: typeof elsewhere): string =>
+		`--first is the first sweep, and a proper first record HEAD's history lacks is held elsewhere (a line that merged it would hold two first records): ${versions.map((v) => versionText(v)).join(', ')}, held by `;
+	const addersOf = (versions: typeof elsewhere): string[] => versions.flatMap((v) => v.adders);
+	const named = (holders: readonly string[]): string => (holders.length > 0 ? holders.join('; ') : NO_HOLDER_NAMED);
+	const main = mainLineHere(port);
+	if ('why' in main) return [`${said(elsewhere)}${named(holderNames(port, addersOf(elsewhere)))}: ${main.why}, so this sweep tells no holder's way out: tell the lead`];
+	const held = elsewhere.filter((v) => mainLineHolds(port, v, main.ref));
+	const others = elsewhere.filter((v) => !held.includes(v));
+	return [
+		...(held.length > 0
+			? [`${said(held)}${named(holderNames(port, addersOf(held)))}: the main line holds this first record: merge it (git merge ${main.line.remote}/${main.line.branch}), whose history then holds the record, then run --write, not --first`]
+			: []),
+		...(others.length > 0 ? [`${said(others)}${named(holdersOf(port, addersOf(others), mainLineRefs(main.line)))}`] : [])
+	];
 }
 
 /**
@@ -729,11 +762,22 @@ export function ignoreRuleProblems(port: GitPort, folder: string, first: boolean
 /**
  * §5.1 (F:L246, L476-478): the account's names the redaction and the sweep's own guard use, computed once, here, at
  * their place among the refusals before the scan; none told is refused before the scan, in archive-scan's words
- * (`noAccountName`; REG-F-545).
+ * (`noAccountName`; REG-F-545). And a name that holds a code unit Bun's regular expressions read with a following
+ * character as one (`core.bunMisreadUnits`, read by code units) is refused there too, since the redaction and the guard
+ * find the names by such an expression (Design F 8.8 §5.1; Appendix P, reader (4)): the red names each such unit of the
+ * first such name, by its code point and its place in the name, and never the name.
  */
 function namesBefore(c: SweepContext): readonly string[] {
 	const names = (c.seams?.names ?? accountSpellings)();
 	if (names.length === 0) throw new SweepRefusal(`${noAccountName("the record's server texts")}: set USERNAME to the account's name, then sweep again`);
+	for (const name of names) {
+		const units = core.bunMisreadUnits(name);
+		if (units.length === 0) continue;
+		const words = core.bunMisreadWords(units, 'position');
+		throw new SweepRefusal(
+			`one of the account's names ${words.holds}, so the redaction, which finds the account's names by such an expression, cannot be trusted to find it: sweep under an account whose names hold no such character`
+		);
+	}
 	return names;
 }
 
@@ -757,7 +801,7 @@ function markersOf(port: GitPort): string[] {
  */
 function beforeScan(port: GitPort, root: string, clock: Clock, first: boolean): Core {
 	refuseFirstOf([() => environmentOf(port), () => uncommittedOf(port)]);
-	const census = readJson<Census>(join(root, CENSUS_FILE));
+	const census = readJson<Census>(root, CENSUS_FILE);
 	refuseFirstOf([() => staleCensusOf(root, census)]);
 	const rules = ruleSetOf(port);
 	refuseFirstOf([() => checkRedOf(port, clock.date)]);
@@ -849,9 +893,10 @@ interface NotAsExpected {
  * returned), then its own record; what it holds, read once, for the record's files.
  */
 function judgedRun(c: SweepContext, ready: Core, dir: string): Scanned | NotAsExpected {
-	const raw = readJson<Readonly<Record<string, unknown>>>(join(dir, 'run.json'));
+	const at = relative(c.root, dir).replaceAll('\\', '/');
+	const raw = readJson<Readonly<Record<string, unknown>>>(c.root, `${at}/run.json`);
 	const run = raw as RunFile;
-	const results = readJson<RunResults>(join(dir, 'results.json'));
+	const results = readJson<RunResults>(c.root, `${at}/results.json`);
 	const tree = scanTreeProblems(run, ready.head);
 	if (tree.length > 0) throw new SweepRefusal(`after its scan, ${tree.join('; ')}`, { worktree: true, afterScan: true });
 	const listed = ready.census.files.map((file) => ({ file, bytes: statSync(join(c.root, file)).size }));
@@ -1690,16 +1735,29 @@ export function fitSweep(c: SweepContext): Outcome {
 // environment (the build plan's Q7: on a shallow or grafted clone it could hand out an id twice), where it cannot read
 // the register, whose ids count, or HEAD's records, and past EXC-999 (R18).
 
-/** The register as --next-id reads it, from the work tree: its JSON, every id of it counting; a register it cannot read refused, naming why. */
+/**
+ * The register as --next-id reads it, from the work tree: its JSON, which reads as a register, every id of it counting
+ * (`workTreeIds`); a register it cannot read refused, naming why, before HEAD's records are read: no file, not JSON,
+ * or JSON that does not read as a register (the build's reading, Appendix L: read as holding no id, it would not
+ * fail closed).
+ */
 function registerForNextId(port: GitPort): unknown {
 	const text = port.readWorkTree(REGISTER_FILE);
 	if (text === undefined) throw new SweepRefusal(`${REGISTER_FILE} cannot be read (there is no such file), and --next-id reads the ids it holds: put it back, then --next-id`);
+	let register: unknown;
 	try {
-		return JSON.parse(text) as unknown;
+		register = JSON.parse(text) as unknown;
 	} catch {
 		// The parser's words quote the text, line breaks and all: the fault is named as the check names it.
 		throw new SweepRefusal(`${REGISTER_FILE} cannot be read (it does not parse as JSON), and --next-id reads the ids it holds: put it right, then --next-id`);
 	}
+	try {
+		workTreeIds(register);
+	} catch (e) {
+		if (e instanceof NotARegister) throw new SweepRefusal(e.message);
+		throw e;
+	}
+	return register;
 }
 
 /** `nextIdOf` over one reading of HEAD's records, every use of it inside the catch: a reading git cannot give refused in READ: words, and no id left refused in R18's (`NoIdLeft`'s). */

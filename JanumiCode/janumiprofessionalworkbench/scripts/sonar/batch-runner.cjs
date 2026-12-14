@@ -153,13 +153,28 @@ function prepare(args) {
 	}
 	const folderProblem = core.outputFolderProblem(args.out, args.resume);
 	if (folderProblem !== undefined) throw new core.Refusal(folderProblem);
-	const record = {
-		engine: { ...engine.versions },
-		ruleSet: { file: path.relative(JPWB_ROOT, args.rules).replaceAll('\\', '/'), sha256: core.textSha256(ruleSetText) },
-		census: { file: INPUTS.census, sha256: core.textSha256(censusText) }
-	};
+	const record = recordOf(engine.versions, args.rules, ruleSetText, censusText);
 	const earlier = args.resume ? readEarlier(args.out, record) : undefined;
 	return { root: JPWB_ROOT, pins, engine, ruleSet, census, files: selection.files, record, earlier };
+}
+
+/**
+ * The run's record of its engine, its rule set and its census (Design F 8.4, §9's runner item): the engine's versions as
+ * found; the rule set's file from the JPWB root with `/`, and the census's; and each text's fingerprint,
+ * `core.textSha256`'s, so that LF and CR LF checkouts of the same inputs give one record. One function, which the run
+ * and its --resume take, and which a test runs without the engine.
+ * @param {Record<string, string>} engine the engine's versions
+ * @param {string} rulesPath the rule set's file, absolute
+ * @param {string} ruleSetText
+ * @param {string} censusText
+ * @returns {{ engine: Record<string, string>, ruleSet: { file: string, sha256: string }, census: { file: string, sha256: string } }}
+ */
+function recordOf(engine, rulesPath, ruleSetText, censusText) {
+	return {
+		engine: { ...engine },
+		ruleSet: { file: path.relative(JPWB_ROOT, rulesPath).replaceAll('\\', '/'), sha256: core.textSha256(ruleSetText) },
+		census: { file: INPUTS.census, sha256: core.textSha256(censusText) }
+	};
 }
 
 /**
@@ -234,6 +249,8 @@ class Run {
 		this.evidence = core.analysisEvidence();
 		/** @type {{ files: string[], openAtStart: string | undefined } | undefined} the analysis that began last (S4, F-3) */
 		this.analysis = undefined;
+		/** @type {string | undefined} a file that ran past its cap with none of its own analysis begun, whose analysis the next to begin is (Design F 8.5's runner bullet; S1c's item 200) */
+		this.lateFile = undefined;
 		/** @type {Map<string, number>} when each file settled, so that a write judges only files whose lines are in (S4, F-4) */
 		this.settledAt = new Map();
 	}
@@ -436,7 +453,10 @@ class Run {
 	onLog(text) {
 		const openFile = this.current === undefined ? undefined : path.join(this.root, this.current.file);
 		const inputs = core.parseAnalysisStart(text);
-		if (inputs !== undefined) this.analysis = { files: inputs, openAtStart: openFile === undefined ? undefined : core.comparablePath(openFile) };
+		if (inputs !== undefined) {
+			this.analysis = { files: inputs, openAtStart: this.lateFile ?? (openFile === undefined ? undefined : core.comparablePath(openFile)) };
+			this.lateFile = undefined;
+		}
 		const analysisFile = core.analysisFileOf(this.analysis);
 		const charged = core.analysisFilesOf(this.analysis);
 		const openOnly = openFile === undefined ? [] : [openFile];
@@ -543,6 +563,8 @@ class Run {
 		if (this.settleTimer !== undefined) clearTimeout(this.settleTimer);
 		if (this.maxTimer !== undefined) clearTimeout(this.maxTimer);
 		const findings = core.findingsOf(this.diagnostics ?? [], c.text, this.root);
+		const closing = core.comparablePath(path.join(this.root, c.file));
+		if (status === 'timeout' && !core.analysisFilesOf(this.analysis).includes(closing)) this.lateFile = closing;
 		this.results[c.file] = { status, sha256: c.sha256, findings };
 		this.settledAt.set(c.file, Date.now());
 		const marker = status === 'ok' ? '' : status.concat(' ');
@@ -684,4 +706,4 @@ function main() {
 
 if (require.main?.filename === __filename) main();
 
-module.exports = { parseArgs, JPWB_ROOT, INPUTS, Run, JUDGE_AFTER_MS, runnerGit, treeState };
+module.exports = { parseArgs, JPWB_ROOT, INPUTS, Run, JUDGE_AFTER_MS, runnerGit, treeState, recordOf };

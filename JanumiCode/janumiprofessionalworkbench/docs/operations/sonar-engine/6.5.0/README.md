@@ -63,7 +63,7 @@ Read from the two folders' jars, entry by entry:
   rules in `scripts/sonar/rules.json` that take them. In the analysis package's server code, the function that applies
   the NOSONAR rule is the same in both, token by token, its literals as written and the minifier's names matched one
   to one, and so are its helper, its one caller and S1291's rule module; the comment at
-  `scripts/sonar/exceptions.ts:492` rests on that.
+  `scripts/sonar/exceptions.ts:2919` (~~`:492`~~ until package S4's code commits added lines above it) rests on that.
 - `analyzers/sonartext.jar`, the Text analyzer (2.55.0.13968 to 2.56.0.14025), which holds the Secrets rules (4,235
   entries, 3,916 of them files): 2 files changed, the manifest and the plugin's version file; the 136 files of the
   Secrets rules' metadata and detection specs are unchanged.

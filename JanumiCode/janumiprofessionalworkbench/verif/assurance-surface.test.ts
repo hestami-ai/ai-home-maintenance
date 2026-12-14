@@ -136,8 +136,14 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
  * increment adds fourteen, the records tests' area files (the S4 build plan's Q2): `verif/sonar-records-attribute`,
  * `-bun`, `-fit`, `-guard`, `-holders`, `-prescan`, `-q5a`, `-q5b`, `-q5c`, `-q5d`, `-register`, `-runfolder`, `-stray`
  * and `-write` (`.test.ts` each). The floor is set to the population.
+ *
+ * ⚠ 139 -> 141 (2026-12-12, JAN-SONARCM S4, part H's step H7): measured after H6's merge of the main line
+ * (`e05df710`) the population was 141, not 139 — the merge brought two of the main line's files
+ * (`verif/copy-site-census` and `verif/string-fallback-census`, `.test.ts` each) and git kept S4's floor, which
+ * nothing prompted to rise: the stale-low floor this note warns of, found a fourth time, by a mutant that leaves one
+ * of S4's area files out (140 met the floor). This increment adds none. The floor is set to the population.
  */
-const VERIF_TEST_FLOOR = 139;
+const VERIF_TEST_FLOOR = 141;
 
 /**
  * The root commands JPWB owns, salvaged from `assertJpwbRequiredRootCommands`. ⚠ That list has 34 names and

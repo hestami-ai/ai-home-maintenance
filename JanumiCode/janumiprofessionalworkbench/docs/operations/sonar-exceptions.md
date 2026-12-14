@@ -2,7 +2,9 @@
 
 <!-- Generated from docs/operations/sonar-exceptions.json by `bun run sonar:exceptions`; do not edit by hand. -->
 
-The Sonar findings JPWB leaves in place on purpose, each under JAN-ENGC-001 §7.4 and approved by a register ruling that names it. The procedure is `docs/operations/sonarqube.md` §8. The source is `docs/operations/sonar-exceptions.json`; `verif/sonar-exceptions.test.ts` joins it with the markers in the Sonar scope and checks this page against it.
+The Sonar findings JPWB leaves in place on purpose, each under JAN-ENGC-001 §7.4 and approved by a register ruling that holds its statement in an approval line. The procedure is `docs/operations/sonarqube.md` §8. The source is `docs/operations/sonar-exceptions.json`; `verif/sonar-exceptions.test.ts` joins it with the markers in the Sonar scope and checks this page against it.
+
+Each entry's statement, below, is what its ruling approves: the ruling holds a line of its own that reads `- Approves: ` and the statement, and no later ruling holds a line for its id. A change to what an entry excepts, or to its term, needs a ruling that states the new statement. An entry whose id has left the register is red when it is held again, however it came back (a reused number), until it cites a ruling filed after the id left that approves its line; where the decision register cannot be read at a commit where the id left, it is red whatever it cites, and takes a new id from `bun run sonar:sweep -- --next-id`.
 
 At a site, a finding left in place carries the marker `// eslint-disable-next-line <rule> -- EXC-nnn <reason>`. No other ESLint directive that can turn a rule off is admitted in the Sonar scope, and no comment may start with NOSONAR.
 

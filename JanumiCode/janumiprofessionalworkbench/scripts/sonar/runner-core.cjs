@@ -36,7 +36,10 @@
  *   and a finding's identity (§2), the scope settings' hash, the baseline's and the page's paths, the kinds of a file
  *   not analysed and their words (R6-3), and the PATH test (§5.5). And one module the sweep's redaction and the record's
  *   guard both import (§5.5): where a machine path begins (its forms, each with its own begin test), the folder
- *   literals, and where one of the account's names begins.
+ *   literals, and where one of the account's names begins. And, since Design F 8.8, the code units Bun's regular
+ *   expressions read with a following character as one (`bunMisreadUnits`), which the check and the sweep refuse and
+ *   the redaction's search blanks, before any such expression reads a text from outside the program; and the code
+ *   points whose folds Bun's Unicode data and Node's give differently (`bunFoldedPoints`), which the check refuses.
  *
  * No machine path is written here or in any file of this folder (V-2): locations come from
  * `scripts/toolchain/machine-paths.json`, relative to the profile or an environment variable.
@@ -904,7 +907,9 @@ function analysisFilesOf(analysis) {
 
 /**
  * The file an analysis is for: the one its input list names, or, for an empty list (the server dropped the file), the
- * file that was open when it began. Undefined when no analysis has begun, or one names several files.
+ * file that was open when it began, or the file that ran past its cap before it with none of its own analysis begun,
+ * since the server analyses one request at a time, in order (`openAtStart`, the runner's; Design F 8.5's runner bullet).
+ * Undefined when no analysis has begun, or one names several files.
  * @param {{ files: string[], openAtStart: string | undefined } | undefined} analysis comparable paths
  * @returns {string | undefined}
  */
@@ -1115,7 +1120,10 @@ function judgeResults(results, settledAt, settledBy, verdictOf) {
 
 /**
  * A message with each occurrence of the checkout's absolute path written as `<root>`: as a `file:///` URI, and in
- * either slash form, with the drive letter in either case. Everything else is the engine's own text.
+ * either slash form, with the drive letter in either case, each only where its folder ends there, by the sweep's rule
+ * (`folderEndsAt`: a sibling folder whose name begins with the root's last segment is left whole, for the sweep's
+ * redaction to write as a machine path, never `<root>-old`: Design F 8.4, R1-4). Everything else is the engine's own
+ * text.
  * @param {string} message
  * @param {string} root the checkout's JPWB root, absolute
  * @returns {string}
@@ -1126,9 +1134,32 @@ function rootRelativeMessage(message, root) {
 		? [`${forward.charAt(0).toLowerCase()}${forward.slice(1)}`, `${forward.charAt(0).toUpperCase()}${forward.slice(1)}`]
 		: [forward];
 	let out = message;
-	for (const d of drives) out = out.replaceAll(`file:///${d}`, '<root>');
-	for (const d of drives) out = out.replaceAll(d, '<root>').replaceAll(d.replaceAll('/', BACKSLASH), '<root>');
+	for (const d of drives) out = replaceWhereFolderEnds(out, `file:///${d}`, '<root>');
+	for (const d of drives) out = replaceWhereFolderEnds(replaceWhereFolderEnds(out, d, '<root>'), d.replaceAll('/', BACKSLASH), '<root>');
 	return out;
+}
+
+/**
+ * `text` with each occurrence of `spelling`, as written, made `token` where its folder ends there (`folderEndsAt`); an
+ * occurrence a longer folder name only begins with is left whole.
+ * @param {string} text
+ * @param {string} spelling
+ * @param {string} token
+ * @returns {string}
+ */
+function replaceWhereFolderEnds(text, spelling, token) {
+	let out = '';
+	let last = 0;
+	let at = text.indexOf(spelling);
+	while (at !== -1) {
+		const end = at + spelling.length;
+		if (folderEndsAt(text, end)) {
+			out += `${text.slice(last, at)}${token}`;
+			last = end;
+			at = text.indexOf(spelling, end);
+		} else at = text.indexOf(spelling, at + 1);
+	}
+	return `${out}${text.slice(last)}`;
 }
 
 /**
@@ -1231,13 +1262,39 @@ const GIT_VARIABLES_LEFT_OUT = Object.freeze([
 ]);
 
 /**
- * The environment this tooling runs git in: the caller's, less GIT_VARIABLES_LEFT_OUT, so git reads the checkout it is
- * run in.
+ * Whether git reads an environment variable named `name` as the variable `canonical` (Design F 8.4, §9's runner item):
+ * the exact name everywhere; on Windows, any ASCII case of it as well, as git for Windows reads a variable's name (git
+ * 2.53.0 read git_dir and Git_Dir as GIT_DIR, and read neither git_dir spelled with a dotless i, U+0131, nor
+ * git_config_parameters spelled with a long s, U+017F, which another case mapping folds onto a listed name: part H's
+ * measurement), so no other case mapping is applied. The one
+ * comparison of a variable's name, which git's environment and the sweep's reading of GIT_ATTR_SOURCE both take.
+ * @param {string} name
+ * @param {string} canonical
+ * @param {NodeJS.Platform} [platform]
+ * @returns {boolean}
+ */
+function sameEnvName(name, canonical, platform = process.platform) {
+	return name === canonical || (platform === 'win32' && asciiUpper(name) === asciiUpper(canonical));
+}
+
+/**
+ * `text` with each ASCII letter a to z as its capital, and every other character as it is.
+ * @param {string} text
+ * @returns {string}
+ */
+function asciiUpper(text) {
+	return text.replaceAll(/[a-z]/g, (c) => c.toUpperCase());
+}
+
+/**
+ * The environment this tooling runs git in: the caller's, less each variable git reads as one of
+ * GIT_VARIABLES_LEFT_OUT (`sameEnvName`, on `platform`), so git reads the checkout it is run in.
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {NodeJS.Platform} [platform]
  * @returns {NodeJS.ProcessEnv}
  */
-function gitEnvironment(env = process.env) {
-	return Object.fromEntries(Object.entries(env).filter(([k]) => !GIT_VARIABLES_LEFT_OUT.includes(k)));
+function gitEnvironment(env = process.env, platform = process.platform) {
+	return Object.fromEntries(Object.entries(env).filter(([k]) => !GIT_VARIABLES_LEFT_OUT.some((v) => sameEnvName(k, v, platform))));
 }
 
 /**
@@ -1559,27 +1616,244 @@ function asPattern(text) {
 }
 
 /**
+ * Whether `unit` is a surrogate, lead or trail.
+ * @param {number} unit
+ * @returns {boolean}
+ */
+function isSurrogate(unit) {
+	return unit >= 0xd800 && unit <= 0xdfff;
+}
+
+/**
+ * Each code unit of `text` that Bun's regular expressions, in `u` and `v` mode, read with a following character as one
+ * character (Design F 8.8, Appendix P: Bun reads a pair as one): a unit of U+F800 to U+FBFF, and a lone surrogate (a
+ * lead with no trail after it, a trail with no lead before it), each with its place, in UTF-16 code units from 1. Read
+ * by code units (`charCodeAt`), never by such an expression, which on Bun would read the pair as one. A text that holds
+ * none, Bun reads as Node does: the only pairs it reads as one are true surrogate pairs (8.8 EVERY PAIR BUN READS AS ONE
+ * IS REFUSED measures it). The one definition: the check, the sweep and the redaction each refuse or blank what it
+ * gives, before any such expression reads the text. The cause is JavaScriptCore's regular-expression JIT (WebKit bug
+ * 319651; Bun 1.3.13 and 1.3.14); on a Bun without it, what this refuses is still refused, and harmless.
+ * @param {string} text
+ * @returns {{ unit: number, place: number }[]}
+ */
+function bunMisreadUnits(text) {
+	/** @type {{ unit: number, place: number }[]} */
+	const out = [];
+	for (let i = 0; i < text.length; i++) {
+		const unit = text.charCodeAt(i);
+		const next = text.charCodeAt(i + 1);
+		if (unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) i += 1;
+		else if (isSurrogate(unit) || (unit >= 0xf800 && unit <= 0xfbff)) out.push({ unit, place: i + 1 });
+	}
+	return out;
+}
+
+/**
+ * `named` as a red lists them: `a`, `a and b`, `a, b and c`.
+ * @param {readonly string[]} named
+ * @returns {string}
+ */
+function listedNames(named) {
+	return named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+}
+
+/**
+ * Why a red refuses what `bunMisreadUnits` gives, as the red says it: of one unit (`one`), or of each of two or more.
+ * @param {boolean} one
+ * @returns {string}
+ */
+function bunMisreadWhy(one) {
+	return `which Bun's regular expressions read${one ? ' with a following character as one character' : ', each with a following character, as one character'}`;
+}
+
+/**
+ * A red's words for `units` (`bunMisreadUnits`'s, one or more), each place called `place` (`column` for a line,
+ * `position` for any other text): `holds`, each unit by its code point (a lone surrogate as such) and its place, and
+ * why; and `it`, `it` or `them`, for the way out (Design F 8.8, Appendix P). Every reader's red is made of these.
+ * @param {readonly { unit: number, place: number }[]} units
+ * @param {string} place
+ * @returns {{ holds: string, it: string }}
+ */
+function bunMisreadWords(units, place) {
+	const named = units.map(({ unit, place: at }) => `${isSurrogate(unit) ? 'the lone surrogate ' : ''}U+${unit.toString(16).toUpperCase().padStart(4, '0')} at ${place} ${at}`);
+	const one = named.length < 2;
+	return { holds: `holds ${listedNames(named)}, ${bunMisreadWhy(one)}`, it: one ? 'it' : 'them' };
+}
+
+/**
+ * The code points whose folds Bun's Unicode data (ICU 73.2, Unicode 15.0) and Node's (ICU 78.3, Unicode 17.0) give
+ * differently, as ranges `[first, last]`, in order (Design F 8.8, Appendix P: Bun's Unicode data): computed over every
+ * code point but the surrogates through NFKC, NFC, NFKD, NFD, the two case maps and two probes of the combining class,
+ * the final sigma's context before it and after it, and the first code points of Node's primary composites the
+ * runtimes compose differently, then closed under the folds of both: 260 code points in 55 ranges, no surrogate among
+ * them. 8.8 BUN'S UNICODE DATA computes the set under both runtimes and asserts that it is this list.
+ * @type {ReadonlyArray<readonly [number, number]>}
+ */
+const BUN_FOLDED_RANGES = Object.freeze([
+	[0x19b, 0x19b],
+	[0x264, 0x264],
+	[0x295, 0x295],
+	[0x2e4, 0x2e4],
+	[0x897, 0x897],
+	[0x1acf, 0x1add],
+	[0x1ae0, 0x1aeb],
+	[0x1c89, 0x1c8a],
+	[0xa7cb, 0xa7cf],
+	[0xa7d2, 0xa7d5],
+	[0xa7da, 0xa7dc],
+	[0xa7f1, 0xa7f1],
+	[0x105c9, 0x105c9],
+	[0x105d2, 0x105d2],
+	[0x105da, 0x105da],
+	[0x105e4, 0x105e4],
+	[0x10791, 0x10791],
+	[0x10d4e, 0x10d4e],
+	[0x10d50, 0x10d65],
+	[0x10d69, 0x10d6d],
+	[0x10d6f, 0x10d85],
+	[0x10ec5, 0x10ec5],
+	[0x10efa, 0x10efc],
+	[0x11382, 0x11385],
+	[0x1138b, 0x1138b],
+	[0x1138e, 0x1138e],
+	[0x11390, 0x11391],
+	[0x113bb, 0x113c0],
+	[0x113c2, 0x113c2],
+	[0x113c5, 0x113c5],
+	[0x113c7, 0x113c8],
+	[0x113ce, 0x113d0],
+	[0x113d2, 0x113d2],
+	[0x113e1, 0x113e2],
+	[0x1171e, 0x1171e],
+	[0x11b60, 0x11b60],
+	[0x11b62, 0x11b64],
+	[0x11b66, 0x11b66],
+	[0x11dd9, 0x11dd9],
+	[0x11f5a, 0x11f5a],
+	[0x1611e, 0x16129],
+	[0x1612d, 0x1612f],
+	[0x16d40, 0x16d42],
+	[0x16d63, 0x16d63],
+	[0x16d67, 0x16d6c],
+	[0x16ea0, 0x16eb8],
+	[0x16ebb, 0x16ed3],
+	[0x16ff2, 0x16ff3],
+	[0x1ccd6, 0x1ccf9],
+	[0x1e5ee, 0x1e5ef],
+	[0x1e6e3, 0x1e6e3],
+	[0x1e6e6, 0x1e6e6],
+	[0x1e6ee, 0x1e6ef],
+	[0x1e6f5, 0x1e6f5],
+	[0x1e6ff, 0x1e6ff]
+]);
+
+/** The least code point of `BUN_FOLDED_RANGES`, below which `bunFoldedPoints` searches no range. */
+const FOLDED_LEAST = BUN_FOLDED_RANGES[0]?.[0] ?? 0;
+
+/**
+ * Whether `point` is in `BUN_FOLDED_RANGES`, its ranges read in order.
+ * @param {number} point
+ * @returns {boolean}
+ */
+function isBunFolded(point) {
+	for (const [first, last] of BUN_FOLDED_RANGES) {
+		if (point < first) return false;
+		if (point <= last) return true;
+	}
+	return false;
+}
+
+/**
+ * Each code point of `text` in `BUN_FOLDED_RANGES` (Design F 8.8, Appendix P: Bun's Unicode data, the fold kind), with
+ * its place: the column of its first code unit, from 1, as `bunMisreadUnits` gives a unit's. Read by code points
+ * (`codePointAt`) against the list, never by a regular expression; a lone surrogate is read as itself, and none is in
+ * the list. On a text that holds none, Bun's Unicode data and Node's fold alike, as far as the list's computation reads
+ * the folds. The one definition: the check refuses what it gives in the decision register's lines, as written and in
+ * every resolution of their references, and in the exceptions register's strings.
+ * @param {string} text
+ * @returns {{ point: number, place: number }[]}
+ */
+function bunFoldedPoints(text) {
+	/** @type {{ point: number, place: number }[]} */
+	const out = [];
+	for (let i = 0; i < text.length; i++) {
+		const point = text.codePointAt(i) ?? 0;
+		if (point < FOLDED_LEAST) continue;
+		if (isBunFolded(point)) out.push({ point, place: i + 1 });
+		if (point > 0xffff) i += 1;
+	}
+	return out;
+}
+
+/**
+ * Why a red refuses what `bunFoldedPoints` gives, as the red says it: of one code point (`one`), or of each of two or
+ * more.
+ * @param {boolean} one
+ * @returns {string}
+ */
+function bunFoldedWhy(one) {
+	return `which Bun's Unicode data (15.0) and Node's (17.0) ${one ? 'fold differently' : 'each fold differently'}`;
+}
+
+/**
+ * A red's words for `points` (`bunFoldedPoints`'s, one or more), each place called `place` (`column` for a line,
+ * `position` for any other text): `holds`, each code point and its place, and why; and `it`, `it` or `them`, for the
+ * way out (Design F 8.8, Appendix P: Bun's Unicode data), as `bunMisreadWords` gives a unit's.
+ * @param {readonly { point: number, place: number }[]} points
+ * @param {string} place
+ * @returns {{ holds: string, it: string }}
+ */
+function bunFoldedWords(points, place) {
+	const named = points.map(({ point, place: at }) => `U+${point.toString(16).toUpperCase().padStart(4, '0')} at ${place} ${at}`);
+	const one = named.length < 2;
+	return { holds: `holds ${listedNames(named)}, ${bunFoldedWhy(one)}`, it: one ? 'it' : 'them' };
+}
+
+/**
+ * `text` with each of `units` (`bunMisreadUnits`'s) a space: the copy the account's names are searched in, its places
+ * the text's own.
+ * @param {string} text
+ * @param {readonly { unit: number, place: number }[]} units
+ * @returns {string}
+ */
+function blankedCopy(text, units) {
+	const copy = text.split('');
+	for (const { place } of units) copy[place - 1] = ' ';
+	return copy.join('');
+}
+
+/**
  * Where one of the account's names begins in `text` (Design F §5.5, step 3): each name searched as the caller spells it
  * (the OS's spelling) and lower-cased, since a name holding U+0130 lower-cases one code unit longer and no case-blind
  * match then finds the account's own spelling (R7-2), each in any case, where neither the character before it (unless
  * an escape ends there) nor the one after it is an ASCII letter or digit: archive-scan's own rule, so a name after `_`
  * or beside a non-ASCII letter is found; never JavaScript's `\b`, which is ASCII-only and counts `_` a word letter
- * (R6-4, B6-4). Never inside the redaction's own tokens (R7-3). A name with no characters names nothing.
+ * (R6-4, B6-4). Never inside the redaction's own tokens (R7-3). A name with no characters names nothing. Searched in a
+ * copy of the text in which each unit `bunMisreadUnits` gives is a space (Design F 8.8 §5.5; Appendix P, reader (5)):
+ * on Bun such a unit is read with the next as one character, and no match can start inside the pair, so a name right
+ * after it was missed. The copy only finds places; the tests before and after a name, the tokens and the cut read the
+ * text itself. A find that covers a blanked unit is dropped: no name holds one (the sweep refuses such a name), so such
+ * a find is the copy's alone (a name holding a space, where the text holds a blanked unit in the space's place).
  * @param {string} text
  * @param {readonly string[]} names
  * @returns {number[]}
  */
 function accountStarts(text, names) {
 	const spans = tokenSpans(text);
+	const misread = bunMisreadUnits(text);
+	const searched = misread.length === 0 ? text : blankedCopy(text, misread);
 	/** @type {Set<number>} */
 	const starts = new Set();
 	for (const name of names) {
 		for (const spelling of new Set([name, name.toLowerCase()])) {
 			if (spelling === '') continue;
-			// A capture inside the lookahead gives the length matched, which case folding may change.
-			for (const m of text.matchAll(new RegExp(`(?=(${asPattern(spelling)}))`, 'giu'))) {
+			// A capture inside the lookahead gives the length matched, which case folding may change. And the lookahead
+			// matches nothing, so the scan tries every place: with a pattern that consumed the name, a find the filter below
+			// drops would swallow a true find it overlaps (`a`, U+FB01, `a a`: the copy's `a a` at 0 would hide the one at 2).
+			for (const m of searched.matchAll(new RegExp(`(?=(${asPattern(spelling)}))`, 'giu'))) {
 				const at = m.index;
 				const end = at + (m[1] ?? '').length;
+				if (misread.some(({ place }) => at < place && place <= end)) continue;
 				const before = at === 0 || !ASCII_ALNUM.test(text.charAt(at - 1)) || afterAnEscape(text, at);
 				const after = end >= text.length || !ASCII_ALNUM.test(text.charAt(end));
 				if (before && after && !spans.some(([from, to]) => from <= at && at < to)) starts.add(at);
@@ -1612,6 +1886,17 @@ function literalSpellings(folder, token) {
 const LITERAL_SEPARATOR = String.raw`(?:\\\\|[\\/])`;
 /** Where a literal's folder ends: the next character is a separator, a line end, or one no Windows file name holds. */
 const FOLDER_ENDS = new Set(['/', BACKSLASH, '"', '<', '>', '|', '?', '*', ':', '\r', '\n']);
+
+/**
+ * Whether a folder named in `text` ends at `end`: the text ends there, or its next character is one of FOLDER_ENDS. The
+ * one rule, which the sweep's literals and the runner's `<root>` both take (Design F 8.4, R1-4).
+ * @param {string} text
+ * @param {number} end
+ * @returns {boolean}
+ */
+function folderEndsAt(text, end) {
+	return end >= text.length || FOLDER_ENDS.has(text.charAt(end));
+}
 
 /**
  * A literal as a pattern: each separator any separator, each ASCII letter in either case, and every other character as
@@ -1647,7 +1932,7 @@ function replaceLiterals(text, lits) {
 		let last = 0;
 		for (const m of out.matchAll(literalPattern(spelling))) {
 			const end = m.index + m[0].length;
-			if (end < out.length && !FOLDER_ENDS.has(out.charAt(end))) continue;
+			if (!folderEndsAt(out, end)) continue;
 			written += `${out.slice(last, m.index)}${token}`;
 			last = end;
 		}
@@ -1671,6 +1956,14 @@ function lineEnd(text, from) {
 }
 
 module.exports = {
+	bunMisreadUnits,
+	bunMisreadWords,
+	bunMisreadWhy,
+	BUN_FOLDED_RANGES,
+	bunFoldedPoints,
+	bunFoldedWords,
+	bunFoldedWhy,
+	listedNames,
 	RULE_SET_SCHEMA,
 	CENSUS_SCHEMA,
 	RUN_SCHEMA,
@@ -1729,6 +2022,7 @@ module.exports = {
 	BASELINE_FILE,
 	OPERATIONS_PAGE,
 	GIT_VARIABLES_LEFT_OUT,
+	sameEnvName,
 	gitEnvironment,
 	scopeSettingsHash,
 	splitLines,

@@ -41,18 +41,18 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 516,
+		"files": 520,
 		"byRoot": {
 			"apps": 220,
 			"packages": 141,
 			"scripts": 123,
-			"verif": 32
+			"verif": 36
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 495
+			".ts": 499
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
@@ -563,6 +563,7 @@
 		"scripts/tracker/query.ts",
 		"verif/arrow-command-census.ts",
 		"verif/binding-row-truth.ts",
+		"verif/bun-pairs.ts",
 		"verif/canon-provenance.ts",
 		"verif/draft-dependency-premises.ts",
 		"verif/e2e-harness-imports.ts",
@@ -592,6 +593,9 @@
 		"verif/slice-ledger.ts",
 		"verif/sonar-records-fixture.ts",
 		"verif/trigger-claim-truth.ts",
+		"verif/unicode-categories.ts",
+		"verif/unicode-census.ts",
+		"verif/unicode-folds.ts",
 		"verif/unread-refusal-guard.ts"
 	]
 }

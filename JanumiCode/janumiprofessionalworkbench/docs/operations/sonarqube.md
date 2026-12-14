@@ -99,8 +99,8 @@ as register precedent. In practice:
 
 - A finding deferred rather than fixed is **ruled**, with its verification rather than its
   argument, by a register ruling (pattern: `cd0bad4d`, which settled two deferred regex findings
-  under delegated authority) that names its entry in the exceptions register, and its site carries
-  the marker `// eslint-disable-next-line <rule> -- EXC-nnn <reason>`; never `NOSONAR` (§8).
+  under delegated authority) that approves its entry in the exceptions register by the entry's approval line, and
+  its site carries the marker `// eslint-disable-next-line <rule> -- EXC-nnn <reason>`; never `NOSONAR` (§8).
 - A principled won't-fix records its rationale where the next scan will meet it. Silence is not a
   disposition.
 - Standing refusal families a future sweep must not re-open: **S2871 sort comparators are
@@ -208,11 +208,29 @@ successive ids, in the order they name the expired entries; §9; `EXC-` and thre
 markers cite the entry there; `why`, `risk` and `controls`; `approval`; `owner`; and `term`: `temporary`, and when
 it is true a `removal` condition, a `review` date or an `expiry` date (`YYYY-MM-DD`). Each text is one line.
 
-**The approval.** A ruling in the decision register (`docs/canon/JPWB-REG-005 Decision and Divergence
-Register.md`), named in `approval.ruling`, whose text names the entry's id: a `SPONSOR RULING`
-(`"kind": "sponsor"`), or a `DELEGATED` ruling under a delegation that is itself a sponsor ruling
-(`"kind": "delegated"`). Never the author's own decision: "An AI agent or the author of a deviation SHALL
-NOT self-approve it" (JAN-ENGC-001 §10.1).
+**The approval.** A ruling in the decision register (`docs/canon/JPWB-REG-005 Decision and Divergence Register.md`),
+named in `approval.ruling`: a `SPONSOR RULING` (`"kind": "sponsor"`), or a `DELEGATED` ruling under a delegation that
+is itself a sponsor ruling (`"kind": "delegated"`). Never the author's own decision: "An AI agent or the author of a
+deviation SHALL NOT self-approve it" (JAN-ENGC-001 §10.1). The ruling holds the entry's approval line, alone on a
+line: `- Approves: ` and the entry's statement as the source of `docs/operations/sonar-exceptions.md` writes it, its
+backticks included, which the rendered page does not show (its id; what it excepts: its rule with its files and their
+counts, its pinned line, or a baseline's tool, kind and file, `SonarJS engine baseline` and the file; and its term).
+The latest line for the id in any ruling decides, a withdrawal (`- Withdraws: EXC-nnn.`) among them, so a change to
+what the entry excepts, or to its term, needs a ruling that states the new statement. A reused number is the
+exception: an entry whose id has left the register is red when it is held again, however it came back, until it cites
+a ruling filed after the id left that approves its line; where the decision register cannot be read at a commit where
+the id left, it is red whatever it cites, and takes a new id (`--next-id`, §9). The red for a missing, withdrawn,
+struck, changed or unreadable approval line, and for a line that reads as an approval or a withdrawal but is not in
+its form or stands outside every ruling's text, prints the line that approves the entry; the other reds name what to
+change. A ruling that approves holds one live `**Status:**`, whose text holds none of the words superseded, reversed,
+withdrawn, revoked or rescinded, in any letter case; it holds no fence, no line whose first character other than
+white space is `<`, and no line of `-` or `=` right after a line of text; it writes "about", never a lone `~`; and a
+line after its first dated marker approves only a renumbering (Design F 8.4). A line that reads as an approval or a
+withdrawal for an id but is not exactly in its form is red, its form printed, and so is such a line outside every
+ruling's text; an id held under two headings is red where it is read (Design F 8.5). An approval or a withdrawal
+written in a block quote, a table, a heading or a link is no act and is not read, so a withdrawal written there
+withdraws nothing; a line proposed to the sponsor is quoted in a block quote and shown as code (Design F 8.5,
+limit 24).
 
 **The marker.** On the line above the finding: `// eslint-disable-next-line <rule> -- EXC-nnn <reason>`.
 One rule, named as ESLint knows it: the plugin's rules as `sonarjs/<name>`, a borrowed rule by its
@@ -236,14 +254,16 @@ engine baseline holds those findings while the entry's term runs (JAN-SONARCM D-
 **Commands**, from the JPWB root:
 - `bun run sonar:exceptions` writes `docs/operations/sonar-exceptions.md` from the register, and writes
   nothing from a register whose form fails.
-- `bun run sonar:exceptions --check` runs every check: the register, the rulings, the declared pins, the
-  scan of the Sonar scope and its join with the register, NOSONAR, and the page. It also lists each review
-  date and expiry that has passed; the monthly sweep (JAN-SONARCM S4, §9) judges expiry. The gate fails on no
-  date: its tail starts the monthly sweep on one (§9), and the sweep's outcome fails nothing.
+- `bun run sonar:exceptions --check` runs every check that reads the tree alone: the register, the rulings, the
+  declared pins, the scan of the Sonar scope and its join with the register, NOSONAR, and the page. It also lists
+  each review date and expiry that has passed; the monthly sweep (JAN-SONARCM S4, §9) judges expiry. The gate fails
+  on no date: its tail starts the monthly sweep on one (§9), and the sweep's outcome fails nothing. The two checks
+  that read git's history are not among them: they are the check's (§9), which `gate:fast` and every sweep run: the
+  reused number (above), from before the first record, and the register rules (§9), once a record exists.
 
-`verif/sonar-exceptions.test.ts` runs the same checks in `gate:fast`. The 23 refusal comments cycle 6 left
-(`docs/_working/DESIGN-sonar-configuration-management.md`, Appendix C) are records awaiting JAN-SONARCM
-X1, which converts them into markers with entries; they are not a form to copy.
+`verif/sonar-exceptions.test.ts` runs the same checks as `--check` in `gate:fast`. The 23 refusal comments cycle 6
+left (`docs/_working/DESIGN-sonar-configuration-management.md`, Appendix C) are records awaiting JAN-SONARCM X1,
+which converts them into markers with entries; they are not a form to copy.
 
 ## 9. The sweep and the engine baseline (JAN-SONARCM S4)
 
@@ -251,8 +271,10 @@ A **sweep** is one run of the engine over the whole scope, and its **record** is
 **engine baseline**, `verif/floors/sonar-engine.baseline.json`, is computed from the records (JAN-SONARCM D-4 and its
 Appendix D, S4's Design F; roadmap S4): it lists each finding it holds by its rule and the text of its line, so a
 rename, a merge or a revert, which carries the line, changes nothing (the sponsor's ruling of 2026-11-19, REG-D-188).
-Its register entry is `BASE-001`, in `sonar-exceptions.json`'s `baselines`, approved by the sponsor's ruling of
-2026-11-18 as the count S4's recorded sweep measures (REG-D-185), and naming that sweep's record in its `record`.
+Its register entry is `BASE-001`, in `sonar-exceptions.json`'s `baselines`, naming that sweep's record in its
+`record`: its count is the one S4's recorded sweep measures, as the sponsor's ruling of 2026-11-18 approved it
+(REG-D-185), and, as every entry is (§8), it is approved by a ruling that holds its approval line: the sponsor's of
+2026-12-11, review by 2027-06-30, which S4's data commit cites.
 Nobody edits the baseline or the cycle lines below by hand: the sweep and `--fit` write them, and the check names a
 hand edit, red.
 
@@ -283,9 +305,14 @@ whose date the monthly step's due date comes from; and the files that sweep did 
 **Commands**, from the JPWB root:
 - `bun run sonar:sweep -- --first` is BASE-001's sweep, run once, by S4's data commit: its record's findings are the
   baseline exactly. It is refused once any proper record exists, and while a ref, a worktree or a stash entry holds a
-  proper first record that `HEAD`'s history lacks, each holder named with its own way out (stash entries dropped one by
-  one, highest number first; a remote-tracking ref by `git push <remote> --delete <branch>`, then `git fetch --prune`,
-  on the sponsor's word, each time, since a deletion on the origin is an outward act).
+  proper first record that `HEAD`'s history lacks. Such records are taken one by one. Those the main line's
+  remote-tracking ref holds (below) are named with their holders, then the one way out: merge the main line, then
+  `--write`, not `--first`. Each holder of the others is named with its own way out: stash entries dropped one by
+  one, highest number first; a local branch deleted, once no worktree has it checked out; a symbolic ref goes with
+  the ref it names; a remote-tracking ref, or a ref with the main line's name, told to the lead, never deleted by a
+  command this page prints; a worktree whose HEAD holds the record told to check out another commit there or be
+  removed, or, where its HEAD is a branch of the main line, told to the lead. Where the main line's declaration
+  cannot be read, or its remote-tracking ref is not here, no holder is told a way out: tell the lead.
 - `bun run sonar:sweep -- --write` sweeps the tree and writes its record, then the baseline and the cycle lines below
   as every record now gives them. A finding the records do not hold is reported NEW, with every place of it, to be
   fixed or excepted (§8); it is never held. A fall of a finding this sweep does not newly expire, whose places in the
@@ -302,7 +329,9 @@ whose date the monthly step's due date comes from; and the files that sweep did 
   way out; and while this page lacks its two markers, or holds an edit outside them that is not staged.
 - `bun run sonar:sweep -- --next-id`, with no scan, prints the id a new exception takes (§8): one more than the
   highest that the register, any version of it in `HEAD`'s history, or any proper record holds, so that one line never
-  hands out an id twice. It is refused as `--fit` refuses its environment, and past `EXC-999`.
+  hands out an id twice. It is refused as `--fit` refuses its environment; where it cannot read the register (no
+  file: put it back; not JSON, or JSON that does not read as a register: put it right; then `--next-id`); and past
+  `EXC-999`.
 - `bun run sonar:sweep -- --redact`, with no scan, clears a machine path the check finds in a committed record: it
   rewrites each `run.json`, `results.json` and `README.md` the check names, by the sweep's one redaction, never a
   `sweep.json` (a machine path in its path fields makes the record not proper: `git rm -r` its folder) and never a
@@ -312,6 +341,12 @@ whose date the monthly step's due date comes from; and the files that sweep did 
 - `--report=<file>`, with any of them, also writes what the command did there, as JSON: written (with its record),
   refused (marked when it came after the scan, or is a defect of the sweep), not as the rules expect, nothing
   analysable, or crashed. The monthly step reads it in place of the exit code.
+
+**The main line**, which `--first` reads to tell each holder of a stray first record its way out, is declared here,
+once, in this one form; the lead updates it when a phase changes its branch. With no such line, or two, `--first`
+tells no holder a way out (above):
+
+- The main line: the branch `jan-exec/phase7c` on the remote `origin`, committed locally on `p7c-z`.
 
 **Before the scan**, which takes about 25 minutes, a sweep refuses, in this order: the environment the check refuses
 (git older than 2.39, a shallow, partial or grafted clone, the JPWB root moved or renamed in case, and a sparse
@@ -357,24 +392,25 @@ the whole pin in its record, and from then on the finding is held no more, and r
 ruling cannot hold it again (the sponsor's ruling of 2026-11-21, "Accept the limit"). The entry may stay as that record
 gives it, or go; it is never renewed, re-filed, raised or pointed elsewhere, and its id takes no new exception (the
 check's rule R-EXP, whose red names the way back). Each finding BASE-001 found can be pinned once at most (R-RUN). A
-term binds as each line's register holds it at that line's `--write`: renew an entry, under a ruling that names the new
-date, before the first `--write` past its term, and on the main line. A marked entry past its term: each of its marked
-sites is a new finding at each sweep. What a sweep leaves a running entry (a count it names above what was found, or a
-finding the baseline holds fewer of) is listed in its report's notes and the monthly banner, and fails nothing. A
-sweep never turns the register rules red; a register edit can, and so can a merge of two lines that git merges
-cleanly (one line's edit of a pin near its term meeting the other line's `--write` past it).
+term binds as each line's register holds it at that line's `--write`: renew an entry, under a ruling whose approval line
+states its new term, before the first `--write` past its term, and on the main line. A marked entry past its term: each
+of its marked sites is a new finding at each sweep. What a sweep leaves a running entry (a count it names above what was
+found, or a finding the baseline holds fewer of) is listed in its report's notes and the monthly banner, and fails
+nothing. A sweep never turns the register rules red; a register edit can, and so can a merge of two lines that git
+merges cleanly (one line's edit of a pin near its term meeting the other line's `--write` past it).
 
-**The check** (the CONTROL: `verif/sonar-records.test.ts`, in `gate:fast`) recomputes the records' evidence from git's
-history and requires the tree to agree; each red names its own way out. Before the first sweep there is no record, no
-baseline and no BASE-001. Once a record exists: the baseline and BASE-001; each record folder of `HEAD`'s tree proper,
-whole and as a commit added it, and every proper, whole record `HEAD`'s history added still there; exactly one proper,
-whole first record; the baseline's blocks and text, and the cycle lines between the markers below, as the records
-give them (CR LF read as LF); the register's rules. Always: S5's form and join (§8), no machine path in any record or
-`sweep-*` folder, the attributes the JPWB `.gitattributes` gives the baseline, this page and cycle 6's five custody
-files (read by git's own answers: `git check-attr`, and for the custody files' `text` the attribute column of
-`git ls-files --eol`, which must be `-text`), no `filter.unset.*` setting in git's configuration, and the runner's
-folder ignored, for a path inside it and for one shaped like the runner's own (`sweeps/<run>/run.json`), with nothing
-under it, in any case of its name, untracked and not ignored, or in the index, `HEAD`'s tree or its history.
+**The check** (the CONTROL: `verif/sonar-records.test.ts`, in `gate:fast`) recomputes the records' evidence from
+git's history and requires the tree to agree; each red names its own way out. Before the first sweep there is no
+record, no baseline and no BASE-001. Once a record exists: the baseline and BASE-001; each record folder of `HEAD`'s
+tree proper, whole and as a commit added it, and every proper, whole record `HEAD`'s history added still there;
+exactly one proper, whole first record; the baseline's blocks and text, and the cycle lines between the markers
+below, as the records give them (CR LF read as LF); the register's rules. Always: S5's form and join (§8), the reused
+number (§8), no machine path in any record or `sweep-*` folder, the attributes the JPWB `.gitattributes` gives the
+baseline, this page and cycle 6's five custody files (read by git's own answers: `git check-attr`, and for the
+custody files' `text` the attribute column of `git ls-files --eol`, which must be `-text`), no `filter.unset.*`
+setting in git's configuration, and the runner's folder ignored, for a path inside it and for one shaped like the
+runner's own (`sweeps/<run>/run.json`), with nothing under it, in any case of its name, untracked and not ignored, or
+in the index, `HEAD`'s tree or its history.
 
 **A sweep's output is committed in its own commit,** by its paths: the record folder, the baseline and this page.
 Never `git add -A`, which drops an ignored file in silence. The check tells apart each record folder left uncommitted
@@ -392,7 +428,7 @@ then bring that commit to its line). Probe sweeps run in a separate clone.
   staged. A sweep's commit reverted: its record leaves the tree and stays evidence; `--fit` puts it back.
 - A register conflict where both lines filed an entry under one id: a pin some line's record has expired is dropped
   from the register; a pin no record has expired keeps the id only when no record lists it, and otherwise takes the id
-  `--next-id` prints, with a ruling that names it.
+  `--next-id` prints, with a ruling that approves it.
 - A rebase: a record goes with the commit that adds it. Never skip a sweep commit: one conflicts whenever both lines
   swept; at the stop the check names the rebase alone; resolve it by the merge's rule above, `git rebase --continue`,
   and once the rebase is done, `--fit` and commit. A skipped sweep commit takes its record's evidence out of `HEAD`'s

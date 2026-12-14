@@ -767,10 +767,11 @@ describe("6.2a's scenarios, second group: the operation, version 6 and 7 stray, 
 		expect(heldNow(R), "x's fix kept").toEqual({ [HELD_Y]: 1 });
 	});
 
-	it("F-R2-3 NO FIRST AT ALL — a line that holds the code but not BASE-001's data commit, onto which a later sweep's record is brought: HEAD's history holds a proper record and no first record at all, and APPROVED's none names its own way out (take out the commits that add those records, on the sponsor's word each time for the origin, or merge a line that holds the first record; --first refuses meanwhile), never the way out of a first record that is not whole; --first is refused before its scan by the check's red, whole. The line the record came from merged: green; or, from the record's commit again, that commit taken out by git reset --keep HEAD~1: green, and then --first refused before its scan by §5.1, whole, since main holds the first record HEAD's history lacks (a line that merged it would hold two first records), and main merged instead: green (Design F 8.3 §6.3, Appendix K's 6; §5.1)", () => {
-		const { R, code, folder: first, data } = started('nofirstatall', { 'src/a.ts': LINE_X + LINE_Y });
+	it("F-R2-3 NO FIRST AT ALL — a line that holds the code but not BASE-001's data commit, onto which a later sweep's record is brought: HEAD's history holds a proper record and no first record at all, and APPROVED's none names its own way out (take out the commits that add those records, a remote branch that holds them told to the lead, or merge a line that holds the first record; --first refuses meanwhile), never the way out of a first record that is not whole; --first is refused before its scan by the check's red, whole. The line the record came from merged: green; or, from the record's commit again, that commit taken out by git reset --keep HEAD~1: green, and then --first refused before its scan by §5.1, whole, since main holds the first record HEAD's history lacks (a line that merged it would hold two first records), whose one way out, with the main line declared as origin's main and its remote-tracking ref at main's tip, is the merge of the main line (Design F 8.4), and origin/main merged as it says: green (Design F 8.3 §6.3, Appendix K's 6; §5.1)", () => {
+		const { R, code, folder: first, data } = started('nofirstatall', { 'src/a.ts': LINE_X + LINE_Y }, { mainLine: { remote: 'origin', branch: 'main', locals: ['main'] } });
 		const folder = fixedThenSwept(R);
 		const swept = R.commit('the sweep committed', [recordPath(folder), BASELINE_FILE, OPERATIONS_PAGE]);
+		R.git('update-ref', 'refs/remotes/origin/main', swept);
 		R.git('checkout', '-q', '-b', 'noline', code);
 		R.git('checkout', swept, '--', recordPath(folder));
 		R.commitIndex("a later sweep's record brought onto a line without BASE-001's data commit");
@@ -799,9 +800,9 @@ describe("6.2a's scenarios, second group: the operation, version 6 and 7 stray, 
 		const again = firstOn(R, { ...seams, spawn });
 		expect([again.code, again.report.outcome, spawned], `--first after the take-out: refused before the scan, which never started: ${again.refused}`).toEqual([EXIT.REFUSED, 'refused', 0]);
 		expect(again.report.reasons.join(' | '), "§5.1's refusal, whole: main named as the holder of the first record HEAD's history lacks").toBe(
-			`--first is the first sweep, and a proper first record HEAD's history lacks is held elsewhere (a line that merged it would hold two first records): ${first} (added by ${short(data)}), held by refs/heads/main (delete the ref)`
+			`--first is the first sweep, and a proper first record HEAD's history lacks is held elsewhere (a line that merged it would hold two first records): ${first} (added by ${short(data)}), held by refs/heads/main; refs/remotes/origin/main: the main line holds this first record: merge it (git merge origin/main), whose history then holds the record, then run --write, not --first`
 		);
-		R.git('merge', '-q', '--no-edit', 'main');
-		expect(control(R), 'main merged instead, as the way out says: green').toEqual([]);
+		R.git('merge', '-q', '--no-edit', 'origin/main');
+		expect(control(R), 'the main line merged, as the way out says: green').toEqual([]);
 	});
 });

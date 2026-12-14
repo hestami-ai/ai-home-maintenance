@@ -165,7 +165,7 @@ describe("limit 13, a held twin falling early: the expired finding's file delete
 		expect(heldNow(R), 'held 0').toEqual({});
 	});
 
-	it("UNIONLOSS — p.ts's, s.ts's and r.ts's w (held 3), EXC-001 pinning p.ts's until 2026-12-01 and EXC-002 s.ts's until 2027-02-01: in one commit s.ts's line replaced and EXC-002 removed, before its term; the --write of 2026-12-18 expires EXC-001 alone: held 1; that commit reverted, s.ts's line and EXC-002 back before EXC-002's term: green; the --write of 2027-02-18 expires both, and all three of w are NEW: held 0, r.ts's twin, never pinned and never fixed, falling early, reported new, never held (Design F §3, limit 13's UNIONLOSS)", () => {
+	it("UNIONLOSS — p.ts's, s.ts's and r.ts's w (held 3), EXC-001 pinning p.ts's until 2026-12-01 and EXC-002 s.ts's until 2027-02-01: in one commit s.ts's line replaced and EXC-002 removed, before its term; the --write of 2026-12-18 expires EXC-001 alone: held 1; that commit reverted, s.ts's line and EXC-002 back before EXC-002's term: red, a reused number (Design F 8.4 §5.3), whose way out, the fixture holding no decision register, is a new id; s.ts's pin under EXC-003: green; the --write of 2027-02-18 expires both, and all three of w are NEW: held 0, r.ts's twin, never pinned and never fixed, falling early, reported new, never held (Design F §3, limit 13's UNIONLOSS)", () => {
 		const { R } = twoPins('unionloss', { 'src/p.ts': LINE_W, 'src/s.ts': LINE_W, 'src/r.ts': LINE_W }, [P1, P2]);
 		expect(heldNow(R), 'held 3 at BASE-001').toEqual({ [HELD_W]: 3 });
 		R.write('src/s.ts', 'export const none = 0;\n');
@@ -174,9 +174,14 @@ describe("limit 13, a held twin falling early: the expired finding's file delete
 		const one = writeCommitted(R, WRITE_AT);
 		expect([expiredEntries(R, one.folder), heldNow(R)], 'EXC-001 expired, w found twice: held min(3, 2) − 1').toEqual([['EXC-001'], { [HELD_W]: 1 }]);
 		R.git('revert', '--no-edit', c1);
-		expect(control(R), "the revert: s.ts's line and EXC-002 back before its term, green").toEqual([]);
+		expect(control(R), "the revert: s.ts's line and EXC-002 back before its term, an id that left the register held again").toEqual([
+			`REGISTER: EXC-002 left the register at ${c1.slice(0, 8)}, where the decision register cannot be read: a reused number needs a new ruling: take --next-id's id under a ruling that approves it`
+		]);
+		setExceptions(R, [P1, { ...P2, id: 'EXC-003' }]);
+		R.commit("s.ts's pin under a new id, EXC-003, before its term", [REGISTER_FILE]);
+		expect(control(R), "s.ts's pin under a new id: green").toEqual([]);
 		const two = writeCommitted(R, sweptAt('2027-02-18'));
-		expect(expiredEntries(R, two.folder), 'both expired').toEqual(['EXC-001', 'EXC-002']);
+		expect(expiredEntries(R, two.folder), 'both expired').toEqual(['EXC-001', 'EXC-003']);
 		expect([two.o.code, two.o.report?.newFindings, newLines(two.o.said)], 'all three new').toEqual([EXIT.NEW_FINDINGS, 3, ['new: S7 `letw=0;//@S7`: 3, at src/p.ts:1, src/r.ts:1, src/s.ts:1']]);
 		expect(heldNow(R), "held min(3, 2, 3) − 2: r.ts's twin fell early").toEqual({});
 	});

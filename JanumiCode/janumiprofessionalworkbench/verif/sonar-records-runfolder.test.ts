@@ -81,9 +81,9 @@ const LISTED_ASKED = `git ls-files -z --others --exclude-standard -- :(icase)${R
 const RULE_WAY = `put ${RUN}/ back in the JPWB root's .gitignore, or remove or narrow the rules that put its paths back`;
 /** Where a listed path is held: untracked, and the question that lists it (Design F 8.3 §6.9: "for each listed path, the question that lists it"). */
 const LISTED_PLACE = `untracked and not ignored (${LISTED_ASKED} lists it: git add -A would stage it)`;
-/** Clause 9's way out for a path a commit of HEAD's history holds (F:L756-760): clause 3's way out, its commit taken out, on the sponsor's word each time for the origin (F:L709-713), then, once a line has merged it, a ruling and a package. */
+/** Clause 9's way out for a path a commit of HEAD's history holds (F:L756-760): clause 3's way out, its commit taken out, a remote branch that holds it told to the lead (Design F 8.4), then, once a line has merged it, a ruling and a package. */
 const HISTORY_WAY =
-	"while no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later; once a line has merged it, no command clears this: a ruling, then a package";
+	"while no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, if a remote branch holds it, tell the lead, so that no line merges it later; once a line has merged it, no command clears this: a ruling, then a package";
 /** The commits of HEAD's history a red names, each by its 8 digits, in rev-list's order. */
 const named = (commits: readonly string[]): string => commits.map(short).join(', ');
 /**

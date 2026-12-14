@@ -104,6 +104,18 @@ export const ATTRIBUTES_FILE = '.gitattributes';
 export const CODE_COMMIT = 'the code commit: no baseline yet';
 /** The operations page a fixture's first commit holds: §9's two markers, each on its own line, with prose outside them (Design F §6.6). */
 export const FIXTURE_PAGE = '# ops\n\n## 9\n\nProse the page keeps.\n\n<!-- recorded sweeps: begin -->\n<!-- recorded sweeps: end -->\n';
+/** THE MAIN LINE a fixture declares on its operations page (Design F 8.4 §5.1): `remote`'s `branch`, committed locally on `locals`. */
+export interface MainLine {
+	readonly remote: string;
+	readonly branch: string;
+	readonly locals: readonly string[];
+}
+/** The operations page's line that declares `m`, in its one form (Design F 8.4 §5.1), spelled out here, never imported. */
+export const mainLineLine = (m: MainLine): string => `- The main line: the branch \`${m.branch}\` on the remote \`${m.remote}\`, committed locally on ${m.locals.map((l) => `\`${l}\``).join(', ')}.`;
+/** A fixture's operations page declaring `m`: FIXTURE_PAGE, then the declaration after a blank line. */
+export const pageDeclaring = (m: MainLine): string => `${FIXTURE_PAGE}\n${mainLineLine(m)}\n`;
+/** The holder tests' main line: origin's trunk, committed locally on trunk; the constructor points its remote-tracking ref at the code commit, which holds no record. */
+export const TRUNK: MainLine = { remote: 'origin', branch: 'trunk', locals: ['trunk'] };
 /** A fixture's scope: `src/`, with the one tsconfig at its JPWB root. */
 export const FIXTURE_PROPERTIES = 'sonar.sources=src\nsonar.exclusions=\nsonar.test.inclusions=**/*.test.ts\nsonar.typescript.tsconfigPaths=tsconfig.json\n';
 /** Every rule key a fixture's findings use. */
@@ -161,6 +173,8 @@ export interface LayoutOptions {
 	readonly at?: string;
 	/** (v4) Whether the code commit holds the real tree's attribute file (it does but where a test asks for a tree without it; the code commit is then empty). */
 	readonly attrs?: boolean;
+	/** (v7) THE MAIN LINE the code commit's operations page declares (Design F 8.4 §5.1), its remote-tracking ref pointed at the code commit. */
+	readonly mainLine?: MainLine;
 }
 
 /** The real checkout's JPWB root, whose attribute file a fixture's code commit copies. */
@@ -204,18 +218,21 @@ export class JpwbRepo {
 	readonly top: string;
 	readonly root: string;
 	private readonly autocrlf: NonNullable<LayoutOptions['autocrlf']>;
+	/** (v7) The main line its page declares, if any. */
+	readonly mainLine: MainLine | undefined;
 
 	constructor(name: string, opts: LayoutOptions = {}) {
 		this.top = opts.at ?? join(layoutScratch, `${name}${++layoutRepos}`);
 		this.root = join(this.top, ...(opts.prefix ?? core.JPWB_PREFIX).split('/').filter((s) => s !== ''));
 		this.autocrlf = opts.autocrlf ?? 'false';
+		this.mainLine = opts.mainLine;
 		if (opts.at !== undefined) return;
 		mkdirSync(this.root, { recursive: true });
 		const init = this.spawn(this.top, ['init', '-q', '-b', 'main']);
 		if (init.status !== 0) throw new Error(`fixture git init exited ${init.status}: ${init.err}`);
 		this.git('config', 'core.attributesFile', NO_USER_CONFIG);
 		this.git('config', 'core.excludesFile', NO_USER_CONFIG);
-		this.write(OPERATIONS_PAGE, FIXTURE_PAGE);
+		this.write(OPERATIONS_PAGE, this.page);
 		this.write(REGISTER_FILE, `${JSON.stringify(FIXTURE_REGISTER, null, '\t')}\n`);
 		this.write(FIXTURE_PIN.pinnedBy, `// ${FIXTURE_PIN.pin}.\n`);
 		this.write('.gitignore', '.sonar-remediation/\n');
@@ -231,6 +248,12 @@ export class JpwbRepo {
 			this.git('add', '--', ATTRIBUTES_FILE);
 		}
 		this.commitIndex(CODE_COMMIT);
+		if (opts.mainLine !== undefined) this.git('update-ref', `refs/remotes/${opts.mainLine.remote}/${opts.mainLine.branch}`, this.head());
+	}
+
+	/** (v7) The operations page this fixture's commits start from: FIXTURE_PAGE, with the main line's declaration where it has one. */
+	get page(): string {
+		return this.mainLine === undefined ? FIXTURE_PAGE : pageDeclaring(this.mainLine);
 	}
 
 	/** git in `cwd` with the fixture's configuration, identity and clock, and none of the user's global or system configuration (NO_USER_CONFIG), nor the system's attribute file (GIT_ATTR_NOSYSTEM): its status, its output as bytes, and its error. */
@@ -316,7 +339,7 @@ export class JpwbRepo {
 		// (v5) Its own file names the empty core.attributesFile before its checkout, as the constructor's does after `git init` (NO_USER_CONFIG); a flag of the caller's comes after it.
 		const r = this.spawn(layoutScratch, ['clone', '-q', '--config', `core.attributesFile=${NO_USER_CONFIG}`, ...flags, pathToFileURL(this.top).href, top]);
 		if (r.status !== 0) throw new Error(`fixture git clone exited ${r.status}: ${r.err}`);
-		const cloned = new JpwbRepo(name, { at: top, autocrlf: this.autocrlf });
+		const cloned = new JpwbRepo(name, { at: top, autocrlf: this.autocrlf, ...(this.mainLine === undefined ? {} : { mainLine: this.mainLine }) });
 		// (v6) Its own file names the empty core.excludesFile once it is cloned, as the constructor's does after `git init`: a checkout reads no ignore rule.
 		cloned.git('config', 'core.excludesFile', NO_USER_CONFIG);
 		return cloned;
@@ -360,7 +383,7 @@ export class JpwbRepo {
 		cpSync(this.top, top, { recursive: true });
 		const refreshed = this.spawn(top, ['update-index', '-q', '--refresh']);
 		if (refreshed.status !== 0) throw new Error(`fixture git update-index --refresh exited ${refreshed.status}: ${refreshed.err}`);
-		return new JpwbRepo(name, { at: top, autocrlf: this.autocrlf });
+		return new JpwbRepo(name, { at: top, autocrlf: this.autocrlf, ...(this.mainLine === undefined ? {} : { mainLine: this.mainLine }) });
 	}
 }
 
@@ -599,7 +622,7 @@ export function writeDerived(R: JpwbRepo, tree: readonly FixtureRecord[], eviden
 	const firsts = of(evidence).filter((t) => t.rec.kind === 'first');
 	const approved = firsts.length === 1 ? firsts[0] : undefined;
 	R.write(BASELINE_FILE, renderBaselineFile({ approved, tree: of(tree), evidence: of(evidence).map((t) => t.rec) }));
-	R.write(OPERATIONS_PAGE, renderPageRegion(FIXTURE_PAGE, of(tree)) ?? FIXTURE_PAGE);
+	R.write(OPERATIONS_PAGE, renderPageRegion(R.page, of(tree)) ?? R.page);
 	setBaselines(R, approved === undefined ? [] : [base001(approved.folder)]);
 }
 
@@ -649,17 +672,17 @@ export const MARKERS_MISSING = `PAGE: its two markers are missing: put them back
 export const PAGE_LINES = `PAGE: the lines between its two markers are not the cycle lines of HEAD's tree's records, by startedAt then folder: ${FIT_WRITE}`;
 /** Clause 3's red for none (§6.3, Design F 8.2): its way out, for a proper first record that is not whole, the reset of its commit while no line has merged it (clause 3's one definition), then --first again. */
 export const NO_WHOLE_FIRST =
-	"APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): if a proper first record is not whole (a sweep.json committed alone, or a record made by hand whose run's tree is not its commit) and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later; then run --first again, whose refusal names any holder still left (a ref, a worktree or a stash entry that holds a proper first record HEAD's history lacks); once a line has merged it, no command clears this: the sponsor rules, and a package records the ruling";
+	"APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): if a proper first record is not whole (a sweep.json committed alone, or a record made by hand whose run's tree is not its commit) and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, if a remote branch holds it, tell the lead, so that no line merges it later; then run --first again, whose refusal names any holder still left (a ref, a worktree or a stash entry that holds a proper first record HEAD's history lacks); once a line has merged it, no command clears this: the sponsor rules, and a package records the ruling";
 /**
  * Clause 3's red for none where HEAD's history holds proper records but no proper first record at all (Design F 8.3
- * §6.3, Appendix K's 6: a record copied or picked from another line): the commits that add them taken out, on the
- * sponsor's word each time for the origin, or a line that holds the first record merged; --first refuses meanwhile.
+ * §6.3, Appendix K's 6: a record copied or picked from another line): the commits that add them taken out, a remote
+ * branch that holds them told to the lead (8.4), or a line that holds the first record merged; --first refuses meanwhile.
  */
 export const NO_FIRST_AT_ALL =
-	"APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): HEAD's history holds proper records but no proper first record at all: take the commits that add those records out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds them (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges them later; or merge a line that holds the first record (BASE-001's data commit); --first refuses while any proper record remains";
-/** Clause 3's way out for two first records (§6.3), on the sponsor's word each time for the origin. */
+	"APPROVED: no proper, whole first record is in HEAD's history (exactly one must be, BASE-001's): HEAD's history holds proper records but no proper first record at all: take the commits that add those records out of this branch's history (the last commit: git reset --keep HEAD~1), and, if a remote branch holds them, tell the lead, so that no line merges them later; or merge a line that holds the first record (BASE-001's data commit; once S4 has landed, the main line); --first refuses while any proper record remains";
+/** Clause 3's way out for two first records (§6.3), a remote branch that holds it told to the lead (Design F 8.4). */
 export const TWO_FIRSTS_WAY =
-	"if one was committed by mistake and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, on the sponsor's word each time (a deletion on the origin is an outward act), delete any remote branch that holds it (git push <remote> --delete <branch>, then git fetch --prune), so that no line merges it later; once a line has merged it, no command clears this: the sponsor rules which one BASE-001 approved, and a package records it";
+	"if one was committed by mistake and no line has merged it, take its commit out of this branch's history (the last commit: git reset --keep HEAD~1), and, if a remote branch holds it, tell the lead, so that no line merges it later; once a line has merged it, no command clears this: the sponsor rules which one BASE-001 approved, and a package records it";
 
 /** The model's marked lines (f8scen's X and Y): a finding of the rule each names, on its line. */
 export const LINE_X = 'const x = 1; // @S1\n';
@@ -815,7 +838,7 @@ export function fakeRunner(R: JpwbRepo, o: FakeRun): Spawn {
 		const rulesText = R.read(RULES_FILE) ?? '';
 		const census = core.parseCensus(censusText);
 		const ruleSet = core.parseRuleSet(rulesText);
-		const record = { engine: { ...ENGINE }, ruleSet: { file: RULES_FILE, sha256: core.textSha256(rulesText) }, census: { file: CENSUS_FILE, sha256: core.textSha256(censusText) } };
+		const record = cli.recordOf(ENGINE, join(cli.JPWB_ROOT, RULES_FILE), rulesText, censusText);
 		const plan = { root: R.root, pins: {}, ruleSet, census, files: [...census.files], record, earlier: undefined };
 		mkdirSync(dir, { recursive: true });
 		const run = new cli.Run({ out: dir, all: true, files: undefined, resume: false, rules: join(R.root, RULES_FILE), maxWaitMs: 4_000 }, plan as never) as InstanceType<typeof cli.Run> & Record<string, unknown>;
@@ -889,9 +912,9 @@ export function firstCommitted(R: JpwbRepo, at = SWEPT_AT, exceptions: readonly 
 }
 
 /** The build plan's `start(name, files)`: the repository, its files committed as the code, `first`, and the CONTROL green; a copy of the one base of those files (`baseOf`), made once. */
-export function started(name: string, files: Readonly<Record<string, string>>): { readonly R: JpwbRepo; readonly code: string; readonly folder: string; readonly data: string } {
-	const made = baseOf(`started ${JSON.stringify(files)}`, () => {
-		const R = jpwbRepo('base');
+export function started(name: string, files: Readonly<Record<string, string>>, opts: LayoutOptions = {}): { readonly R: JpwbRepo; readonly code: string; readonly folder: string; readonly data: string } {
+	const made = baseOf(`started ${JSON.stringify(files)}${Object.keys(opts).length === 0 ? '' : ` ${JSON.stringify(opts)}`}`, () => {
+		const R = jpwbRepo('base', opts);
 		for (const [path, text] of Object.entries(files)) R.write(path, text);
 		const code = R.commit('code', Object.keys(files));
 		const { folder, data } = firstCommitted(R);

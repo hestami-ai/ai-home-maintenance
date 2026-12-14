@@ -493,6 +493,18 @@ describe('the output folder (V-20, J4)', () => {
 		expect([core.textSha256('a\rb\n\rc\r'), core.textSha256('a\r\r\nb')], 'a lone CR, and LF then CR, kept; CR CR LF, its last pair made LF').toEqual([core.sha256('a\rb\n\rc\r'), core.sha256('a\r\nb')]);
 	});
 
+	it("8.4 RECORD OF — the runner's record of its engine, rule set and census is built by one function, run here without the engine: the engine's versions as found, the rule set's file from the JPWB root with /, the census's file, and each text's fingerprint core.textSha256's, so LF and CR LF checkouts of the same inputs give one record (Design F 8.4, §9's runner item; G-K3-M4's and G-K3-M5's anchor)", () => {
+		const rules = '{\n\t"rules": ["typescript:S1"]\n}\n';
+		const census = '{\n\t"files": ["src/a.ts"]\n}\n';
+		const crlf = (text: string): string => text.replaceAll('\n', '\r\n');
+		const engine = { extension: '4.31.0.0', sonarjs: '14.6.0.46571' };
+		const at = join(cli.JPWB_ROOT, 'scripts', 'sonar', 'rules.json');
+		const want = { engine, ruleSet: { file: 'scripts/sonar/rules.json', sha256: core.sha256(rules) }, census: { file: 'scripts/sonar/scope-census.json', sha256: core.sha256(census) } };
+		expect(cli.recordOf(engine, at, rules, census), 'LF texts').toEqual(want);
+		expect(cli.recordOf(engine, at, crlf(rules), crlf(census)), 'CR LF texts: the same record').toEqual(want);
+		expect(cli.recordOf(engine, join(cli.JPWB_ROOT, 'verif', 'fixtures', 'rules.json'), rules, census).ruleSet.file, 'another rules file: its path from the JPWB root, with /').toBe('verif/fixtures/rules.json');
+	});
+
 	for (const schema of ['jpwb-sonar-run/1', 'jpwb-sonar-run/2', 'jpwb-sonar-run/3', 'jpwb-sonar-run/4']) {
 		it(`F-4 /5 — refuses to resume a run recorded as ${schema}, an earlier schema than the runner's (S4, F-4, F-48)`, () => {
 			const now = { engine: { sonarjs: '14.4.0.46458' }, ruleSet: { sha256: 'r' }, census: { sha256: 'c' } };
@@ -595,6 +607,97 @@ describe("judging, and the runner's settling, driven through its Run class (S4, 
 		for (const line of [startOf(second), hit(secondPath), detected]) run.onLog(line);
 		vi.advanceTimersByTime(1_600);
 		expect(run.results[files[1] as string]?.status).toBe('ok');
+	});
+
+	it("8.5 PREDICTED RED (F-3; S1c's item 200) — an analysis that begins after its file ran past its cap with none of its own begun, listing no input (the server dropped the closed file), is that file's: it does not settle the next file, whose own analysis does (Design F 8.5's runner bullet: the server analyses one request at a time, in order)", () => {
+		const run = driven(10_000);
+		const first = run.current?.uri as string;
+		vi.advanceTimersByTime(10_000);
+		expect(run.results[files[0] as string]?.status).toBe('timeout');
+		vi.advanceTimersByTime(1);
+		const second = run.current?.uri as string;
+		expect(second).not.toBe(first);
+		for (const line of [startOf(), detected]) run.onLog(line);
+		vi.advanceTimersByTime(2_000);
+		expect(
+			run.results[files[1] as string],
+			"the first file's late analysis, its input list empty, begun while the second file was open: not the second file's"
+		).toBeUndefined();
+		const secondPath = join(ROOT, files[1] as string);
+		for (const line of [startOf(second), hit(secondPath), detected]) run.onLog(line);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[1] as string]?.status).toBe('ok');
+		run.judgeAnalysis();
+		expect(run.results[files[1] as string]).toMatchObject({ status: 'ok', judged: true });
+	});
+
+	it("8.5 LATE ONCE (F-3; S1c's item 200) — the late file is held for one analysis: the next analysis listing no input is the open file's, which it settles, judged noFile (Design F 8.5's runner bullet: the runner forgets the late file when the next analysis begins)", () => {
+		const run = driven(10_000);
+		const first = run.current?.uri as string;
+		vi.advanceTimersByTime(10_000);
+		expect(run.results[files[0] as string]?.status).toBe('timeout');
+		vi.advanceTimersByTime(1);
+		expect(run.current?.uri).not.toBe(first);
+		for (const line of [startOf(), detected]) run.onLog(line);
+		vi.advanceTimersByTime(2_000);
+		expect(run.results[files[1] as string], "the first file's late analysis, its input list empty, settles nothing").toBeUndefined();
+		for (const line of [startOf(), noFile]) run.onLog(line);
+		vi.advanceTimersByTime(100);
+		run.onLog(detected);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[1] as string]?.status, "the second file's own analysis, which lists no input, settles it").toBe('ok');
+		run.judgeAnalysis();
+		expect(run.results[files[1] as string]).toMatchObject({ status: 'not analysed', kind: 'noFile', said: 'No file to analyze', judged: true });
+	});
+
+	it("8.5 LATE FILE FAILS CLOSED (F-3; S1c's item 200) — the runner bullet's two cases: after two late files in a row, the runner holding one, the first's late analysis is read as the second's and the second's as the open file's, which then settles by an analysis that took no file, judged noFile; and where the late file's analysis never comes, the open file's own analysis, listing no input, is read as the late file's, and the open file runs to its cap (Design F 8.5's runner bullet)", () => {
+		const three = [...files, 'scripts/sonar/exceptions.ts'];
+		const run = driven(10_000, { files: three });
+		vi.advanceTimersByTime(10_000);
+		vi.advanceTimersByTime(1);
+		vi.advanceTimersByTime(10_000);
+		vi.advanceTimersByTime(1);
+		expect(three.map((f) => run.results[f]?.status), 'two files past their caps, none of their own analysis begun').toEqual(['timeout', 'timeout', undefined]);
+		for (const line of [startOf(), noFile]) run.onLog(line);
+		vi.advanceTimersByTime(100);
+		run.onLog(detected);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[three[2] as string], "the first file's late analysis, read as the second's, settles nothing").toBeUndefined();
+		for (const line of [startOf(), noFile]) run.onLog(line);
+		vi.advanceTimersByTime(100);
+		run.onLog(detected);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[three[2] as string]?.status, "the second file's late analysis, read as the open file's, settles it").toBe('ok');
+		run.judgeAnalysis();
+		expect(run.results[three[2] as string], 'judged as an analysis that took no file: not analysed').toMatchObject({ status: 'not analysed', kind: 'noFile', judged: true });
+		const never = driven(10_000);
+		vi.advanceTimersByTime(10_000);
+		vi.advanceTimersByTime(1);
+		for (const line of [startOf(), noFile]) never.onLog(line);
+		vi.advanceTimersByTime(100);
+		never.onLog(detected);
+		vi.advanceTimersByTime(1_600);
+		expect(never.results[files[1] as string], "the open file's own analysis, read as the late file's, settles nothing").toBeUndefined();
+		vi.advanceTimersByTime(10_000);
+		expect(never.results[files[1] as string]?.status, 'the open file runs to its cap').toBe('timeout');
+	});
+
+	it("8.5 CONTROL (F-3, RUN-4) — after a file that ran past its cap once its own analysis had begun, an analysis listing no input is the open file's: a dropped next file settles at once, judged noFile (Design F 8.5's runner bullet)", () => {
+		const run = driven(10_000);
+		const first = run.current?.uri as string;
+		run.onLog(startOf(first));
+		vi.advanceTimersByTime(10_000);
+		expect(run.results[files[0] as string]?.status).toBe('timeout');
+		vi.advanceTimersByTime(1);
+		run.onLog(detected);
+		expect(run.results[files[1] as string], "the first file's own late line settles nothing").toBeUndefined();
+		for (const line of [startOf(), noFile]) run.onLog(line);
+		vi.advanceTimersByTime(100);
+		run.onLog(detected);
+		vi.advanceTimersByTime(1_600);
+		expect(run.results[files[1] as string]?.status).toBe('ok');
+		run.judgeAnalysis();
+		expect(run.results[files[1] as string]).toMatchObject({ status: 'not analysed', kind: 'noFile', said: 'No file to analyze', judged: true });
 	});
 
 	it('PREDICTED RED (F-19, FR-1) — through the Run: a failure of the whole JS/TS analysis is a failure of the file its analysis began with', () => {
@@ -1022,6 +1125,20 @@ describe('what the server analysed (JAN-SONARCM S4): the analyzer names each fil
 		);
 		expect(core.rootRelativeMessage('see x:/repo/pkg/a.ts and file:///X:/repo/pkg/b.ts', root)).toBe('see <root>/a.ts and <root>/b.ts');
 		expect(core.rootRelativeMessage('Y:\\other\\pkg\\a.ts, and a plain message', root)).toBe('Y:\\other\\pkg\\a.ts, and a plain message');
+	});
+
+	it("8.4 R1-4 ROOT ENDS — the checkout's path is written <root> only where its folder ends, by the sweep's rule (FOLDER_ENDS: a separator, a line end, the text's end, or a character no file name holds): a sibling folder whose name begins with the root's last segment is left whole, a machine path for the sweep's redaction, never <root>-old (Design F 8.4, §9's runner item; R1-4)", () => {
+		const root = 'E:/work/jpwb';
+		const siblings = ['see E:/work/jpwb-old/node_modules/x/index.d.ts', 'see e:\\work\\jpwb-old\\x.ts', 'see file:///E:/work/jpwb-old/x.ts', 'see E:/work/jpwbx and E:/work/jpwb.bak/y.ts'];
+		expect(
+			siblings.map((m) => core.rootRelativeMessage(m, root)),
+			'a sibling folder, in each form: left whole'
+		).toEqual(siblings);
+		const ends = ['see E:/work/jpwb/x.ts', 'see e:\\work\\jpwb\\x.ts', 'see file:///E:/work/jpwb/x.ts', 'the folder E:/work/jpwb', 'in "E:/work/jpwb": none', 'E:/work/jpwb\nE:/work/jpwb\r\n', 'see E:/work/jpwb-old/a.ts and E:/work/jpwb/b.ts'];
+		expect(
+			ends.map((m) => core.rootRelativeMessage(m, root)),
+			"where its folder ends: a slash, a backslash, the URI's own, the text's end, a character no file name holds, a line end; each occurrence judged alone"
+		).toEqual(['see <root>/x.ts', 'see <root>\\x.ts', 'see <root>/x.ts', 'the folder <root>', 'in "<root>": none', '<root>\n<root>\r\n', 'see E:/work/jpwb-old/a.ts and <root>/b.ts']);
 	});
 });
 
@@ -1451,6 +1568,17 @@ describe("Design F §5.5: the record's machine-path guard — the forms, the red
 		const out = redact(message(`; '${CHECKOUT_ROOT.toUpperCase()}${B}node_modules${B}x${B}index.js' imported multiple times.`), AT);
 		expect(out).toBe(message(`; '<root>${B}node_modules${B}x${B}index.js' imported multiple times.`));
 		expect(guardProblems(recordWith(out), SWEEP), 'the guard at the sweep').toEqual([]);
+	});
+
+	it("8.4 R1-4 SIBLING THROUGH — an engine message naming a sibling folder of the checkout whose name begins with the root's last segment (R1-4's case): the runner leaves it whole, and the sweep's redaction writes it as a machine path, so the record holds no part of it and no <root>-old (Design F 8.4, §9's runner item)", () => {
+		const sibling = `${CHECKOUT_ROOT}-old`;
+		const raw = message(`; '${sibling}${B}node_modules${B}x${B}index.d.ts' imported multiple times.`);
+		const runner = core.rootRelativeMessage(raw, CHECKOUT_ROOT);
+		expect(runner, 'the runner: left whole').toBe(raw);
+		const files = recordWith(redact(runner, AT));
+		expect(leaks(files, [sibling, '<root>-old']), 'the needles the record still holds').toEqual([]);
+		expect(files[0]?.text, 'results.json').toContain('<machine path>');
+		expect(guardProblems(files, SWEEP), 'the guard at the sweep').toEqual([]);
 	});
 
 	it('RDG guard unc — an engine message naming a UNC share: the record holds <machine path>, and no part of the share; the sweep records, redacted', () => {

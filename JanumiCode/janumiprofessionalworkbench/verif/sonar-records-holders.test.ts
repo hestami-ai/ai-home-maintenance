@@ -5,9 +5,13 @@
  * refusal names each such version's folder, with the commits that add it, and every holder of those commits with its
  * own way out: each stash entry that holds one (git stash list --format="%gd %H", git merge-base --is-ancestor), highest
  * number first, "git stash drop each, in this order", never refs/stash, whose deletion drops every entry; each other ref
- * (git for-each-ref --contains), a remote-tracking ref by git push <remote> --delete <branch>, then git fetch --prune, on
- * the sponsor's word each time (the build plan's Q6); and each worktree whose HEAD holds one (git worktree list
- * --porcelain). Each refusal is asserted whole, with no scan started, and each way out is followed to a green --first.
+ * (git for-each-ref --contains), a remote-tracking ref or a ref carrying one of THE MAIN LINE's names told to the lead
+ * (Design F 8.4: no way out prints a deletion on a remote); and each worktree whose HEAD holds one (git worktree list
+ * --porcelain). Where THE MAIN LINE, declared on the operations page, holds the record, every holder's way out is its
+ * merge; where the page declares it nowhere or twice, or its remote-tracking ref is not here, no holder's way out is
+ * told (Design F 8.4 §5.1). The fixtures here declare origin's trunk (TRUNK), its ref at the code commit, unless a
+ * test says otherwise. Each refusal is asserted whole, with no scan started, and each way out is followed to a green
+ * --first.
  *
  * The model's planned reds, each seen red first under its control: `R5-10 STASHDEEP` (stashtop), `W5-6 STASHTWO`
  * (stashorder) and `FIT-7 STASHHOLDER` (stashref); under the plan's Q5, `FC4`, `SW6`, `DETACHED` and `REMOTEHOLDER`,
@@ -42,6 +46,7 @@ import {
 	JpwbRepo,
 	LINE_X,
 	LINE_Y,
+	mainLineLine,
 	noThrow,
 	recordOf,
 	recording,
@@ -51,9 +56,13 @@ import {
 	SPELLED_QUERY,
 	started,
 	SWEPT_AT,
+	TRUNK,
 	wholeRecord,
 	writeRecord
 } from './sonar-records-fixture.js';
+
+/** The holder tests' layout: origin's trunk declared on the page, its remote-tracking ref at the code commit (TRUNK). */
+const ON_TRUNK = { mainLine: TRUNK } as const;
 
 /** When the refused --first sweeps of these tests start: a week after the fixtures' first sweep (f8scen's 2026-11-25). */
 const AGAIN_AT = '2026-11-25T09:00:00.000Z';
@@ -70,12 +79,18 @@ const SAYS = {
 	version: (folder: string, ...adders: readonly string[]): string => `${folder} (added by ${adders.map(short).join(', ')})`,
 	entries: (...names: readonly string[]): string => `${names.join(', ')} (git stash drop each, in this order)`,
 	ref: (ref: string): string => `${ref} (delete the ref)`,
-	remote: (ref: string, remote: string, branch: string): string =>
-		`${ref} (on the sponsor's word each time (a deletion on the origin is an outward act): git push ${remote} --delete ${branch}, then git fetch --prune, since a fetch would bring the ref back)`,
+	lead: (ref: string): string => `${ref} (tell the lead)`,
+	merge: (elsewhere: string, remote: string, branch: string): string =>
+		`${elsewhere}: the main line holds this first record: merge it (git merge ${remote}/${branch}), whose history then holds the record, then run --write, not --first`,
+	closed: (elsewhere: string, why: string): string => `${elsewhere}: ${why}, so this sweep tells no holder's way out: tell the lead`,
+	mainLineNone: `${OPERATIONS_PAGE} declares no main line in its one form (- The main line: the branch \`<branch>\` on the remote \`<remote>\`, committed locally on \`<local>\`.)`,
+	mainLineTwice: (lines: string): string => `${OPERATIONS_PAGE} declares the main line on more than one line (lines ${lines})`,
+	mainLineNoRef: (ref: string): string => `the main line's remote-tracking ref ${ref} is not here`,
 	symbolic: (ref: string, target: string): string => `${ref} (a symbolic ref to ${target}: it goes with that ref)`,
 	checkedOut: (ref: string, worktree: string): string =>
 		`${ref} (delete the ref once the worktree ${worktree}, which has it checked out, holds another commit or is removed: git refuses to delete a branch a worktree has checked out)`,
 	worktree: (path: string): string => `the worktree ${path} (its HEAD: check out another commit there, or remove it)`,
+	mainWorktree: (path: string, branch: string): string => `the worktree ${path} (its HEAD is ${branch}, a branch of the main line: tell the lead)`,
 	noHolder: 'nothing this sweep can name: no stash entry, ref or worktree it reads holds it, and git log --all reaches it (git log --all --source names the ref it reaches it by)',
 	proper: (folder: string): string => `--first is the first sweep, and HEAD's history holds a proper record already (${folder}): a later sweep is --write`,
 	markers: `${OPERATIONS_PAGE} is without its two markers (${RECORDS_BEGIN} and ${RECORDS_END}, each on a line of its own, the end after the begin): put them back where they were, and commit the page`
@@ -130,7 +145,7 @@ function stashSubjects(R: JpwbRepo): string[] {
 
 describe("--first's holders, the stash entries: §6's query run with --all and each stash entry's commit, and each entry that holds the record named highest number first, never as refs/stash (Design F §5.1, F:L248-252)", () => {
 	it('R5-10 STASHDEEP — an old first output stashed with -u, below another entry, refuses --first before its scan: --all walks only the stash\'s top entry, so the query asks each entry\'s commit too, and the refusal names the record, added by the commit -u made of the untracked files, and its entry, stash@{1}; that entry dropped, --first writes, and the entry above it is kept (Design F §5.1, F:L248-252)', () => {
-		const R = jpwbRepo('stashdeep');
+		const R = jpwbRepo('stashdeep', ON_TRUNK);
 		R.write('src/a.ts', LINE_X);
 		R.commit('code', ['src/a.ts']);
 		const old = firstOn(R, seamsAt(R, OLD_AT));
@@ -150,7 +165,7 @@ describe("--first's holders, the stash entries: §6's query run with --all and e
 	});
 
 	it('W5-6 STASHTWO — five stash entries, two of them made on the old data commit, refuse --first before its scan, naming those two highest number first, stash@{3} then stash@{1}, to be dropped in that order (each drop renumbers the entries above it); dropped in the order named, the three made on the code commit stay, and --first writes (Design F §5.1, F:L250-252)', () => {
-		const { R, code, folder, data } = started('stashtwo', { 'src/a.ts': LINE_X });
+		const { R, code, folder, data } = started('stashtwo', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		for (const [i, base] of [code, data, code, data, code].entries()) {
 			R.git('checkout', '-q', '--detach', base);
 			R.write(`n${i}.md`, `${i}\n`);
@@ -167,7 +182,7 @@ describe("--first's holders, the stash entries: §6's query run with --all and e
 	});
 
 	it("FIT-7 STASHHOLDER — a stash entry made on the old data commit, the stash's top entry, refuses --first before its scan, named by its entry, stash@{0}, never as refs/stash (which for-each-ref lists as holding it: deleting it would drop every entry); dropped, --first writes, and the unrelated entry made before the first sweep is kept (Design F §5.1, F:L250-252)", () => {
-		const R = jpwbRepo('stashholder');
+		const R = jpwbRepo('stashholder', ON_TRUNK);
 		R.write('src/a.ts', LINE_X);
 		const code = R.commit('code', ['src/a.ts']);
 		R.write('notes.md', 'unrelated\n');
@@ -195,7 +210,7 @@ function stashAnswering(port: GitPort, stash: (args: readonly string[]) => strin
 
 describe("--first's holders, the stash entries' questions: each asked as Design F spells it, and each answer read in git's form (Design F §5.1, F:L248-252; §6, F:L549-552)", () => {
 	it("§5.1 HOLDERS STASH PIN — the stash entries' commits are asked with git stash list --format=%H and given to §6's query, run with --all, as revisions in git's order, its answer's blobs read in one batch; each entry with git stash list --format=\"%gd %H\", and each asked whether it holds an adding commit with git merge-base --is-ancestor <commit> <entry>, through the status wrapper (Design F §5.1, F:L248-252; §6, F:L549-552)", () => {
-		const { R, code, data, folder } = started('stashpin', { 'src/a.ts': LINE_X });
+		const { R, code, data, folder } = started('stashpin', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.write('notes.md', 'on the data commit\n');
 		R.git('add', '--', 'notes.md');
 		R.git('stash', 'push', '-q', '-m', 'made on the data commit');
@@ -233,7 +248,7 @@ describe("--first's holders, the stash entries' questions: each asked as Design 
 	});
 
 	it("§5.1 HOLDERS LACKS — the --all answer's versions are judged as HEAD's are: a version HEAD's history holds (its folder and its blob) is not one it lacks, but another blob at a folder it holds is, and so is a blob it holds at a folder not its own; of those it lacks only a proper first is listed, never one that is not proper or a proper write record; each with the commit that adds it; called directly, since the sweep asks it only once HEAD's history holds no proper version (Design F §3, F:L135-138; §5.1, F:L248-250)", () => {
-		const { R, code, folder: own } = started('holderslacks', { 'src/a.ts': LINE_X });
+		const { R, code, folder: own } = started('holderslacks', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		const wrong = 'sweep-2026-11-24-00000000';
 		R.git('checkout', '-q', '-b', 'other', code);
 		const again = wholeRecord('first', '2026-11-18T10:00:00.000Z', code);
@@ -269,7 +284,7 @@ describe("--first's holders, the stash entries' questions: each asked as Design 
 	});
 
 	it("§5.1 HOLDERS KEYS — the versions HEAD's history lacks are told apart as HEAD's are, by folder and blob: one blob at two folders is two versions, so a proper first at its own folder is listed though its commit's raw diff lists the same blob before it at a folder not its own, where it is not proper; and two blobs at one folder are two, so a proper first is listed though a newer commit, on a third line, adds a proper write record at its folder; each with the commits that add it there, and those alone (Design F §3, F:L135-138; §5.1, F:L248-250)", () => {
-		const { R, code } = started('holderskeys', { 'src/a.ts': LINE_X });
+		const { R, code } = started('holderskeys', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		const early = 'sweep-2026-11-17-00000000';
 		const moved = wholeRecord('first', '2026-11-19T09:00:00.000Z', code);
 		const first = wholeRecord('first', '2026-11-20T09:00:00.000Z', code);
@@ -312,7 +327,7 @@ describe("--first's holders, the stash entries' questions: each asked as Design 
 	});
 
 	it("§5.1 HOLDERS STASH FORM — git stash list's answer for the entries is read in git's form, stash@{<n>} and a commit's 40 hex digits a line, and any other line is a ReadError naming it, never an entry skipped; an entry that holds a commit is asked of git, its answer 0, 1 or else as merge-base gives it, so that git unable to answer is an error naming it, never a holder dropped (Design F §5.1, F:L250-252; §6, F:L549-552)", () => {
-		const { R, code, data } = started('stashform', { 'src/a.ts': LINE_X });
+		const { R, code, data } = started('stashform', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.write('notes.md', 'on the data commit\n');
 		R.git('add', '--', 'notes.md');
 		R.git('stash', 'push', '-q', '-m', 'made on the data commit');
@@ -344,9 +359,9 @@ describe("--first's holders, the stash entries' questions: each asked as Design 
 
 // ── Under the plan's Q5: the refs and the worktrees (the build plan's Step 14, :990; Q5, :34; Q6, :35) ──────────────
 
-describe("--first's holders, the refs and the worktrees: each other ref that holds the record, a remote-tracking one deleted on its remote on the sponsor's word each time, and each worktree whose HEAD holds it (Design F §5.1, F:L248-255; the build plan's Q5 and Q6)", () => {
+describe("--first's holders, the refs and the worktrees: each other ref that holds the record, a remote-tracking one told to the lead, and each worktree whose HEAD holds it (Design F §5.1, F:L248-255; the build plan's Q5 and Q6)", () => {
 	it("FC4 — --first again, HEAD's history holding the data commit, is refused before its scan as a later sweep's; after a reset that leaves no ref holding the old data commit (ORIG_HEAD and HEAD's reflog still name it, and its object is still in the store: --all walks none of them), --first runs and holds its own tree, x alone (Design F §5.1, F:L248-250)", () => {
-		const { R, folder, data } = started('fc4', { 'src/a.ts': LINE_X });
+		const { R, folder, data } = started('fc4', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.write('src/b.ts', LINE_Y);
 		R.commit('the main line adds y', ['src/b.ts']);
 		expect(refusedFirst('--first again', R), "HEAD's history holds a proper record").toBe(SAYS.proper(folder));
@@ -359,7 +374,7 @@ describe("--first's holders, the refs and the worktrees: each other ref that hol
 	});
 
 	it('SW6 — another branch holding the old first record refuses --first before its scan, naming refs/heads/lane with its way out, delete the ref; once it is deleted, --first runs and holds x and y (Design F §5.1, F:L253)', () => {
-		const { R, code, folder, data } = started('sw6', { 'src/a.ts': LINE_X });
+		const { R, code, folder, data } = started('sw6', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.git('branch', 'lane', data);
 		mainLineMoves(R, code);
 		expect(refusedFirst('another branch holds the old first record', R), 'the branch, with its way out').toBe(SAYS.elsewhere([SAYS.version(folder, data)], [SAYS.ref('refs/heads/lane')]));
@@ -368,7 +383,7 @@ describe("--first's holders, the refs and the worktrees: each other ref that hol
 	});
 
 	it("DETACHED — a detached worktree at the old data commit refuses --first before its scan, naming the worktree by its path as git gives it, with its way out (check out another commit there, or remove it), and never the worktree the sweep runs in; once it is removed, --first runs (Design F §5.1, F:L254-255)", () => {
-		const { R, code, folder, data } = started('detached', { 'src/a.ts': LINE_X });
+		const { R, code, folder, data } = started('detached', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		const wt = worktreeAt(R, 'detwt', ['--detach'], data);
 		mainLineMoves(R, code);
 		expect(refusedFirst('a detached worktree at the old data commit', R), 'the worktree, with its way out').toBe(SAYS.elsewhere([SAYS.version(folder, data)], [SAYS.worktree(wt.path)]));
@@ -376,16 +391,16 @@ describe("--first's holders, the refs and the worktrees: each other ref that hol
 		firstAgain('the worktree removed', R, { [HELD_X]: 1, [HELD_Y]: 1 });
 	});
 
-	it("REMOTEHOLDER — a remote-tracking ref holding the old data commit refuses --first before its scan, naming it with its way out on the sponsor's word each time: git push origin --delete old-s4, then git fetch --prune; the ref deleted alone, a fetch brings it back, refused again alike; the way out taken, --first runs (Design F §5.1, F:L253-254; the build plan's Q6)", () => {
-		const { R, code, folder, data } = started('remoteholder', { 'src/a.ts': LINE_X });
+	it("REMOTEHOLDER — a remote-tracking ref holding the old data commit refuses --first before its scan, naming it with its way out, tell the lead, never a printed deletion on a remote (Design F 8.4); the ref deleted alone, a fetch brings it back, refused again alike; the branch deleted on its remote, as the lead would, then pruned, --first runs (Design F §5.1, F:L253-254; the build plan's Q6)", () => {
+		const { R, code, folder, data } = started('remoteholder', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		const origin = scratchPath('origin');
 		R.git('init', '-q', '--bare', origin);
 		R.git('remote', 'add', 'origin', pathToFileURL(origin).href);
 		R.git('push', '-q', 'origin', `${data}:refs/heads/old-s4`);
 		R.git('fetch', '-q', 'origin');
 		mainLineMoves(R, code);
-		const says = SAYS.elsewhere([SAYS.version(folder, data)], [SAYS.remote('refs/remotes/origin/old-s4', 'origin', 'old-s4')]);
-		expect(refusedFirst('a remote-tracking ref holds the old data commit', R), "the remote's way out, on the sponsor's word each time").toBe(says);
+		const says = SAYS.elsewhere([SAYS.version(folder, data)], [SAYS.lead('refs/remotes/origin/old-s4')]);
+		expect(refusedFirst('a remote-tracking ref holds the old data commit', R), 'a remote branch: tell the lead').toBe(says);
 		R.git('update-ref', '-d', 'refs/remotes/origin/old-s4');
 		R.git('fetch', '-q', 'origin');
 		expect(refusedFirst('the remote-tracking ref deleted alone, then a fetch', R), 'a fetch brings it back').toBe(says);
@@ -397,8 +412,8 @@ describe("--first's holders, the refs and the worktrees: each other ref that hol
 });
 
 describe("--first's holders, each kind and each worktree: every ref kind's way out, a branch another worktree has checked out, worktrees that are prunable, locked or unborn, a holder no question names, two records and their commits, and the clause's place (Design F §5.1, F:L247-257)", () => {
-	it("§5.1 HOLDERS KINDS — each other kind of ref that holds the old data commit is named, in for-each-ref's order (by name), with its own way out: a branch, a filter-branch backup, a tag and a wip ref, delete the ref; a remote-tracking ref, deleted on its remote, its branch's name read whole though it holds a slash (as S4's own, toolchain/s4-design-f, does); a symbolic ref (refs/remotes/origin/HEAD) goes with the ref it points to, named beside it; each cleared, the symbolic ref left dangling, --first runs (Design F §5.1, F:L253-254)", () => {
-		const { R, code, folder, data } = started('holderkinds', { 'src/a.ts': LINE_X });
+	it("§5.1 HOLDERS KINDS — each other kind of ref that holds the old data commit is named, in for-each-ref's order (by name), with its own way out: a branch, a filter-branch backup, a tag and a wip ref, delete the ref; a remote-tracking ref, told to the lead (Design F 8.4), its name read whole though its branch's holds a slash (as S4's own, toolchain/s4-design-f, does); a symbolic ref (refs/remotes/origin/HEAD) goes with the ref it points to, named beside it; each cleared, the symbolic ref left dangling, --first runs (Design F §5.1, F:L253-254)", () => {
+		const { R, code, folder, data } = started('holderkinds', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.git('branch', 'lane', data);
 		R.git('tag', 't1', data);
 		R.git('update-ref', 'refs/original/refs/heads/main', data);
@@ -413,7 +428,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 					SAYS.ref('refs/heads/lane'),
 					SAYS.ref('refs/original/refs/heads/main'),
 					SAYS.symbolic('refs/remotes/origin/HEAD', 'refs/remotes/origin/toolchain/s4-old'),
-					SAYS.remote('refs/remotes/origin/toolchain/s4-old', 'origin', 'toolchain/s4-old'),
+					SAYS.lead('refs/remotes/origin/toolchain/s4-old'),
 					SAYS.ref('refs/tags/t1'),
 					SAYS.ref('refs/wip/s4-seed')
 				]
@@ -425,7 +440,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 	});
 
 	it("§5.1 HOLDERS CHECKED OUT — a branch that another worktree has checked out, holding the old data commit, is named as a ref, to be deleted once that worktree no longer has it (git refuses to delete a branch a worktree has checked out), and the worktree beside it, with its own way out; git branch -D refuses, naming the worktree; the worktree checks out another commit, the branch is deleted, and --first runs (Design F §5.1, F:L253-255)", () => {
-		const { R, code, folder, data } = started('checkedout', { 'src/a.ts': LINE_X });
+		const { R, code, folder, data } = started('checkedout', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.git('branch', 'lane', data);
 		const wt = worktreeAt(R, 'lanewt', [], 'lane');
 		mainLineMoves(R, code);
@@ -441,7 +456,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 	});
 
 	it("§5.1 HOLDERS WORKTREES — every worktree whose HEAD holds the old data commit is named, in git's order, one whose folder is gone (prunable) and a locked one among them; a worktree whose branch is unborn (its HEAD git's null id) holds no commit and is passed, never asked of merge-base; pruned, unlocked and removed, --first runs, the unborn one still there (Design F §5.1, F:L254-255)", () => {
-		const { R, code, folder, data } = started('holderwts', { 'src/a.ts': LINE_X });
+		const { R, code, folder, data } = started('holderwts', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		const gone = worktreeAt(R, 'wt1-prunable', ['--detach'], data);
 		const unborn = worktreeAt(R, 'wt2-unborn', ['-b', 'unborn'], code);
 		const locked = worktreeAt(R, 'wt3-locked', ['--detach'], data);
@@ -461,7 +476,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 	});
 
 	it("§5.1 HOLDERS NONE NAMED — a holder no question of the sweep's names (refs/stash made with no reflog: git stash list lists no entry, and refs/stash is never named among the refs) still refuses --first before its scan, its words saying so and how to find it (git log --all --source names the ref it reaches it by); that ref deleted, --first runs (Design F §5.1, F:L248-255)", () => {
-		const { R, code, folder, data } = started('nonenamed', { 'src/a.ts': LINE_X });
+		const { R, code, folder, data } = started('nonenamed', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.git('update-ref', 'refs/stash', data);
 		mainLineMoves(R, code);
 		expect([R.git('stash', 'list'), R.tryGit('reflog', 'exists', 'refs/stash').status], 'git stash list lists no entry: refs/stash has no reflog').toEqual(['', 1]);
@@ -472,7 +487,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 	});
 
 	it("§5.1 HOLDERS TWO — two first records HEAD's history lacks, one added by two commits (a pick of it onto another line), are each named with every commit that adds it, newest first, and every holder of any of those commits is named once, in its kind's order: a stash entry that holds one of them alone, a branch that holds two (one question of for-each-ref, every commit given), and the pick's branch; each cleared, --first runs (Design F §5.1, F:L248-255)", () => {
-		const { R, code, folder, data } = started('holderstwo', { 'src/a.ts': LINE_X });
+		const { R, code, folder, data } = started('holderstwo', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		R.git('checkout', '-q', '-b', 'lane', data);
 		const second = wholeRecord('first', '2026-11-20T09:00:00.000Z', code);
 		writeRecord(R, second);
@@ -495,7 +510,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 	});
 
 	it("§5.1 HOLDERS ORDER — the --all clause is asked where Design F puts it, with --first's 'any proper version': after it, so that a proper record in HEAD's history is refused alone, as a later sweep's, whatever another line holds; and before the page's markers, so that a page without them, beside another line's first record, is refused for the record; that line deleted, the page's own refusal comes (Design F §5.1, F:L247-257)", () => {
-		const { R, code, folder } = started('holdersorder', { 'src/a.ts': LINE_X });
+		const { R, code, folder } = started('holdersorder', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		const other = wholeRecord('first', '2026-11-20T09:00:00.000Z', code);
 		R.git('checkout', '-q', '-b', 'other', code);
 		writeRecord(R, other);
@@ -503,7 +518,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 		R.git('checkout', '-q', 'main');
 		expect(refusedFirst("a proper record in HEAD's history, and another line's first record", R), "the proper record's refusal alone").toBe(SAYS.proper(folder));
 		R.git('reset', '-q', '--hard', code);
-		R.write(OPERATIONS_PAGE, FIXTURE_PAGE.replace(`${RECORDS_END}\n`, ''));
+		R.write(OPERATIONS_PAGE, (R.read(OPERATIONS_PAGE) ?? '').replace(`${RECORDS_END}\n`, ''));
 		R.commit('the page without its end marker', [OPERATIONS_PAGE]);
 		expect(refusedFirst("another line's first record, and the page without its markers", R), 'the record, before the page').toBe(SAYS.elsewhere([SAYS.version(other.folder, added)], [SAYS.ref('refs/heads/other')]));
 		R.git('branch', '-q', '-D', 'other');
@@ -511,7 +526,7 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 	});
 
 	it("§5.1 HOLDERS REFS PIN — the worktrees are asked with git worktree list --porcelain, each worktree's HEAD with git merge-base --is-ancestor <commit> <HEAD> through the status wrapper, for each commit in the order given until one holds, the sweep's own worktree among them; then the refs in one question, git for-each-ref with --contains for each commit, in the order given, and --format=%(refname) %(symref) (Design F §5.1, F:L253-255)", () => {
-		const { R, code, data } = started('refspin', { 'src/a.ts': LINE_X });
+		const { R, code, data } = started('refspin', { 'src/a.ts': LINE_X }, ON_TRUNK);
 		const wt = worktreeAt(R, 'pinwt', ['--detach'], data);
 		mainLineMoves(R, code);
 		const head = R.head();
@@ -528,5 +543,108 @@ describe("--first's holders, each kind and each worktree: every ref kind's way o
 			{ kind: 'out', args: ['for-each-ref', '--contains', data, '--contains', code, '--format=%(refname) %(symref)'], input: '' }
 		]);
 		R.git('worktree', 'remove', '--force', wt.at);
+	});
+});
+
+describe("THE MAIN LINE's ways out: the merge where the main line holds the record, tell the lead for its names and for any remote branch, and no way out where it cannot be read (S4; Design F 8.4 §5.1; the sponsor's ruling of 2026-12-11)", () => {
+	it("8.4 MAIN LINE MERGE — the main line's remote-tracking ref holding the old data commit: --first is refused before its scan, naming every holder with no way out of its own, then the one way out, the merge of the main line, whose history then holds the record, then --write; merged as it says, --first is refused as a later sweep's (Design F 8.4 §5.1)", () => {
+		const { R, code, folder, data } = started('mainmerge', { 'src/a.ts': LINE_X }, ON_TRUNK);
+		R.git('branch', 'lane', data);
+		R.git('update-ref', 'refs/remotes/origin/trunk', data);
+		mainLineMoves(R, code);
+		expect(refusedFirst('the main line holds the old data commit', R), 'every holder, then the merge').toBe(
+			SAYS.merge(SAYS.elsewhere([SAYS.version(folder, data)], ['refs/heads/lane', 'refs/remotes/origin/trunk']), 'origin', 'trunk')
+		);
+		R.git('merge', '-q', '--no-edit', 'origin/trunk');
+		expect(refusedFirst('the main line merged', R), "HEAD's history holds the record: --write, not --first").toBe(SAYS.proper(folder));
+	});
+
+	it("8.4 MAIN LINE'S NAMES — a ref carrying one of the main line's names (its local branch trunk) and remote-tracking refs (another remote's trunk, and origin's lane) holding the old data commit while the main line's remote-tracking ref does not (a local branch of the main line before its push): each told to tell the lead, never to delete it, while a branch of no such name keeps its own way out (Design F 8.4 §5.1)", () => {
+		const { R, code, folder, data } = started('mainnames', { 'src/a.ts': LINE_X }, ON_TRUNK);
+		R.git('branch', 'lane', data);
+		R.git('branch', 'trunk', data);
+		R.git('update-ref', 'refs/remotes/origin/lane', data);
+		R.git('update-ref', 'refs/remotes/upstream/trunk', data);
+		mainLineMoves(R, code);
+		expect(refusedFirst("the main line's names hold the old data commit, the main line not", R), 'by name: each its way out').toBe(
+			SAYS.elsewhere(
+				[SAYS.version(folder, data)],
+				[SAYS.ref('refs/heads/lane'), SAYS.lead('refs/heads/trunk'), SAYS.lead('refs/remotes/origin/lane'), SAYS.lead('refs/remotes/upstream/trunk')]
+			)
+		);
+	});
+
+	it("8.4 MAIN LINE'S OWN LOCAL — a local branch the page names for the main line, whose name is not its branch's (as the real page's is not), holding the old data commit while the main line's remote-tracking ref does not: told to tell the lead, never to delete it", () => {
+		const { R, code, folder, data } = started('mainlocal', { 'src/a.ts': LINE_X }, { mainLine: { remote: 'origin', branch: 'trunk', locals: ['p7'] } });
+		R.git('branch', 'p7', data);
+		mainLineMoves(R, code);
+		expect(refusedFirst("the main line's local branch holds the old data commit, the main line not", R), 'told to the lead').toBe(
+			SAYS.elsewhere([SAYS.version(folder, data)], [SAYS.lead('refs/heads/p7')])
+		);
+	});
+
+	it("8.5 MAIN LINE HOLDS ONE OF TWO — two first records HEAD's history lacks, on two lines, the main line's remote-tracking ref holding the one and not the other, and a local branch holding the one alone: one refusal in two parts, joined as any check's problems are, the versions taken one by one, the merge's part first, naming the one's holders bare, so that none of them is told to delete itself, then the other's, each holder with its own way out (Design F 8.5 §5.1; part H's review: version 8.4's build told every holder its own way out unless the main line held both)", () => {
+		const { R, code, folder, data } = started('mainoneoftwo', { 'src/a.ts': LINE_X }, ON_TRUNK);
+		R.git('update-ref', 'refs/remotes/origin/trunk', data);
+		R.git('branch', 'feature', data);
+		R.git('checkout', '-q', '-b', 'lane', code);
+		const second = wholeRecord('first', '2026-11-20T09:00:00.000Z', code);
+		writeRecord(R, second);
+		const added = R.commit('a first record on another line', [`${RECORDS_DIR}/${second.folder}`]);
+		R.git('checkout', '-q', 'main');
+		mainLineMoves(R, code);
+		expect(refusedFirst('the main line holds one of the two', R), "the merge for the main line's record, then the other's holders, each with its own way out").toBe(
+			[
+				SAYS.merge(SAYS.elsewhere([SAYS.version(folder, data)], ['refs/heads/feature', 'refs/remotes/origin/trunk']), 'origin', 'trunk'),
+				SAYS.elsewhere([SAYS.version(second.folder, added)], [SAYS.ref('refs/heads/lane')])
+			].join('; ')
+		);
+	});
+
+	it("8.5 MAIN LINE HOLDS ONE ADDER — a first record added by two commits (a pick of it onto another line), the main line's remote-tracking ref holding the pick alone: the main line holds the record, since one of the commits that add it is the main line's, so every holder is told the merge (Design F 8.5 §5.1: one of the version's adding commits)", () => {
+		const { R, code } = started('mainoneadder', { 'src/a.ts': LINE_X }, ON_TRUNK);
+		R.git('checkout', '-q', '-b', 'lane', code);
+		const second = wholeRecord('first', '2026-11-20T09:00:00.000Z', code);
+		writeRecord(R, second);
+		const added = R.commit('a first record on another line', [`${RECORDS_DIR}/${second.folder}`]);
+		R.git('checkout', '-q', '-b', 'picked', code);
+		R.git('cherry-pick', added);
+		const picked = R.head();
+		R.git('update-ref', 'refs/remotes/origin/trunk', picked);
+		R.git('checkout', '-q', 'main');
+		mainLineMoves(R, code);
+		expect(refusedFirst('the main line holds one of the two commits that add the record', R), 'every holder, then the merge').toBe(
+			SAYS.merge(SAYS.elsewhere([SAYS.version(second.folder, picked, added)], ['refs/heads/lane', 'refs/heads/picked', 'refs/remotes/origin/trunk']), 'origin', 'trunk')
+		);
+	});
+
+	it("8.5 MAIN LINE'S WORKTREE — a worktree whose HEAD is a branch the main line names (its local branch trunk), holding the old data commit while the main line's remote-tracking ref does not: told to tell the lead, as that branch's ref is, never to check out another commit or to be removed (Design F 8.5 §5.1; the lead's ruling Q3; a worktree on another branch keeps its own way out: DETACHED and the checked-out branch's tests above)", () => {
+		const { R, code, folder, data } = started('mainworktree', { 'src/a.ts': LINE_X }, ON_TRUNK);
+		R.git('branch', 'trunk', data);
+		const wt = worktreeAt(R, 'mainwt', [], 'trunk');
+		mainLineMoves(R, code);
+		expect(refusedFirst("a worktree on the main line's local branch holds the old data commit", R), 'the branch and its worktree, each told to the lead').toBe(
+			SAYS.elsewhere([SAYS.version(folder, data)], [SAYS.lead('refs/heads/trunk'), SAYS.mainWorktree(wt.path, 'refs/heads/trunk')])
+		);
+		R.git('worktree', 'remove', '--force', wt.at);
+	});
+
+	it("8.4 MAIN LINE FAILS CLOSED — the operations page declaring no main line, declaring it on two lines, or naming a remote-tracking ref that is not here: --first is refused naming each holder with no way out, saying why, and advising no deletion; declared once with its ref here, each holder has its own way out again (Design F 8.4 §5.1)", () => {
+		const { R, code, folder, data } = started('mainclosed', { 'src/a.ts': LINE_X });
+		R.git('branch', 'lane', data);
+		mainLineMoves(R, code);
+		const held = SAYS.elsewhere([SAYS.version(folder, data)], ['refs/heads/lane']);
+		expect(refusedFirst('no main line declared', R), 'none').toBe(SAYS.closed(held, SAYS.mainLineNone));
+		const page = R.read(OPERATIONS_PAGE) ?? '';
+		expect(page, "the code commit's page").toBe(FIXTURE_PAGE);
+		const next = page.split('\n').length;
+		R.write(OPERATIONS_PAGE, `${page}${mainLineLine(TRUNK)}\n${mainLineLine(TRUNK)}\n`);
+		R.commit('the main line declared on two lines', [OPERATIONS_PAGE]);
+		expect(refusedFirst('the main line declared on two lines', R), 'two').toBe(SAYS.closed(held, SAYS.mainLineTwice(`${next} and ${next + 1}`)));
+		R.write(OPERATIONS_PAGE, `${page}${mainLineLine(TRUNK)}\n`);
+		R.commit('the main line declared once', [OPERATIONS_PAGE]);
+		expect(refusedFirst('declared once, its remote-tracking ref not here', R), 'no ref').toBe(SAYS.closed(held, SAYS.mainLineNoRef('refs/remotes/origin/trunk')));
+		R.git('update-ref', 'refs/remotes/origin/trunk', code);
+		expect(refusedFirst('declared once, its ref here, not holding the record', R), "each holder's own way out").toBe(SAYS.elsewhere([SAYS.version(folder, data)], [SAYS.ref('refs/heads/lane')]));
 	});
 });
