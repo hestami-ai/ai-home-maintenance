@@ -16,7 +16,15 @@ No exception is recorded.
 
 Findings older than the gate, each recognised by its rule and the text of its line, held as counts that may only fall (JAN-SONARCM D-2 and D-4, Appendix D; REG-D-188). Each baseline is one item, with its file; the procedure is `docs/operations/sonarqube.md` §9.
 
-No baseline is recorded.
+### BASE-001 · the engine baseline
+
+- **File:** `verif/floors/sonar-engine.baseline.json`
+- **Why it is held:** The first recorded S4 sweep establishes which existing findings the engine baseline holds.
+- **Risk:** A held finding remains in the source. The sweep record identifies each finding by file, line and message.
+- **Compensating controls:** The sweep records falls in held counts and reports rises as new findings. The baseline and history checks enforce the held-count and tracked-file rules.
+- **Approved by:** REG-D-230, a ruling of the sponsor.
+- **Owner:** an agent, named by the sponsor
+- **Statement:** BASE-001 SonarJS engine baseline `verif/floors/sonar-engine.baseline.json`; Temporary: review by 2027-06-30.
 
 ## Folders whose bytes a test pins
 

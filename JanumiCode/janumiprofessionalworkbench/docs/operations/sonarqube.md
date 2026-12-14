@@ -473,4 +473,5 @@ The step is a marked interim carrier (REG-D-012 (3)): its authority-transfer pla
 **Recorded sweeps.**
 
 <!-- recorded sweeps: begin -->
+- 2026-12-14: [sweep-2026-12-14-c3811d63](sonar-cycles/sweep-2026-12-14-c3811d63/README.md), `c3811d63`, SonarJS 14.6.0.46571: 525 files, 522 analysed, 3 not (by rule); 396 findings in 133 files; the first engine baseline, BASE-001.
 <!-- recorded sweeps: end -->

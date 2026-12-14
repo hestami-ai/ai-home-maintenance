@@ -1,0 +1,4317 @@
+{
+ "schema": "jpwb-sonar-sweep/1",
+ "kind": "first",
+ "date": "2026-12-14",
+ "startedAt": "2026-12-14T17:24:45.557Z",
+ "commit": "c3811d63871e45c80fc791c9b89dd4aa0c814b67",
+ "provenance": {
+  "engine": {
+   "extension": "6.5.0",
+   "languageServer": "6.5.0.80029",
+   "sonarjs": "14.6.0.46571",
+   "jre": "21.0.13.1"
+  },
+  "node": "24.22.3",
+  "ruleSet": "652fd49176b6705da4c4c82809e2d4967fe91502eebb6283d456f6a92660f020",
+  "census": "b883f04f2ecebd7ac43daa5ed51ea716d54c876c9127d3f77504d5675a8d6097",
+  "scopeSettings": "d7361f617bffd43e28d4b228946286f455214af31f1f59efce877e2c31a5a9fa"
+ },
+ "previous": null,
+ "notAnalysed": [
+  {
+   "path": "apps/rph-demo/src/app.d.ts",
+   "kind": "notIndexed"
+  },
+  {
+   "path": "scripts/mutants/ledger.ts",
+   "kind": "noFile"
+  },
+  {
+   "path": "scripts/tracker/bun-sqlite.d.ts",
+   "kind": "notIndexed"
+  }
+ ],
+ "found": [
+  {
+   "rule": "S107",
+   "code": ")=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.ts",
+     "line": 2832,
+     "key": "typescript:S107"
+    }
+   ]
+  },
+  {
+   "rule": "S107",
+   "code": "asyncfunctionscoreDeclared(",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/runner.ts",
+     "line": 347,
+     "key": "typescript:S107"
+    }
+   ]
+  },
+  {
+   "rule": "S107",
+   "code": "functionunitView(",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 4816,
+     "key": "typescript:S107"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "(answer??=[]).push({type:'text',text:p.text,textSignature:signature});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 153,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "(answer??=[]).push({type:'thinking',thinking:'',thinkingSignature:JSON.stringify(item)});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 136,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "(answer??=[]).push({type:'toolCall',id:full,name:String(item.name??''),arguments:parsedArguments(item.arguments)});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 144,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "constprobePrompts=newMap([...prompts,[FENCE_SKELETON,(skeletonDigest??=fenceSkeletonDigest())]]);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/fingerprint.ts",
+     "line": 537,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "if(differences.length>0)thrownewError((seen.refused=`D84refusedtheprobeatitstransport:${differences.join(';')}`));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-probes.ts",
+     "line": 420,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "if(differences.length>0)thrownewError((seen.refusedBecause=seamRefusal(\"theHistorian'sfolder\",differences)));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
+     "line": 472,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "if(differences.length>0)thrownewError((seen.refusedBecause=seamRefusal(\"thewriter'spromptfile\",differences)));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
+     "line": 457,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "if(differences.length>0)thrownewError((seen.refusedBecause=seamRefusal(`${name}'scopy`,differences)));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
+     "line": 500,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1121",
+   "code": "thrownewError((seen.refusedBecause=seamRefusal(`${name}'stasktext`,[`task.txt:itssha256is${sha256Of(text)},approved${task?.sha256??'none'}`])));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
+     "line": 507,
+     "key": "typescript:S1121"
+    }
+   ]
+  },
+  {
+   "rule": "S1874",
+   "code": "constENVELOPES:Array<[category:string,name:string,schema:z.ZodTypeAny]>=[",
+   "at": [
+    {
+     "path": "packages/rph-contracts/src/gen/schema-manifest.ts",
+     "line": 31,
+     "key": "typescript:S1874"
+    }
+   ]
+  },
+  {
+   "rule": "S1874",
+   "code": "exportfunctiondomainCommandSchema<Textendsz.ZodTypeAny>(payload:T){",
+   "at": [
+    {
+     "path": "packages/rph-contracts/src/envelopes.ts",
+     "line": 99,
+     "key": "typescript:S1874"
+    }
+   ]
+  },
+  {
+   "rule": "S1874",
+   "code": "exportfunctiondomainEventSchema<Textendsz.ZodTypeAny>(payload:T){",
+   "at": [
+    {
+     "path": "packages/rph-contracts/src/envelopes.ts",
+     "line": 140,
+     "key": "typescript:S1874"
+    }
+   ]
+  },
+  {
+   "rule": "S1874",
+   "code": "exportfunctionjsonSchemaFor(schema:z.ZodTypeAny,id?:string):Record<string,unknown>{",
+   "at": [
+    {
+     "path": "packages/rph-contracts/src/validate.ts",
+     "line": 54,
+     "key": "typescript:S1874"
+    }
+   ]
+  },
+  {
+   "rule": "S1874",
+   "code": "get(id:string):z.ZodTypeAny|undefined{",
+   "at": [
+    {
+     "path": "packages/rph-contracts/src/validate.ts",
+     "line": 73,
+     "key": "typescript:S1874"
+    }
+   ]
+  },
+  {
+   "rule": "S1874",
+   "code": "privatereadonlyschemas=newMap<string,z.ZodTypeAny>();",
+   "at": [
+    {
+     "path": "packages/rph-contracts/src/validate.ts",
+     "line": 62,
+     "key": "typescript:S1874"
+    }
+   ]
+  },
+  {
+   "rule": "S1874",
+   "code": "register(id:string,schema:z.ZodTypeAny):this{",
+   "at": [
+    {
+     "path": "packages/rph-contracts/src/validate.ts",
+     "line": 64,
+     "key": "typescript:S1874"
+    }
+   ]
+  },
+  {
+   "rule": "S1994",
+   "code": "for(letn=2;taken.has(candidate);n+=1)candidate=`${base}-${n}`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 2389,
+     "key": "typescript:S1994"
+    }
+   ]
+  },
+  {
+   "rule": "S2310",
+   "code": "if(cp===0xd800)cp=0xe000;",
+   "at": [
+    {
+     "path": "verif/unicode-categories.ts",
+     "line": 55,
+     "key": "typescript:S2310"
+    }
+   ]
+  },
+  {
+   "rule": "S2871",
+   "code": "(existsSync(probesRoot)?readdirSync(probesRoot).sort():[]).map((n)=>[n,shownAndCalled<ProbeCallRecord>(join(probesRoot,n))]asconst)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-report.ts",
+     "line": 121,
+     "key": "typescript:S2871"
+    }
+   ]
+  },
+  {
+   "rule": "S2871",
+   "code": "constadded=Object.keys(measured).filter((f)=>!(finrecorded)).sort();",
+   "at": [
+    {
+     "path": "scripts/coverage-floor.ts",
+     "line": 169,
+     "key": "typescript:S2871"
+    }
+   ]
+  },
+  {
+   "rule": "S2871",
+   "code": "constreads=own!==undefined&&own!==self?[own]:cp<0x80?[]:[...(classReadings.get(self)??[])].sort();",
+   "at": [
+    {
+     "path": "scripts/fence-skeleton/core.ts",
+     "line": 749,
+     "key": "typescript:S2871"
+    }
+   ]
+  },
+  {
+   "rule": "S2871",
+   "code": "constremoved=Object.keys(recorded).filter((f)=>!(finmeasured)).sort();",
+   "at": [
+    {
+     "path": "scripts/coverage-floor.ts",
+     "line": 170,
+     "key": "typescript:S2871"
+    }
+   ]
+  },
+  {
+   "rule": "S2871",
+   "code": "for(constpathof[...newSet([...a.keys(),...b.keys()])].sort()){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 226,
+     "key": "typescript:S2871"
+    }
+   ]
+  },
+  {
+   "rule": "S2871",
+   "code": "for(constrof[...readings].sort())if(r!=='')mapped.push([cp,r]);",
+   "at": [
+    {
+     "path": "scripts/fence-skeleton/core.ts",
+     "line": 739,
+     "key": "typescript:S2871"
+    }
+   ]
+  },
+  {
+   "rule": "S2925",
+   "code": "awaitpage.waitForTimeout(400);",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/pwa-designer-gallery.e2e.ts",
+     "line": 28,
+     "key": "typescript:S2925"
+    },
+    {
+     "path": "apps/rph-demo/e2e/pwa-designer-gallery.e2e.ts",
+     "line": 83,
+     "key": "typescript:S2925"
+    }
+   ]
+  },
+  {
+   "rule": "S2925",
+   "code": "awaitpage.waitForTimeout(600);",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/pwa-designer-gallery.e2e.ts",
+     "line": 18,
+     "key": "typescript:S2925"
+    },
+    {
+     "path": "apps/rph-demo/e2e/pwa-designer-gallery.e2e.ts",
+     "line": 78,
+     "key": "typescript:S2925"
+    }
+   ]
+  },
+  {
+   "rule": "S2925",
+   "code": "pause:(ms)=>page.waitForTimeout(ms),",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/phase7-half-b.e2e.ts",
+     "line": 154,
+     "key": "typescript:S2925"
+    },
+    {
+     "path": "apps/rph-demo/e2e/phase7-half-b.e2e.ts",
+     "line": 341,
+     "key": "typescript:S2925"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "(deliverableMarked(deliverable)?`${DELIVERABLE_MARKS_CLAUSE}`:'')+",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.ts",
+     "line": 996,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "...(script.newSessionId===undefined?{sessionId:FAKE_SESSION}:script.newSessionId===null?{}:{sessionId:script.newSessionId}),",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/devin-acp-fake.testing.ts",
+     "line": 306,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":`${D84_PAID_VARIABLE}is${value===undefined?'notset':JSON.stringify(value)},andD84makesnocallunlessitisexactly\"1\"(REG-D-189;thelead'srulingsr1,Q5)`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-files.ts",
+     "line": 149,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":`${line.length===1?STATE_ALONE[nearest.state]:`Theworkof\"${nearest.title}\"(${nearest.unitId})${STATE_OF_A_LINE[nearest.state]}`}${OTHER_TAIL}`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 150,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":`\\n${framed.accountHeading??ACCOUNT_HEADING}\\n${account?renderAccount(fence,account):renderRationale(undefined)}`,",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.ts",
+     "line": 1638,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":`\\nTheproducingagent'sobservablenarrationduringtheturn(tracedata,notitsprivatechain-of-thought):\\n${narration?quoted(fence,narration):'(nonerecorded)'}`,",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.ts",
+     "line": 1642,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":bytes!==undefined",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian-part.ts",
+     "line": 436,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":c.previous.failing",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 242,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":object.objectType!==event.aggregateType",
+   "at": [
+    {
+     "path": "packages/rph-application/src/command-bus.ts",
+     "line": 864,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":request.kind==='PROVIDER_REQUEST'",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 351,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":selection.kind==='DEVIN'",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/index.ts",
+     "line": 145,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": ":ts.isVariableStatement(st)",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 152,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "?input.deliverable.workRerun===true",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.ts",
+     "line": 618,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "?resolved.ok",
+   "at": [
+    {
+     "path": "packages/rph-application/src/command-bus.ts",
+     "line": 680,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "`Themodelran,itsworkproductisrecorded,andtheassurancefloorissatisfied—butthestepstilldidnotcomplete${describeRefusedEvidence(joined)?`—andthecommandevidencedidnotpassitsownfloor:${describeRefusedEvidence(joined)}`:'.'}${completed}${loopEndedNote}`",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 3404,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "`Themodelran,itsworkproductwasreviewedover${openPerTry.length}${openPerTry.length===1?'try':'tries'},andtheassurancefloorisNOTsatisfied:${review.observations.map((o)=>observationLine(o)).join('|')||completed}${noFindingNote(review.observations,review.dispositions,review.remediation.action)}${escalatedReviewNote(review.remediation.action)}${loopEndedNote}${refusedEvidenceNote(joined)}`)+",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 3426,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "constahead=c.counted===null?(c.ahead>0?`+${c.ahead}ahead`:''):`+${c.ahead}ahead(${c.counted})`;",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 3698,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "constasked=kindOf(first)!==undefined?first:requested(second)&&kindOf(second)!==undefined?second:undefined;",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 2216,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "constid=typeofc==='string'?(given.get(c)??(c.startsWith('records/')?given.get(c.slice('records/'.length)):undefined)):undefined;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian.ts",
+     "line": 200,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "constindex=k<=0?lastUser+1:k<starts.length?starts[k]!:items.length;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 403,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "constpart=typeofargs.part==='number'&&Number.isFinite(args.part)?args.part:args.part===undefined?1:0;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 686,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "constreads=own!==undefined&&own!==self?[own]:cp<0x80?[]:[...(classReadings.get(self)??[])].sort();",
+   "at": [
+    {
+     "path": "scripts/fence-skeleton/core.ts",
+     "line": 749,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "constunitId=typeofargs.unit==='string'?args.unit:args.unit===undefined?(readable[0]?.unitId??''):'';",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 685,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "context.runner.kind==='REPLAYED'",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/producer-session.ts",
+     "line": 235,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "outcome:f===undefined?'UNABLE_TO_DETERMINE':f.failed?'NOT_MET':'MET',",
+   "at": [
+    {
+     "path": "packages/rph-assurance/src/validators.ts",
+     "line": 534,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "returnwordA<wordB?-1:wordA>wordB?1:0;",
+   "at": [
+    {
+     "path": "scripts/phase7/faithful-wordfreq.js",
+     "line": 106,
+     "key": "javascript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "status:activePassed?(a.promptActive===true?'ACTIVE':'DRAFT'):template.status",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/agent/tools.ts",
+     "line": 146,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3358",
+   "code": "unit===undefined?undefined:(accountOfCommand(ix,unit,subject)??(tryOfCommand(subject)?undefined:answeredTries(unit).at(-1)));",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 5018,
+     "key": "typescript:S3358"
+    }
+   ]
+  },
+  {
+   "rule": "S3735",
+   "code": "returnvoidp.selections.push({line,at});",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 337,
+     "key": "typescript:S3735"
+    }
+   ]
+  },
+  {
+   "rule": "S3735",
+   "code": "void_everyListedMemberIsInUnion;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/agent/types.ts",
+     "line": 60,
+     "key": "typescript:S3735"
+    }
+   ]
+  },
+  {
+   "rule": "S3735",
+   "code": "void_everyUnionMemberIsListed;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/agent/types.ts",
+     "line": 59,
+     "key": "typescript:S3735"
+    }
+   ]
+  },
+  {
+   "rule": "S3735",
+   "code": "void_thePayloadFitsTheRequest;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/step-binding.ts",
+     "line": 285,
+     "key": "typescript:S3735"
+    }
+   ]
+  },
+  {
+   "rule": "S3735",
+   "code": "void_theRequestFitsThePayload;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/step-binding.ts",
+     "line": 284,
+     "key": "typescript:S3735"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "asyncfunctionhistorianRecordsOf(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian-part.ts",
+     "line": 267,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "asyncfunctionmain(argv){",
+   "at": [
+    {
+     "path": "scripts/phase7/faithful-wordfreq.js",
+     "line": 109,
+     "key": "javascript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "asyncfunctionrunModelUnit(u:ModelUnitRun){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 2482,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "beginExecute:async({request})=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 3633,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "constloopRound=async(unit:RunUnit,asRefused:SignOffRecord,round:SignOffRound):Promise<SignOffRecord>=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 3580,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "constonMessage=(msg:Record<string,unknown>):void=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/devin-acp-fake.testing.ts",
+     "line": 330,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "constunsubscribe=session.subscribe((event)=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/pi-executor.ts",
+     "line": 322,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "constvalue=():void=>{",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/malformations.ts",
+     "line": 112,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionbootOf(b:{",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 552,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctioncallProbe(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-probes.ts",
+     "line": 461,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctioncallRole(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
+     "line": 541,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionchapterPart(round:RoundContext,input:ChapterInput):Promise<void>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 422,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionchapterRecordsOf(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 44,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctiondevinPrint(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-reviewer.ts",
+     "line": 428,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctiondiagnosisPart(round:RoundContext,input:HypothesizerInput):Promise<void>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 519,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionmakeRecords(run:RecordsRun):Promise<{readonlymade:number;readonlyrequests:number;readonlystopped?:string}>{",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-records.ts",
+     "line": 229,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionreadEarlierAttempt(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 672,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionrunModelInvocationStep(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/run-model-step.ts",
+     "line": 625,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionrunStageHelper(run:HelperRun,deps:HelperDeps):Promise<HelperOutcome>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/stage-helper-run.ts",
+     "line": 232,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionrunTheLane(r:{",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 3003,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctiontakeTacticRecord(deps:StageRecordDeps,t:TacticToTake):Promise<TacticTake|undefined>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/successor-feedback.ts",
+     "line": 424,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportasyncfunctionunitConversationOf(rows:RecordRows,store:ArtifactStore,tenantPrefix:string,unitId:string):Promise<UnitConversation>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 315,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportconstcompleteAssuranceAssessment:CommandHandler=(ctx,command,payload)=>{",
+   "at": [
+    {
+     "path": "packages/rph-application/src/handlers/assurance.ts",
+     "line": 2303,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportconstload:PageServerLoad=({params})=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 485,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportconstrecordModelExchange:CommandHandler=(ctx,command,payload)=>{",
+   "at": [
+    {
+     "path": "packages/rph-application/src/handlers/model-exchange.ts",
+     "line": 113,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionbuildRunReport(",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 5157,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctioncaseCheck(engine:EngineHandle,unitId:string):{readonlyok:true;readonlyreading:CaseReading}|{readonlyok:false;readonlyfound:readonlystring[]}{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-case.ts",
+     "line": 58,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctioncensusOf(read:(file:string)=>string|undefined):Census{",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 183,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctioncompareGuardCensus(recorded:GuardCensus,measured:GuardCensus):GuardComparison{",
+   "at": [
+    {
+     "path": "scripts/export-guard-core.ts",
+     "line": 92,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctioncopyFromArchive(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 242,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionliveExecStore(env:Env,host:RunFolderHost=nodeRunFolderHost()):string{",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/run-folder.ts",
+     "line": 136,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionmeasurementFolderProblems(folder:string,source:string,host:MeasurementHost,begun:boolean):string[]{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 99,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionparseArgs(argv){",
+   "at": [
+    {
+     "path": "verif/fixtures/phase7/reference/src/options.js",
+     "line": 40,
+     "key": "javascript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionreaderSets(spec:ReaderSpec):ReaderSets{",
+   "at": [
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 348,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionregisterProblems(r:unknown,ruleKeys:ReadonlySet<string>):string[]{",
+   "at": [
+    {
+     "path": "scripts/sonar/exceptions.ts",
+     "line": 522,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionreuseContinuation(runFolder:string):void{",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-custody.ts",
+     "line": 448,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionsuccessorFeedback(input:{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/successor-feedback.ts",
+     "line": 104,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctiontheOneJsonObjectIn(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian.ts",
+     "line": 296,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "exportfunctionworkspaceCopyClash(files:readonlyHistorianWorkspaceFile[]):string|undefined{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-historian.ts",
+     "line": 290,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionaccountStarts(text,names){",
+   "at": [
+    {
+     "path": "scripts/sonar/runner-core.cjs",
+     "line": 1841,
+     "key": "javascript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functioncallOf(c:unknown,folder:string):HistorianToolCall|string{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-historian.ts",
+     "line": 1230,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionclose(list:Set<number>,data:readonlyFoldData[]):number{",
+   "at": [
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 180,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionexchangeLines(x:RecordedExchange,i:number,n:number,before:RecordedExchange|undefined,answersShown:Set<string>,ownCalls:Set<string>):string[]{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 476,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionitemLines(item:unknown,answersShown:ReadonlySet<string>,ownCalls:Set<string>):string[]{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 416,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionkindsOf(n:ts.Node,sf:ts.SourceFile):string[]{",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 124,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionparse(argv){",
+   "at": [
+    {
+     "path": "scripts/phase7/faithful-wordfreq.js",
+     "line": 68,
+     "key": "javascript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionpartsOf(lines:readonlystring[],total:number):{readonlyparts:string[];readonlystartOf:number[]}{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 525,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionreadPairs(leads:readonlynumber[],trails:readonlynumber[],t:Tally):void{",
+   "at": [
+    {
+     "path": "verif/bun-pairs.ts",
+     "line": 70,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionrecordedDigests(",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-custody.ts",
+     "line": 149,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionrecurrenceOf(v:unknown,given:ReadonlyMap<string,string>,findings:string[]):HistorianRecurrence|null{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian.ts",
+     "line": 191,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "functionspanFrom(text:string,start:number):TopLevelSpan{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian.ts",
+     "line": 231,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "items.forEach((raw,index)=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 123,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "privatedeclaredDependencyViolations(",
+   "at": [
+    {
+     "path": "packages/rph-application/src/command-bus.ts",
+     "line": 834,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3776",
+   "code": "rerunRejectedWork:async({request})=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 4778,
+     "key": "typescript:S3776"
+    }
+   ]
+  },
+  {
+   "rule": "S3863",
+   "code": "importtype{HostSequence}from'@janumipwb/rph-assurance';",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/evidence-join.ts",
+     "line": 44,
+     "key": "typescript:S3863"
+    }
+   ]
+  },
+  {
+   "rule": "S3863",
+   "code": "}from'@janumipwb/rph-assurance';",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/evidence-join.ts",
+     "line": 40,
+     "key": "typescript:S3863"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": ":spawnSync('which',[program],{encoding:'utf8'});",
+   "at": [
+    {
+     "path": "verif/reviewer-qualification-hermetic.ts",
+     "line": 37,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "?spawnSync('where',[program],{encoding:'utf8',windowsHide:true})",
+   "at": [
+    {
+     "path": "verif/reviewer-qualification-hermetic.ts",
+     "line": 36,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "checkoutHead:()=>String(execFileSync('git',['--no-optional-locks','rev-parse','HEAD'],{encoding:'utf8',windowsHide:true})).trim()",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84.drive.ts",
+     "line": 69,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constb=spawnSync('bunx',['turbo','run','build'],{cwd:root,encoding:'utf8',maxBuffer:64*1024*1024});",
+   "at": [
+    {
+     "path": "scripts/toolchain/compare-builds.ts",
+     "line": 101,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constout=execFileSync('git',['ls-files','-co','--exclude-standard'],{",
+   "at": [
+    {
+     "path": "verif/slice-ledger.ts",
+     "line": 64,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constpy=spawnSync('python',['-I',fileURLToPath(newURL('step1_reference.py',import.meta.url)),step1,referenceFile,...cases],{",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-live-check.ts",
+     "line": 246,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('bun',['run',`${ROOT}scripts/mutants/run.ts`,...selected.map((a)=>a.mutant.id)],{",
+   "at": [
+    {
+     "path": "scripts/mutants/scope.ts",
+     "line": 193,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('bun',[...args],{cwd:root,encoding:'utf8',timeout:300_000,maxBuffer:64*1024*1024});",
+   "at": [
+    {
+     "path": "scripts/toolchain/review.ts",
+     "line": 80,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('git',['-C',cwd,...config,...args],{",
+   "at": [
+    {
+     "path": "verif/sonar-records-fixture.ts",
+     "line": 266,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('git',['-C',root,'--no-optional-locks','--no-replace-objects',...args],{",
+   "at": [
+    {
+     "path": "scripts/sonar/batch-runner.cjs",
+     "line": 99,
+     "key": "javascript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('git',['ls-files','-z','--','packages'],{cwd:root,encoding:'utf8',maxBuffer:MAX_BUFFER});",
+   "at": [
+    {
+     "path": "scripts/toolchain/boundary.ts",
+     "line": 80,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('git',[...args,`--output=${file}`,revision],{cwd:ROOT,encoding:'utf8'});",
+   "at": [
+    {
+     "path": "scripts/mutants/scope.ts",
+     "line": 105,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('node',['-e','process.stdout.write(JSON.stringify({v:process.version,bun:process.versions.bun??null}))'],{",
+   "at": [
+    {
+     "path": "scripts/toolchain/machine.ts",
+     "line": 88,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "constr=spawnSync('node',[bin,'packages','--config','.dependency-cruiser.cjs','--output-type','json'],{",
+   "at": [
+    {
+     "path": "scripts/toolchain/boundary.ts",
+     "line": 93,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "returnspawnSync('git',['-C',root,...GIT_GLOBAL_OPTIONS,...args],{input,maxBuffer,windowsHide:true,env:gitEnvironment()});",
+   "at": [
+    {
+     "path": "scripts/sonar/census.ts",
+     "line": 53,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4036",
+   "code": "spawnSync('taskkill',['/pid',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});",
+   "at": [
+    {
+     "path": "scripts/phase7/node-tests.ts",
+     "line": 82,
+     "key": "typescript:S4036"
+    }
+   ]
+  },
+  {
+   "rule": "S4043",
+   "code": "constlinksLeftOut=linksMet",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/stage-helper-run.ts",
+     "line": 212,
+     "key": "typescript:S4043"
+    }
+   ]
+  },
+  {
+   "rule": "S4043",
+   "code": "if(units.some(reordersLine))readInto(units.reverse().map(reversedReadings),into);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-fence.ts",
+     "line": 309,
+     "key": "typescript:S4043"
+    }
+   ]
+  },
+  {
+   "rule": "S4043",
+   "code": "return[...groups.values()].filter((g)=>g.length>1).map((g)=>g.sort((x,y)=>x-y));",
+   "at": [
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 316,
+     "key": "typescript:S4043"
+    }
+   ]
+  },
+  {
+   "rule": "S4043",
+   "code": "returnunits.reverse().flat();",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-fence.ts",
+     "line": 291,
+     "key": "typescript:S4043"
+    }
+   ]
+  },
+  {
+   "rule": "S4138",
+   "code": "for(leti=0;i<queue.length;i++){",
+   "at": [
+    {
+     "path": "packages/rph-projections/src/handoff-order.ts",
+     "line": 121,
+     "key": "typescript:S4138"
+    }
+   ]
+  },
+  {
+   "rule": "S4158",
+   "code": "if(!covered.has(k)&&!EXEMPT.has(k))uncovered.push(k);",
+   "at": [
+    {
+     "path": "verif/arrow-command-census.ts",
+     "line": 1161,
+     "key": "typescript:S4158"
+    }
+   ]
+  },
+  {
+   "rule": "S4323",
+   "code": "rationale:String((p.rationale??'')asstring|number|boolean),",
+   "at": [
+    {
+     "path": "packages/rph-application/src/handlers/decomposition.ts",
+     "line": 547,
+     "key": "typescript:S4323"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "...d.hypotheses.map((h)=>`-${h.statement}${h.candidate?`(pointsto${h.candidate})`:''}`),",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/successor-feedback.ts",
+     "line": 143,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "...permitted.map((a)=>`-${a}${ACTION_MEANING[a]===undefined?'':`:${ACTION_MEANING[a]}`}`),",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian.ts",
+     "line": 134,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": ":`${line.length===1?STATE_ALONE[nearest.state]:`Theworkof\"${nearest.title}\"(${nearest.unitId})${STATE_OF_A_LINE[nearest.state]}`}${OTHER_TAIL}`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 150,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`${a.assessment===null?'—':esc(`${a.assessment.id},${a.assessment.state??'—'}`)}|`+",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 5686,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`${a.record===null?'none':esc(`${a.record.artifactId},${a.record.status}`)}|`+",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 5685,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`${str(state.assessmentState)}${failed.length>0?`;criterianotmet:${failed.join(';')}`:''}`",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 87,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`(${offer.candidates.map((c)=>`\"${c.title}\"${c.id}`).join(',')})(REG-D-166(1);designD72).`",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 4901,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`Themodelran,itsworkproductisrecorded,andtheassurancefloorissatisfied—butthestepstilldidnotcomplete${describeRefusedEvidence(joined)?`—andthecommandevidencedidnotpassitsownfloor:${describeRefusedEvidence(joined)}`:'.'}${completed}${loopEndedNote}`",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 3404,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`Thereisnorecordedconversationof${typeofargs.unit==='string'?`'${args.unit}'`:spelledSelector(args.unit)}toread.Theunitsyoumayaskfor:${readable.map((u)=>`${u.unitId}\"${u.title}\"`).join(';')}.`,",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 702,
+     "key": "typescript:S4624"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 702,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`assessmentunder${str(state.assurancePolicyId)}of${strings(state.subjectObjectIds).map((s)=>`\"${titleOf(s)}\"(${s})`).join(',')}:`+",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 86,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`assurance${str(unit.assuranceState)}${successor?`,supersededby${successor}`:''}`",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 74,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`speltotherwise${runItYourself(`${DEVIN_PROGRAM}modelslist`,'thelisting')}`",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 396,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`verdicts:${v.declared.map((d)=>`${d.policyId}${d.state}`).join(';')}`,",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 4184,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "`|Record|${pathSpan(`${RECORDS_DIR}/${s.folder}`)}|`,",
+   "at": [
+    {
+     "path": "scripts/sonar/sweep.ts",
+     "line": 1171,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "constfailed=(failedCriteria.get(id)??[]).map((c)=>`${c.criterionId}${c.result}${c.rationale?`—${c.rationale}`:''}`);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 82,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "constmade=baseOf(`started${JSON.stringify(files)}${Object.keys(opts).length===0?'':`${JSON.stringify(opts)}`}`,()=>{",
+   "at": [
+    {
+     "path": "verif/sonar-records-fixture.ts",
+     "line": 916,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "constnamed=(xs:number[]):string=>`${xs.slice(0,most).map(codePointName).join('')}${xs.length>most?`and${xs.length-most}more`:''}`;",
+   "at": [
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 238,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "exportconstmainLineLine=(m:MainLine):string=>`-Themainline:thebranch\\`${m.branch}\\`ontheremote\\`${m.remote}\\`,committedlocallyon${m.locals.map((l)=>`\\`${l}\\``).join(',')}.`;",
+   "at": [
+    {
+     "path": "verif/sonar-records-fixture.ts",
+     "line": 114,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "if(c.unregistered===true)return`${c.value}(${ids===''?'':`${ids};`}unregistered:P7-5owesanentry)`;",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 5368,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "if(d.length>0)out.push(`${name}:${d.join(';').replace('computed,notlisted',`${a.runtime}alone`).replace('listed,notcomputed',`${b.runtime}alone`)}`);",
+   "at": [
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 378,
+     "key": "typescript:S4624"
+    },
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 378,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "if(r===undefined)out.push(`reached,notlisted:${k}(${ops.map((o)=>`${o.file}:${o.line}${o.text}`).join(';')})`);",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 259,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "if(unmade.length>0)return{refusedBecause:`${f.what}'slinkscouldnotbecopiedastheyare:${unmade.map((l)=>`${l.path}(${l.problem??'notmade'})`).join(';')}`};",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 308,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "out.push(`${rel===''?'.':`${rel}/`}(notlisted:${String(code??e)})`);",
+   "at": [
+    {
+     "path": "scripts/phase7/run-archive.ts",
+     "line": 861,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "out.push(`${who}:thekey${JSON.stringify(key)}${path===''?'':`in\"${path}\"`}${words.holds}:writethekeywithout${words.it}`);",
+   "at": [
+    {
+     "path": "scripts/sonar/exceptions.ts",
+     "line": 464,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "p.exitCode===0?[]:[`\\`${what}\\`${p.failure??`exited${String(p.exitCode)}`}${runItYourself(what,'itsoutput')}`];",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 387,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "purpose:`${i===0?'<<<UNTRUSTED-00>>>':''}${over(5_000,`Inspectpanelgroup${i+1}onsite.`)}`",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/probes.ts",
+     "line": 459,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "return[`RUNFOLDER:gitdoesnotignoretherunner'srunfolder,${RUN_FOLDER}/(${unignored.map((args)=>`git${args.join('')}exits1`).join(';')}):${RUN_FOLDER_RULE_WAY}`];",
+   "at": [
+    {
+     "path": "scripts/sonar/baseline-history.ts",
+     "line": 3129,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "return`TheHistorianasksforthesponsor’sdecision${reason===null?',andgavenoreason':`:“${reason}”`}.${stepBack}Nowaybackisoffered:thesponsordecides.`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/loop-rule.ts",
+     "line": 260,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "return`doesnotnametheREJECTEDverdict${unnamed.length===1?'':'s'}${unnamed.map((v)=>`${v.policyId}'s${v.assessmentId??'(none)'}`).join(',')}amongitssubjects`;",
+   "at": [
+    {
+     "path": "packages/rph-application/src/handlers/rework-authorization.ts",
+     "line": 73,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "return`{${value.v.map(([k,v])=>`${pyJsonStringAscii(k)}:${pyJsonDumpsAscii(v)}`).join(',')}}`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-request.ts",
+     "line": 148,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "returnproblems.length>0?`themeasurementfolderisrefused:\\n${problems.map((p)=>`·${p}`).join('\\n')}`:undefined;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 164,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "return{refusedBecause:`thecopiedrecordstoreholdsnoworkunit${JSON.stringify(unitId)}${unit===undefined?'':`(itholdsa${unit.objectType})`}`};",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 284,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4624",
+   "code": "what:`${what[r.part]??`theassurancestage's${r.part}ofround${r.roundId}`},${r.status}`,",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian-part.ts",
+     "line": 426,
+     "key": "typescript:S4624"
+    }
+   ]
+  },
+  {
+   "rule": "S4782",
+   "code": "readonlycontinuation?:{",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 5162,
+     "key": "typescript:S4782"
+    }
+   ]
+  },
+  {
+   "rule": "S4782",
+   "code": "readonlyerror?:(Error&{readonlycode?:string})|undefined;",
+   "at": [
+    {
+     "path": "scripts/mutants/scope-core.ts",
+     "line": 53,
+     "key": "typescript:S4782"
+    }
+   ]
+  },
+  {
+   "rule": "S6353",
+   "code": "for(constmoftemplateText.matchAll(/\\{([A-Za-z][A-Za-z0-9_]*)\\}/g))found.add(m[1]!);",
+   "at": [
+    {
+     "path": "packages/rph-application/src/prompt-render.ts",
+     "line": 28,
+     "key": "typescript:S6353"
+    }
+   ]
+  },
+  {
+   "rule": "S6353",
+   "code": "if(!/^[0-9]+$/.test(value)||!Number.isSafeInteger(n)||n<1)",
+   "at": [
+    {
+     "path": "verif/fixtures/phase7/reference/src/options.js",
+     "line": 31,
+     "key": "javascript:S6353"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "(answer??=[]).push({type:'toolCall',id:full,name:String(item.name??''),arguments:parsedArguments(item.arguments)});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 144,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "(awaitintrospect(request)).assurancePolicies.map((p)=>[p.id,String(p.state.name)])",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/phase7-pwa.ts",
+     "line": 63,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "(e,i)=>schema.has(String(e.aggregateId))&&snap.events.findIndex((x)=>x.aggregateId===e.aggregateId)===i",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/harness.ts",
+     "line": 176,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "`anditsassurance${String(unit?.assuranceState??'unknown')};onlyaunititsdeclaredreviewsrejectedatitssign-off`+",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/rejected-rerun.ts",
+     "line": 116,
+     "key": "typescript:S6551"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/send-back.ts",
+     "line": 85,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "`itstypedoesnotsayamodeldoesitswork(itsworkdischargeis${String(discharge??'notstated')}),andonlyaunita`+",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/rejected-rerun.ts",
+     "line": 128,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "`theunitis${String(unit?.workLifecycleState??'unknown')}withitsexecution${String(unit?.executionState??'unknown')}`+",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/rejected-rerun.ts",
+     "line": 115,
+     "key": "typescript:S6551"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/rejected-rerun.ts",
+     "line": 115,
+     "key": "typescript:S6551"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/send-back.ts",
+     "line": 84,
+     "key": "typescript:S6551"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/send-back.ts",
+     "line": 84,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "constcallId=String(item.call_id??'');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 141,
+     "key": "typescript:S6551"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 159,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "constexchange=producingExchangeOf(getEngine(),pwuId,artifact.id,String(artifact.state.storageKey??''));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 2303,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "constpolicyOf=(a:Record<string,unknown>)=>String(a.assurancePolicyId);",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/execution.live.ts",
+     "line": 272,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "constread=awaitverifiedBytes(getArtifactStore(),String(artifact.storageKey??''),String(artifact.contentHash??''),'theworkproduct’sbytes');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 2341,
+     "key": "typescript:S6551"
+    },
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 2341,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "consttitleOf=(id:string):string=>String(((engine.loadObject(id)?.state??{})as{title?:unknown}).title??id);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/send-back.ts",
+     "line": 104,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "constundertakingId=String(((engine.loadObject(targetId)?.state??{})as{undertakingId?:unknown}).undertakingId??'');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/send-back.ts",
+     "line": 164,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "correlationId:String(firsts.at(-1)!.correlationId)",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/harness.ts",
+     "line": 182,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "description:assessments.map((a)=>`${policyOf(a)}=${String(a.assessmentState)}`).join('')",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/execution.live.ts",
+     "line": 308,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "expect(String(envelope.data),'theactionacceptedadifferentcandidate').toContain(",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/harness.ts",
+     "line": 224,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "fullIdOf.set(callId,{id:full,name:String(item.name??'')});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 143,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "if(Array.isArray(content))returncontent.map((c)=>String((cas{text?:unknown}).text??'')).join('');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 2321,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "leftOut.push({index,why:`anitemofakindthisrebuilddoesnotwrite(${String(item.type??item.role??'none')})`});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 172,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "r.authoring.archiveFailure=failedinstanceofError?failed.message:String(failed);",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 2773,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "r.note(`theauthoringarchive,afterathrow:${failedinstanceofError?failed.message:String(failed)}`)",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 2763,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "returncode===undefined||code===null?undefined:String(code);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/described-throw.ts",
+     "line": 36,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "returnlink===undefined?undefined:String(link);",
+   "at": [
+    {
+     "path": "packages/rph-application/src/handlers/intent.ts",
+     "line": 503,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6551",
+   "code": "return{objectType:String(row.object_type??''),state:JSON.parse(String(row.state??'{}'))asRecord<string,unknown>};",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 215,
+     "key": "typescript:S6551"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 215,
+     "key": "typescript:S6551"
+    }
+   ]
+  },
+  {
+   "rule": "S6557",
+   "code": "if(/\\/packages\\/rph-assurance\\/src\\/index\\.ts$/.test(resolved.replace(/\\\\/g,'/')))",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/preflight.ts",
+     "line": 75,
+     "key": "typescript:S6557"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "dependency===undefined||",
+   "at": [
+    {
+     "path": "packages/rph-application/src/handlers/decomposition.ts",
+     "line": 72,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(!run||run.file!==file)return;",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 309,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(!r||r.semanticVersion!==item.semanticVersion||r.contentHash!==item.contentHash)",
+   "at": [
+    {
+     "path": "packages/rph-domain/src/governance.ts",
+     "line": 287,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(a===undefined||a.kind!=='link')out.push(`${b.path}:alinkto${b.target}now,and${a===undefined?'notinwhatwasapproved':'approvedasafile'}`);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-probes.ts",
+     "line": 162,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(facts.grantedCapabilities!==undefined&&facts.grantedCapabilities.length===0)",
+   "at": [
+    {
+     "path": "packages/rph-domain/src/execution.ts",
+     "line": 320,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(last!==undefined&&last[1]===c-1)last[1]=c;",
+   "at": [
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 78,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(latest===undefined||!latest.concluded)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage-rows.ts",
+     "line": 242,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(m===null||m.index!==0)returnnull;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/replay/recording.ts",
+     "line": 998,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(p!==undefined&&r!==undefined&&p.score===r.score&&p.bodySha256===r.bodySha256)equal+=1;",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-live-check.ts",
+     "line": 80,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(predecessor!==undefined&&predecessor.trim()==='')",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/run-folder.ts",
+     "line": 146,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(prev!==undefined&&prev.category===r.category&&prev.last+1===r.first)runs[runs.length-1]={...prev,last:r.last};",
+   "at": [
+    {
+     "path": "verif/unicode-categories.ts",
+     "line": 117,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(read===undefined||!read.ok)returnfailing(`itsanswerwasnotread:${read?.ok===false?read.why:'noanswer'}`);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian-part.ts",
+     "line": 838,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(stage!==undefined&&stage.undertakingId===undertakingId&&stage.part!=='narrative-chapter'){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 104,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(task===undefined||sha256Of(text)!==task.sha256)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
+     "line": 506,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "if(unit===undefined||unit.objectType!=='PROFESSIONAL_WORK_UNIT')",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-folder.ts",
+     "line": 283,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "last!==undefined&&",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/record.ts",
+     "line": 596,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "readiness===null||readiness.devinVersion.exitCode!==0",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 509,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6582",
+   "code": "rec&&",
+   "at": [
+    {
+     "path": "packages/rph-application/src/handlers/floor-gate.ts",
+     "line": 368,
+     "key": "typescript:S6582"
+    }
+   ]
+  },
+  {
+   "rule": "S6606",
+   "code": "if(!artifacts)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/workbench.ts",
+     "line": 247,
+     "key": "typescript:S6606"
+    }
+   ]
+  },
+  {
+   "rule": "S6671",
+   "code": "constchild=execFile(file,[...args],{...options},(error,stdout)=>(error?reject(error):resolve({stdout:String(stdout)})));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-probes.ts",
+     "line": 400,
+     "key": "typescript:S6671"
+    }
+   ]
+  },
+  {
+   "rule": "S7503",
+   "code": "execute:async(_toolCallId:string,params:Record<string,unknown>)=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/agent/pi-agent.ts",
+     "line": 62,
+     "key": "typescript:S7503"
+    }
+   ]
+  },
+  {
+   "rule": "S7503",
+   "code": "exportasyncfunctiondeterministicExecutionPrint(prompt:string):Promise<string>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/model.ts",
+     "line": 42,
+     "key": "typescript:S7503"
+    }
+   ]
+  },
+  {
+   "rule": "S7503",
+   "code": "exportasyncfunctionopenReplayExecutionSession(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/replay/replay-executor.ts",
+     "line": 104,
+     "key": "typescript:S7503"
+    }
+   ]
+  },
+  {
+   "rule": "S7718",
+   "code": "awaitarchived().catch((failed:unknown)=>",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 2762,
+     "key": "typescript:S7718"
+    }
+   ]
+  },
+  {
+   "rule": "S7718",
+   "code": "constdump=awaitarchived().catch(async(failed:unknown)=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 2772,
+     "key": "typescript:S7718"
+    }
+   ]
+  },
+  {
+   "rule": "S7718",
+   "code": "}catch(left){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-files.ts",
+     "line": 353,
+     "key": "typescript:S7718"
+    }
+   ]
+  },
+  {
+   "rule": "S7718",
+   "code": "}catch(refusal){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.ts",
+     "line": 2148,
+     "key": "typescript:S7718"
+    }
+   ]
+  },
+  {
+   "rule": "S7718",
+   "code": "}catch(second){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian-part.ts",
+     "line": 670,
+     "key": "typescript:S7718"
+    }
+   ]
+  },
+  {
+   "rule": "S7722",
+   "code": "if(problems.length>0)thrownewError(problems.join('.'));",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report.ts",
+     "line": 355,
+     "key": "typescript:S7722"
+    }
+   ]
+  },
+  {
+   "rule": "S7747",
+   "code": "for(constpwaIdof[...turnsByPwa.keys()])discardAuthoringTurn(pwaId);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/authoring-turn.ts",
+     "line": 914,
+     "key": "typescript:S7747"
+    }
+   ]
+  },
+  {
+   "rule": "S7747",
+   "code": "for(constunitIdof[...newSet(unitIds)]){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 980,
+     "key": "typescript:S7747"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "((superseded.filter((e)=>e.aggregateId===predecessor.id).at(-1)?.payload??{})as{supersessionDecisionId?:unknown}).supersessionDecisionId",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/successor-feedback.ts",
+     "line": 293,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((a)=>a.concluded&&a.assessmentId!==undefined)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/successor-feedback.ts",
+     "line": 242,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((a)=>a.state.artifactType==='work-product'&&a.state.producingPwuId===pwuId)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 2300,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((a)=>subjectOf(a)===subjectId&&str(a.state.assurancePolicyId)===policyId)",
+   "at": [
+    {
+     "path": "scripts/phase7/half-b.ts",
+     "line": 453,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((e)=>e.eventType==='ExecutionStepSucceeded'&&plans.has(e.aggregateId))",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 240,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((l)=>l.includes('Tests'))",
+   "at": [
+    {
+     "path": "scripts/mutants/run.ts",
+     "line": 1031,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((l)=>l.kind==='SELECTION')",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/run.ts",
+     "line": 276,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((m):misstring=>typeofm==='string'&&m.length>0)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-reviewer.ts",
+     "line": 638,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((s)=>s!=='')",
+   "at": [
+    {
+     "path": "scripts/phase7/run-archive.ts",
+     "line": 957,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((segment)=>segment!=='')",
+   "at": [
+    {
+     "path": "packages/rph-ports/src/ports/process-runner.ts",
+     "line": 252,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": ".filter((x)=>x.state.invokerId===HELPER_INVOKER[role]&&x.state.subjectObjectId===at.roundId)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
+     "line": 653,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "?units.filter((o)=>o.order<u.order).at(-1)",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 3436,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "constdiagnosis=ofRound.filter((r)=>r.part===STAGE_PART.DIAGNOSIS).at(-1);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/loop-rule.ts",
+     "line": 201,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "constdone=ix.eventsOfType('ExecutionStepSucceeded').filter((e)=>e.aggregateId===plan.id).at(-1);",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 4051,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "constlastBaseline=events.filter((e)=>e.aggregate==='Baseline').at(-1);",
+   "at": [
+    {
+     "path": "packages/rph-engine/src/replay.ts",
+     "line": 107,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "constlastPwu=events.filter((e)=>e.aggregate==='PWU').at(-1);",
+   "at": [
+    {
+     "path": "packages/rph-engine/src/replay.ts",
+     "line": 108,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "constlatest=mine.filter((a)=>str(a.state.assurancePolicyId)===policyId).at(-1);",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 2004,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "constverdicts=subjects.filter((id)=>(engine.loadObject(id)?.stateas{objectType?:unknown}|undefined)?.objectType==='ASSURANCE_ASSESSMENT');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/successor-feedback.ts",
+     "line": 296,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7750",
+   "code": "reworks.filter((w)=>w.aggregateId===e.aggregateId&&w.sequence<e.sequence).at(-1)?.sequence??-1;",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 2759,
+     "key": "typescript:S7750"
+    }
+   ]
+  },
+  {
+   "rule": "S7755",
+   "code": "constprev=runs[runs.length-1];",
+   "at": [
+    {
+     "path": "verif/unicode-categories.ts",
+     "line": 116,
+     "key": "typescript:S7755"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "!Array.from(part).some((character)=>character.charCodeAt(0)<32)&&",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-receipt.ts",
+     "line": 98,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "constnext=text.charCodeAt(i+1);",
+   "at": [
+    {
+     "path": "scripts/sonar/runner-core.cjs",
+     "line": 1644,
+     "key": "javascript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "constpair=String.fromCharCode(lead,trail);",
+   "at": [
+    {
+     "path": "verif/bun-pairs.ts",
+     "line": 74,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "constu=text.charCodeAt(i);",
+   "at": [
+    {
+     "path": "verif/unicode-folds.ts",
+     "line": 248,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "constunit=s.charCodeAt(end);",
+   "at": [
+    {
+     "path": "verif/unicode-categories.ts",
+     "line": 74,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "constunit=s.charCodeAt(i);",
+   "at": [
+    {
+     "path": "scripts/fence-skeleton/core.ts",
+     "line": 783,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "constunit=text.charCodeAt(i);",
+   "at": [
+    {
+     "path": "scripts/sonar/runner-core.cjs",
+     "line": 1643,
+     "key": "javascript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "isHigh(text.charCodeAt(end-1))&&",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-fence.ts",
+     "line": 380,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "isHigh(text.charCodeAt(start-1))",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-fence.ts",
+     "line": 395,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "isLow(text.charCodeAt(end))",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-fence.ts",
+     "line": 381,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "isLow(text.charCodeAt(start))&&",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-fence.ts",
+     "line": 393,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7758",
+   "code": "while(end<text.length&&isLabelUnit(text.charCodeAt(end)))end+=1;",
+   "at": [
+    {
+     "path": "scripts/sonar/exceptions.ts",
+     "line": 2976,
+     "key": "typescript:S7758"
+    }
+   ]
+  },
+  {
+   "rule": "S7765",
+   "code": "!roots.some((root)=>root===name)",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-custody.ts",
+     "line": 305,
+     "key": "typescript:S7765"
+    }
+   ]
+  },
+  {
+   "rule": "S7765",
+   "code": "!roots.some((root)=>root===name)&&",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-receipt.ts",
+     "line": 337,
+     "key": "typescript:S7765"
+    }
+   ]
+  },
+  {
+   "rule": "S7765",
+   "code": "CONTINUATION_STORES.some((name)=>path===name)||",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-receipt.ts",
+     "line": 124,
+     "key": "typescript:S7765"
+    }
+   ]
+  },
+  {
+   "rule": "S7765",
+   "code": "if(CONTINUATION_STORES.some((name)=>root===name))returnjoin(runFolder,path);",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-custody.ts",
+     "line": 244,
+     "key": "typescript:S7765"
+    }
+   ]
+  },
+  {
+   "rule": "S7770",
+   "code": "returnparts===null?undefined:parts.slice(1).map((part)=>BigInt(part));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-identity.ts",
+     "line": 44,
+     "key": "typescript:S7770"
+    }
+   ]
+  },
+  {
+   "rule": "S7776",
+   "code": "constEND_REASONS=[",
+   "at": [
+    {
+     "path": "scripts/phase7/continuation-receipt.ts",
+     "line": 46,
+     "key": "typescript:S7776"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "(c)=>`\\\\u${c.codePointAt(0)!.toString(16).padStart(4,'0')}`",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-fence.ts",
+     "line": 342,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": ".replaceAll(newRegExp(`${String.fromCodePoint(27)}\\\\[[0-9;]*m`,'g'),'')",
+   "at": [
+    {
+     "path": "scripts/mutants/run.ts",
+     "line": 1034,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "[...register.matchAll(newRegExp(`^###~~(REG-${series}-\\\\d+)\\\\b`,'gm'))].map((m)=>m[1]!).filter((id)=>!live.has(id))",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 233,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "constBACKTICK='\\\\u'+'0060';",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/record.ts",
+     "line": 449,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "constlive=newSet([...register.matchAll(newRegExp(`^###(REG-${series}-\\\\d+)\\\\b`,'gm'))].map((m)=>m[1]!));",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 231,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "constm=newRegExp(`^[ℹ#]${word}(\\\\d+)\\\\s*$`,'m').exec(stdout);",
+   "at": [
+    {
+     "path": "scripts/phase7/rerun-commands.ts",
+     "line": 343,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "elseif(c<'')out+=`\\\\u${c.codePointAt(0)!.toString(16).padStart(4,'0')}`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/review-cuts.ts",
+     "line": 279,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "if(/(?:^|[^\\\\])(?:\\\\\\\\)*\\\\[sS]/u.test(pattern))facts.push('\\\\s');",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 69,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "if(/\\\\q\\{/u.test(pattern))facts.push('\\\\q');",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 73,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "if(flags.includes('i')&&unicode&&/(?:^|[^\\\\])(?:\\\\\\\\)*\\\\[wWbB]/u.test(pattern))facts.push('\\\\wunderiu');",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 71,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "if(kind.startsWith('\\\\p{')||kind.startsWith('\\\\P{'))return['propertyescape'];",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 243,
+     "key": "typescript:S7780"
+    },
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 243,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "if(kind==='\\\\s'||kind==='trim'||kind==='trimStart'||kind==='trimEnd'||kind==='Number'||kind==='Number.parseInt')return['whitespace'];",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 242,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "out+=`\\\\u${hex4(0xd800+(v>>10))}\\\\u${hex4(0xdc00+(v&0x3ff))}`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-request.ts",
+     "line": 124,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "returnnewRegExp(`\\\\p{General_Category=${c}}+`,'gu');",
+   "at": [
+    {
+     "path": "verif/unicode-categories.ts",
+     "line": 85,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "returns.replace(newRegExp(`${SENTINEL}(\\\\d+)${SENTINEL}`,'g'),(_,i)=>spans[Number(i)]??'');",
+   "at": [
+    {
+     "path": "scripts/census/derive-invariant-limbs.ts",
+     "line": 114,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "{kind:'check',key:'c00',id:'RR-01',label:'Läbel—“quoted”\\\\back'},",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-pointer.ts",
+     "line": 97,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7780",
+   "code": "}elseout+=`\\\\u${hex4(cp)}`;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-request.ts",
+     "line": 125,
+     "key": "typescript:S7780"
+    }
+   ]
+  },
+  {
+   "rule": "S7781",
+   "code": "constpath=at===''?'.':at.split(/[\\\\/]/).join('/');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/stage-helper-run.ts",
+     "line": 168,
+     "key": "typescript:S7781"
+    }
+   ]
+  },
+  {
+   "rule": "S7781",
+   "code": "if(/\\/packages\\/rph-assurance\\/src\\/index\\.ts$/.test(resolved.replace(/\\\\/g,'/')))",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/preflight.ts",
+     "line": 75,
+     "key": "typescript:S7781"
+    }
+   ]
+  },
+  {
+   "rule": "S7781",
+   "code": "returnrelative(root,resolve(root,path)).split(/[\\\\/]/).join('/');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-historian.ts",
+     "line": 326,
+     "key": "typescript:S7781"
+    }
+   ]
+  },
+  {
+   "rule": "S7784",
+   "code": "constasJson=(v:unknown):unknown=>(v===undefined?undefined:JSON.parse(JSON.stringify(v)));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/session-rebuild.ts",
+     "line": 193,
+     "key": "typescript:S7784"
+    }
+   ]
+  },
+  {
+   "rule": "S7784",
+   "code": "parameters:JSON.parse(JSON.stringify(t.parameters))asunknown",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/replay/replay-executor.ts",
+     "line": 73,
+     "key": "typescript:S7784"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": ".map((f)=>/([\\w.-]+\\.test\\.ts:\\d+)/.exec(f)?.[1]??f)",
+   "at": [
+    {
+     "path": "verif/unread-refusal-guard.ts",
+     "line": 69,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": ".map((l)=>/^\\s*(\\d+)\\s+(.+?)\\s*$/.exec(l))",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/measurement/d84.drive.ts",
+     "line": 50,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": ".replace(/-+$/,'')",
+   "at": [
+    {
+     "path": "packages/rph-application/src/execution-invocation.ts",
+     "line": 218,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": ".replace(/-+$/,'');",
+   "at": [
+    {
+     "path": "packages/rph-application/src/execution-invocation.ts",
+     "line": 220,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "constENTRY=/^\\*\\*([A-Z]{3})-(\\d+)·(.+?)\\.\\*\\*\\s*(.*)$/;",
+   "at": [
+    {
+     "path": "scripts/census/derive-invariant-limbs.ts",
+     "line": 55,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "const[orig='',local]=p.split(/\\s+as\\s+/u);",
+   "at": [
+    {
+     "path": "verif/unicode-census.ts",
+     "line": 175,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "constfenced=/^```(?:json)?\\s*\\n([\\s\\S]*?)\\n```\\s*$/.exec(answer.trim());",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage-records.ts",
+     "line": 196,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "constframes=(newError('stackprobe').stack??'').match(/[^\\s()]+\\.test\\.ts:\\d+:\\d+/g);",
+   "at": [
+    {
+     "path": "verif/unread-refusal-guard.ts",
+     "line": 65,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "constn=(v:number):string=>String(v).replace(/\\B(?=(\\d{3})+(?!\\d))/g,',');",
+   "at": [
+    {
+     "path": "scripts/phase7/run-report-core.ts",
+     "line": 5451,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "constrow=/^\\|\\s*\\*{0,2}(M\\d+[a-z]?|MP)\\*{0,2}\\s*\\|(.*)\\|\\s*(.*?)\\s*\\|$/.exec(line);",
+   "at": [
+    {
+     "path": "scripts/tracker/ingest.ts",
+     "line": 244,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "if(WIN32_DEVICE_STEM.test(part.replace(/\\.[\\s\\S]*$/,'')))returnundefined;",
+   "at": [
+    {
+     "path": "packages/rph-ports/src/ports/workspace.ts",
+     "line": 230,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "if(part!==part.replace(/[.]+$/,''))returnundefined;",
+   "at": [
+    {
+     "path": "packages/rph-ports/src/ports/workspace.ts",
+     "line": 227,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S8786",
+   "code": "returnWIN32_BATCH_EXTENSION.test(finalPathSegment(program).replace(/[.]+$/,''));",
+   "at": [
+    {
+     "path": "packages/rph-ports/src/ports/process-runner.ts",
+     "line": 325,
+     "key": "typescript:S8786"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": ":awaitrunProcessResultFloor(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 4594,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": ":toPiToolResult(awaittool.run(run.expandArguments(call.arguments)));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/replay/replay-executor.ts",
+     "line": 161,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "?awaitplace.workspace.writeFile(file,supersededWorkNotice({title:r.title,unitId:r.oldId,successorId:r.newId,decisionId}))",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 1591,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "?awaitrunWorkProductFloor(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 4583,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "answer:awaitanswerOf(store,state),",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 338,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "answered=awaitonce();",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-reviewer.ts",
+     "line": 517,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitagent.run(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/pwa/[id]/agent/+server.ts",
+     "line": 154,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitauthor.pause(PHASE7_CANDIDATE_POLL_MS);",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 2497,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitcompareRescored(ctx,r.run,e,{outcome:scoredOf(e),as:AT_RUN_TIME},id,`run${id}:${e.caseId}#${e.repetition}`,fail);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 889,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitdeclaredPolicyCheckbox(page,name!).check();",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/phase7-pwa.ts",
+     "line": 97,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitmakeWorkspaceFolder(dirname(at),f.path);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-historian.ts",
+     "line": 440,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitnewPromise((r)=>setTimeout(r,o.unloadPollMs??500));",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/ollama-transport.ts",
+     "line": 84,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitpage.getByRole('checkbox',{name:child,exact:true}).check();",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/phase7-pwa.ts",
+     "line": 91,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitpage.getByRole('combobox',{name:`Cardinalityfor${child}`}).selectOption('M1');",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/phase7-pwa.ts",
+     "line": 92,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitpage.getByRole('combobox',{name:label,exact:true}).selectOption(level);",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/harness.ts",
+     "line": 257,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitprobePrompt(seams,PROBE_SUBJECT,probe.input(seams.criteria,seams.processResult,seams.declaredPolicies))",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/fingerprint.ts",
+     "line": 527,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitreproduceRescore(ctx,x,fail);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 918,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitrm(d,{recursive:true,force:true}).catch((e:unknown)=>{",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-historian.ts",
+     "line": 398,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitrm(exportPath,{force:true});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-reviewer.ts",
+     "line": 513,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitsame(`before${e.id}`);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-records.ts",
+     "line": 290,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitsameAsOwn(`before${p.entry.id}`);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-records.ts",
+     "line": 553,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitsleep(bounds.pollMs);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-client.ts",
+     "line": 223,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitwait(DEVIN_FREE_TIER_WAIT_MS);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-reviewer.ts",
+     "line": 523,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "awaitwriteWorkspaceFile(at,f.path,f.text);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-historian.ts",
+     "line": 442,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "changedFiles:awaitchangedFilesOf(engine,store,id)",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 262,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constagain=awaitask(run,identity,e);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-records.ts",
+     "line": 310,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constanswer=awaitreviewer.review(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 1925,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constasked=awaitask(run,identity,e);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-records.ts",
+     "line": 293,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constasked=awaitaskUnheld(run,own,p.entry.id,p.toAsk,p.material);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-records.ts",
+     "line": 554,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constbytes=awaitstore.get(storageKey);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/replay/replay-store-rows.testing.ts",
+     "line": 64,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constconversation=awaitunitConversationOf(rows,store,tenantPrefix,unitId);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 981,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constcriterion=awaitcapture(c,ANSWERS_NO_CRITERION);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/fingerprint.ts",
+     "line": 432,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constdropped=awaitdroppedRepliesOf(store,tenantPrefix,e.aggregateId);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 332,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "conste=awaitevaluateCase({",
+   "at": [
+    {
+     "path": "scripts/phase7/negative-control.ts",
+     "line": 267,
+     "key": "typescript:S9382"
+    },
+    {
+     "path": "scripts/reviewer-qual/runner.ts",
+     "line": 689,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "conste=awaitseams.evaluate({",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/fingerprint.ts",
+     "line": 475,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constfloor=awaitrunProcessResultFloor(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/evidence-join.ts",
+     "line": 310,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constinfo=awaitlstat(join(dir,name));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/filesystem-workspace.ts",
+     "line": 373,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constinfo=awaitstat(join(root,rel));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/filesystem-workspace.ts",
+     "line": 455,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constinput=awaitreadRef(store,state.materializedInputRef,'request');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/earlier-attempt-record.ts",
+     "line": 331,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constjson=awaitstageJsonOf(store,r);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 953,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constjson=awaitstageJsonOf(store,{storageKey:str(ref.storageKey),contentHash:str(ref.contentHash)});",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 105,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constjson=r.status==='recorded'?awaitstageJsonOf(store,r):undefined;",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
+     "line": 181,
+     "key": "typescript:S9382"
+    },
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/successor-feedback.ts",
+     "line": 196,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constmeta=awaitstore.stat(storageKey);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/replay/replay-store-rows.testing.ts",
+     "line": 62,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constn=(awaitplannedRequests(e.input)).length;",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/decision-model-records.ts",
+     "line": 261,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constothers=awaitwaitGone();",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-client.ts",
+     "line": 325,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constoutcome=awaitoutputWorkspace.writeFile(path,contents);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/child-process-runner.ts",
+     "line": 876,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constoutcome=awaitsend(r.key,decisionModelBody(o.model,material,r,text),served,others,(posted)=>scoreOf(r.key,posted));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-client.ts",
+     "line": 327,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constowed=awaitowedARestamp(ctx,source.run,e);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 1106,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constr=awaitrun();",
+   "at": [
+    {
+     "path": "scripts/phase7/seeded-faults.ts",
+     "line": 265,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constresult=awaitrerunOne(c,pristine,testTimeoutMs);",
+   "at": [
+    {
+     "path": "scripts/phase7/rerun-commands.ts",
+     "line": 473,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "construn=awaitrunFloorPolicies(partSubject,{reasoningReview},reviewing,[",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/floor.ts",
+     "line": 1224,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constsent=awaitcapture(c,UNUSABLE);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/fingerprint.ts",
+     "line": 427,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "consttext=awaitworkspace.readFile(entry.path);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/deliverable-view.ts",
+     "line": 61,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constwritten=awaitcopy.writeFile(f.path,f.text);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/stage-helper-run.ts",
+     "line": 225,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "constwritten=awaitoutputWorkspace.writeFile(path,contents);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/replay/replayed-runner.ts",
+     "line": 92,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "floor=awaitrunPwaFloor(",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/pwa/[id]/agent/+server.ts",
+     "line": 164,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(consteofrequested)awaitcaptureIndication(e);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/reasoning-review-validator.ts",
+     "line": 2778,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(constfofCONTENT_FIELDS)refs.push(awaitresolveOne(f,exchange[f],store));",
+   "at": [
+    {
+     "path": "packages/rph-application/src/exchange-resolution.ts",
+     "line": 182,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(constpwaof(awaitintrospect(request)).pwas)awaitregisterStipulation(request,pwa.id,'DECLARED_POLICY');",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/harness.ts",
+     "line": 149,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(constrofctx.p.runs.values())if(today(r.run.reviewerFingerprint,r.run.runId))awaitreproduceRun(ctx,r,fail);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/check-core.ts",
+     "line": 915,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(constrofinput.records)awaitwriteFile(join(folder,'records',recordName(r.file)),r.text,'utf8');",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/tools/devin-historian.ts",
+     "line": 432,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(constrofstage.filter((x)=>!(x.part===STAGE_PART.HISTORIAN&&x.roundId===ctx.roundId)))files.push(awaitstageRecordFile(store,r,titleOf));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/historian-part.ts",
+     "line": 339,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(consttypeoftypes)awaittypePwuType(page,type,policyNames);",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e/support/phase7-pwa.ts",
+     "line": 65,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "for(constuofunits)offers.set(u.unitId!,awaitstartOfferOf(unitRowById(page,u.unitId!)));",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7.live.ts",
+     "line": 242,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "if(!kinds.has(testName(t)))kinds.set(testName(t),awaitattribute(copy,t,env,stub));",
+   "at": [
+    {
+     "path": "scripts/phase7/spawn-check.ts",
+     "line": 273,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "if(!sent.ok)returnawaitstepRefusedAndFailed(sent.why);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts",
+     "line": 3290,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "if(info.isDirectory())awaitlivePaths(join(dir,name),rel,out);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/filesystem-workspace.ts",
+     "line": 375,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "offers=awaitoffersNow();",
+   "at": [
+    {
+     "path": "apps/rph-demo/e2e-live-exec/phase7-operator.ts",
+     "line": 3865,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "outcome=awaitoutputWorkspace.purge(path);",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/execution/child-process-runner.ts",
+     "line": 823,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "outcomes[index]=awaitjudge(copy,m,files,env);",
+   "at": [
+    {
+     "path": "scripts/phase7/seeded-faults.ts",
+     "line": 581,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "records.push(awaitexecutorTryRecord(engine,store,id,state,titleOf));",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/narrative-chapter.ts",
+     "line": 117,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "results.push(awaitv.evaluate(subject,ctx));",
+   "at": [
+    {
+     "path": "packages/rph-assurance/src/validators.ts",
+     "line": 734,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "scored=awaitrescoreEvaluation(source,c,evaluation,stamp.scoring,criteria);",
+   "at": [
+    {
+     "path": "scripts/reviewer-qual/rescore.ts",
+     "line": 126,
+     "key": "typescript:S9382"
+    }
+   ]
+  },
+  {
+   "rule": "S9382",
+   "code": "while((awaitloaded()).includes(o.model)){",
+   "at": [
+    {
+     "path": "apps/rph-demo/src/lib/server/assurance/decision-model-client.ts",
+     "line": 220,
+     "key": "typescript:S9382"
+    }
+   ]
+  }
+ ],
+ "kept": [],
+ "expired": [],
+ "expiredMarked": [],
+ "outcome": {
+  "listed": 525,
+  "analysed": 522,
+  "notAnalysed": 3,
+  "findings": 396,
+  "files": 133,
+  "new": 0,
+  "fallen": 0,
+  "kept": 0,
+  "expired": 0,
+  "expiredMarked": 0
+ }
+}

@@ -2,7 +2,27 @@
 	"schema": "jpwb-sonar-exceptions/1",
 	"$comment": "JAN-SONARCM D-5's exceptions register (roadmap S5). A Sonar finding left in place on purpose is an entry here, with JAN-ENGC-001 §7.4's fields, approved by a register ruling that names it; its site carries the marker \"// eslint-disable-next-line <rule> -- EXC-nnn <reason>\". docs/operations/sonarqube.md §8 is the procedure. `bun run sonar:exceptions` writes docs/operations/sonar-exceptions.md from this file; verif/sonar-exceptions.test.ts checks the register, its join with the markers in the Sonar scope, the NOSONAR census and the page.",
 	"exceptions": [],
-	"baselines": [],
+	"baselines": [
+		{
+			"id": "BASE-001",
+			"tool": "SonarJS",
+			"kind": "engine",
+			"file": "verif/floors/sonar-engine.baseline.json",
+			"record": "sweep-2026-12-14-c3811d63",
+			"why": "The first recorded S4 sweep establishes which existing findings the engine baseline holds.",
+			"risk": "A held finding remains in the source. The sweep record identifies each finding by file, line and message.",
+			"controls": "The sweep records falls in held counts and reports rises as new findings. The baseline and history checks enforce the held-count and tracked-file rules.",
+			"approval": {
+				"ruling": "REG-D-230",
+				"kind": "sponsor"
+			},
+			"owner": "an agent, named by the sponsor",
+			"term": {
+				"temporary": true,
+				"review": "2027-06-30"
+			}
+		}
+	],
 	"pinnedFolders": [
 		{
 			"folder": "verif/fixtures/phase7/reference/",
