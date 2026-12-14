@@ -788,7 +788,7 @@ and the order of the first upgrades, as a preview for the roadmap.
   passes on today's machine. The D-8 pin-style changes that move no version (prettier, zod, vitest and
   @vitest/coverage-v8 to exact at their locked versions) land in T0 with their matrix rows. T0 also re-baselines the
   gate's own pins (§6): each change is additive at DOC-004 §7.6's judgment grain (a new step or guard, every existing
-  judgment kept), and each is recorded with its reason, as `verif/assurance-surface.test.ts:253` (~~`:245`~~ until S4's code commit, and ~~`:226`~~ until package T0, `8cc18d7e`, added lines above it) did for `gen:check`.
+  judgment kept), and each is recorded with its reason, as `verif/assurance-surface.test.ts:259` (~~`:253`~~ until S4's part H code commit, ~~`:245`~~ until S4's code commit, and ~~`:226`~~ until package T0, `8cc18d7e`, added lines above it) did for `gen:check`.
 - **T1, split in three,** so that each package moves one coupling group (D-11) and dependency-cruiser moves before
   TypeScript (D-4). Each passes the full gate before the next starts, and each lands with its register DECISION
   entry.

@@ -319,7 +319,7 @@ JPWB:
 - `guards:export` (`package.json:41-42`) "refuses a STALE CENSUS" (`scripts/export-guard.ts:36-38`), and its
   `--baseline=<path>` flag lets a test hand it a doctored copy (`:77-80`; used at `verif/export-guard.test.ts:242-249`).
 - A test pins the whole of `gate:fast`, every step in order, `bun run lint` among them
-  (`verif/assurance-surface.test.ts:236-286`, `expect(steps).toEqual([...])`; ~~`:228-278`~~ until S4's code commit added lines above it, and ~~`:218-259`~~ until package T0, `8cc18d7e`, added lines above it and `toolchain:check` to it); `verif/gen-freshness.test.ts:137-138`
+  (`verif/assurance-surface.test.ts:242-292`, `expect(steps).toEqual([...])`; ~~`:236-286`~~ until S4's part H code commit added lines above it, ~~`:228-278`~~ until S4's code commit added lines above it, and ~~`:218-259`~~ until package T0, `8cc18d7e`, added lines above it and `toolchain:check` to it); `verif/gen-freshness.test.ts:137-138`
   pins its own step's wiring.
 - The ledger names its anchors by text, not line (`verif/guard-enforcement-ledger.ts:56`), and a ruling it cites must
   exist: "`verif/mutant-ledger.test.ts` resolves it against the register" (`scripts/mutants/ledger.ts:155-157`).
@@ -571,7 +571,7 @@ the rule and the register entry.
 - The approving authority is a register ruling: by the sponsor, or under a delegation the register records (DOC-004
   §7.6, `:256`, names "delegation records"; the procedure's own precedent `cd0bad4d` settled two findings "under
   delegated authority", `docs/operations/sonarqube.md:101-102`). A test checks that the ruling exists, the way
-  `verif/mutant-ledger.test.ts` resolves `abolishedBy` (F-11). It is never the change's own author (DOC-004 §7.6;
+  `verif/mutant-ledger.test.ts` resolves `abolishedBy` (F-11) *(Amended 2026-12-11, in S4's roadmap order (4), part H: and that it holds the entry's approval line, D.6; Design F 8.4)*. It is never the change's own author (DOC-004 §7.6;
   JAN-ENGC-001 `:597`). The 2 sites that already cite a ruling date (F-5) are matched to their rulings.
 - An entry locates its finding by its marker text, not by a line number (the ledger's own reason, F-11).
 - Moving the 23 site comments into markers follows `docs/operations/sonarqube.md:85-90`: list the file's ledger
@@ -821,7 +821,7 @@ to the committed tree: editing in place "edits the very thing it measures, and a
 | V-14 | The engine reads every part (D-7) | A sweep of the parts reports each as analysed; the control, a copy with one known finding seeded into a part, must report it. | Cycle 6's "returned no findings in 11 seconds" was silence, not proof (F-9). |
 | V-15 | Counts compared under one engine only; each result carries its configuration (D-4, J2, J3) | The compare tool given two records with different engine versions refuses; a record that lacks the engine version, the rule-set hash or the scope hash is refused too. | Doctored records; J3 forbids the comparison and J2 requires the fields. |
 | V-16 | Lint's population (D-2, J4) | A copy of the config that ignores `scripts/` makes the census check fail. | ESLint alone fails only on an empty population (F-7), never on a partial one. |
-| V-17 | The lint step stays wired (D-2) | A doctored `package.json` whose `lint` script lacks the suppressions location fails a new wiring test. Removing `bun run lint` from `gate:fast` is already red today (`verif/assurance-surface.test.ts:236-286`; ~~`:228-278`~~ until S4's code commit; ~~`:218-259`~~ until package T0, `8cc18d7e`). | The new test reads the root scripts the way `verif/gen-freshness.test.ts:137-138` does. |
+| V-17 | The lint step stays wired (D-2) | A doctored `package.json` whose `lint` script lacks the suppressions location fails a new wiring test. Removing `bun run lint` from `gate:fast` is already red today (`verif/assurance-surface.test.ts:242-292`; ~~`:236-286`~~ until S4's part H code commit; ~~`:228-278`~~ until S4's code commit; ~~`:218-259`~~ until package T0, `8cc18d7e`). | The new test reads the root scripts the way `verif/gen-freshness.test.ts:137-138` does. |
 | V-18 | Each of the 152 has one disposition (D-10, J1) | A census over the committed cycle-6 record: each of the 152 is named by exactly one Tier E package or one register entry. Two fixtures, each failing alone: a finding in neither, and a finding in both. | Red today: the per-finding list is not in the repository (F-14). |
 | V-19 | The `scripts/reviewer-qual/run.ts:276` guard keeps rejecting a malformed results file (D-10) | A results file with a JSON `null` line before the last SELECTION is rejected after the `findLast` rewrite. | A plain `findLast` rewrite accepts it and returns that SELECTION, where the `filter().at(-1)` form throws a TypeError (ES-level review, K15). The test belongs to whichever package lands the findLast group. |
 | V-20 | A run never reuses an old result (D-1, J4) | Run the runner twice on one output folder, editing a seeded file between the runs: the second run reports the edited file's new result, or reports it as not analysed, never its first result. | Today's runner resumes from `<outDir>/ledger.json` and skips files already done (`:56-60`), so it returns the first run's result (F-2). |
@@ -1069,7 +1069,7 @@ the test so that the line can take a marker and approving a marked exception und
 byte-pinned files are given no end date. Two register rules live in the history reader. Under R-EXP, an expired
 pinned entry stays in the register as its record gives it, or goes; its id never pins another site and takes no new
 exception at all, so a marked entry under such an id is red too (renumber the entry and its markers with `--next-id`,
-under a ruling that names the new id *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09: the red prints the new id, and in one sweep each red that prints a new id takes the next in order, `--next-id`'s answer first, then the id after it, in the order the reds name the expired entries, so that each printed id serves its entry; Design F 8.3 §5.3)*). Under R-RUN, for each identity that some running pinned entry names (one whose
+under a ruling that ~~names~~ approves the new id *(Amended 2026-12-11, in S4's roadmap order (4), part H: a ruling approves an id by the approval line that states its entry, the latest line for the id deciding; Design F 8.4, C2)* *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09: the red prints the new id, and in one sweep each red that prints a new id takes the next in order, `--next-id`'s answer first, then the id after it, in the order the reds name the expired entries, so that each printed id serves its entry; Design F 8.3 §5.3)*). Under R-RUN, for each identity that some running pinned entry names (one whose
 id no proper version lists in `expired`), what the running entries name of it is no more than BASE-001 found of it,
 less the records' expired count of it, never below 0; that count takes each expired entry and identity once, at its
 largest `named` (coarser than the held count's whole pin, on purpose), and while APPROVED is red, R-RUN waits for the
@@ -1080,8 +1080,8 @@ Sonar scope and under a declared pinned folder, and holds at least one line whos
 or a line moved to another file, is red at once ("fix its path or code"); an entry past its expiry is not joined at
 all, so a passing day can take an entry out of the join and never turns anything red. S5's form also requires every
 pinned entry's path, and every marked location's, to pass the PATH test whatever the day, so that a path retyped after
-its term is refused before the scan, naming the entry. A ruling that approves an exception with an end date names that date as well as
-the id, so an end date moved later under the old ruling is red.
+its term is refused before the scan, naming the entry. ~~A ruling that approves an exception with an end date names that date as well as
+the id, so an end date moved later under the old ruling is red.~~ A ruling approves an entry, an exception or a baseline, by an approval line that states it whole: `- Approves: ` and the entry's statement, alone on a line, which names its id, what it excepts (its rule with its files and their counts, its pinned line, or a baseline's tool, kind and file) and its whole term; the latest line for its id in any ruling decides, so a change to what it excepts or to its term, an end date moved later among them, is red until a ruling states the new statement; and an entry whose id has left the register is red when it is held again, however it came back, until a ruling filed after the id left approves its line (a reused number, Design F 8.4 §5.3) *(Amended 2026-12-11, in S4's roadmap order (4), part H, by the lead's answers of 2026-12-11 (R4-1 and R4-2) and the sponsor's ruling of that day on what an approval line names: Design F 8.4, C1 to C5)*.
 
 **D.7 Machine paths.** The runner writes the server's texts as the server gave them, with the checkout's root written
 `<root>` on messages, into its own run folder (`.sonar-remediation/`, which git ignores and nothing stages). The sweep
