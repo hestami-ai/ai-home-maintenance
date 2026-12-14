@@ -41,22 +41,22 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 520,
+		"files": 525,
 		"byRoot": {
-			"apps": 220,
+			"apps": 223,
 			"packages": 141,
-			"scripts": 123,
+			"scripts": 125,
 			"verif": 36
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 499
+			".ts": 504
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
-			"excluded by **/*.test.ts": 599,
+			"excluded by **/*.test.ts": 600,
 			"excluded by **/__tests__/**": 5
 		}
 	},
@@ -91,6 +91,7 @@
 		"apps/rph-demo/e2e/assurance-floor-review-failure-hint.e2e.ts",
 		"apps/rph-demo/e2e/assurance-floor-waiver.e2e.ts",
 		"apps/rph-demo/e2e/assurance-floor.e2e.ts",
+		"apps/rph-demo/e2e/assurance-stage-refusal-reload.e2e.ts",
 		"apps/rph-demo/e2e/baselines.e2e.ts",
 		"apps/rph-demo/e2e/browser-identity.e2e.ts",
 		"apps/rph-demo/e2e/cardinality-rail.e2e.ts",
@@ -167,6 +168,7 @@
 		"apps/rph-demo/src/lib/server/assurance/agy-cli.ts",
 		"apps/rph-demo/src/lib/server/assurance/assurance-stage-records.ts",
 		"apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.ts",
+		"apps/rph-demo/src/lib/server/assurance/assurance-stage-rows.ts",
 		"apps/rph-demo/src/lib/server/assurance/assurance-stage.ts",
 		"apps/rph-demo/src/lib/server/assurance/clearing-reviewer.testing.ts",
 		"apps/rph-demo/src/lib/server/assurance/decision-model-client.ts",
@@ -222,6 +224,7 @@
 		"apps/rph-demo/src/lib/server/execution/loop-detection.ts",
 		"apps/rph-demo/src/lib/server/execution/loop-rule.ts",
 		"apps/rph-demo/src/lib/server/execution/model.ts",
+		"apps/rph-demo/src/lib/server/execution/person-step.ts",
 		"apps/rph-demo/src/lib/server/execution/process-result-floor.ts",
 		"apps/rph-demo/src/lib/server/execution/producer-session.ts",
 		"apps/rph-demo/src/lib/server/execution/recovery-authority.ts",
@@ -465,6 +468,8 @@
 		"scripts/phase7/archive-scan.ts",
 		"scripts/phase7/candidate-checks.ts",
 		"scripts/phase7/cli.ts",
+		"scripts/phase7/continuation-custody.ts",
+		"scripts/phase7/continuation-receipt.ts",
 		"scripts/phase7/entry.ts",
 		"scripts/phase7/faithful-wordfreq.js",
 		"scripts/phase7/finalize-run.ts",

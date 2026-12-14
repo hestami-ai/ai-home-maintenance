@@ -9,6 +9,7 @@
 //     open (`sql-driver.ts`, `sqlite-storage-adapter.ts`), and would write into the archive it was asked to read;
 //   · `lane/run.json`, `lane/boot.json`, `lane/posts.jsonl` and `lane/actions/*.json`, and each archive's workspace tree
 //     (`workspaceTreeSha256`), capture folders, and what its `checks.json` records of the run's process-output.
+//   · for a continuation, its verified immutable 00-inherited boundary and the predecessor's separate lane provenance.
 // It writes `report.json`, `report.md`, `command-manifest.json` and `command-manifest.excluded.json`, each once.
 // `run-report-core.ts` decides everything; this reads and writes.
 //
@@ -33,11 +34,18 @@ import {
 	readdirSync,
 	readFileSync,
 	readSync,
+	realpathSync,
 	statSync,
 	writeFileSync
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { accountNames, noAccountName, scanText, type ScanHit } from './archive-scan.js';
+import {
+	INHERITED_ARCHIVE,
+	locationWithin,
+	readContinuationReceipt,
+	verifyInheritedBoundary
+} from './continuation-receipt.js';
 import { workspaceTreeSha256 } from './node-tests.js';
 import {
 	ANSWER_UNLISTED_SENTENCE,
@@ -49,6 +57,7 @@ import {
 	type ArchiveFacts,
 	type LaneRows,
 	type PostLine,
+	type PredecessorReport,
 	type StoredContent,
 	type StoredEvent,
 	type StoredObject,
@@ -111,7 +120,7 @@ interface ContentRow {
  * package B's check (finding 2) — and a declared review's prompt is read here for what it showed of its work
  * (`declaredWorkShown`): the host's lines declaring a cut of it and the units its work holds, never the work itself.
  */
-export function readStores(archive: string): StoreRows {
+export function readStores(archive: string, includeContent = true): StoreRows {
 	const record = new Database(join(archive, RECORD_STORE), { readonly: true });
 	let objects: StoredObject[];
 	let events: StoredEvent[];
@@ -130,16 +139,21 @@ export function readStores(archive: string): StoreRows {
 			state: JSON.parse(r.state) as Record<string, unknown>,
 			firstSequence: r.firstSequence ?? Number.MAX_SAFE_INTEGER
 		}));
-		// ⚠ The column holds the WHOLE envelope; the domain payload is its `payload` (`sqlite-storage-adapter.ts`).
+		// The payload column holds the whole envelope. Preserve the integer columns' exact decimal forms for hashing.
 		events = (
-			record.prepare('SELECT global_sequence AS sequence, payload FROM domain_events ORDER BY global_sequence').all() as {
-				sequence: number;
+			record.prepare(
+				'SELECT *, CAST(global_sequence AS TEXT) AS exact_sequence, ' +
+					'CAST(aggregate_revision AS TEXT) AS exact_revision FROM domain_events ORDER BY global_sequence'
+			).all() as {
+				global_sequence: number;
 				payload: string;
 			}[]
 		).map((r) => {
 			const e = JSON.parse(r.payload) as Record<string, unknown>;
 			return {
-				sequence: r.sequence,
+				sequence: r.global_sequence,
+				// Preserve canonical row identity for the inherited-prefix check without exposing the envelope.
+				archiveRowSha256: createHash('sha256').update(JSON.stringify(r)).digest('hex'),
 				eventType: String((e.eventType ?? '') as string),
 				aggregateType: String((e.aggregateType ?? '') as string),
 				aggregateId: String((e.aggregateId ?? '') as string),
@@ -154,7 +168,7 @@ export function readStores(archive: string): StoreRows {
 	}
 	const contentFile = join(archive, CONTENT_STORE);
 	let content: StoredContent[] | null = null;
-	if (existsSync(contentFile)) {
+	if (includeContent && existsSync(contentFile)) {
 		const store = new Database(contentFile, { readonly: true });
 		try {
 			content = (
@@ -207,6 +221,13 @@ function captureFolders(captures: string, output: string): string[] | null {
 	return isDirectory(output) ? [] : null;
 }
 
+/** The directory names held by a lane's archive root. */
+function archiveNames(archiveDir: string): string[] {
+	return (isDirectory(archiveDir) ? readdirSync(archiveDir) : [])
+		.filter((name) => isDirectory(join(archiveDir, name)))
+		.sort((a, b) => Number(a > b) - Number(a < b));
+}
+
 /** The lane's own files, and what each archive holds. */
 export function readLane(run: string, archiveRead: string): LaneRows {
 	const problems: string[] = [];
@@ -243,8 +264,7 @@ export function readLane(run: string, archiveRead: string): LaneRows {
 				})
 		: [];
 	const archiveDir = join(lane, 'archive');
-	const archives: ArchiveFacts[] = (isDirectory(archiveDir) ? readdirSync(archiveDir).sort((a, b) => Number(a > b) - Number(a < b)) : [])
-		.filter((name) => isDirectory(join(archiveDir, name)))
+	const archives: ArchiveFacts[] = archiveNames(archiveDir)
 		.map((name) => {
 			const workspace = join(archiveDir, name, 'workspace');
 			const output = join(archiveDir, name, 'process-output');
@@ -278,14 +298,86 @@ export function readLane(run: string, archiveRead: string): LaneRows {
 	};
 }
 
-/** The archive the stores are read from: the final one, else the last one that holds a record store. */
+/** The archive the current stores are read from: the final one, else the last current archive with a record store. */
 export function archiveToRead(run: string): string | undefined {
 	const archiveDir = join(run, 'lane', 'archive');
 	if (!isDirectory(archiveDir)) return undefined;
 	const withStore = readdirSync(archiveDir)
-		.filter((name) => existsSync(join(archiveDir, name, RECORD_STORE)))
+		.filter((name) => name !== INHERITED_ARCHIVE && existsSync(join(archiveDir, name, RECORD_STORE)))
 		.sort((a, b) => Number(a > b) - Number(a < b));
 	return withStore.includes(FINAL_ARCHIVE) ? FINAL_ARCHIVE : withStore.at(-1);
+}
+
+/**
+ * Admit the sealed baseline before reading either report store. Read the predecessor's own boot and end without passing
+ * those lane files to the current lane's pause, unit and audit readers.
+ */
+function readContinuation(run: string, currentBoot: unknown): {
+	readonly predecessor: PredecessorReport;
+	readonly inherited: StoreRows;
+	readonly pwaId: string;
+	readonly undertakingId: string;
+} | undefined {
+	const receipt = readContinuationReceipt(run);
+	if (receipt === undefined) {
+		const boot = currentBoot as { readonly continuation?: unknown } | undefined;
+		if (boot?.continuation !== undefined || existsSync(join(run, 'lane', 'archive', INHERITED_ARCHIVE))) {
+			throw new Error('continuation receipt lane/continues.json is absent for the inherited boundary');
+		}
+		return undefined;
+	}
+	const boundary = verifyInheritedBoundary(run, receipt);
+	const predecessor = receipt.predecessor;
+	if (!isDirectory(predecessor.runFolder)) throw new Error('the continuation predecessor lane is absent');
+	const source = realpathSync(predecessor.runFolder);
+	const destination = realpathSync(run);
+	if (locationWithin(source, destination) || locationWithin(destination, source)) {
+		throw new Error('the continuation does not name a distinct predecessor lane');
+	}
+	const predecessorLane = join(predecessor.runFolder, 'lane');
+	const archives = join(predecessorLane, 'archive');
+	const final = join(archives, FINAL_ARCHIVE);
+	const archivesPresent = archiveNames(archives);
+	const predecessorFinalFiles = [RECORD_STORE, CONTENT_STORE, 'checks.json'];
+	if (!predecessorFinalFiles.every((name) => existsSync(join(final, name)) && statSync(join(final, name)).isFile())) {
+		throw new Error('the predecessor lane has no complete lane/archive/06-final');
+	}
+	const problems: string[] = [];
+	const runRecord = readJson(join(predecessorLane, 'run.json'), 'predecessor lane/run.json', problems) as
+		| { readonly end?: { readonly reason?: unknown; readonly at?: unknown } }
+		| undefined;
+	if (runRecord?.end?.reason !== predecessor.end.reason || runRecord?.end?.at !== predecessor.end.at) {
+		throw new Error('the predecessor lane/run.json end does not match the continuation receipt');
+	}
+	const bootRecord = readJson(join(predecessorLane, 'boot.json'), 'predecessor lane/boot.json', problems) as
+		| { readonly startedAt?: unknown }
+		| undefined;
+	if (problems.length > 0) throw new Error(problems.join('. '));
+	for (const store of [RECORD_STORE, CONTENT_STORE]) {
+		const problem = archivedStoreProblem(join(boundary, store));
+		if (problem !== undefined) throw new Error('inherited boundary ' + INHERITED_ARCHIVE + '/' + store + ' ' + problem);
+	}
+	const inherited = readStores(boundary, false);
+	const pwa = inherited.objects.find((object) => object.id === receipt.pwaId && object.objectType === 'PROFESSIONAL_WORK_ARCHITECTURE');
+	const undertaking = inherited.objects.find((object) => object.id === receipt.undertakingId && object.objectType === 'UNDERTAKING');
+	if (pwa === undefined || undertaking?.state.pwaId !== pwa.id) {
+		throw new Error('the inherited boundary does not hold the receipt’s PWA and Undertaking');
+	}
+	const startedAt = bootRecord?.startedAt;
+	return {
+		predecessor: {
+			predecessorId: basename(predecessor.runFolder),
+			startedAt: typeof startedAt === 'string' && Number.isFinite(Date.parse(startedAt)) ? startedAt : null,
+			endReason: predecessor.end.reason,
+			endedAt: predecessor.end.at,
+			archiveRead: FINAL_ARCHIVE,
+			archivesPresent,
+			inheritedBoundary: INHERITED_ARCHIVE
+		},
+		inherited,
+		pwaId: receipt.pwaId,
+		undertakingId: receipt.undertakingId
+	};
 }
 
 /**
@@ -334,7 +426,9 @@ export function main(
 	}
 	let built: ReturnType<typeof buildRunReport>;
 	try {
-		built = buildRunReport(readStores(archivePath), readLane(run, archive), { accountNames: names });
+		const lane = readLane(run, archive);
+		const continuation = readContinuation(run, lane.boot);
+		built = buildRunReport(readStores(archivePath), lane, { accountNames: names, continuation });
 	} catch (e) {
 		say(`refused, and nothing was written: ${(e as Error).message}`);
 		return 2;

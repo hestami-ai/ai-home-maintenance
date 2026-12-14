@@ -20,6 +20,10 @@
 // (3); the lead's §101 rulings Q4 and Q7) And the Unsticking Agent's, D84's fourth role: its context in a press (`stepBackContextOf`), its input
 // (`stepBackInputOf`, the reads its part made, moved whole in their order) and its part (`stepBackPart`), which the press, the re-ask and the driver
 // each call, the press's behaviour byte for byte; the driver stops after it.
+// ⭑ ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-677`) — EACH PRESS COUNTS ITS OWN ASK OF THE HISTORIAN: the stage
+// and the re-ask each read the round's asks by the rule's one reader (`historianAsksOf`) before their parts and after them, under the round's hold; where
+// they did not grow by exactly one, the outcome carries why (`askNotCounted`), and the page answers the press as refused. ⛔ Never in `refusedBecause`,
+// which says nothing ran.
 import type { ActorReference, RecordModelExchangePayload } from '@janumipwb/rph-contracts';
 import { listByType, listExecutionPlans, listPwus, type EngineHandle } from '@janumipwb/rph-engine';
 import { replacementCandidates } from '@janumipwb/rph-projections';
@@ -44,6 +48,8 @@ import { rejectingVerdictFindings } from '../execution/rejected-rerun.js';
 import { reachUnitsOf } from '../execution/send-back.js';
 import type { UndertakingSandbox } from '../execution/workspace-host.js';
 import {
+	// ⭐ L17c-2b (design D106 (1)) — the round's asks of the Historian by the rule's one reader, which each press reads before its parts and after them.
+	historianAsksOf,
 	recordStagePart,
 	STAGE_PART,
 	stageJsonOf,
@@ -53,6 +59,8 @@ import {
 	type StageRecord,
 	type StageStep
 } from './assurance-stage-records.js';
+// ⭐ L17c-2b (design D106 (1)) — and the check's one definition: whether a press added exactly one ask, and why not.
+import { historianAskCountRefusal } from './assurance-stage-rows.js';
 import { readDiagnosis, hypothesizerPrompt, type HypothesizerCandidate } from './hypothesizer.js';
 import {
 	chapterRecordsOf,
@@ -150,6 +158,11 @@ export interface StagePartOutcome {
 export interface AssuranceStageOutcome {
 	readonly roundId: string;
 	readonly parts: readonly StagePartOutcome[];
+	/**
+	 * ⭐⭐ L17c-2b (design D106 (1)) — why the press's ask of the Historian was not counted once (`askCountedOf`); absent where it was. ⛔ Never in
+	 * `refusedBecause`: the press's parts ran.
+	 */
+	readonly askNotCounted?: string;
 }
 
 /** The index of the first event of `aggregateId` in the log, or -1. */
@@ -299,6 +312,20 @@ export function stageIsRunning(roundId: string): boolean {
 export const WAY_BACK_STAGE_READERS: StageReaders = { isRunning: stageIsRunning, openRecurrences: openRecurrencesOf };
 
 /**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231` (1)) — A PRESS'S OUTCOME, ITS ASK OF THE HISTORIAN COUNTED: as its parts left it
+ * where the round's asks grew by exactly one; otherwise carrying why (`askNotCounted`) — the check's words (`historianAskCountRefusal`), then the status
+ * the Historian part asked its record to have and its why, so a refused `recorded` record reads "to be recorded as recorded: its record was refused: …".
+ * The parts are unchanged. ⭑ Each press's parts hold its Historian part, which has a why wherever its ask was not counted once: a part with no why is a
+ * `recorded` record kept, which names its assessment, and the round's rule counts it once.
+ */
+function askCountedOf(done: AssuranceStageOutcome, before: number, after: number): AssuranceStageOutcome {
+	const refusal = historianAskCountRefusal(before, after);
+	if (refusal === null) return done;
+	const asked = done.parts.find((p) => p.part === STAGE_PART.HISTORIAN);
+	return { ...done, askNotCounted: `${refusal}; the Historian part, to be recorded as ${asked?.status}: ${asked?.why}` };
+}
+
+/**
  * ⭐⭐ ONE PRESS OF THE ASSURANCE STAGE (see the header). ⛔ Refused, before anything runs or is recorded, where the offer refuses. ⭐ The independent
  * review's defect 5 — AND WHILE A PRESS OF THE SAME ROUND RUNS: the offer reads only a recorded chapter, and a press awaits its writer before it
  * records one, so two presses at once would both pass it, run two stages, and the second would remove the first's live copy as a leftover. The round
@@ -314,7 +341,11 @@ export async function runAssuranceStage(
 	if (STAGES_RUNNING.has(offer.roundId)) return { refusedBecause: stageRunningRefusal(offer.roundId) };
 	STAGES_RUNNING.add(offer.roundId);
 	try {
-		return await stageOfRound(pwuId, offer, deps);
+		// ⭐⭐ L17c-2b (design D106 (1)) — ~~`return await stageOfRound(pwuId, offer, deps);`~~: the round's asks of the Historian read before the press's parts
+		// and after them, under the round's hold, and the outcome carrying why where they did not grow by exactly one (`askCountedOf`).
+		const before = historianAsksOf(deps.engine, offer.roundId).length;
+		const done = await stageOfRound(pwuId, offer, deps);
+		return askCountedOf(done, before, historianAsksOf(deps.engine, offer.roundId).length);
 	} finally {
 		STAGES_RUNNING.delete(offer.roundId);
 	}
@@ -842,7 +873,11 @@ export async function rerunHistorian(
 	if (STAGES_RUNNING.has(round)) return { refusedBecause: stageRunningRefusal(round) };
 	STAGES_RUNNING.add(round);
 	try {
-		return await historianAgainOfRound(pwuId, round, deps);
+		// ⭐⭐ L17c-2b (design D106 (1)) — ~~`return await historianAgainOfRound(pwuId, round, deps);`~~: its ask counted as the stage's is, the round's asks
+		// read before its parts and after them, under the round's hold (`askCountedOf`).
+		const before = historianAsksOf(deps.engine, round).length;
+		const done = await historianAgainOfRound(pwuId, round, deps);
+		return askCountedOf(done, before, historianAsksOf(deps.engine, round).length);
 	} finally {
 		STAGES_RUNNING.delete(round);
 	}

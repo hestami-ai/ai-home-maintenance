@@ -105,6 +105,24 @@ describe('⭐⭐ L2 — D20: a paid half-B run’s server is booted with the all
 		expect(phase7AuthoringReviewAllowanceEnv({ ...paidHalfB('1117'), [LIVE_RUN_DIR_VARIABLE]: undefined })).toEqual({});
 	});
 
+	// ⭐⭐ L17c-4a — D80 reopens the recorded PWA for both ways of starting the continuation.
+	it.each([
+		['initial preparation', { JPWB_PHASE7_CONTINUE_FROM: 'predecessor-folder' }],
+		['reuse after preparation', { JPWB_PHASE7_CONTINUED: '1' }]
+	])('⛔ PREDICTED RED — paid half-B %s needs no author model and receives no authoring allowance', (_, mode) => {
+		const env = { ...COMPLETE, ...paidHalfB('11'), ...mode };
+		expect.soft(laneKeysRefusal(env)).toBeUndefined();
+		expect.soft(phase7AuthoringReviewAllowanceEnv(env)).toEqual({});
+	});
+
+	it('⭑ CONTROL — fresh paid half B still needs a named author and receives its allowance', () => {
+		const env = { ...COMPLETE, ...paidHalfB('11') };
+		expect(laneKeysRefusal(env)).toContain('it is missing JPWB_AGENT_MODEL');
+		const withAuthor = { ...env, JPWB_AGENT_MODEL: 'fixture/author' };
+		expect(laneKeysRefusal(withAuthor)).toBeUndefined();
+		expect(phase7AuthoringReviewAllowanceEnv(withAuthor)).toEqual({ [AUTHORING_REVIEW_ALLOWANCE_VARIABLE]: '4585' });
+	});
+
 	it('⛔ RED — the config lays it over the server’s environment from its own, after the keys it passes through, and PI_OFFLINE stays last', () => {
 		const sf = config();
 		const env: ts.ObjectLiteralExpression[] = [];

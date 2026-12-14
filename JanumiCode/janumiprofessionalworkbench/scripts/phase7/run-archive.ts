@@ -66,6 +66,13 @@ import { isDecisionModelExchange } from '../../apps/rph-demo/src/lib/server/assu
 // roles by, as the replay recorder knows them (`record-replay-core.ts`). ⚠ A leaf: it imports nothing.
 import { isAssuranceStageExchange } from '../../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
 import { K5_JOIN_CAUSE, K5_OWN_FOLDER_CAUSE, K5_STOP_CAUSE, k5CapCause } from './k5-causes.js';
+import {
+	inspectMaterial,
+	PROCESS_OUTPUT_SUFFIX,
+	workspaceBasenameOf,
+	WORKSPACE_TOMBSTONE_SUFFIX,
+	type FileDigest
+} from './continuation-receipt.js';
 import { workspaceTreeSha256 } from './node-tests.js';
 import {
 	PHASE7_DESIGN,
@@ -117,13 +124,12 @@ export const CONTENT_STORE = `${RECORD_STORE}${CONTENT_STORE_SUFFIX}`;
  * ⚠ RESTATED, because that function makes both folders as it names them; `verif/phase7-run-archive.test.ts` asks it.
  */
 export function workspaceDirectoryOf(storePath: string, undertakingId: string): string {
-	const fingerprint = createHash('sha256').update(undertakingId, 'utf8').digest('hex').slice(0, 16);
-	return resolve(join(`${storePath}.workspaces`, `${undertakingId}-${fingerprint}`));
+	return resolve(join(`${storePath}.workspaces`, workspaceBasenameOf(undertakingId)));
 }
 
 /** The workspace's sibling that holds each command's captured output — one per Undertaking, shared by every unit. */
 export const processOutputDirectoryOf = (workspace: string): string =>
-	`${workspace}.process-output`;
+	`${workspace}${PROCESS_OUTPUT_SUFFIX}`;
 
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package L17b1 — design D85 (`REG-D-167` (4)) — the run's Pi sessions, as the server keeps them (`workspace-host.ts`,
@@ -131,9 +137,6 @@ export const processOutputDirectoryOf = (workspace: string): string =>
  * `workspaceDirectoryOf` is.
  */
 export const sessionsFolderOf = (storePath: string): string => resolve(`${storePath}.sessions`);
-
-/** What the server writes beside each folder when it purges something in it (`filesystem-workspace.ts`). */
-const TOMBSTONE_SUFFIX = '.jpwb-workspace-tombstones.json';
 
 /** Strings in code-unit order, as `workspaceTreeSha256` orders paths: the same on every host and locale. */
 const byCodeUnit = (a: string, b: string): number => Number(a > b) - Number(a < b);
@@ -1178,6 +1181,8 @@ export interface UnitChecks {
 	readonly k9StageExchanges?: K9StageExchanges;
 	readonly hashes: HashCheck;
 	readonly reviewerCalls: ReviewerCalls;
+	/** D80 N5 — bytes of every regular material file copied into the archive. */
+	readonly archivedFiles: readonly FileDigest[];
 	/** What this archive holds: each store's backup, each folder's copy, and any purge record beside them. */
 	readonly archived: {
 		readonly stores: readonly ArchivedStore[];
@@ -1231,7 +1236,7 @@ export async function archiveUnit(r: ArchiveRequest): Promise<ArchiveOutcome> {
 		workspace: copyIfPresent(workspace, join(r.archiveDir, 'workspace')),
 		processOutput: copyIfPresent(output, join(r.archiveDir, 'process-output')),
 		tombstones: [workspace, output]
-			.map((folder) => folder + TOMBSTONE_SUFFIX)
+			.map((folder) => folder + WORKSPACE_TOMBSTONE_SUFFIX)
 			.filter((kept) => existsSync(kept))
 			.map((kept) => {
 				copyFileSync(kept, join(r.archiveDir, basename(kept)), constants.COPYFILE_EXCL);
@@ -1272,6 +1277,13 @@ export async function archiveUnit(r: ArchiveRequest): Promise<ArchiveOutcome> {
 		...(stage.count === 0 ? {} : { k9StageExchanges: stage }),
 		hashes: hashesOf(archived.workspace.present ? join(r.archiveDir, 'workspace') : null),
 		reviewerCalls: reviewerCalls(r.introspect.snapshot, r.unitId),
+		archivedFiles: inspectMaterial(r.archiveDir, [
+			...archived.stores.filter(({ present }) => present).map(({ name }) => name),
+			...(archived.workspace.present ? ['workspace'] : []),
+			...(archived.processOutput.present ? ['process-output'] : []),
+			...(archived.sessions.present ? ['sessions'] : []),
+			...archived.tombstones
+		], false).files,
 		archived
 	};
 	writeFileSync(join(r.archiveDir, 'checks.json'), `${JSON.stringify(checks, null, '\t')}\n`, {
@@ -1310,6 +1322,7 @@ export interface AuthoringArchiveRequest {
  */
 export interface AuthoringChecks {
 	readonly reviewerCalls: ReviewerCalls;
+	readonly archivedFiles: readonly FileDigest[];
 	readonly archived: {
 		readonly stores: readonly ArchivedStore[];
 		readonly workspace: Absent;
@@ -1334,6 +1347,7 @@ export async function archiveAuthoring(r: AuthoringArchiveRequest): Promise<Auth
 	];
 	const checks: AuthoringChecks = {
 		reviewerCalls: reviewerCalls(r.introspect.snapshot, null),
+		archivedFiles: inspectMaterial(archiveDir, stores.filter(({ present }) => present).map(({ name }) => name), false).files,
 		archived: { stores, workspace: { present: false }, processOutput: { present: false }, tombstones: [] }
 	};
 	writeFileSync(join(archiveDir, 'checks.json'), `${JSON.stringify(checks, null, '\t')}\n`, { flag: 'wx' });

@@ -200,7 +200,10 @@ import {
 } from '$lib/server/execution/send-back';
 // ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — D73's rule with D87 and D72 (the lead's rulings 3, 4, 7 and 14) — the way back the round's records offer,
 // read once for the page's offers, its acts and the lane (`wayBackOffer`).
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 2 (`REG-F-677`; the lead's §8.3 ruling 3) — and the sentences naming each Historian's assessment of the
+// round that no stage record names (`historianRecordMissingSentences`).
 import {
+	historianRecordMissingSentences,
 	offersRerunInPlace,
 	rerunRefusedByRule,
 	sendBackCandidatesOf,
@@ -798,6 +801,10 @@ export const load: PageServerLoad = ({ params }) => {
 	const ruledSendBackByPwu: typeof sendBackByPwu = {};
 	const historianAgainByPwu: Record<string, { readonly roundId: string }> = {};
 	const sponsorDecidesByPwu: Record<string, { readonly because: SponsorDecidesBecause; readonly said: string }> = {};
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 2 (`REG-F-677`; design D73 amended, its line 1413; the lead's §8.3 ruling 3, §8.4 ruling 11) — and, by unit,
+	// the sentences naming each Historian's assessment of the round that no stage record names, in the asks' order (`historianRecordMissingSentences`):
+	// shown wherever the round's reading holds one, save while its stage or its re-ask runs. No key for a unit with none.
+	const historianRecordMissingByPwu: Record<string, readonly string[]> = {};
 	for (const p of pwus) {
 		const loop = wayBackOffer(engine, p.id, WAY_BACK_STAGE_READERS);
 		const rerun = rejectedRerunByPwu[p.id];
@@ -808,6 +815,8 @@ export const load: PageServerLoad = ({ params }) => {
 		if (loop?.choice.kind === 'ASK_HISTORIAN_AGAIN') historianAgainByPwu[p.id] = { roundId: loop.roundId };
 		if (loop?.choice.kind === 'SPONSOR_DECIDES')
 			sponsorDecidesByPwu[p.id] = { because: loop.choice.because, said: sponsorDecidesStatement({ reading: loop.reading, choice: loop.choice }) };
+		const missing = loop === undefined ? [] : historianRecordMissingSentences(loop);
+		if (missing.length > 0) historianRecordMissingByPwu[p.id] = missing;
 	}
 
 	// Tier-2 execution SEQUENCE (JAN-EXECPLAN DWP-04, fork C): arrange the Undertaking's PWU INSTANCES by their TYPES'
@@ -861,6 +870,8 @@ export const load: PageServerLoad = ({ params }) => {
 		assuranceStageByPwu,
 		historianAgainByPwu,
 		sponsorDecidesByPwu,
+		// ⭐ L17c-2 (row 2; the lead's §8.3 ruling 3, §8.4 ruling 11) — beside the sponsor's case.
+		historianRecordMissingByPwu,
 		sequence,
 		assessments,
 		disclosures,
@@ -4946,6 +4957,10 @@ export const actions: Actions = {
 		// ⭐ L17b2 — its deps now one form with the re-ask's (`stageDepsOf`), the Historian's assessment issued under the reviewer's credential.
 		const done = await runAssuranceStage(pwuId, stageDepsOf(isTestMode()));
 		if ('refusedBecause' in done) return fail(400, { error: `The assurance stage refused: ${done.refusedBecause}` });
+		// ⭐⭐ L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-677`) — a press whose ask of the Historian was not counted once (`askNotCounted`): answered
+		// as refused, though its parts ran, its parts shown beside the words; the form reloads the page after it (`reloadAfterRefusal`).
+		if (done.askNotCounted !== undefined)
+			return fail(400, { error: `The assurance stage ran, and its ask of the Historian was not counted once: ${done.askNotCounted}`, stage: stagePartsSeen(done.parts) });
 		return { advanced: 'assurance-stage', stage: stagePartsSeen(done.parts) };
 	},
 
@@ -4960,6 +4975,9 @@ export const actions: Actions = {
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
 		const done = await rerunHistorian(pwuId, stageDepsOf(isTestMode()));
 		if ('refusedBecause' in done) return fail(400, { error: `Asking the Historian again refused: ${done.refusedBecause}` });
+		// ⭐⭐ L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-677`) — and its ask not counted once: refused as the stage's press is, its parts shown.
+		if (done.askNotCounted !== undefined)
+			return fail(400, { error: `The Historian was asked again, and the ask was not counted once: ${done.askNotCounted}`, stage: stagePartsSeen(done.parts) });
 		return { advanced: 'historian-asked-again', stage: stagePartsSeen(done.parts) };
 	},
 

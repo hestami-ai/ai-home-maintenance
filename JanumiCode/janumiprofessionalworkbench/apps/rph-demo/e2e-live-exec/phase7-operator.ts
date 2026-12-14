@@ -31,7 +31,7 @@
 // ⚠ AND IT TAKES NO `test`: the spec takes Playwright's own, and this lane stipulates nothing.
 import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
 	errors,
 	expect,
@@ -51,6 +51,10 @@ import {
 } from '../../../scripts/phase7/pwa-content.js';
 // ⭐ E3 — half B's request, the order its units are read in, the floor's dispositions, and the candidate checks (C1-C4).
 import { candidateChecks, type CandidateChecks } from '../../../scripts/phase7/candidate-checks.js';
+import {
+	readVerifiedContinuationBoot,
+	type VerifiedContinuationBoot
+} from '../../../scripts/phase7/continuation-custody.js';
 import {
 	acceptedState,
 	AUTHORING_FLOOR_POLICIES,
@@ -77,6 +81,8 @@ import {
 import {
 	AUTHOR_MODEL_VARIABLE,
 	AUTHORING_REVIEW_ALLOWANCE_VARIABLE,
+	CONTINUED_VARIABLE,
+	CONTINUE_FROM_VARIABLE,
 	LANE_BUDGET,
 	laneKeysRefusal,
 	phase7Half,
@@ -126,6 +132,10 @@ import {
 } from '../src/lib/server/tools/devin-historian.js';
 // ⭐ L17b4 (§15.5 (a); `REG-D-198`) — the one definition a failed readiness call is recorded by: its kind and names, never devin's words.
 import { devinFailureKindAndNames } from '../src/lib/server/tools/devin-reviewer.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 (the lead's §8.71 rulings 53 and 54) — A PERSON'S STEP, by the one predicate the page will read too
+// (package L17c-7): a unit whose type declares the work HUMAN, which no current unit has as its parent, is never pressed (`pressCheck`). ⚠ A pure module:
+// it loads no engine.
+import { isPersonStep } from '../src/lib/server/execution/person-step.js';
 
 // ── THE BOUNDS THE LANE'S OWN ACTS WAIT ──────────────────────────────────────────────────────────────────────────────
 // ⛔ THIS LANE SETS NO ACTION TIMEOUT, so every wait without one runs to the test's: ~~43~~ ~~85~~ ~~103~~ ~~108.7~~ ~~116.6~~ ⭐ 424.2 hours
@@ -137,6 +147,8 @@ import { devinFailureKindAndNames } from '../src/lib/server/tools/devin-reviewer
 // reads, each phase's one recovery, the sign-offs and the final screenshot and read, each by the bound it waits (`PHASE7_TEST_TIMEOUT_MS`), and NO
 // round of D82's loop, nor any D71 re-run: the spend limit bounds those, by calls, not by time (`lane-config.ts` says so) — the setup's acts only
 // within an allowance their bounds pass (`PHASE7_SETUP_MS`); re-exported here, where each act names it.
+// ⭐ L17c-2b (design D106; `REG-F-677`) — the spend limit bounds those as `lane-config.ts` says, since each press of the stage or of the re-ask
+// adds one ask the round's rule counts, or is not answered with success, which ends the round (`loopPress`).
 export { PHASE7_SIGN_OFF_MS, PHASE7_UI_MS };
 /** One readiness call (`devin --version`, `devin models list`). */
 export const READINESS_CALL_MS = 120_000;
@@ -425,6 +437,10 @@ export interface BootRecord {
 	readonly readiness: Readiness | null;
 	readonly priorReviewerCalls: number | string;
 	readonly refusals: readonly string[];
+	/** D80: the exact inherited identities and the exchange boundary verified before startup. */
+	readonly continuation?: VerifiedContinuationBoot & {
+		readonly policyRevision?: { readonly policyId: string; readonly revision: number };
+	};
 }
 
 export interface Boot {
@@ -530,8 +546,8 @@ function stageWaitPastTheCap(ms: number): number | null {
  * ⭐ D3 — THE BOOT: what the run starts from, and every reason it may not go on. ⛔ Each refusal is the run's, and
  * none is left to the run to find later: the lane's keys (`laneKeysRefusal`), the reviewer this spec readies, devin's
  * readiness, a paid run's prior calls (D8), a server whose store is not the run folder's, and a store the server did
- * not make there (§6 P7-2: "The spec asserts that `<dir>/demo.sqlite` exists"). ⭑ `run` is injected, so verif boots
- * with no devin.
+ * not make there (§6 P7-2: "The spec asserts that `<dir>/demo.sqlite` exists"). D80 also requires the inherited
+ * boundary for a continuation. ⭑ `run` is injected, so verif boots with no devin.
  */
 export async function bootOf(b: {
 	readonly paid: boolean;
@@ -547,7 +563,19 @@ export async function bootOf(b: {
 	const readiness = 'model' in reviewer ? await reviewerReadiness(reviewer.model, b.run) : null;
 	const prior = priorReviewerCalls(b.env);
 	const keys = laneKeysRefusal(b.env);
+	const continued = b.env[CONTINUED_VARIABLE] === '1' || b.env[CONTINUE_FROM_VARIABLE] !== undefined;
+	let continuation: BootRecord['continuation'];
+	const continuationRefusals: string[] = [];
+	if (continued) {
+		try {
+			continuation = readVerifiedContinuationBoot(dirname(b.store));
+			if (continuation === undefined) continuationRefusals.push('the continued run has no verified inherited boundary');
+		} catch (error) {
+			continuationRefusals.push(`the continued run's inherited boundary could not be verified: ${String(error)}`);
+		}
+	}
 	const refusals = [
+		...continuationRefusals,
 		...(keys === undefined ? [] : [keys]),
 		...('refusal' in reviewer ? [reviewer.refusal] : []),
 		...(readiness === null ? [] : readinessRefusals(readiness)),
@@ -555,7 +583,9 @@ export async function bootOf(b: {
 		...historianRefusals(b.paid, overlay, readiness),
 		...(b.paid && typeof prior === 'string' ? [prior] : []),
 		// ⭐⭐ Package O — D26 — A PAID HALF-B SERVER HANDED ANOTHER AUTHORING-REVIEW ALLOWANCE THAN THE ONE THIS RUN COMPUTES.
-		...allowanceRefusal(b.paid, phase7Half(b.env), prior, overlay[AUTHORING_REVIEW_ALLOWANCE_VARIABLE]),
+		...(continued
+			? []
+			: allowanceRefusal(b.paid, phase7Half(b.env), prior, overlay[AUTHORING_REVIEW_ALLOWANCE_VARIABLE])),
 		...(overlay.JPWB_DEMO_DB === b.store
 			? []
 			: [
@@ -576,7 +606,8 @@ export async function bootOf(b: {
 			overlay,
 			readiness,
 			priorReviewerCalls: prior,
-			refusals
+			refusals,
+			...(continuation === undefined ? {} : { continuation })
 		},
 		refusals,
 		prior
@@ -825,7 +856,15 @@ export type EndReason =
 	 * paid run that never offered its root read as complete. ⚠ A RESULT, recorded with the page's words — and not the end a paid
 	 * run was meant to reach (`laneVerdict`).
 	 */
-	| 'withheld';
+	| 'withheld'
+	/**
+	 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 and D82's P7-3 (`REG-D-166` (6), (7); the lead's §8.71 rulings 52 and 54) — THE RUN PAUSED FOR
+	 * THE PERSON: before a person's step — a unit whose type declares the work HUMAN and which no current unit has as its parent, which the lane never
+	 * presses (`isPersonStep`, read in `pressCheck`) — or where the round's loop presses nothing more (`paused`): the sponsor decides, or the way back is
+	 * the person's choice and no single candidate is of the workhorse's type. The end's detail names the unit and what is asked of the person, and the
+	 * final archive is taken. ⚠ AN ENDING THE RUN PLAN ALLOWS (D82): a paid run's verdict holds nothing for it (`laneVerdict`; ruling 55).
+	 */
+	| 'paused-for-person';
 
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package M (`REG-D-135` (2); design D6) — THE ORDER, AS THE RUN RECORDS IT: what each unit waits for,
@@ -842,11 +881,13 @@ export interface RunRecord {
 	readonly mode: 'dry' | 'paid';
 	/** ⭐ E3 (C1) — the half this run is; absent from a record written before E3, which is half A's. */
 	readonly half?: Phase7Half;
-	/** ⭐ E3 (C2) — §3.2's five in half A; in half B, empty until the PWA is published, then read from it (`runUnitsOf`). */
+	/** D80: this lane started from the existing composition in the inherited store. */
+	readonly continued?: true;
+	/** ⭐ E3 (C2) — §3.2's five in fresh half A. Read from the store in fresh half B and on continuation. */
 	units: RunUnit[];
-	/** ⭐ E3 (C1, C4) — what the authoring half did and found; null in half A. */
+	/** ⭐ E3 (C1, C4) — what the authoring half did and found; null in half A and on continuation. */
 	authoring?: AuthoringRecord | null;
-	/** ⭐ What a dry run read before it stopped: the model exchanges the store holds, which must be none (D1). */
+	/** The dry-run count must be zero (D1). A continuation counts the exchanges since 00-inherited (D80). */
 	dryRun: { readonly modelExchanges: number } | null;
 	/** null while the run is under way. */
 	end: { readonly reason: EndReason; readonly at: string; readonly detail?: string } | null;
@@ -936,6 +977,14 @@ export function unpressed(units: readonly ArchiveUnit[]): RunUnit[] {
 		recovery: [],
 		signOff: null,
 		notStarted: null
+	}));
+}
+
+/** New lane records for units whose identities the store already holds. */
+function unpressedTree(units: readonly TreeUnit[]): RunUnit[] {
+	return unpressed(units.map(({ order, slug, title }) => ({ order, slug, title }))).map((unit, index) => ({
+		...unit,
+		unitId: units[index]!.unitId
 	}));
 }
 
@@ -1912,7 +1961,8 @@ export interface SignOffRecord {
 	readonly sendBack?: { readonly targetId: string; readonly targetTitle: string; readonly act: SignOffAct };
 	/**
 	 * ⭐⭐ L17b2 — ruling 14 — the page's statement that the sponsor decides, whole, as it showed it (`sponsorDecides`): the Historian recommends the
-	 * sponsor's decision, or did not conclude twice. Nothing is pressed after it, and the run ends `withheld`, the statement in its detail.
+	 * sponsor's decision, or did not conclude twice. Nothing is pressed after it, and the run ends ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design
+	 * D79; the lead's §8.71 ruling 52), the statement in its detail.
 	 */
 	readonly sponsorDecides?: string;
 	/**
@@ -2274,15 +2324,23 @@ export function runUnitsOf(
 	snap: EngineSnapshot,
 	pwaId: string,
 	undertakingName: string
+) {
+	return runUnitsForUndertaking(snap, pwaId, snap.undertakings.find((u) => u.state.name === undertakingName)?.id);
+}
+
+/** D80: a continued run resolves its exact Undertaking and PWA before reading the composition. */
+function runUnitsForUndertaking(
+	snap: EngineSnapshot,
+	pwaId: string,
+	undertakingId: string | undefined
 ): {
 	readonly units: readonly TreeUnit[];
 	/** The Undertaking's units, BY ID. */
 	readonly rows: ReadonlyMap<string, ObjectRow>;
 	readonly problems: readonly string[];
 } {
-	const undertaking = snap.undertakings.find((u) => u.state.name === undertakingName);
 	const units = snap.pwus.filter(
-		(p) => undertaking !== undefined && p.state.undertakingId === undertaking.id
+		(p) => undertakingId !== undefined && p.state.undertakingId === undertakingId
 	);
 	const tree = unitsInTreeOrder(
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L17a — design D72 (`REG-D-166` (1)) — the CURRENT composition, its parents read through the links.
@@ -2646,10 +2704,7 @@ export async function authorThePwa(r: {
 	const { units, rows, problems } = runUnitsOf(snapshot, pwaId, r.undertakingName);
 	authoring.unitProblems = [...problems];
 	// ⭐ `REG-D-112` (finding 5) — EACH UNIT BY ITS ID from the start: two of one title are two units.
-	r.record.units = unpressed(units.map(({ order, slug, title }) => ({ order, slug, title }))).map((u, i) => ({
-		...u,
-		unitId: units[i]!.unitId
-	}));
+	r.record.units = unpressedTree(units);
 	save();
 	return { rows, snapshot };
 }
@@ -2822,6 +2877,8 @@ export interface LaneHands {
 	readonly setUp: (
 		note: (problem: string | null) => void
 	) => Promise<ReadonlyMap<string, ObjectRow>>;
+	/** Open the Undertaking selected by the continuation's verified identities (D80). */
+	readonly openExisting?: (target: { readonly pwaId: string; readonly undertakingId: string }) => Promise<void>;
 	/** Begin & Execute on the unit's row (`beginExecute`). */
 	readonly beginExecute: (unit: RunUnit) => Promise<ActionOutcome>;
 	/** Load the Undertaking page afresh and show its overview, whose rows carry the acts. */
@@ -2906,6 +2963,9 @@ export interface LaneHands {
  *      pressed (`order.pressed`), its answer kept raw, its state READ FROM THE STORE (`REG-F-540`), the run archived and
  *      checked. ⛔ A press with NO ANSWER ends the run there (`unansweredEnd`, D4). Before each press, the LIMIT, its whole
  *      worst case counted (D8, D16), or the run ends `paid-limit`; half B's root's type unreadable, `root-type-unreadable`.
+ *      ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 (the lead's §8.71 ruling 54) — and before the limit, on the same read of the store, A
+ *      PERSON'S STEP — a unit whose type declares the work HUMAN, which no current unit has as its parent (`isPersonStep`) — is never pressed: the run
+ *      ends `paused-for-person` there, the step named, nothing past it pressed, and its final archive taken.
  *      A unit the page never offers is recorded not started, with the page's reason (`notStarted`; D4). ⛔ DRY, NOTHING IS
  *      PRESSED (D1): the root, which runs no model, waits for its children, and every unit the page offers before it is a
  *      model's — each offered row read and recorded not reached in a dry run (`DRY_PRESS_NOT_REACHED`);
@@ -2930,7 +2990,8 @@ export interface LaneHands {
  *      (6), (8); `REG-D-163` (2)) — A RECORD ASSURANCE ITS DECLARED REVIEWS REJECT, whose row offers no declared re-run: THE ROUND'S LOOP
  *      (`loopRound`) — the round's assurance stage, then the page read afresh: the sponsor's case, the Historian asked again, and the way back it offers
  *      (D71's re-run, D72's send-back, or the workhorse by this PWA's type where the way back is the person's choice) — each press's worst case counted
- *      first, with no count of the rounds; the sign-off again after every re-run; where it presses nothing more, the run ends `withheld`, the case
+ *      first, with no count of the rounds; the sign-off again after every re-run; where it presses nothing more, the run ends ~~`withheld`~~ ⭐
+ *      `paused-for-person` (L17c-3; design D79; the lead's §8.71 ruling 52), the case
  *      named. ~~DRY, THE ROOT'S SIGN-OFF STOPS BEFORE THE
  *      REVIEWER CALL (`REG-D-112` (b)) … the sign-off recorded `DRY_SIGN_OFF_NOT_REACHED`~~ ⛔ Package M (D7): a dry run
  *      presses no unit, so it reaches no sign-off;
@@ -2947,15 +3008,19 @@ export async function runTheLane(r: {
 	readonly flushPosts: () => void;
 }): Promise<RunRecord> {
 	const { boot, lane, hands } = r;
+	const continuation = boot.record.continuation;
 	// ⭐ E3 (C1) — THE HALF, as the boot read it; a record written before E3 has none, and is half A's.
 	const half: Phase7Half = boot.record.half ?? 'A';
 	const record: RunRecord = {
 		mode: boot.record.mode,
 		half,
-		// ⭐ E3 (C2) — half A's five, declared; half B's, none until they are read from the published PWA.
-		units: half === 'B' ? [] : unpressed(PHASE7_ARCHIVE_UNITS),
+		...(continuation === undefined ? {} : { continued: true }),
+		// ⭐ E3 (C2), D80 — fresh half A's five, declared. Read the others from the store.
+		units: continuation === undefined && half === 'A' ? unpressed(PHASE7_ARCHIVE_UNITS) : [],
 		authoring:
-			half === 'B' ? authoringRecordOf(PHASE7_HALF_B_REQUEST, boot.record.authorModel ?? null) : null,
+			continuation === undefined && half === 'B'
+				? authoringRecordOf(PHASE7_HALF_B_REQUEST, boot.record.authorModel ?? null)
+				: null,
 		dryRun: null,
 		end: null,
 		problems: []
@@ -2975,8 +3040,9 @@ export async function runTheLane(r: {
 	};
 	/**
 	 * The end a press with no answer reached, kept for a throw after it. ⭐⭐ L17b2 (ruling 14) — or the end the loop reached where it presses nothing
-	 * more (`paused`): the sponsor decides, or the workhorse cannot be chosen — `withheld`, its case named; the run's loop then breaks, as for an act with
-	 * no answer, and the final archive is taken.
+	 * more (`paused`): the sponsor decides, or the workhorse cannot be chosen — ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design D79; the lead's
+	 * §8.71 ruling 52), its case named; the run's loop then breaks, as for an act with no answer, and the final archive is taken. ⭐⭐ L17c-3 (ruling 54) —
+	 * or the pause before a person's step (`pressCheck`), set here by the main loop, which then breaks the same way.
 	 */
 	const reached: { end: RunEnd | null } = { end: null };
 	/**
@@ -2994,13 +3060,32 @@ export async function runTheLane(r: {
 
 	try {
 		// ── 2. THE PWA AND THE UNDERTAKING ──────────────────────────────────────────────────────────────────────────
+		// D80 — on continuation, open the recorded Undertaking and read its current composition by ID.
 		// ⭐⭐ E3 (C1, C2) — HALF B AUTHORS IT THROUGH THE PAGE (`authorThePwa`), and its units are READ FROM THE PUBLISHED
 		// PWA — ⭐ `REG-D-112` (finding 5) each BY ITS ID, which the record already holds — so what instantiation built
 		// against the PWA's tree is the report's stage 2. Half A types §3.2's PWA, and holds the store to its five by their
 		// titles, as before. ⭐ `REG-D-112` (finding 1) — and however half B's authoring ends, its store is archived first
 		// (`authorThenArchive`), so even a run that stopped there is reported.
 		let rowOf: (u: RunUnit) => ObjectRow | undefined;
-		if (record.authoring === null || record.authoring === undefined) {
+		if (continuation !== undefined) {
+			const { pwaId, undertakingId } = continuation;
+			const { snapshot } = await hands.read();
+			if (!snapshot.pwas.some((pwa) => pwa.id === pwaId))
+				throw new Error(`the continued run's recorded PWA ${pwaId} is absent from the store`);
+			const undertaking = snapshot.undertakings.find((row) => row.id === undertakingId);
+			if (undertaking?.state.pwaId !== pwaId)
+				throw new Error(
+					`the continued run's recorded Undertaking ${undertakingId} is absent or does not belong to PWA ${pwaId}`
+				);
+			const { units, rows, problems } = runUnitsForUndertaking(snapshot, pwaId, undertakingId);
+			if (units.length === 0)
+				throw new Error(`the continued run's recorded Undertaking ${undertakingId} has no current units`);
+			record.units = unpressedTree(units);
+			record.problems.push(...problems);
+			rowOf = (u) => rows.get(u.unitId!);
+			if (hands.openExisting === undefined) throw new Error('the lane cannot open an existing Undertaking');
+			await hands.openExisting({ pwaId, undertakingId });
+		} else if (record.authoring === null || record.authoring === undefined) {
 			const created = await hands.setUp(note);
 			const titles = [...created.keys()].sort(byCodeUnit);
 			const declared = record.units.map((u) => u.title).sort(byCodeUnit);
@@ -3035,7 +3120,7 @@ export async function runTheLane(r: {
 		}
 		for (const u of record.units) u.unitId = rowOf(u)!.id;
 		const root = record.units[0]!;
-		const undertakingId = str(rowOf(root)!.state.undertakingId);
+		const undertakingId = continuation?.undertakingId ?? str(rowOf(root)!.state.undertakingId);
 		writeRunRecord(lane, record);
 
 		// ── 3. EACH UNIT: BEGIN & EXECUTE, THE STORE READ, THE RUN ARCHIVED AND CHECKED ─────────────────────────────
@@ -3394,12 +3479,16 @@ export async function runTheLane(r: {
 		/**
 		 * ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — the lead's ruling 14 (§17.13 (4), accepted at §18) — WHERE THE LOOP PRESSES NOTHING MORE: the sponsor
 		 * decides — the Historian recommends the sponsor's decision, or did not conclude twice — or the way back is the person's choice and the workhorse
-		 * cannot be chosen. The run ends `withheld`, its detail `<title>: <why>` (for the sponsor's case, the page's statement, whole), and is archived as at
-		 * every end: the end is set as an act with no answer sets it (`reached`), so the run's loop breaks, takes the final archive and ends there. ⛔ No new
-		 * end reason: `paused-for-person` is design D79's, package L17c's.
+		 * cannot be chosen. The run ends ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design D79; the lead's §8.71 ruling 52), its detail `<title>: <why>`
+		 * (for the sponsor's case, the page's statement, whole), and is archived as at
+		 * every end: the end is set as an act with no answer sets it (`reached`), so the run's loop breaks, takes the final archive and ends there. ⛔ ~~No new
+		 * end reason: `paused-for-person` is design D79's, package L17c's.~~ ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 (design D79; the lead's §8.71 ruling 52) —
+		 * THE END REASON IS D79'S OWN, `paused-for-person`: an ending the run plan allows (D82), which the paid verdict reads so (`laneVerdict`, ruling 55).
+		 * The details are as before, byte for byte; D24's `withheld` stays the end of a run that left a unit never pressed or never signed off.
 		 */
 		const paused = (unit: RunUnit, rec: SignOffRecord, round: SignOffRound, detail: string): SignOffRecord => {
-			reached.end = { reason: 'withheld', detail };
+			// ⭐⭐ L17c-3 (D79; ruling 52) — ~~`reached.end = { reason: 'withheld', detail };`~~: the run paused for the person, its detail unchanged.
+			reached.end = { reason: 'paused-for-person', detail };
 			unit.signOff = round.wrap(rec);
 			writeRunRecord(lane, record);
 			return rec;
@@ -3474,15 +3563,19 @@ export async function runTheLane(r: {
 		 * §16 accepting §15.3 (2)) — THE ROUND'S LOOP, after a Record Assurance answered with a refusal whose row offers no declared re-run:
 		 *   1. the round's assurance stage, where the row offers it — its two reviewer calls counted first, waited for up to the bound the boot's settings
 		 *      give it (`phase7AssuranceStageMs`); refused, or with no answer, the round stops there;
-		 *   2. then the page, read afresh: the sponsor's case — nothing more is pressed, the run ends `withheld`, the page's statement named (`paused`); the
+		 *   2. then the page, read afresh: the sponsor's case — nothing more is pressed, the run ends ~~`withheld`~~ ⭐ `paused-for-person` (L17c-3; design
+		 *      D79; the lead's §8.71 ruling 52), the page's statement named (`paused`); the
 		 *      Historian asked again where offered — its one call counted first, waited for `phase7HistorianAgainMs` — then the page read again; else the way
 		 *      back it offers: D71's re-run alone (`rerunRejected`); the send-back to the one unit offered, whatever its type (`sendBack`); or, the way back
 		 *      the person's choice, the one candidate whose TYPE is the workhorse's (`PHASE7_WORKHORSE_TYPE`, read from the store by `typeNameOf`), or D71's
-		 *      re-run where the rejected unit is itself of that type — none of that type, or more than one: nothing pressed, the run ends `withheld`, why named;
+		 *      re-run where the rejected unit is itself of that type — none of that type, or more than one: nothing pressed, the run ends ~~`withheld`~~ ⭐
+		 *      `paused-for-person` (L17c-3; D79), why named;
 		 *   3. the sign-off again after every re-run, under this same rule (`rerunRejected`'s next round); after a send-back, the replacement taken in by the
 		 *      lane's discovery (`follow`, L17a's) and pressed in the page's order, the faulty unit's successor signed off under this same rule.
-		 * No count bounds the rounds: the spend limit does, each press's worst case counted first (`REG-D-135` (4)). A row that offers nothing of it — no
-		 * stage, no statement, no re-ask and no way back — is left as found, as before.
+		 * No count bounds the rounds: the spend limit does, each press's worst case counted first (`REG-D-135` (4)). ⭐ L17c-2b (design D106; `REG-F-677`) —
+		 * Within a round the Historian's recorded judgment ends its asks (D73), since each press of the stage or of the re-ask adds one ask the round's rule
+		 * counts, or is not answered with success and `loopPress` stops the round there. A row that offers nothing of it — no stage, no statement, no re-ask and
+		 * no way back — is left as found, as before.
 		 */
 		const loopRound = async (unit: RunUnit, asRefused: SignOffRecord, round: SignOffRound): Promise<SignOffRecord> => {
 			let rec = asRefused;
@@ -3656,9 +3749,20 @@ export async function runTheLane(r: {
 		 * ⭐ D8, D16 (`REG-D-135` (4)) — THE CHECK BEFORE A PRESS: a phase counts its whole press's worst case; half B's root, the
 		 * agent's, a MODEL root's whole press or none (`rootLimitCheck`), and a root whose type the lane cannot read is never
 		 * pressed (`root-type-unreadable`; the lead's round-4 item 2); §3.2's root runs no model, and half A's is unchecked.
+		 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79, "The lane" (`REG-D-166` (6), (7); `REG-F-644`; the lead's §8.71 ruling 54) — AND FIRST, ON THE
+		 * SAME READ AND BEFORE ANY LIMIT IS READ, A PERSON'S STEP (`isPersonStep`): a unit whose type declares the work HUMAN, which no current unit has as its
+		 * parent, is never pressed — the check answers the pause (`pause`), its detail naming the step, and the loop below ends the run there, its final
+		 * archive taken. §3.2's root, a HUMAN composite with current children, is no person's step, and is checked as before.
 		 */
-		const pressCheck = async (unit: RunUnit): Promise<LimitCheck | null | RunEnd> => {
+		const pressCheck = async (unit: RunUnit): Promise<LimitCheck | null | RunEnd | { readonly pause: RunEnd }> => {
 			const { snapshot } = await hands.read();
+			if (isPersonStep(unit.unitId!, snapshot.pwus, snapshot.pwuTypes))
+				return {
+					pause: {
+						reason: 'paused-for-person',
+						detail: `${unit.title}: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)`
+					}
+				};
 			if (unit !== root)
 				return limitCheck(
 					boot.prior as number,
@@ -3666,7 +3770,7 @@ export async function runTheLane(r: {
 					PHASE7_UNIT_REVIEWER_CALLS,
 					COUNTED_AHEAD.wholePress
 				);
-			if (half !== 'B') return null;
+			if (half !== 'B' && continuation === undefined) return null;
 			const unreadable = typeUnreadableOf(snapshot, root.unitId!);
 			if (unreadable !== null)
 				return {
@@ -3693,6 +3797,13 @@ export async function runTheLane(r: {
 				continue;
 			}
 			const checked = await pressCheck(next);
+			// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — design D79 (the lead's §8.71 ruling 54) — A PERSON'S STEP: not pressed, nor its limit read, nor
+			// anything past it; the run pauses here. ⛔ Never by the return below, which takes no final archive: the end is set as the loop's own pauses set
+			// it (`reached`, as `paused` does), so the loop breaks, the final archive is taken, and the run ends there, after it.
+			if (checked !== null && 'pause' in checked) {
+				reached.end = checked.pause;
+				break;
+			}
 			if (checked !== null && 'reason' in checked) {
 				notStartedFrom(offers);
 				return end(checked.reason, checked.detail);
@@ -3756,11 +3867,17 @@ export async function runTheLane(r: {
 		notStartedFrom(offers);
 		note(await hands.screenshot(FINAL_ARCHIVE));
 		await archive(FINAL_ARCHIVE, null, null, await hands.read());
-		// ⛔ DRY, WHAT `laneVerdict` HOLDS IT TO (D1): the model exchanges the store holds, read only now — after the
-		// sign-off and the final archive — so that a model call anything before made, the sign-off's rehearsal included, is
-		// counted (D11).
-		if (dry)
-			record.dryRun = { modelExchanges: (await hands.read()).snapshot.modelExchanges.length };
+		// D1, D80: read after the final archive. Exclude the IDs in the immutable capture, including when
+		// a new exchange was already present at the lane's first read.
+		if (dry) {
+			const { modelExchanges } = (await hands.read()).snapshot;
+			if (continuation === undefined) {
+				record.dryRun = { modelExchanges: modelExchanges.length };
+			} else {
+				const inherited = new Set(continuation.inheritedExchangeIds);
+				record.dryRun = { modelExchanges: modelExchanges.filter(({ id }) => !inherited.has(id)).length };
+			}
+		}
 		if (reached.end !== null) return end(reached.end.reason, reached.end.detail);
 		// ⭐⭐ `JAN-EXEC` Phase 7, package O — D24 (design revision 3) — `complete` ONLY WHEN EVERY UNIT WAS PRESSED AND ITS SIGN-OFF
 		// ATTEMPTED: a run whose presses ended with a unit the page never offered, or one pressed and never signed off, ends
@@ -3785,28 +3902,34 @@ export async function runTheLane(r: {
  * children, and each of half A's is a model's, so a dry run presses nothing. What it rehearses instead is THE ORDER: why it
  * is not the one it was meant to be, one line each; none when it is — the order recorded (what each unit waits for); NOTHING
  * pressed; the units the page offered read and recorded not reached in a dry run (`DRY_PRESS_NOT_REACHED`), one at least; and
- * the root withheld, the page's reason recorded (`notStarted`), as D7 moves it last.
+ * the root withheld, the page's reason recorded (`notStarted`), as D7 moves it last. D80's continued rehearsal
+ * records what the page actually offered on each current unit, even when no unit can start or the root is offered.
  */
 function dryOrderShortfalls(record: RunRecord): string[] {
-	const root = record.units[0];
 	const pressed = record.units.filter((u) => u.beginExecute !== null).map((u) => u.title);
-	const rehearsed = record.units.filter((u) => u.notStarted === DRY_PRESS_NOT_REACHED);
-	return [
+	const shortfalls = [
 		...(record.order === null || record.order === undefined
 			? ['the dry run recorded no order: what each unit waits for was not read from the store']
 			: []),
 		...(pressed.length === 0
 			? []
-			: [`the dry run pressed ${pressed.join(', ')}: a dry run presses no unit, each it would press running a model (D1)`]),
-		...(rehearsed.length > 0
-			? []
-			: ['the dry run rehearsed no press: no unit the page offered was read and recorded not reached in a dry run']),
-		...(root?.beginExecute === null && root.notStarted?.startsWith('not started: ') === true
-			? []
-			: [
-					`the dry run did not show the root withheld for the units it waits for (D7): ${root?.notStarted ?? 'nothing recorded'}`
-				])
+			: [`the dry run pressed ${pressed.join(', ')}: a dry run presses no unit, each it would press running a model (D1)`])
 	];
+	if (record.continued === true)
+		return [
+			...shortfalls,
+			...record.units
+				.filter((unit) => unit.beginExecute === null && unit.notStarted === null)
+				.map((unit) => `the continued dry run recorded no start observation for ${unit.title} (${unit.unitId})`)
+		];
+	const root = record.units[0];
+	if (!record.units.some((u) => u.notStarted === DRY_PRESS_NOT_REACHED))
+		shortfalls.push('the dry run rehearsed no press: no unit the page offered was read and recorded not reached in a dry run');
+	if (root?.beginExecute !== null || root.notStarted?.startsWith('not started: ') !== true)
+		shortfalls.push(
+			`the dry run did not show the root withheld for the units it waits for (D7): ${root?.notStarted ?? 'nothing recorded'}`
+		);
+	return shortfalls;
 }
 
 /**
@@ -3836,7 +3959,9 @@ function halfBDryShortfalls(record: RunRecord): string[] {
 
 /**
  * ⭐ WHAT THE SPEC ASSERTS OF ITS OWN MACHINERY, once the record is written: why this run is not the run it was meant to
- * be, one line each; none when it is. PAID, it must COMPLETE. DRY, it must stop where a dry run stops, having PROVED THE
+ * be, one line each; none when it is. ~~PAID, it must COMPLETE.~~ ⭐⭐ (`JAN-EXEC` Phase 7, package L17c-3; design D79, D82; the lead's §8.71
+ * ruling 55) PAID, it must COMPLETE, or end `paused-for-person`: a pause is an ending the run plan allows (D82's P7-3), so it holds nothing. DRY, it
+ * must stop where a dry run stops, having PROVED THE
  * ROOT'S PRESS (§6 P7-2: "the dry run also proves one press, its saved response and one archive-and-check cycle"):
  * answered `success`, the store reading its execution and its step SUCCEEDED — AND THE ROOT'S SIGN-OFF REHEARSED UP TO THE
  * REVIEWER CALL (~~design §6 P7-2 D11: … Record Assurance and Mark Satisfied each answered `success`, and the store … reading
@@ -3847,6 +3972,9 @@ function halfBDryShortfalls(record: RunRecord): string[] {
 export function laneVerdict(record: RunRecord): string[] {
 	const wanted: EndReason = record.mode === 'paid' ? 'complete' : 'dry-run-stop';
 	const ended = record.end;
+	// ⭐⭐ L17c-3 (D79, D82; ruling 55) — a paid run that ended paused for the person ended as the run plan allows: nothing to say of it. ⛔ A dry run
+	// presses nothing (D1), so it cannot reach a pause: it is held to `dry-run-stop`, as before.
+	if (record.mode === 'paid' && ended?.reason === 'paused-for-person') return [];
 	if (ended?.reason !== wanted) {
 		const endedAs = ended === null ? 'with no end recorded' : `'${ended.reason}'`;
 		return [
@@ -3856,7 +3984,7 @@ export function laneVerdict(record: RunRecord): string[] {
 	}
 	if (record.mode === 'paid') return [];
 	// ⭐ E3 (C6) — HALF B'S DRY REHEARSAL STOPS BEFORE SEND, so what it proves is the draft, and that nothing was sent.
-	if (record.half === 'B') return halfBDryShortfalls(record);
+	if (record.half === 'B' && record.continued !== true) return halfBDryShortfalls(record);
 	// ⛔ Package M (`REG-D-135` (2); design D7) — ~~the root's press proved, and its sign-off rehearsed up to the reviewer call~~:
 	// the root runs last, after its children, so a dry run proves THE ORDER instead (`dryOrderShortfalls`).
 	return [

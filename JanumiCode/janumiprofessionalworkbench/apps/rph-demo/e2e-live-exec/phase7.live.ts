@@ -131,7 +131,8 @@ import { STORE_FILE } from './run-folder';
 //      the page offers it, and the way back the round's records offer — D71's re-run in place, or D72's send-back by replacement, to the unit the
 //      diagnosis names or, where the way back is the person's choice, the workhorse by this PWA's type — each press's worst case counted first, no
 //      count of the rounds; the sign-off again after each re-run, and a replacement's units taken in and pressed in the page's order. Where the page
-//      says the sponsor decides, or the workhorse cannot be chosen, nothing more is pressed and the run ends `withheld`, the case named.
+//      says the sponsor decides, or the workhorse cannot be chosen, nothing more is pressed and the run ends ~~`withheld`~~ ⭐
+//      `paused-for-person` (L17c-3; design D79; the lead's §8.71 ruling 52), the case named.
 //      ⛔ E12's re-review F1 — a sign-off act with NO ANSWER ends the run there, as a
 //      Begin & Execute with none does (D4): nothing is pressed beside it, and the final archive is taken. Dry, no phase was
 //      pressed, so the root's alone — ~~by these same acts (D11)~~ rehearsed up to the reviewer call, and nothing pressed
@@ -220,6 +221,10 @@ test.describe('LIVE — JAN-EXEC Phase 7: §3.2’s PWA, published, run as an Un
 					await createUndertakingThroughForm(page, PHASE7_UNDERTAKING);
 					undertakingPath = new URL(page.url()).pathname;
 					return unitsOf((await freshIntrospect(base)).snapshot, PHASE7_UNDERTAKING.name);
+				},
+				async openExisting({ undertakingId }) {
+					undertakingPath = `/undertakings/${encodeURIComponent(undertakingId)}`;
+					await this.showOverview();
 				},
 				// ⭐ `REG-D-112` (E3's review, finding 5) — EVERY ACT ON A UNIT FINDS ITS ROW BY THE UNIT'S ID (`unitRowById`), never by
 				// its title: a type more than one parent permits gives its title to a unit under each.

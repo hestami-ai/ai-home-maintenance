@@ -603,6 +603,9 @@ export function phase7SignOffUnitMs(policies: number): number {
 // and the way back the round's records offer — with no count: the spend limit stays the one hard stop (`REG-D-148`), each press's worst case counted
 // first (`REG-D-135` (4)). ⛔ This module imports nothing, so what the product holds is restated here with its source line, and held to the lane's use by
 // `verif/phase7-live-spec.test.ts` and to its arithmetic by `verif/live-exec-lane-config.test.ts`.
+// ⭐ L17c-2b (design D106; `REG-F-677`) — and each press of the stage or of the re-ask adds exactly one ask of the Historian that the round's
+// rule counts, or is not answered with success, and the round stops there (`loopPress`): no press leaves the rule reading what it read before it
+// while the lane goes on.
 
 /**
  * ⭐⭐ L17b2 (ruling 20, as §16 restates it) — WHAT THE ROUND'S ASSURANCE STAGE COUNTS, IN REVIEWER CALLS: TWO, the ASSURANCE exchanges it records, which
@@ -715,6 +718,11 @@ export const PHASE7_WORKHORSE_TYPE = 'Source Construction';
  * WHY A RUN STILL ENDS FIRST: the spend limit, the one hard stop (`PHASE7_PAID_LIMIT`, `REG-D-148`), is read before each such
  * press, which counts its worst case first — each D71 re-run its 210 calls (`PHASE7_UNIT_REVIEWER_CALLS`), each stage its 2,
  * each re-ask its 1 — so the calls left bound the rounds, and in practice the limit ends a loop long before this timeout.
+ * ⭐ L17c-2b (design D106; `REG-F-677`) — THE CALLS LEFT BOUND THEM, SINCE EACH PRESS OF THE HISTORIAN COUNTS OR STOPS: a press
+ * of the stage or of the re-ask adds one ask the round's rule counts, so the Historian's recorded judgment ends the asks
+ * (D73), or it is not answered with success and the lane's round stops (`loopPress`). Before D106, an ask that left nothing
+ * the rule counts was answered with success and offered again, and where its press recorded no call the limit counts, only
+ * this timeout ended the presses.
  * ⚠ A bound by calls, not by time: rounds that each ran to their time bounds could still outlast it, and Playwright would then
  * end the server mid-act (`REG-F-527`'s class) — disclosed, not closed. Whether the timeout changes is package L17c's, with D82's
  * rules for the live run. Its value is unchanged.
@@ -842,6 +850,16 @@ export const PHASE7_PRIOR_CALLS_VARIABLE = 'JPWB_PHASE7_PRIOR_REVIEWER_CALLS';
 
 /** ⭐ C1 — which half the Phase 7 lane runs: unset or blank, half A; `B`, the live agent authors the PWA. */
 export const PHASE7_HALF_VARIABLE = 'JPWB_PHASE7_HALF';
+export const CONTINUE_FROM_VARIABLE = 'JPWB_PHASE7_CONTINUE_FROM';
+export const CONTINUED_VARIABLE = 'JPWB_PHASE7_CONTINUED';
+
+/** The runner independently verifies the requested continuation before it starts the server. */
+export function phase7ContinuationRequested(env: Readonly<Record<string, string | undefined>>): boolean {
+	if (!env[LIVE_RUN_DIR_VARIABLE]?.trim()) return false;
+	const source = env[CONTINUE_FROM_VARIABLE];
+	const continued = env[CONTINUED_VARIABLE];
+	return source === undefined ? continued === '1' : Boolean(source.trim()) && continued === undefined;
+}
 
 export type Phase7Half = 'A' | 'B';
 
@@ -879,7 +897,7 @@ function halfFaults(env: Readonly<Record<string, string | undefined>>): string[]
 				'agent builds it; DESIGN-phase-7-completion.md §4 C1). The value is matched exactly, after trimming.'
 		];
 	const authorModel = (env[AUTHOR_MODEL_VARIABLE] ?? '').trim();
-	if (half === 'B' && authorModel === '')
+	if (half === 'B' && authorModel === '' && !phase7ContinuationRequested(env))
 		return [
 			`  · ${PHASE7_HALF_VARIABLE}='B' runs the live authoring agent, and it is missing ${AUTHOR_MODEL_VARIABLE}, the model ` +
 				"that authors the PWA. Unset, Pi's configured default — or the first model with credentials — authors it, " +
@@ -1007,6 +1025,7 @@ export function phase7AuthoringReviewAllowanceEnv(
 	if (env[LIVE_RUN_DIR_VARIABLE] === undefined) return {};
 	if (env[PHASE7_PAID_VARIABLE] !== '1') return {};
 	if (phase7Half(env) !== 'B') return {};
+	if (phase7ContinuationRequested(env)) return {};
 	const prior = priorCallsOf(env);
 	return {
 		[AUTHORING_REVIEW_ALLOWANCE_VARIABLE]: String(prior === undefined ? 0 : phase7AuthoringReviewAllowance(prior))

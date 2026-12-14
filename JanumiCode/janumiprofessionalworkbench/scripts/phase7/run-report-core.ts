@@ -57,6 +57,17 @@ import { isDecisionModelExchange } from '../../apps/rph-demo/src/lib/server/assu
 // ⭐⭐ Package L9 — D64 — the variant sentence, the product's own text, and the cut's own sentence rule. ⚠ Pure modules.
 import { sentences } from '../../apps/rph-demo/src/lib/server/assurance/review-cuts.js';
 import { REVIEW_SECTION_TEXT } from '../../apps/rph-demo/src/lib/server/assurance/review-section.js';
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; the lead's §8.3 rulings 5 and 6, §8.4 ruling 15) — the stage records and each
+// round's asks of the Historian, read from the store's rows by the rule's own readers, and read as the rule reads them, by its own case
+// (`historianAsksCase`); ⭐ §8.6 ruling 19 — and whether the Historian gave a reason, by the one definition the page's statement uses too
+// (`historianReasonOf`). ⚠ A pure module: it loads no engine.
+import {
+	historianAsksCase,
+	historianAsksOfRows,
+	historianReasonOf,
+	stageRecordsOf,
+	type HistorianAsksCase
+} from '../../apps/rph-demo/src/lib/server/assurance/assurance-stage-rows.js';
 import { scanText } from './archive-scan.js';
 // ⭐ P5 package B (F5) — the causes the archive's K5 check names, in the words it writes them (`run-archive.ts`).
 import { K5_JOIN_CAUSE, K5_STOP_CAUSE } from './k5-causes.js';
@@ -588,6 +599,8 @@ export interface StoredObject {
 /** One event of `domain_events`: the envelope's fields, and the DOMAIN payload (the envelope's `payload`). */
 export interface StoredEvent {
 	readonly sequence: number;
+	/** Whole persisted row identity when read from an archive, including the unprojected envelope. */
+	readonly archiveRowSha256?: string;
 	readonly eventType: string;
 	readonly aggregateType: string;
 	readonly aggregateId: string;
@@ -846,6 +859,9 @@ export interface ReviewerCallCount {
 
 export interface ReviewerCalls extends ReviewerCallCount {
 	readonly lowerBound: true;
+	/** D81: portions of the same recorded paid calls, attributed by exchange ID at the sealed boundary. */
+	readonly inheritedRecorded?: number;
+	readonly currentRecorded?: number;
 	/**
 	 * ⭐⭐ `JAN-EXEC` Phase 7, package Z2a — D51 (`REG-D-146`; design §12.3) — the decision model's requests the record holds, beside
 	 * the reviewer calls and never among them (`isDecisionModelExchange`): free and local, nothing the paid limit counts.
@@ -1156,6 +1172,51 @@ export interface ExcludedCommands {
 	readonly excluded: readonly ExcludedCommand[];
 }
 
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; the lead's §8.3 rulings 1, 2 and 5, §8.4 ruling 15, §8.5 ruling 18) — ONE ASK OF THE
+ * HISTORIAN IN A ROUND, as the rule's reader reads it (`historianAsksOfRows`): its `historical-assessment` record and that record's status, or null where
+ * no record names it; the assessment it made and its state as the kernel holds it (null where the store holds none), or null where it made none; whether
+ * it concluded; and the control action its completion recommended, or null where it recommended none: the action, a value the kernel checks
+ * (`ControlActionSchema`), and whether a reason was given, true where `historianReasonOf` — the one definition the page's statement and this report both
+ * use (§8.6 ruling 19) — gives a reason: one not empty once trimmed. ⛔ Never the reason's words: they are a model's prose, which this file's header rule
+ * leaves in the archive (ruling 18). The page quotes them.
+ */
+export interface HistorianAskRow {
+	readonly record: { readonly artifactId: string; readonly status: string } | null;
+	readonly assessment: { readonly id: string; readonly state: string | null } | null;
+	readonly concluded: boolean;
+	readonly recommendedControlAction: { readonly action: string; readonly reasonGiven: boolean } | null;
+}
+
+/**
+ * ⭐⭐ L17c-2 — row 33 — A ROUND THE STAGE RECORDS NAME THAT HOLDS AN ASK: its unit (its slug, or null, as the report's other rows name a unit — by its
+ * opening verdict's subject), the round (its opening verdict's id), its asks in the log's order, and the rule's reading of them (`historianAsksCase`):
+ * concluded; the Historian asked once more; or the sponsor decides, and why. ⛔ Never that the run paused (ruling 5): ~~the pause is L17c-3's~~ ⭐ the
+ * pause is read at the run's end: L17c-3's paused line and `paused`, for a run that ended paused-for-person alone (`pausedOf`; the lead's §8.71
+ * ruling 56).
+ */
+export interface HistorianAsksOfRound {
+	readonly unit: string | null;
+	readonly round: string;
+	readonly asks: readonly HistorianAskRow[];
+	readonly reading: HistorianAsksCase;
+}
+
+export interface PredecessorReport {
+	readonly predecessorId: string;
+	readonly startedAt: string | null;
+	readonly endReason: string;
+	readonly endedAt: string;
+	readonly archiveRead: string;
+	readonly archivesPresent: readonly string[];
+	readonly inheritedBoundary: string;
+}
+
+interface BootPolicyRevision {
+	readonly policyId: string;
+	readonly revision: number;
+}
+
 export interface RunReport {
 	readonly tool: 'phase7/run-report';
 	readonly reportVersion: 1;
@@ -1172,6 +1233,17 @@ export interface RunReport {
 		 * OFF, each unit with the page's reason as the lane recorded it (`withheldOf`); null for a run that ended otherwise.
 		 */
 		readonly withheld: readonly WithheldUnit[] | null;
+		/**
+		 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81's "A person's step and a pause"; the lead's §8.71 ruling 56, as
+		 * §8.76 ruling 60 and §8.77 ruling 66 amend it) — WHAT A RUN THAT ENDED `paused-for-person` PAUSED FOR (`pausedOf`): at the sponsor's case, the unit named and that
+		 * the sponsor decides, the page's statement left in the lane's record; otherwise the end's detail, whole, in the lane's own words. ⚠ LEFT OUT,
+		 * never null, for any other end, so the report of a run that did not pause is the one it was before, byte for byte.
+		 */
+		readonly paused?: string;
+		/** D81: the predecessor's provenance, apart from the current lane. */
+		readonly continuedFrom?: PredecessorReport;
+		/** The policy revision actually recorded at boot, when observed. */
+		readonly bootPolicyRevision?: BootPolicyRevision;
 		/** ⭐ Package M (D6) — the order the lane pressed in, as its record says it; null for a record made before package M. */
 		readonly pressOrder: readonly string[] | null;
 		readonly archiveRead: string;
@@ -1199,6 +1271,11 @@ export interface RunReport {
 	readonly pairing: PairingReport;
 	readonly reviewerCalls: ReviewerCalls;
 	readonly audit: AuditReport;
+	/**
+	 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; the lead's §8.3 ruling 5, §8.4 ruling 15) — each round the stage records name that
+	 * holds an ask of the Historian, in the order they first name it (`historianAsksOfRun`). Left out, not emptied, where no round holds one.
+	 */
+	readonly historianAsks?: readonly HistorianAsksOfRound[];
 	/**
 	 * ⭐ E12's polish (fix2's F9) — `rows`, the verdict that speaks per (unit, policy), the latest; `history`, each one a later
 	 * one superseded, its `supersededBy` naming the verdict that speaks.
@@ -1461,6 +1538,32 @@ export function withheldOf(run: unknown): readonly WithheldUnit[] | null {
 	});
 }
 
+/** ⭐⭐ L17c-3 (the lead's §8.76 ruling 60) — what the paused line says after the unit's title at the sponsor's case: that the sponsor decides. */
+const SPONSOR_DECIDES_PAUSE = 'the sponsor decides; the page’s statement is in the lane’s record (lane/run.json), not quoted here';
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81's "A person's step and a pause"; the lead's §8.71 ruling 56, as §8.76 ruling
+ * 60 and §8.77 ruling 66 amend it) — WHAT A RUN THAT ENDED `paused-for-person` PAUSED FOR, read from its own record, never from the detail's words:
+ *   · THE SPONSOR'S CASE — a unit of the lane's record that holds the page's statement that the sponsor decides (`sponsorDecides`, a string) at any round
+ *     of its sign-off (`signOffRounds`): its title, then that the sponsor decides. ⛔ Never the statement, nor the detail that holds it: the statement may
+ *     quote the Historian's reason, and nothing here quotes content (this file's header; ruling 60, as package L17c-2's ruling 18 keeps the reason out).
+ *     At most one unit holds one: the lane's record is built fresh at each run, and the lane ends at its first such case;
+ *   · otherwise the end's detail, whole, which is then the lane's own words: the person's step (ruling 54), or the way back that is the person's choice
+ *     with no single candidate of the workhorse's type.
+ * Undefined for a run that ended otherwise, so the field and its line are left out (`buildRunReport`, `headerLines`). ⚠ Stated limits: a later change
+ * that carries a unit's record from one run into the next must revisit this reading (ruling 66); and the cause of the third sponsor's case, the step-back
+ * not recorded, is read by no section of the report (ruling 60).
+ */
+function pausedOf(run: unknown): string | undefined {
+	const end = rec(rec(run).end);
+	if (str(end.reason) !== 'paused-for-person') return undefined;
+	const units = rec(run).units;
+	const decides = (Array.isArray(units) ? units : [])
+		.map(rec)
+		.find((u) => signOffRounds(rec(u.signOff)).some((round) => typeof round.sponsorDecides === 'string'));
+	return decides === undefined ? str(end.detail) : `${str(decides.title) || str(decides.slug)}: ${SPONSOR_DECIDES_PAUSE}`;
+}
+
 /**
  * ⭐ E12's polish (fix2's F8) — ONE READ OF THE LIMIT THE LANE RECORDED BEFORE A PAID ACT (D8; `E12F` F2): prior + recorded +
  * reserve + ~~the act's own worst case~~ ⭐ what the act counts (`ahead`, 0 where it counted none; `REG-D-114` (14), as
@@ -1536,6 +1639,19 @@ function signOffOutlasted(signOff: Record<string, unknown>): LaneUnit['signOffOu
 		if (ms !== null) return { act, ms };
 	}
 	return signOff.afterRerun === null || signOff.afterRerun === undefined ? null : signOffOutlasted(rec(signOff.afterRerun));
+}
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — the lead's §8.77 ruling 66 — THE ROUNDS OF A UNIT'S SIGN-OFF, in their order, as the lane keeps them: the first
+ * round's record, then the round after each re-run of the unit's rejected work (D71), each kept inside the round's before it (`afterRerun`, one deeper for
+ * each further round; `phase7-operator.ts`, `SignOffRound.wrap`). ⭑ ONE WALK, recursing as `signOffOutlasted` does, for every reader of a sign-off's
+ * rounds: `pausedOf` reads every round by it, and `limitChecksOf` can (package L17c-5's row 30).
+ */
+function signOffRounds(signOff: Record<string, unknown>): Record<string, unknown>[] {
+	return [
+		signOff,
+		...(signOff.afterRerun === null || signOff.afterRerun === undefined ? [] : signOffRounds(rec(signOff.afterRerun)))
+	];
 }
 
 /**
@@ -1786,9 +1902,10 @@ function resolveUnits(
 	lane: readonly LaneUnit[],
 	problems: string[],
 	half: RunHalf = 'A',
-	pwaId = ''
+	pwaId = '',
+	continuedUndertakingId?: string
 ): { undertakingId: string | null; units: Unit[]; structure: UnitStructure } {
-	const undertakingId = undertakingOf(ix, lane, problems);
+	const undertakingId = continuedUndertakingId ?? undertakingOf(ix, lane, problems);
 	if (half === 'B') return resolveHalfBUnits(ix, lane, problems, undertakingId, pwaId);
 	const resolved = PHASE7_UNITS.map((spec) => unitOf(ix, spec, undertakingId, lane, problems));
 	const units = resolved.map((r) => r.unit);
@@ -2427,11 +2544,24 @@ function untestedSizesOf(ix: Index, calls: readonly StoredObject[]): ReviewerCal
 	};
 }
 
-function buildReviewerCalls(ix: Index, units: readonly Unit[], lane: LaneRows, problems: string[]): ReviewerCalls {
+function buildReviewerCalls(
+	ix: Index,
+	units: readonly Unit[],
+	lane: LaneRows,
+	problems: string[],
+	inherited: StoreRows | undefined
+): ReviewerCalls {
 	const assurance = ix.ofType('MODEL_EXCHANGE').filter((x) => str(x.state.plane) === 'ASSURANCE');
 	// ⭐⭐ Package Z2a — D51 (`REG-D-146`; design §12.3): *"The report keeps these local requests beside the reviewer calls; it never
 	// counts them as reviewer calls."* Each is an ASSURANCE exchange of its own, known by its identity.
 	const calls = assurance.filter((x) => !isDecisionModelExchange(x.state));
+	const inheritedIds = inherited === undefined
+		? undefined
+		: new Set(inherited.objects
+			.filter((x) => x.objectType === 'MODEL_EXCHANGE' && str(x.state.plane) === 'ASSURANCE' && !isDecisionModelExchange(x.state))
+			.map((x) => x.id)
+		);
+	const inheritedRecorded = inheritedIds === undefined ? undefined : calls.filter((x) => inheritedIds.has(x.id)).length;
 	const byUnit: Record<string, ReviewerCallCount> = {};
 	for (const slug of [...units.map((u) => u.slug), 'unattributed'])
 		byUnit[slug] = countCalls(
@@ -2445,6 +2575,7 @@ function buildReviewerCalls(ix: Index, units: readonly Unit[], lane: LaneRows, p
 	return {
 		...countCalls(calls),
 		lowerBound: true,
+		...(inheritedRecorded === undefined ? {} : { inheritedRecorded, currentRecorded: calls.length - inheritedRecorded }),
 		byUnit,
 		limit: {
 			prior,
@@ -2575,6 +2706,7 @@ const actionUnit = (a: ActionRecord): string => {
 /** The audit's view of the run: who each event belongs to. */
 interface AuditView {
 	readonly ix: Index;
+	readonly isCurrent: (event: { readonly sequence: number }) => boolean;
 	readonly unitOfPlan: (planId: string) => Unit | undefined;
 	readonly unitOfObject: (id: string) => string | null;
 }
@@ -2587,7 +2719,8 @@ const findingOf = (e: StoredEvent, unit: string | null, why: string): AuditFindi
 	why
 });
 
-function act(
+function auditedAct(
+	v: AuditView,
 	name: string,
 	forbidden: boolean,
 	found: readonly AuditFinding[],
@@ -2595,9 +2728,10 @@ function act(
 	o: { readonly auditable?: boolean; readonly note?: string } = {}
 ): AuditAct {
 	const auditable = o.auditable ?? true;
+	const currentFindings = found.filter(v.isCurrent);
 	let verdict: AuditAct['verdict'] = auditable ? 'none' : 'not auditable from the log';
-	if (found.length > 0 || (posts ?? 0) > 0) verdict = 'FOUND';
-	return { act: name, forbidden, auditable, found, posted: posts, verdict, ...(o.note ? { note: o.note } : {}) };
+	if (currentFindings.length > 0 || (posts ?? 0) > 0) verdict = 'FOUND';
+	return { act: name, forbidden, auditable, found: currentFindings, posted: posts, verdict, ...(o.note ? { note: o.note } : {}) };
 }
 
 /** 1. Every step success that is not one of Begin & Execute's two shapes: a hand completion. */
@@ -2871,13 +3005,13 @@ function forbiddenActs(v: AuditView, undertakingId: string | null, lane: LaneRow
 		const round = roundOf(a.action, 'markSatisfied');
 		return round !== null && !assured.has(pressedIn(a, round));
 	});
-	const abandons = v.ix.eventsOfType('PwuAbandoned');
+	const abandons = v.ix.eventsOfType('PwuAbandoned').filter(v.isCurrent);
 	return [
-		act('completeStep', true, handCompletions(v), posted(lane, ['completeStep'])),
-		act('skipStep', true, v.ix.eventsOfType('ExecutionStepSkipped').map((e) => findingOf(e, onPlan(e), 'a step skipped')), posted(lane, ['skipStep'])),
-		act('retryStep', true, v.ix.eventsOfType('ExecutionStepRetried').map((e) => findingOf(e, onPlan(e), 'a failed step re-queued')), posted(lane, ['retryStep'])),
-		act('waiver', true, waivers, waiverPosts.includes(null) ? null : waiverPosts.reduce<number>((n, p) => n + (p ?? 0), 0)),
-		act('markSatisfied without recordAssurance', true, unassuredSatisfactions(v), unassuredPresses.length, {
+		auditedAct(v, 'completeStep', true, handCompletions(v), posted(lane, ['completeStep'])),
+		auditedAct(v, 'skipStep', true, v.ix.eventsOfType('ExecutionStepSkipped').map((e) => findingOf(e, onPlan(e), 'a step skipped')), posted(lane, ['skipStep'])),
+		auditedAct(v, 'retryStep', true, v.ix.eventsOfType('ExecutionStepRetried').map((e) => findingOf(e, onPlan(e), 'a failed step re-queued')), posted(lane, ['retryStep'])),
+		auditedAct(v, 'waiver', true, waivers, waiverPosts.includes(null) ? null : waiverPosts.reduce<number>((n, p) => n + (p ?? 0), 0)),
+		auditedAct(v, 'markSatisfied without recordAssurance', true, unassuredSatisfactions(v), unassuredPresses.length, {
 			// ⭐ E12's re-review F6 — the note says what is counted: since `E12F` F3, an accepted re-run of the declared reviews
 			// is the assurance a Mark Satisfied may follow too.
 			note:
@@ -2885,7 +3019,8 @@ function forbiddenActs(v: AuditView, undertakingId: string | null, lane: LaneRow
 				'accepted re-run of its declared reviews (REG-D-112 (a)) — after the rule’s re-run of the work its declared reviews ' +
 				'rejected, none accepted after that re-run (REG-D-163 (2))'
 		}),
-		act(
+		auditedAct(
+			v,
 			'abandon followed by re-proposing',
 			true,
 			reproposals(v, undertakingId).filter((r) => abandons.some((a) => a.sequence < r.sequence)),
@@ -2898,12 +3033,13 @@ function forbiddenActs(v: AuditView, undertakingId: string | null, lane: LaneRow
 /** The other hand acts, which change what the run measures though P7-3 does not name them. */
 function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): AuditAct[] {
 	const onPlan = (e: StoredEvent) => v.unitOfPlan(e.aggregateId)?.slug ?? null;
-	const fails = v.ix.eventsOfType('ExecutionStepFailed');
+	const fails = v.ix.eventsOfType('ExecutionStepFailed').filter(v.isCurrent);
 	return [
-		act('abandonPwu', false, v.ix.eventsOfType('PwuAbandoned').map((e) => findingOf(e, v.unitOfObject(e.aggregateId), 'a work unit abandoned')), posted(lane, ['abandonPwu'])),
-		act('proposePwu (re-proposal)', false, reproposals(v, undertakingId), posted(lane, ['proposePwu'])),
-		act('startStep', false, handStarts(v), posted(lane, ['startStep'])),
-		act(
+		auditedAct(v, 'abandonPwu', false, v.ix.eventsOfType('PwuAbandoned').map((e) => findingOf(e, v.unitOfObject(e.aggregateId), 'a work unit abandoned')), posted(lane, ['abandonPwu'])),
+		auditedAct(v, 'proposePwu (re-proposal)', false, reproposals(v, undertakingId), posted(lane, ['proposePwu'])),
+		auditedAct(v, 'startStep', false, handStarts(v), posted(lane, ['startStep'])),
+		auditedAct(
+			v,
 			'failStep',
 			false,
 			fails
@@ -2917,13 +3053,14 @@ function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): 
 					"three paths, so only the operator's default reason is told apart"
 			}
 		),
-		act('rerunReview', false, reruns(v, 'RERUN_REVIEW', 'a person’s re-run of the review'), posted(lane, ['rerunReview'])),
-		act('rerunWork', false, reruns(v, 'RERUN_WORK', 'a person’s re-run of the work'), posted(lane, ['rerunWork'])),
+		auditedAct(v, 'rerunReview', false, reruns(v, 'RERUN_REVIEW', 'a person’s re-run of the review'), posted(lane, ['rerunReview'])),
+		auditedAct(v, 'rerunWork', false, reruns(v, 'RERUN_WORK', 'a person’s re-run of the work'), posted(lane, ['rerunWork'])),
 		// ⭐ `E12F` F3 — the rule's re-run of a unit's declared reviews that did not conclude (`REG-D-112` (a)).
-		act('rerunDeclaredReviews', false, declaredReruns(v), posted(lane, ['rerunDeclaredReviews'])),
+		auditedAct(v, 'rerunDeclaredReviews', false, declaredReruns(v), posted(lane, ['rerunDeclaredReviews'])),
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L16 — D71 (`REG-D-163` (2)) — the rule's re-run of the work a unit's declared reviews rejected, beside
 		// the Decision that made it: allowed by the run plan's rule alone.
-		act(
+		auditedAct(
+			v,
 			'rerunRejectedWork',
 			false,
 			reruns(v, REJECTED_RERUN_OPTION, 'a person’s re-run of the work its declared reviews rejected'),
@@ -2932,14 +3069,15 @@ function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): 
 		),
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — D82 — the loop's three acts, each allowed by the run plan's rule: their POSTs counted, and the log not read
 		// for them until design D81 reads their findings (`auditable: false`, so a verdict never says "none" of a log it did not read).
-		act('runAssuranceStage', false, [], posted(lane, ['runAssuranceStage']), { auditable: false, note: STAGE_NOTE }),
-		act('rerunHistorian', false, [], posted(lane, ['rerunHistorian']), { auditable: false, note: HISTORIAN_AGAIN_NOTE }),
-		act('sendWorkBack', false, [], posted(lane, ['sendWorkBack']), { auditable: false, note: SEND_BACK_NOTE }),
+		auditedAct(v, 'runAssuranceStage', false, [], posted(lane, ['runAssuranceStage']), { auditable: false, note: STAGE_NOTE }),
+		auditedAct(v, 'rerunHistorian', false, [], posted(lane, ['rerunHistorian']), { auditable: false, note: HISTORIAN_AGAIN_NOTE }),
+		auditedAct(v, 'sendWorkBack', false, [], posted(lane, ['sendWorkBack']), { auditable: false, note: SEND_BACK_NOTE }),
 		...PAGE_ONLY_ACTS.map(([name, type]) =>
-			act(name, false, handEventsOf(v, type).map((e) => findingOf(e, onPlan(e), type)), posted(lane, [name]))
+			auditedAct(v, name, false, handEventsOf(v, type).map((e) => findingOf(e, onPlan(e), type)), posted(lane, [name]))
 		),
-		act('proposeEvidence', false, handEvidence(v), posted(lane, ['proposeEvidence'])),
-		act(
+		auditedAct(v, 'proposeEvidence', false, handEvidence(v), posted(lane, ['proposeEvidence'])),
+		auditedAct(
+			v,
 			'recordBlockingFinding',
 			false,
 			v.ix
@@ -2951,16 +3089,24 @@ function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): 
 	];
 }
 
-function buildAudit(ix: Index, units: readonly Unit[], undertakingId: string | null, lane: LaneRows): AuditReport {
+function buildAudit(
+	ix: Index,
+	units: readonly Unit[],
+	undertakingId: string | null,
+	lane: LaneRows,
+	inheritedThrough: number | undefined
+): AuditReport {
 	const v: AuditView = {
 		ix,
+		// Historical events remain context for classifying a current act, but are not current acts themselves.
+		isCurrent: (event) => inheritedThrough === undefined || event.sequence > inheritedThrough,
 		unitOfPlan: (planId) => units.find((u) => u.object !== null && u.object.id === str(ix.byId.get(planId)?.state.workUnitId)),
 		unitOfObject: (id) => units.find((u) => u.object?.id === id)?.slug ?? null
 	};
 	const acts = [...forbiddenActs(v, undertakingId, lane), ...otherActs(v, undertakingId, lane)];
-	const demoPolicy = (type: string) => ix.eventsOfType(type).filter((e) => e.aggregateId === DEMO_POLICY_ID).length;
+	const demoPolicy = (type: string) => ix.eventsOfType(type).filter((e) => v.isCurrent(e) && e.aggregateId === DEMO_POLICY_ID).length;
 	const eventTypes: Record<string, number> = {};
-	for (const e of ix.events) eventTypes[e.eventType] = (eventTypes[e.eventType] ?? 0) + 1;
+	for (const e of ix.events.filter(v.isCurrent)) eventTypes[e.eventType] = (eventTypes[e.eventType] ?? 0) + 1;
 	return {
 		acts,
 		forbiddenFound: acts.filter((a) => a.forbidden && a.verdict === 'FOUND').length,
@@ -3175,6 +3321,17 @@ export function manifestArgv(
 
 const archiveFacts = (lane: LaneRows, u: UnitSpec): ArchiveFacts | undefined =>
 	lane.archives.find((a) => a.name === archiveNameOf(u.order, u.slug));
+
+/** The writable copy keeps inherited output. Only new captures belong to the current lane's K5 counts. */
+function withCurrentCaptures(lane: LaneRows, inheritedBoundary: string): LaneRows {
+	const inherited = new Set(lane.archives.find((archive) => archive.name === inheritedBoundary)?.captures ?? []);
+	return {
+		...lane,
+		archives: lane.archives.map((archive) =>
+			archive.captures === null ? archive : { ...archive, captures: archive.captures.filter((capture) => !inherited.has(capture)) }
+		)
+	};
+}
 
 /** One evidence object as a manifest command, or why it cannot be one. */
 function recordedCommand(
@@ -4365,6 +4522,19 @@ function stageOne(ix: Index, half: RunHalf = 'A', lane?: LaneRows): MatrixCell {
 	return cell('1', WHOLE_RUN, 'broke', [], [`the PWA "${PHASE7_PWA.name}" is ${status}`]);
 }
 
+/** A continued lane inherits its stage-one PWA identity and publication from the verified capture. */
+function stageOneContinued(inherited: StoreRows, pwaId: string): MatrixCell {
+	const pwa = inherited.objects.find((object) => object.objectType === 'PROFESSIONAL_WORK_ARCHITECTURE' && object.id === pwaId);
+	if (pwa === undefined)
+		return cell('1', WHOLE_RUN, 'not reached', [], ['the recorded PWA ' + pwaId + ' is missing from the inherited capture']);
+	const status = str(pwa.state.publicationStatus) || 'unpublished';
+	const published = status === 'PUBLISHED';
+	const basis = published
+		? 'the continued lane reused published PWA ' + pwaId + ' from the inherited capture'
+		: 'the recorded PWA ' + pwaId + ' is ' + status + ' in the inherited capture';
+	return cell('1', WHOLE_RUN, published ? 'as intended' : 'broke', [], [basis]);
+}
+
 /** Stage 2 — one work unit per mandatory type, the phases children of the root. */
 function stageTwo(undertakingId: string | null, structure: UnitStructure): MatrixCell {
 	if (undertakingId === null) return cell('2', WHOLE_RUN, 'not reached', [], ['no Undertaking of the run is in the store']);
@@ -4607,6 +4777,42 @@ function supersessions(ix: Index, verdicts: readonly DeclaredVerdict[]): Declare
 	});
 }
 
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; design D73 amended; the lead's §8.3 rulings 1, 2, 5 and 6, §8.4 ruling 15) — EACH ROUND'S
+ * ASKS OF THE HISTORIAN, READ WITH THE RULE'S READER: for each round the stage records name, in the order they first name it, its asks as the rule reads
+ * them (`historianAsksOfRows`, over the store's events in the log's order, its EVIDENCE, and each assessment's state from its object), and the rule's
+ * reading of them (`historianAsksCase`, the function the rule's choice calls). A round with no ask is left out. ⛔ It loads no engine: the rows are the
+ * archive's. ⭑ The unit is named as the declared verdicts name it (`declaredVerdicts`): by the round's opening verdict's first subject.
+ */
+function historianAsksOfRun(ix: Index, units: readonly Unit[]): HistorianAsksOfRound[] {
+	const rows = { events: ix.events, evidence: ix.ofType('EVIDENCE') };
+	const stateOf = (id: string) => ix.byId.get(id)?.state;
+	const rounds = [...new Set(stageRecordsOf(rows).map((r) => r.roundId))];
+	return rounds.flatMap((round): HistorianAsksOfRound[] => {
+		const asks = historianAsksOfRows(rows, round, stateOf);
+		if (asks.length === 0) return [];
+		const unitId = strs(ix.byId.get(round)?.state.subjectObjectIds)[0];
+		return [
+			{
+				unit: units.find((u) => u.object !== null && u.object.id === unitId)?.slug ?? null,
+				round,
+				asks: asks.map((a) => ({
+					record: a.record === null ? null : { artifactId: a.record.artifactId, status: a.record.status },
+					assessment: a.assessmentId === undefined ? null : { id: a.assessmentId, state: a.assessmentState ?? null },
+					concluded: a.concluded,
+					// ⭐ §8.5 ruling 18 — the action, and whether a reason was given, by `historianReasonOf`, the one definition the page's statement and this
+					// report both use (§8.6 ruling 19): never the reason's words.
+					recommendedControlAction:
+						a.recommendedControlAction === null
+							? null
+							: { action: a.recommendedControlAction.action, reasonGiven: historianReasonOf(a.recommendedControlAction) !== null }
+				})),
+				reading: historianAsksCase(asks)
+			}
+		];
+	});
+}
+
 function unitView(
 	ix: Index,
 	u: Unit,
@@ -4614,7 +4820,8 @@ function unitView(
 	lane: LaneRows,
 	pairing: PairingReport,
 	declared: readonly DeclaredVerdict[],
-	history: readonly DeclaredVerdict[]
+	history: readonly DeclaredVerdict[],
+	reviewBoundary?: { readonly evidence: readonly StoredObject[]; readonly inheritedExchangeIds: ReadonlySet<string> }
 ): UnitView {
 	const state = u.object
 		? {
@@ -4625,14 +4832,16 @@ function unitView(
 		: null;
 	const steps = u.plan?.state.steps;
 	const stepState = str(rec(Array.isArray(steps) ? steps[0] : undefined).stepState);
-	const subjects = new Set([...u.artifacts, ...u.evidence].map((s) => s.id));
+	// A continuing unit can review its predecessor's command without running it again.
+	const subjects = new Set([...u.artifacts, ...(reviewBoundary?.evidence ?? u.evidence)].map((s) => s.id));
 	const exchanges = ix
 		.ofType('MODEL_EXCHANGE')
 		.filter(
 			(x) =>
 				(str(x.state.plane) === 'EXECUTION' && u.object !== null && str(x.state.subjectObjectId) === u.object.id) ||
 				(str(x.state.plane) === 'ASSURANCE' && subjects.has(str(x.state.subjectObjectId)))
-		);
+		)
+		.filter((x) => str(x.state.plane) !== 'ASSURANCE' || !reviewBoundary?.inheritedExchangeIds.has(x.id));
 	// ⭐⭐ L17c-1 — row 31 — its own action files, read by what the lane wrote (`actionUnit`): a slug holding a digit, and a later press, included.
 	const actions = lane.actions.filter((a) => actionUnit(a) === archiveNameOf(u.order, u.slug));
 	const readings = exchanges.map((x) => exchangeReading(x, ix.content));
@@ -4948,22 +5157,47 @@ function authoringSummary(ix: Index, lane: LaneRows, half: RunHalf): AuthoringSu
 export function buildRunReport(
 	store: StoreRows,
 	lane: LaneRows,
-	o: { readonly accountNames: readonly string[] }
+	o: {
+		readonly accountNames: readonly string[];
+		readonly continuation?: {
+			readonly predecessor: PredecessorReport;
+			readonly inherited: StoreRows;
+			readonly pwaId: string;
+			readonly undertakingId: string;
+		} | undefined;
+	}
 ): RunReportOutput {
 	if (o.accountNames.length === 0)
 		throw new Error('no account name was given, so the report and its manifest cannot be checked for it (REG-F-536)');
+	const inherited = o.continuation?.inherited;
+	if (inherited?.events.some((event, index) => JSON.stringify(event) !== JSON.stringify(store.events[index]))) {
+		throw new Error('the reported archive does not preserve the event prefix of the inherited boundary');
+	}
+	const inheritedThrough = inherited?.events.at(-1)?.sequence;
+	const policyAtBoot = rec(rec(rec(lane.boot).continuation).policyRevision);
+	const policyId = str(policyAtBoot.policyId);
+	const revision = int(policyAtBoot.revision);
+	const bootPolicyRevision = o.continuation !== undefined && policyId !== '' && revision !== null && revision >= 0
+		? { policyId, revision }
+		: undefined;
 	const problems = [...lane.problems];
 	const ix = indexOf(store);
 	if (lane.run === undefined) problems.push('lane/run.json is absent: the lane’s own record of each unit is not read');
 	// ⭐ E3 — THE HALF THE RUN WAS, and in half B the PWA the lane authored into, whose units are read from it (C2).
 	const half = halfOf(lane);
-	const { undertakingId, units, structure } = resolveUnits(
+	const { undertakingId, units: resolvedUnits, structure } = resolveUnits(
 		ix,
 		laneUnits(lane.run),
 		problems,
 		half,
-		str(authoringOf(lane).pwaId)
+		o.continuation?.pwaId ?? str(authoringOf(lane).pwaId),
+		o.continuation?.undertakingId
 	);
+	const inheritedEvidence = new Set(inherited?.objects.filter((object) => object.objectType === 'EVIDENCE').map((object) => object.id));
+	const units =
+		inherited === undefined
+			? resolvedUnits
+			: resolvedUnits.map((unit) => ({ ...unit, evidence: unit.evidence.filter((evidence) => !inheritedEvidence.has(evidence.id)) }));
 	const pairing = buildPairing(ix, units);
 	// ⭐ E12's polish (fix2's F9) — the verdicts that speak, the latest per (unit, policy), and the history beside them.
 	const verdicts = declaredVerdicts(ix, units);
@@ -4973,7 +5207,21 @@ export function buildRunReport(
 	if (demoDb === '')
 		problems.push('lane/boot.json names no JPWB_DEMO_DB: no recorded path can be made relative to the workspace');
 	const workspace = demoDb === '' || undertakingId === null ? null : workspaceDirectoryFor(demoDb, undertakingId);
-	const views = units.map((u) => unitView(ix, u, units, lane, pairing, declared, history));
+	// An inherited subject must not hide a review newly requested or completed in the current lane.
+	const inheritedAssessments = new Set(inherited?.objects.filter((object) => object.objectType === 'ASSURANCE_ASSESSMENT').map((object) => object.id));
+	const currentPairing = inherited === undefined
+		? pairing
+		: { ...pairing, rows: pairing.rows.filter((row) => {
+			const completion = ix.completionOf.get(row.assessmentId);
+			return !inheritedAssessments.has(row.assessmentId) ||
+				(completion !== undefined && (inheritedThrough === undefined || completion.sequence > inheritedThrough));
+		}) };
+	const inheritedExchangeIds = new Set(inherited?.objects.filter((object) => object.objectType === 'MODEL_EXCHANGE').map((object) => object.id));
+	const currentCaptureLane = o.continuation === undefined ? lane : withCurrentCaptures(lane, o.continuation.predecessor.inheritedBoundary);
+	const views = units.map((u, i) =>
+		unitView(ix, u, units, currentCaptureLane, currentPairing, declared, history,
+			inherited === undefined ? undefined : { evidence: resolvedUnits[i]!.evidence, inheritedExchangeIds })
+	);
 	// ⭐ E12's polish (fix2's F10) — each unit composed of others, and the verdicts that speak the model reviewer made of it;
 	// ⭐ R3-A F2 — and, apart from them, those a replay served it.
 	const parents = new Set(ix.ofType('PROFESSIONAL_WORK_UNIT').map((p) => str(p.state.parentWorkUnitId)));
@@ -5015,7 +5263,7 @@ export function buildRunReport(
 			? failedClosed(phaseCells(v, ix), v.unit.slug, rootUnreadable)
 			: phaseCells(v, ix);
 	const matrix: MatrixCell[] = [
-		stageOne(ix, half, lane),
+		o.continuation === undefined ? stageOne(ix, half, lane) : stageOneContinued(o.continuation.inherited, o.continuation.pwaId),
 		stageTwo(undertakingId, structure),
 		stageSevenWhole(views, rootUnreadable),
 		...phases.flatMap(cellsOf)
@@ -5029,6 +5277,10 @@ export function buildRunReport(
 	const { manifest, excluded } = buildManifest(ix, units, lane, workspace, o.accountNames, runNote);
 	const cellCounts = counts as Record<CellValue, number>;
 	const findings = findingsByType(lane);
+	// ⭐⭐ L17c-2 (row 33; the lead's §8.3 ruling 5, §8.4 ruling 15) — each round's asks of the Historian, read with the rule's reader.
+	const historianAsks = historianAsksOfRun(ix, units);
+	// ⭐⭐ L17c-3 (row 13's end reading; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it) — what a run that ended `paused-for-person` paused for.
+	const paused = pausedOf(lane.run);
 	const report: RunReport = {
 		tool: 'phase7/run-report',
 		reportVersion: 1,
@@ -5039,6 +5291,10 @@ export function buildRunReport(
 			startedAt,
 			endReason,
 			withheld: withheldOf(lane.run),
+			// ⭐⭐ L17c-3 (ruling 56) — left out, never null, for any end but `paused-for-person`, so the golden reports are byte for byte.
+			...(paused === undefined ? {} : { paused }),
+			...(o.continuation === undefined ? {} : { continuedFrom: o.continuation.predecessor }),
+			...(bootPolicyRevision === undefined ? {} : { bootPolicyRevision }),
 			pressOrder: pressOrderOf(lane.run),
 			archiveRead: lane.archiveRead,
 			archivesPresent: lane.archives.map((a) => a.name),
@@ -5059,8 +5315,10 @@ export function buildRunReport(
 		units: views.map((v) => unitSummary(v, findings)),
 		authoring: authoringSummary(ix, lane, half),
 		pairing,
-		reviewerCalls: buildReviewerCalls(ix, units, lane, problems),
-		audit: buildAudit(ix, units, undertakingId, lane),
+		reviewerCalls: buildReviewerCalls(ix, units, lane, problems, inherited),
+		audit: buildAudit(ix, units, undertakingId, lane, inheritedThrough),
+		// ⭐⭐ L17c-2 (row 33) — left out, not emptied, where no round the stage records name holds an ask (ruling 15; the golden reports).
+		...(historianAsks.length === 0 ? {} : { historianAsks }),
 		// ⭐ E3 — half B's declared verdicts are the agent's policies: each unit's, as instantiation copied them from its type.
 		// ⭐ R3-B F3 (the lead's delegated decision of 2026-10-16, registered as REG-D-114 (16)) — ~~each unit's own list~~: THE
 		// KERNEL'S DECLARED SET of each unit (`declaredPoliciesOf`), the set the lane counts its limit by (J1).
@@ -5119,6 +5377,9 @@ function headerLines(r: RunReport): string[] {
 		'',
 		`- **Basis:** ${r.basis}.`,
 		`- **Run:** ${r.run.mode ?? 'mode unrecorded'}${started}; ended: ${r.run.endReason ?? 'unrecorded'}.`,
+		// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it) — and,
+		// a run that ended `paused-for-person`, what it paused for (`pausedOf`), no period added; no line for any other end.
+		...(r.run.paused === undefined ? [] : [`- **Paused for the person:** ${r.run.paused}`]),
 		// ⭐ Package O (D24) — and, a run that ended `withheld`, each unit it never pressed or never signed off, in the lane's words.
 		...(r.run.withheld === null
 			? []
@@ -5129,10 +5390,27 @@ function headerLines(r: RunReport): string[] {
 			: `- **Press order:** ${r.run.pressOrder.join(', ')} — as the lane recorded it (lane/run.json \`order.pressed\`).`,
 		`- **Read from:** lane/archive/${r.run.archiveRead} (${r.run.events} events, ${r.run.objects} objects, ` +
 			`${r.run.contentRows ?? 'no'} content rows).`,
+		...continuationLines(r),
 		'- **A "Yes" always states:**',
 		...r.answer.alwaysStated.map((s) => `  - ${s}`),
 		`- **Cells:** ${values}; ${r.answer.open} open. A "Yes" may count only the ${r.answer.measured} reached that could have failed.`,
 		`- **Breaks no register entry names yet:** ${r.answer.brokeUnregistered}; P7-5 owes each an entry before it reports it.`
+	];
+}
+
+function continuationLines(r: RunReport): string[] {
+	const predecessor = r.run.continuedFrom;
+	if (predecessor === undefined) return [];
+	const revision = r.run.bootPolicyRevision;
+	return [
+		'- **Continued from:** ' + predecessor.predecessorId +
+			(predecessor.startedAt === null ? '' : ', started ' + predecessor.startedAt) +
+			'; ended ' + predecessor.endReason + ' at ' + predecessor.endedAt + '.',
+		'- **Predecessor archive:** ' + predecessor.archiveRead + ' (available: ' + predecessor.archivesPresent.join(', ') + ').',
+		'- **Current archives:** ' + r.run.archivesPresent.join(', ') + '. The inherited boundary is ' + predecessor.inheritedBoundary + '.',
+		...(revision === undefined ? [] : [
+			'- **Policy observed at current boot:** ' + revision.policyId + ', revision ' + revision.revision + '.'
+		])
 	];
 }
 
@@ -5226,6 +5504,9 @@ function unitLines(r: RunReport): string[] {
 		'',
 		`- **Recorded:** ${r.reviewerCalls.recorded} (${r.reviewerCalls.noResponse} with no response, ` +
 			`${r.reviewerCalls.retries} retries, ${r.reviewerCalls.repairs} repairs).`,
+		...(r.reviewerCalls.inheritedRecorded === undefined ? [] : [
+			'- **Recorded by lane:** ' + r.reviewerCalls.inheritedRecorded + ' inherited, ' + r.reviewerCalls.currentRecorded + ' current.'
+		]),
 		// ⭐⭐ Package L5 — design D57 (`REG-D-149` (2)) — and the prompts past what the reviewer was measured on.
 		...untestedSizeLines(r.reviewerCalls.untestedSizes),
 		// ⭐⭐ Package L9 — design D64 (`REG-D-153`; the lead's addition) — and beside them, the prompts that list none of their answer's
@@ -5358,6 +5639,59 @@ function auditLines(r: RunReport): string[] {
 	];
 }
 
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (the lead's §8.4 ruling 16, §8.5 ruling 18) — an ask's recommended act as the table shows it: `—` where
+ * it recommended none; otherwise the action, then whether a reason was given (`with a reason`, or `with no reason`). ⛔ Never the reason's words (ruling 18).
+ */
+function askedAct(a: HistorianAskRow): string {
+	const act = a.recommendedControlAction;
+	if (act === null) return '—';
+	return `${act.action}, ${act.reasonGiven ? 'with a reason' : 'with no reason'}`;
+}
+
+/**
+ * ⭐⭐ L17c-2 — row 33 (the lead's §8.3 ruling 5, §8.4 ruling 16, §8.5 ruling 18) — the rule's reading of a round's asks, in one line naming its case's
+ * code, so a reader can match it to the page's case. The Historian's request for the sponsor's decision says whether its latest ask gave a reason (a
+ * reason its assessment's completion holds, or none), never the reason's words (ruling 18). ⛔ It says the sponsor decides, never that the run paused
+ * (ruling 5); it does not print the page's statement, since the report does not read the missing step-back (ruling 16).
+ */
+function askReadingLine(round: HistorianAsksOfRound): string {
+	const head = `- ${round.unit ?? '—'}, round ${round.round}: `;
+	const { reading } = round;
+	if (reading.kind === 'CONCLUDED') return `${head}the Historian concluded (CONCLUDED).`;
+	if (reading.kind === 'ASK_HISTORIAN_AGAIN') return `${head}the Historian did not conclude; the rule asks it once more (ASK_HISTORIAN_AGAIN).`;
+	if (reading.because === 'NOT_CONCLUDED_TWICE')
+		return `${head}the Historian did not reach a judgment of the loop twice; the sponsor decides (NOT_CONCLUDED_TWICE).`;
+	const given = round.asks.at(-1)?.recommendedControlAction?.reasonGiven === true;
+	return `${head}the Historian asks for the sponsor’s decision${given ? ', with a reason its assessment’s completion holds' : ', and gave no reason'}; the sponsor decides (REQUEST_HUMAN_DECISION).`;
+}
+
+/**
+ * ⭐⭐ L17c-2 — row 33 (the lead's §8.3 ruling 5, §8.4 rulings 15 and 16) — THE HISTORIAN'S ASKS, BY ROUND: a table of each round's asks, one row each, in
+ * the order the stage records first name the round and the log's order within it — its record and status, or `none`; its assessment and state, or `—`;
+ * whether it concluded; the act it recommended — then one line per round giving the rule's reading of them. ⭑ A ruling 3 sentence is not printed: the
+ * table's `none` and `no` say it (ruling 16).
+ */
+function historianAskLines(rounds: readonly HistorianAsksOfRound[]): string[] {
+	return [
+		'## The Historian’s asks, by round (D73)',
+		'',
+		'| Unit | Round | Ask | Record | Assessment | Concluded | Recommended act |',
+		'|---|---|---|---|---|---|---|',
+		...rounds.flatMap((round) =>
+			round.asks.map(
+				(a, i) =>
+					`| ${round.unit ?? '—'} | ${esc(round.round)} | ${i + 1} | ` +
+					`${a.record === null ? 'none' : esc(`${a.record.artifactId}, ${a.record.status}`)} | ` +
+					`${a.assessment === null ? '—' : esc(`${a.assessment.id}, ${a.assessment.state ?? '—'}`)} | ` +
+					`${a.concluded ? 'yes' : 'no'} | ${esc(askedAct(a))} |`
+			)
+		),
+		'',
+		...rounds.map(askReadingLine)
+	];
+}
+
 function adjudicationLine(a: AdjudicationRow): string {
 	let truth = '—';
 	if (a.groundTruth?.kind === 'command') {
@@ -5436,6 +5770,9 @@ export function renderMarkdown(r: RunReport): string {
 		'',
 		...auditLines(r),
 		'',
+		// ⭐⭐ L17c-2 (row 33; the lead's §8.3 ruling 5, §8.4 ruling 16) — the Historian's asks, by round, after the audit of hand acts and before the
+		// declared verdicts; nothing where no round holds an ask.
+		...(r.historianAsks === undefined ? [] : [...historianAskLines(r.historianAsks), '']),
 		...verdictLines(r),
 		'',
 		'## Problems with the inputs',
