@@ -25,7 +25,9 @@ design governs.
   Code installs. ~~When `toolchain:check` reports drift, whoever ran it records the new value and its date. That is an
   ordinary re-baseline too.~~ When the monthly review reports a recorded value's drift (`MACHINE DRIFT`), whoever ran
   it records the new value and its date, an ordinary re-baseline too. The SonarLint version is the exception: since T6
-  it is the one machine row `toolchain:check` judges (condition 7), and it is never recorded by hand. The engine the
+  it is ~~the one machine row~~ a machine row `toolchain:check` judges (condition 7), and it is never recorded by hand;
+  since JAN-SONARCM S4 condition 7 judges a second, git, against its floor, and git's observed value stays an ordinary
+  re-baseline *(restated 2026-12-05, JAN-SONARCM S4's code commit)*. The engine the
   SonarLint extension bundles, its language server, SonarJS and JRE, is observed as well, with the check kind
   `runner` (JAN-SONARCM S1): the Sonar runner refuses any other version at each run (`docs/operations/sonarqube.md`
   §7), and its move is a governed re-baseline (JAN-SONARCM D-4), not an ordinary one. The SonarLint version fixes
@@ -86,7 +88,7 @@ design governs.
 | sonarjs | Sonar runner (machine) | observed, checked by the Sonar runner | 14.6.0.46571 (2026-12-11) | — | SonarJS, the JavaScript and TypeScript analyzer the extension bundles (jarDependencies, sonar-javascript-plugin): the engine version a Sonar result is recorded and compared under (J2, J3). The runner refuses any other at each run, read from jarDependencies and again from the server's own "Plugin version" line. |
 | sonarlint-jre | Sonar runner (machine) | observed, checked by the Sonar runner | 21.0.13.1 (2026-12-11) | — | The JRE the extension bundles (its release file's JAVA_VERSION), which runs the language server; not the Java on PATH (the java row). The runner refuses any other at each run. |
 | java | host tools (G12) | observed | 21.0.7 (2026-11-16) | — | Java on PATH: Temurin 21.0.7. |
-| git | host tools (G12) | observed | 2.53.0.windows.1 (2026-11-16) | — | git on PATH. |
+| git | host tools (G12) | observed, floor checked | 2.53.0.windows.1 (2026-11-16) | — | git on PATH, checked by its floor, 2.39 (condition 7): the oldest git measured to answer every command the Sonar records' check asks as it says (JAN-SONARCM Design F §6; the lead's answer to (m), 2026-11-21: it extends D-9). A lower floor needs its own measurement. GIT_FLOOR in scripts/sonar/baseline-history.ts is the same floor, held to this row by a test. |
 | python | host tools (G12) | observed | 3.14.0 (2026-11-16) | — | Python on PATH. |
 | devin | agent CLIs | observed | 3000.11.234 (2026-11-16) | — | The devin CLI, which updates itself. |
 | pi | agent CLIs | observed | 1.4.0 (2026-11-16) | — | The pi CLI, beside the in-process SDK the app pins (0.80.6). |
@@ -115,7 +117,10 @@ measures on it and before any cached step (`turbo.json` hashes the matrix and `.
 7. **Machine tools.** The SonarLint version differs from the one recorded. ~~The Edge major installed (a staged update
    counts)~~: since T6 no lane runs Edge, so its row records the major and the check does not judge it. The three
    rows of the engine the extension bundles (check `runner`) are judged by the Sonar runner at each run, not here: the
-   extension's version, judged here, fixes them.
+   extension's version, judged here, fixes them. Git is older than its floor (check `floor`, JAN-SONARCM S4): the
+   version `git --version` reads (the git row's probe in `machine-paths.json`), compared part by part, is below the git
+   row's floor, 2.39, the oldest git measured to answer every command the Sonar records' check asks (JAN-SONARCM
+   Design F §6, which extends D-9). The check also fails when that probe is missing or prints no version.
 8. **Population.** The matrix or the lock is empty or unreadable, or the lock holds no matrix package. A check over
    nothing would pass, so it fails instead.
 9. **E2e browser** (T6). The app's Playwright configs on disk are not exactly the matrix's `e2eBrowser` row's, a config
@@ -135,11 +140,14 @@ lane runs from T1a on, which raised the floor from `>=22` (which the code alread
 - A runtime or package that moved by itself: put the machine or the tree back (for a package, `bun install
   --frozen-lockfile`), or, if the move is wanted, make it as an upgrade (below).
 - A machine tool that updated itself: ~~record its new observed value and date in the matrix (an ordinary
-  re-baseline), run `bun run scripts/toolchain/generate.ts`, and commit both.~~ since T6 the one condition 7 judges is
-  SonarLint, and its version fixes the Sonar engine, so it is never recorded by hand: "SonarLint is the exception",
+  re-baseline), run `bun run scripts/toolchain/generate.ts`, and commit both.~~ since T6 ~~the one~~ a machine row
+  condition 7 judges is SonarLint (since JAN-SONARCM S4 git is the other, judged by its floor, below; restated
+  2026-12-05), and its version fixes the Sonar engine, so it is never recorded by hand: "SonarLint is the exception",
   below, gives the two ways back to green (corrected 2026-12-03, JAN-SONARCM S1b). A recorded row whose drift the
   monthly review reports is recorded as before: its new observed value and date in the matrix, an ordinary
   re-baseline, then `bun run scripts/toolchain/generate.ts`, and both committed.
+- Git older than its floor: install git 2.39 or newer. Recording another observed value does not pass the check, and
+  the floor is not lowered as a re-baseline: a lower floor needs its own measurement (JAN-SONARCM Design F §6).
 
 **Its authority.** Like the rest of `gate:fast`, it runs on the operator's machine: under DOC-004 §7.6, developer
 convenience, valuable and never the guarantee. It is filed in the register as an interim carrier when T0 lands.
@@ -148,11 +156,13 @@ convenience, valuable and never the guarantee. It is filed in the register as an
 
 Every worktree on this machine shares one Node, one Edge and one SonarLint, ~~so a self-updated tool fails
 `toolchain:check` on every branch that carries the check until its new value is recorded (D-13).~~ and since T6
-`toolchain:check` judges one machine row, the SonarLint version (condition 7). A SonarLint that updated itself fails
-the check on every branch that carries it (D-13), and it is never recorded by hand (below); the other machine rows
-are recorded: the engine's three (check `runner`) are checked by the Sonar runner at each run, and the rest are
-judged by no check, the monthly review reporting their drift. *(Corrected 2026-12-03, JAN-SONARCM S1b, and after
-its second review.)*
+`toolchain:check` judges ~~one machine row, the SonarLint version~~ two machine rows (condition 7): the SonarLint
+version and, since JAN-SONARCM S4, git against its floor, 2.39 *(restated 2026-12-05, JAN-SONARCM S4's code commit)*.
+A SonarLint that updated itself fails the check on every branch that carries it (D-13), and it is never recorded by
+hand (below); a git that updated itself passes while it is not below its floor, and its new value is recorded as any
+other observed value. The other machine rows are recorded: the engine's three (check `runner`) are checked by the
+Sonar runner at each run, and the rest are judged by no check, the monthly review reporting their drift. *(Corrected
+2026-12-03, JAN-SONARCM S1b, and after its second review.)*
 
 - **Who records it on the main line.** For a recorded row (SonarLint's move is the package below), the session that
   first meets ~~the red~~ its drift records the new observed value and its date in `matrix.json` on a branch from the
@@ -255,6 +265,12 @@ security trigger only, never a gate step: dependency scanning stays deferred as 
 
 Act between reviews on: a security advisory on a used component (within days); an end of life within 90 days; a blocked
 upgrade's blocker lifting; a needed feature.
+
+**Owner and next due** (the sponsor's ruling of 2026-11-18). An agent, named by the sponsor, runs
+`bun run toolchain:review` each month and resolves what it finds. The review stays out of the gate: it runs `bun
+audit` and reads the network (REG-Q-049). The next review is due a month after the date of the newest report in
+`docs/operations/toolchain-reviews/`. The Sonar sweep beside it is run by the gate when due
+(`docs/operations/sonarqube.md` §9).
 
 ## The boundary step's population guard (D-4)
 

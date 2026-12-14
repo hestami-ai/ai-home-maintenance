@@ -19,10 +19,11 @@
 export type PinStyle = 'exact' | 'caret';
 export type StepRuntime = 'node' | 'bun' | 'node+bun' | 'none';
 /**
- * What judges a machine row: `toolchain:check` ('major', 'version'); nothing ('none', recorded only); or the Sonar
- * runner at each run ('runner': the engine the SonarLint extension bundles, JAN-SONARCM S1), not `toolchain:check`.
+ * What judges a machine row: `toolchain:check` ('major', 'version', and 'floor': the version the row's probe reads, at
+ * or above the row's floor, JAN-SONARCM Design F §6 for git); nothing ('none', recorded only); or the Sonar runner at
+ * each run ('runner': the engine the SonarLint extension bundles, JAN-SONARCM S1), not `toolchain:check`.
  */
-export type MachineCheck = 'major' | 'version' | 'none' | 'runner';
+export type MachineCheck = 'major' | 'version' | 'floor' | 'none' | 'runner';
 
 export interface Judgment {
 	readonly group: string;
@@ -64,11 +65,19 @@ export interface MachineRow {
 	readonly group: string;
 	/** Hand-written: what `toolchain:check` compares (condition 7), or 'none' for a recorded-only tool. */
 	readonly check: MachineCheck;
-	/** Observed: the value the check compares, or the recorded version of a recorded-only tool. */
+	/**
+	 * Observed: the value its check compares ('major', 'version'; 'runner' at each run), or the recorded version of a
+	 * tool whose check compares no recorded value ('none'; and 'floor', which compares the machine's with the floor).
+	 */
 	readonly observed: string;
 	readonly date: string;
 	readonly detail: string;
-	/** For a recorded-only tool: the `executables` entry in `machine-paths.json` that reads its version. */
+	/** Hand-written, for a 'floor' check: the oldest version the check admits, in numeric parts alone (`2.39`). */
+	readonly floor?: string;
+	/**
+	 * For a recorded-only tool, or a 'floor' check (which runs it): the `executables` entry in `machine-paths.json` that
+	 * reads its version.
+	 */
 	readonly probe?: string;
 }
 
@@ -116,7 +125,9 @@ export interface Matrix {
 export const MATRIX_SCHEMA = 'jpwb-toolchain-matrix/1';
 
 const STEP_RUNTIMES: ReadonlySet<string> = new Set(['node', 'bun', 'node+bun', 'none']);
-const MACHINE_CHECKS: ReadonlySet<string> = new Set(['major', 'version', 'none', 'runner']);
+const MACHINE_CHECKS: ReadonlySet<string> = new Set(['major', 'version', 'floor', 'none', 'runner']);
+/** A 'floor' check's floor: numeric parts alone, so that `compareVersions` reads all of it and drops nothing. */
+const FLOOR_FORM = /^\d+(?:\.\d+)*$/;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
 	return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -196,6 +207,21 @@ function machineRowProblems(m: Record<string, unknown>, where: string): string[]
 		if (typeof m[f] !== 'string') problems.push(`${where}: no ${f}`);
 	}
 	if (m.probe !== undefined && typeof m.probe !== 'string') problems.push(`${where}: probe is not a string`);
+	if (m.check === 'floor') problems.push(...floorRowProblems(m, where));
+	return problems;
+}
+
+/**
+ * A row checked by its floor (JAN-SONARCM Design F §6: git's): the floor its check compares, in numeric parts alone,
+ * and the probe that asks the machine its version, each missing one refused in its own words.
+ */
+function floorRowProblems(m: Record<string, unknown>, where: string): string[] {
+	const problems: string[] = [];
+	if (m.floor === undefined) problems.push(`${where}: check "floor" names no floor`);
+	else if (typeof m.floor !== 'string' || !FLOOR_FORM.test(m.floor)) {
+		problems.push(`${where}: floor is ${JSON.stringify(m.floor)}, not a string of numeric parts such as "2.39"`);
+	}
+	if (!isText(m.probe)) problems.push(`${where}: check "floor" names no probe`);
 	return problems;
 }
 

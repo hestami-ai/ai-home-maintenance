@@ -2,7 +2,9 @@
 
 <!-- Generated from docs/operations/sonar-exceptions.json by `bun run sonar:exceptions`; do not edit by hand. -->
 
-The Sonar findings JPWB leaves in place on purpose, each under JAN-ENGC-001 §7.4 and approved by a register ruling that names it. The procedure is `docs/operations/sonarqube.md` §8. The source is `docs/operations/sonar-exceptions.json`; `verif/sonar-exceptions.test.ts` joins it with the markers in the Sonar scope and checks this page against it.
+The Sonar findings JPWB leaves in place on purpose, each under JAN-ENGC-001 §7.4 and approved by a register ruling that holds its statement in an approval line. The procedure is `docs/operations/sonarqube.md` §8. The source is `docs/operations/sonar-exceptions.json`; `verif/sonar-exceptions.test.ts` joins it with the markers in the Sonar scope and checks this page against it.
+
+Each entry's statement, below, is what its ruling approves: the ruling holds a line of its own that reads `- Approves: ` and the statement, and no later ruling holds a line for its id. A change to what an entry excepts, or to its term, needs a ruling that states the new statement. An entry whose id has left the register is red when it is held again, however it came back (a reused number), until it cites a ruling filed after the id left that approves its line; where the decision register cannot be read at a commit where the id left, it is red whatever it cites, and takes a new id from `bun run sonar:sweep -- --next-id`.
 
 At a site, a finding left in place carries the marker `// eslint-disable-next-line <rule> -- EXC-nnn <reason>`. No other ESLint directive that can turn a rule off is admitted in the Sonar scope, and no comment may start with NOSONAR.
 
@@ -10,9 +12,23 @@ At a site, a finding left in place carries the marker `// eslint-disable-next-li
 
 No exception is recorded.
 
+## Baselines
+
+Findings older than the gate, each recognised by its rule and the text of its line, held as counts that may only fall (JAN-SONARCM D-2 and D-4, Appendix D; REG-D-188). Each baseline is one item, with its file; the procedure is `docs/operations/sonarqube.md` §9.
+
+### BASE-001 · the engine baseline
+
+- **File:** `verif/floors/sonar-engine.baseline.json`
+- **Why it is held:** The first recorded S4 sweep establishes which existing findings the engine baseline holds.
+- **Risk:** A held finding remains in the source. The sweep record identifies each finding by file, line and message.
+- **Compensating controls:** The sweep records falls in held counts and reports rises as new findings. The baseline and history checks enforce the held-count and tracked-file rules.
+- **Approved by:** REG-D-230, a ruling of the sponsor.
+- **Owner:** an agent, named by the sponsor
+- **Statement:** BASE-001 SonarJS engine baseline `verif/floors/sonar-engine.baseline.json`; Temporary: review by 2027-06-30.
+
 ## Folders whose bytes a test pins
 
-A finding in these folders cannot take a marker without re-pinning the test, so its entry is `pinned`: located by path, rule and count, and held by the engine baseline (route (b)).
+A finding in these folders cannot take a marker without re-pinning the test, so its entry is `pinned`: located by path, rule and line, and held by the engine baseline (route (b)).
 
 | Folder | Pinned by | The pin, in the test's words |
 | --- | --- | --- |

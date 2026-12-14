@@ -41,22 +41,22 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 516,
+		"files": 525,
 		"byRoot": {
 			"apps": 223,
 			"packages": 141,
-			"scripts": 121,
-			"verif": 31
+			"scripts": 125,
+			"verif": 36
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 495
+			".ts": 504
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
-			"excluded by **/*.test.ts": 585,
+			"excluded by **/*.test.ts": 600,
 			"excluded by **/__tests__/**": 5
 		}
 	},
@@ -454,6 +454,7 @@
 		"scripts/gate-tail.ts",
 		"scripts/gen-freshness-core.ts",
 		"scripts/gen-freshness.ts",
+		"scripts/monthly-due.ts",
 		"scripts/mutants/apply.ts",
 		"scripts/mutants/ledger.ts",
 		"scripts/mutants/measured.ts",
@@ -537,12 +538,15 @@
 		"scripts/reviewer-qual/scoring-corpus.ts",
 		"scripts/reviewer-qual/transports.ts",
 		"scripts/slice-ledger.ts",
+		"scripts/sonar/baseline-history.ts",
+		"scripts/sonar/baseline.ts",
 		"scripts/sonar/batch-runner.cjs",
 		"scripts/sonar/census.ts",
 		"scripts/sonar/compare.ts",
 		"scripts/sonar/exceptions.ts",
 		"scripts/sonar/runner-core.cjs",
 		"scripts/sonar/scope.ts",
+		"scripts/sonar/sweep.ts",
 		"scripts/spec-obligations.ts",
 		"scripts/toolchain/boundary.ts",
 		"scripts/toolchain/check.ts",
@@ -564,6 +568,7 @@
 		"scripts/tracker/query.ts",
 		"verif/arrow-command-census.ts",
 		"verif/binding-row-truth.ts",
+		"verif/bun-pairs.ts",
 		"verif/canon-provenance.ts",
 		"verif/draft-dependency-premises.ts",
 		"verif/e2e-harness-imports.ts",
@@ -591,7 +596,11 @@
 		"verif/reviewer-qualification-hermetic.ts",
 		"verif/reviewer-qualification-history.ts",
 		"verif/slice-ledger.ts",
+		"verif/sonar-records-fixture.ts",
 		"verif/trigger-claim-truth.ts",
+		"verif/unicode-categories.ts",
+		"verif/unicode-census.ts",
+		"verif/unicode-folds.ts",
 		"verif/unread-refusal-guard.ts"
 	]
 }

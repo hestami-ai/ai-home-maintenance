@@ -25,7 +25,7 @@
 		"mutants:harvest": "MUTANTS_HARVEST=1 bun run scripts/mutants/run.ts",
 		"gate": "bun run gate:fast && bun run mutants",
 		"gate:fast": "bun run toolchain:check && bun run slices:ledger:check && bun run guards:export:check && bun run gen:check && bun run tracker:build && bun run check-types && bun run lint && bun run boundary && bun run build && bun run test && bun run test:coverage && bun run coverage:floor:check && cd apps/rph-demo && bun run check && cd ../.. && bun run gate:tail",
-		"gate:tail": "bun run scripts/gate-tail.ts",
+		"gate:tail": "bun run scripts/gate-tail.ts && bun run monthly:due",
 		"reviewer:qual:check": "bun --conditions=source scripts/reviewer-qual/check.ts",
 		"reviewer:qual:decision-model-records": "bun --conditions=source scripts/reviewer-qual/decision-model-records.ts",
 		"reviewer:qual:decision-model-live-check": "bun --conditions=source scripts/reviewer-qual/decision-model-live-check.ts",
@@ -45,7 +45,9 @@
 		"sonar:census": "bun run scripts/sonar/census.ts",
 		"sonar:scan": "node scripts/sonar/batch-runner.cjs",
 		"sonar:compare": "bun run scripts/sonar/compare.ts",
-		"sonar:exceptions": "bun run scripts/sonar/exceptions.ts"
+		"sonar:exceptions": "bun run scripts/sonar/exceptions.ts",
+		"sonar:sweep": "bun run scripts/sonar/sweep.ts",
+		"monthly:due": "bun run scripts/monthly-due.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.37.0",

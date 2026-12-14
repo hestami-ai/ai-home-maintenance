@@ -28,7 +28,7 @@ no build step runs it. So findings wait for the next campaign: the last gap was 
    per wave and per commit. A full sweep (about 23 minutes) runs monthly and whenever the engine changes. The
    engine's result is the one that counts, and it covers the rules lint lacks; lint is the fast early check.
 4. A finding left in place gets a numbered, committed exception (why, risk, approver, owner, review date) and a
-   marker that ESLint and Sonar should both honour. Today's findings are held by a per-file count that may only fall.
+   marker that ESLint and Sonar should both honour. Today's findings are held by ~~a per-file count~~ baselines that may only fall: lint's a count per file and rule, the engine's a list of each held finding by its rule and line (S4; Appendix D).
 5. Cycle 6's 152 unfixed findings are sorted: 90 become fix packages ("Tier E"); 62 become exceptions, each with a
    checked reason and approved by a register ruling (today, yours).
 6. `scripts/mutants/ledger.ts` (9.9 MB on the main line) is split into parts under 1,000 KB, so Sonar can read it.
@@ -46,7 +46,7 @@ which together settle how the 11 open findLast findings are fixed.
   a legal reading (D-9, §6.1).
 - **QS2. Fail the gate.** Ruled: *"agree as fully recommended"*. Sonar rules are lint errors from the first package,
   and today's findings are held by the per-file count: no old finding blocks a change, and a new one fails unless it
-  replaces a fixed one of the same rule in the same file (§8). The ruling also approves that first count (DOC-004 §7.6).
+  replaces a fixed one of the same rule in the same file (§8). The ruling also approves that first count (DOC-004 §7.6). (That count is lint's; the engine's baseline rests on `REG-D-185` and `REG-D-188`: Appendix D.)
 - **QS3. Split ledger.ts.** Ruled: *"Yes, proceed with the revised ledger.ts split."* No agreement with the other
   session is needed: the split keeps the newest entries, and every new one, in `ledger.ts` (D-7), so its appends merge
   as before. Only an edit to a moved older entry needs a hand merge, which git flags and the checks verify; the other
@@ -61,7 +61,7 @@ for a rule, such as `S3776`. The *engine of record* is SonarQube for IDE ~~6.3.0
 headless by the runner; its results are the ones that count. The *lint channel* is `bun run lint` carrying Sonar's
 rules. The *scope* is the set of files Sonar judges. An *exception* is a finding left in place on purpose, recorded
 with JAN-ENGC-001 §7.4's fields. A *marker* is the comment at the finding that names its rule and its exception. A
-*baseline* is a committed, derived count of today's findings per file and rule that may only fall. A *sweep* is one
+*baseline* is a committed, derived ~~count of today's findings per file and rule~~ record of today's findings (lint's a count per file and rule; the engine's a list of each finding by its rule and line, Appendix D) that may only fall. A *sweep* is one
 engine run over the whole scope.
 
 ### 1.1 What binds
@@ -73,7 +73,7 @@ engine run over the whole scope.
 | JAN-ENGC-001 §7.3 (`:490`, `:492`) | "Quality findings SHALL be remediated fully by default." (`:490`) "Effort, schedule pressure, or the fact that a finding predates the current change is not by itself sufficient justification to ignore a finding introduced or materially worsened by the change." (`:492`) | D-2's baseline holds old findings only while their fix or exception is pending (D-10, including the findings only lint reports). A count cannot see a held finding made worse (§8, item 15). |
 | JAN-ENGC-001 §7.4 (`:496-505`) | An exception SHALL record "the tool, rule, finding, and affected location", why, "the risk", "compensating evidence or controls", "the approving authority", "an owner and a removal condition, review date, or expiry". "Convenience and silence SHALL NOT." | D-5 and J1. |
 | JAN-ENGC-001 §10.1 (`:597`) | "An AI agent or the author of a deviation SHALL NOT self-approve it." | J6; D-5's approving authority. |
-| JPWB-DOC-004 §7.5 (`docs/canon/JPWB-DOC-004 Agent Operating Protocol.md:250`) | "Never suppress a finding just to make a gate green." "Gates on changed code bind at the changed-module grain — repository-wide averages dilute accountability and are diagnostics only." | Baselines are per file and per rule, never one total. |
+| JPWB-DOC-004 §7.5 (`docs/canon/JPWB-DOC-004 Agent Operating Protocol.md:250`) | "Never suppress a finding just to make a gate green." "Gates on changed code bind at the changed-module grain — repository-wide averages dilute accountability and are diagnostics only." | Baselines are per file and per rule, never one total. (S4's Design F, 2026-11-21: lint's is; the engine's lists each held finding by its rule and line, never one total, Appendix D; and `sonar:changed` judges a change by the identity counts of the paths it touches, D-3.) |
 | JPWB-DOC-004 §7.6 (`:256`, `:258`) | "The identity that authors a change SHALL NOT hold, within that change, the authority to alter the artifacts that judge it." A local gate run "is developer convenience — valuable, and never the guarantee"; an interim carrier "is recorded in the register as an interim carrier with a planned authority transfer". | An exception or a baseline rise is approved by a separate authority (today the sponsor, per `:256`); the new gate steps are recorded as interim carriers (§9). |
 | REG-D-012 (3) (`docs/canon/JPWB-REG-005 Decision and Divergence Register.md:128`; sponsor-directed) | "Gates are authored as versioned, policy-shaped reference artifacts ... single-operator conveniences (hooks, local CI) are permitted only as **marked interim carriers** executing the same policy artifacts, with a recorded authority-transfer plan". | The committed rule set and exceptions register are those artifacts; the lint step and `sonar:changed` are marked carriers, and the lint block is generated from the rule set (proposal, D-2). |
 | REG-Q-041 safe default (register `:388`), which DOC-004 §7.5 says governs until ruled | "Address findings fully; an exception requires a recorded justification in the change itself; procedure follows the repository's own tooling configuration, not an out-of-repo document." | D-5 (the justification sits in the change); D-1. |
@@ -127,7 +127,7 @@ These inform the design and bind nothing:
 ## 3. Findings
 
 **F-1. No build step runs Sonar, and campaigns are far apart.**
-- `docs/operations/sonarqube.md:32` — "**No gate or CI step runs a scan today.**" `package.json:10-45` (~~`:10-43`~~ until package T0, `8cc18d7e`, added two scripts to it) names no Sonar
+- `docs/operations/sonarqube.md:32` — "**No gate or CI step runs a scan today.**" (as it read until package S4 had the gate run the monthly sweep when due) `package.json:10-45` (as it read until package S1, `1b6cc06b`, added its Sonar scripts; ~~`:10-43`~~ until package T0, `8cc18d7e`, added two scripts to it) names no Sonar
   script.
 - JPWB's `.github/workflows/ci.yml` sits "where Actions does not look" (REG-F-419, register `:36728-36731`).
 - 29 commits whose subjects name Sonar remediation fall into six date groups (history reviewer; re-derived with
@@ -319,7 +319,7 @@ JPWB:
 - `guards:export` (`package.json:41-42`) "refuses a STALE CENSUS" (`scripts/export-guard.ts:36-38`), and its
   `--baseline=<path>` flag lets a test hand it a doctored copy (`:77-80`; used at `verif/export-guard.test.ts:242-249`).
 - A test pins the whole of `gate:fast`, every step in order, `bun run lint` among them
-  (`verif/assurance-surface.test.ts:228-278`, `expect(steps).toEqual([...])`; ~~`:218-259`~~ until package T0, `8cc18d7e`, added lines above it and `toolchain:check` to it); `verif/gen-freshness.test.ts:137-138`
+  (`verif/assurance-surface.test.ts:242-292`, `expect(steps).toEqual([...])`; ~~`:236-286`~~ until S4's part H code commit added lines above it, ~~`:228-278`~~ until S4's code commit added lines above it, and ~~`:218-259`~~ until package T0, `8cc18d7e`, added lines above it and `toolchain:check` to it); `verif/gen-freshness.test.ts:137-138`
   pins its own step's wiring.
 - The ledger names its anchors by text, not line (`verif/guard-enforcement-ledger.ts:56`), and a ruling it cites must
   exist: "`verif/mutant-ledger.test.ts` resolves it against the register" (`scripts/mutants/ledger.ts:155-157`).
@@ -471,9 +471,9 @@ takes about 23 minutes, and a diff is empty once work is committed (F-11). (e) A
   already merged into the base branch is invisible to later runs, unless the baseline's register entry lists each
   approved rise by ruling id and a test resolves it, as `verif/mutant-ledger.test.ts` resolves `abolishedBy` (F-11).
 - **Its record.** Each baseline is one entry in the exceptions register (D-5): why (findings older than the gate), the
-  risk, the compensating control (the count may only fall), the approving authority (the sponsor's answer to QS2), an
+  risk, the compensating control (the count may only fall), the approving authority (the sponsor's answer to QS2; for the engine baseline, the sponsor's ruling of 2026-11-18, roadmap S4, since QS2 is in no register entry: `REG-D-185`), an
   owner and a review date. The entry links the record that lists each held finding by file, line and message at
-  baseline time (the first lint run's output, and D-4's sweep record), because ESLint's file keeps only file, rule and
+  baseline time (the first lint run's output, and D-4's sweep record; the engine baseline itself lists each held finding by its rule and line, `REG-D-188`, Appendix D), because ESLint's file keeps only file, rule and
   count (F-7) while §7.4 asks for "the tool, rule, finding, and affected location" (`:498`). Then J1 holds for held
   findings too.
 - **Upgrades.** An upgrade that moves the lint baseline re-records it in the upgrade's own commit. A fall is
@@ -487,7 +487,7 @@ takes about 23 minutes, and a diff is empty once work is committed (F-11). (e) A
   (J4). ESLint fails on its own only on an empty population (F-7); losing part of it passes.
 - **Pins.** eslint, @eslint/js, typescript-eslint and the three plugins are pinned exactly, because the lint baseline
   pins their output, as `JAN-TOOLCUR`'s D8 pins vitest and @vitest/coverage-v8 for the coverage floor; they join the
-  matrix's lint group (G3). Today the first three are caret ranges (`package.json:51`, `:56`, `:61`; ~~`:47`, `:52`, `:57`~~ until packages S1, `1b6cc06b`, and S5 added four scripts above them; ~~`:45`, `:50`, `:55`~~ until package T0, `8cc18d7e`, added lines above them). unicorn 65.0.1,
+  matrix's lint group (G3). Today the first three are caret ranges (`package.json:53`, `:58`, `:63`; ~~`:51`, `:56`, `:61`~~ until package S4 added two scripts above them; ~~`:47`, `:52`, `:57`~~ until packages S1, `1b6cc06b`, and S5 added four scripts above them; ~~`:45`, `:50`, `:55`~~ until package T0, `8cc18d7e`, added lines above them). unicorn 65.0.1,
   which SonarJS 14.4 bundles, declares ESLint ">=9.38.0", so it admits ESLint 10 too (whether it runs there is
   unmeasured); 79.0.0 needs ">=10.4" (web-sonar option B). Parity with the engine argues for 65.0.1 on either major.
 
@@ -508,10 +508,10 @@ commit, like `mutants:changed`. (c) Only the monthly sweep.
 The orchestrator runs it per wave and per commit; it stays out of `gate:fast`.
 
 **(proposals, within this decision)**
-- Its comparison basis is the engine's own committed baseline, per file and per rule, written by the full sweep
-  (D-4). It only falls: `sonar:changed --write` lowers the counts of the changed files and refuses a rise, which needs
-  a ruling as in D-2. This departs from `coverage:floor --write`, which records rises too (F-11). The alternative,
-  analysing the base version of each changed file too, doubles the cost.
+- ~~Its comparison basis is the engine's own committed baseline, per file and per rule, written by the full sweep~~
+  ~~(D-4). It only falls: `sonar:changed --write` lowers the counts of the changed files and refuses a rise, which needs~~
+  ~~a ruling as in D-2. This departs from `coverage:floor --write`, which records rises too (F-11). The alternative,~~
+  ~~analysing the base version of each changed file too, doubles the cost.~~ (S4's Design F, 2026-11-21:) It compares the identity counts (rule and line, Appendix D.1) of the paths a change touches, before and after the change, never asks the engine baseline whether a finding in a changed file is held, and never writes it: a fall is recorded by the next sweep. How it reads the counts before the change is S3's own design.
 - Exit codes keep the signals apart, as `scope.ts:17-23` does: 1 for a new finding with no exception, 2 for an engine
   that could not run or is the wrong version, and a separate non-zero code for "nothing analysable" (only `.svelte`,
   `.md` or test files changed). That last one departs from `scope.ts:128-133`, which exits 0, because J4 and §7.2
@@ -530,7 +530,7 @@ changes. (c) On every commit: 1,394-1,409 s each.
 **Choice: (b).** The sweep runs monthly with `JAN-TOOLCUR`'s currency review, and whenever the engine version changes
 (a re-baseline). Each result records the engine version, and finding counts are never compared across engine
 versions (J2, J3). **(proposal)** Each sweep appends a cycle record to `docs/operations/sonarqube.md` and writes only
-falls into the engine baseline D-3 reads; a finding missing from the baseline is reported as new, to be fixed or
+falls into the engine baseline ~~D-3 reads~~ (S4's Design F: each sweep writes a record, which its session commits, and the baseline is computed from the records, Appendix D); a finding missing from the baseline is reported as new, to be fixed or
 excepted. A re-baseline under a new engine version is a governed act, filed with a ruling, like the governed
 instruments of `JAN-TOOLCUR`'s D11 (its step 4).
 
@@ -571,7 +571,7 @@ the rule and the register entry.
 - The approving authority is a register ruling: by the sponsor, or under a delegation the register records (DOC-004
   §7.6, `:256`, names "delegation records"; the procedure's own precedent `cd0bad4d` settled two findings "under
   delegated authority", `docs/operations/sonarqube.md:101-102`). A test checks that the ruling exists, the way
-  `verif/mutant-ledger.test.ts` resolves `abolishedBy` (F-11). It is never the change's own author (DOC-004 §7.6;
+  `verif/mutant-ledger.test.ts` resolves `abolishedBy` (F-11) *(Amended 2026-12-11, in S4's roadmap order (4), part H: and that it holds the entry's approval line, D.6; Design F 8.4)*. It is never the change's own author (DOC-004 §7.6;
   JAN-ENGC-001 `:597`). The 2 sites that already cite a ruling date (F-5) are matched to their rulings.
 - An entry locates its finding by its marker text, not by a line number (the ledger's own reason, F-11).
 - Moving the 23 site comments into markers follows `docs/operations/sonarqube.md:85-90`: list the file's ledger
@@ -580,7 +580,7 @@ the rule and the register entry.
   `verif/fixtures/phase7/reference/` changes the digest `verif/phase7-rerun-commands.test.ts:175-176` pins, and one
   open finding sits there (F-5). Two routes: (a) take that folder out of the Sonar scope, with the register entry
   `docs/operations/sonarqube.md:26-27` requires before the scope is narrowed; or (b) record its findings as exceptions
-  with no marker, located by path, rule and count and held by the baselines, flagged so V-8's "entry with no marker"
+  with no marker, located by path, rule and ~~count~~ line (S4's Design F) and held by the baselines, flagged so V-8's "entry with no marker"
   limb exempts them. This design leans to (b), which narrows nothing; the lead chooses (§9).
 - Whether a marker that suppresses nothing is an error (`reportUnusedDisableDirectives`) waits for V-9: for a
   modified rule the two channels can disagree on a line, so a marker the engine needs could look unused to ESLint.
@@ -770,7 +770,7 @@ A design-level map, not the roadmap. Proposed names are marked "proposed".
 | `eslint.config.mjs` | The Sonar block: the plugin's recommended set and the borrowed rules with Sonar's parameters (generated from the rule set under route (i)); typed linting for the scope's TypeScript files; errors; scoped as the properties file says | D-2 |
 | `package.json`, `bun.lock` | The three plugins, and eslint, @eslint/js and typescript-eslint, pinned exactly (proposal); the lint command's suppressions location; `sonar:changed` and a sweep script | D-2, D-3, D-4 |
 | `eslint-suppressions.json` (ESLint's default name, proposed location the JPWB root) | The lint baseline, derived | D-2 |
-| A new engine-baseline file in `verif/floors/` (the folder holds `per-file-floor.baseline.json` and `export-guard.baseline.json` today; file name proposed) | The engine baseline the sweep writes and `sonar:changed` reads | D-3, D-4 |
+| A new engine-baseline file in `verif/floors/` (the folder holds `per-file-floor.baseline.json` and `export-guard.baseline.json` today; file name proposed; S4: `sonar-engine.baseline.json`, its records under `docs/operations/sonar-cycles/`) | The engine baseline the sweep writes ~~and `sonar:changed` reads~~, computed from the sweep records (S4's Design F, Appendix D) | D-3, D-4 |
 | `docs/operations/sonar-exceptions.json` and a generated `.md` (proposed) | The exceptions register | D-5 |
 | The 23 refusal sites in 18 files (Appendix C) | Plain comments become markers with register entries | D-5 |
 | `scripts/mutants/ledger.ts` and its parts (location proposed by the roadmap) | The split; `ledger.ts` keeps the interface and `isHistory` | D-7 |
@@ -783,7 +783,7 @@ A design-level map, not the roadmap. Proposed names are marked "proposed".
 1. After `JAN-TOOLCUR` T0 (the matrix and `toolchain:check`): D-1, that is, the runner's move, its configuration,
    the engine pin and the rule set (V-1 to V-4, V-20).
 2. D-5's register format, with the V-9 run that settles the marker form.
-3. D-4's first recorded sweep, which writes the engine baseline; then D-3's `sonar:changed`, which reads it.
+3. D-4's first recorded sweep, which writes the engine baseline; then D-3's `sonar:changed`, which ~~reads it~~ compares a change's identity counts before and after it (S4's Design F, Appendix D).
 4. D-2's lint step: measure lint time first. Record the lint baseline after `JAN-TOOLCUR` T2 (ESLint 10), or let T2
    re-record it under its own register entry (D-2's upgrade rule).
 5. D-7's split (QS3 ruled yes, 2026-11-13). It can be built and tested in the worktree at any time; it merges between
@@ -815,13 +815,13 @@ to the committed tree: editing in place "edits the very thing it measures, and a
 | V-8 | The register meets §7.4 and joins its markers (D-5, J1) | Four fixtures, each failing alone: an entry with no owner; an approval citing a ruling the register lacks; a marker with no entry; an entry with no marker that is not flagged as a pinned-bytes file. | Each limb has its own fixture, so one check cannot hide inside another (`scripts/coverage-floor.ts:32-33`). |
 | V-9 | One directive satisfies both channels (D-5) | First package, a run of both channels on a seeded finding: no marker, both report it; a marker naming the rule, neither does; a marker naming another rule, both still report it; a marker naming a rule lint does not load, lint fails. Two measurements beside it: whether a marker using one of the 15 shared names (F-5) also silences the Sonar rule in the engine; and whether the engine still reports S2925 in `apps/rph-demo/e2e/` once the runner passes the properties' test inclusions (S2925's scope is "Tests" in the 14.4 metadata, and `sonar-project.properties:20` classes only `*.test.ts` and `__tests__/` as tests). | The cross-channel effect is read from source only (F-5); if the engine ignores the directive, the second case stays red. The fourth case follows from `lib/linter/linter.js:360`, `:391` (F-7), read but not run. |
 | V-10 | No `NOSONAR` (D-5) | A copy with one `//NOSONAR` fails a census test that expects 0 in the scope. | It silences every rule on its line (F-5). |
-| V-11 | `sonar:changed` judges the change (D-3) | In a temporary worktree: a seeded finding in a changed file exits 1 naming file and rule; a change to `.svelte` only exits with the "nothing analysable" code; a wrong engine exits 2; `--write` after the seeded finding refuses to raise the engine baseline. | The seeded file is in the diff, and each limb has its own exit code (F-11). |
+| V-11 | `sonar:changed` judges the change (D-3) | In a temporary worktree: a seeded finding in a changed file exits 1 naming file and rule; a change to `.svelte` only exits with the "nothing analysable" code; a wrong engine exits 2; ~~`--write` after the seeded finding refuses to raise the engine baseline~~ (S4's Design F: `sonar:changed` never writes the engine baseline, D-3). | The seeded file is in the diff, and each limb has its own exit code (F-11). |
 | V-12 | No file the engine analyses exceeds 1,000,000 bytes (D-7, J4) | Red on today's tree: `ledger.ts` is 9,627,077 bytes at `e299baef`. The check covers the scope's `.js`, `.jsx`, `.cjs`, `.mjs`, `.ts`, `.tsx`, `.cts` and `.mts` files (SonarJS's default suffixes, less `.vue`; web-sonar); the two JSON evidence files under `verif/csaa/` (7,028,184 and 1,467,590 bytes) are outside it. | It is red until the split lands, then guards the parts as the ledger grows (F-9). |
 | V-13 | The split changed no judgment (D-7) | A deep-equal of the joined array against the pre-split array, read from git in the split's commit, fails when a copy drops one entry, and again when it swaps two. If kept afterwards, it checks that the pre-split ids are a prefix of the joined array, because the ledger keeps growing. | Ids and order are both compared. `verif/mutant-ledger.test.ts` must stay green, `DD0-M1` included. |
 | V-14 | The engine reads every part (D-7) | A sweep of the parts reports each as analysed; the control, a copy with one known finding seeded into a part, must report it. | Cycle 6's "returned no findings in 11 seconds" was silence, not proof (F-9). |
 | V-15 | Counts compared under one engine only; each result carries its configuration (D-4, J2, J3) | The compare tool given two records with different engine versions refuses; a record that lacks the engine version, the rule-set hash or the scope hash is refused too. | Doctored records; J3 forbids the comparison and J2 requires the fields. |
 | V-16 | Lint's population (D-2, J4) | A copy of the config that ignores `scripts/` makes the census check fail. | ESLint alone fails only on an empty population (F-7), never on a partial one. |
-| V-17 | The lint step stays wired (D-2) | A doctored `package.json` whose `lint` script lacks the suppressions location fails a new wiring test. Removing `bun run lint` from `gate:fast` is already red today (`verif/assurance-surface.test.ts:228-278`; ~~`:218-259`~~ until package T0, `8cc18d7e`). | The new test reads the root scripts the way `verif/gen-freshness.test.ts:137-138` does. |
+| V-17 | The lint step stays wired (D-2) | A doctored `package.json` whose `lint` script lacks the suppressions location fails a new wiring test. Removing `bun run lint` from `gate:fast` is already red today (`verif/assurance-surface.test.ts:242-292`; ~~`:236-286`~~ until S4's part H code commit; ~~`:228-278`~~ until S4's code commit; ~~`:218-259`~~ until package T0, `8cc18d7e`). | The new test reads the root scripts the way `verif/gen-freshness.test.ts:137-138` does. |
 | V-18 | Each of the 152 has one disposition (D-10, J1) | A census over the committed cycle-6 record: each of the 152 is named by exactly one Tier E package or one register entry. Two fixtures, each failing alone: a finding in neither, and a finding in both. | Red today: the per-finding list is not in the repository (F-14). |
 | V-19 | The `scripts/reviewer-qual/run.ts:276` guard keeps rejecting a malformed results file (D-10) | A results file with a JSON `null` line before the last SELECTION is rejected after the `findLast` rewrite. | A plain `findLast` rewrite accepts it and returns that SELECTION, where the `filter().at(-1)` form throws a TypeError (ES-level review, K15). The test belongs to whichever package lands the findLast group. |
 | V-20 | A run never reuses an old result (D-1, J4) | Run the runner twice on one output folder, editing a seeded file between the runs: the second run reports the edited file's new result, or reports it as not analysed, never its first result. | Today's runner resumes from `<outDir>/ledger.json` and skips files already done (`:56-60`), so it returns the first run's result (F-2). |
@@ -876,7 +876,7 @@ to the committed tree: editing in place "edits the very thing it measures, and a
     qualifier is about a finding "introduced or materially worsened by the change" (`:492`). Recording each held
     finding's message in the engine baseline would let `sonar:changed` see both, since S3776's message states the
     complexity ("Refactor this function to reduce its Cognitive Complexity from 60 to the 15 allowed.", cycle-6
-    scratch `sonar6/classify-final.txt:46`). This design does not yet propose it, so it is a residual risk.
+    scratch `sonar6/classify-final.txt:46`). This design does not yet propose it, so it is a residual risk. (S4's Design F, 2026-11-21: the engine baseline now sees a swap whose new line differs in its text, since a finding is its rule and the text of its line; identical flagged lines are counted together, so a held one fixed while the same line with the same rule appears elsewhere keeps the new one held; a worsened finding stays held; both Appendix D.9; lint's count is as above.)
 16. **The S2925 sites may move between channels.** S2925 is a Tests-scope rule, and the 6 S2925 markers sit in e2e
     files the properties file does not class as tests; once the runner applies that classification, the engine and
     lint may disagree there (inference; V-9 measures it).
@@ -893,7 +893,7 @@ to the committed tree: editing in place "edits the very thing it measures, and a
   the marker rules, the approving authority, route (a) or (b) for pinned-bytes files. D-7: the no-reformat rule and
   the size test. D-10: the fourth group. J3's second sentence; J6; §6.1's order.
 - **Register entries, filed when this lands:** a REG-D entry adopting this design; the interim-carrier records
-  DOC-004 §7.6 and REG-D-012 require for the lint step and `sonar:changed`, each with its authority-transfer plan;
+  DOC-004 §7.6 and REG-D-012 require for the lint step, `sonar:changed` and the gate's monthly sweep (S4, by the sponsor's ruling of 2026-11-18), each with its authority-transfer plan;
   the register entries of the lint and engine baselines; the ruling that approves the first exceptions (kinds 1
   and 3); and, under D-5's route (a), the entry required before the scope is narrowed.
 - **First-package proofs:** V-9 (the directive form and its two measurements), V-4 (passing a rule list to the
@@ -979,3 +979,136 @@ The ESLint name is the rule a marker would name (D-5); names come from SonarJS 1
 By key: S2925 6, S6582 4, S8786 4, S7758 3, and one each of S3358, S4138, S4158, S6325, S7747, S7780: 23 in all.
 One site shows two rules in conflict: at `scripts/mutants/run.ts:1022-1026`, Sonar's S6325 asks for a regex literal,
 and ESLint's `no-control-regex`, on through `js.configs.recommended`, rejects that literal.
+
+## Appendix D. The engine baseline as package S4 builds it (S4's Design F, 2026-11-21)
+
+D-2 to D-4 proposed an engine baseline that, like lint's, holds a count per file and rule. Package S4 builds another
+form. The sponsor ruled on 2026-11-19 (`REG-D-188`) that the engine baseline lists each held finding, recognised by its
+rule and the text of its line, not a number per file and rule. A rename, a merge or a revert carries the line, so it
+changes nothing, and nothing follows a file through git's renames. S4's design for it, Design F, was tried by seven
+adversarial reviews and by a model of it run with real git; the roadmap's S4 entry records both and the build's plan.
+What follows is its rule in short. Lint's baseline (D-2) is unchanged.
+
+**D.1 A finding's identity.** Two parts. Its RULE: the RSPEC id, the engine's key after its colon, so
+`typescript:S6551` and `javascript:S6551` are one rule and a file renamed from JavaScript to TypeScript keeps its
+findings. Its CODE: the text of the line the engine reports it on, every white-space character (JavaScript's `\s`)
+removed, the line read from the text the runner sent the engine and split where the engine splits it (at CR LF, a lone
+CR and LF; not at U+2028). Not its message, file, line number or column: those are kept and shown, never judged. One
+splitter and one white-space function, exported once, serve every reader. On BASE-001's 282 findings: 270 identities,
+10 of them shared by two or more findings, so an identity has a count.
+
+**D.2 The records are the evidence.** Each sweep writes one record folder,
+`docs/operations/sonar-cycles/sweep-<UTC date>-<first 8 digits of its commit>/`, which the session that ran it commits
+with the baseline and the page. It holds exactly four files: the runner's `run.json` and `results.json` (run schema
+`jpwb-sonar-run/5`, each finding with its code); `sweep.json` (schema `jpwb-sonar-sweep/1`: its kind, `first` or
+`write`; its date, start and commit; its provenance, the engine's fields, Node, the rule set's and the census's
+sha256 *(Amended 2026-12-10, in S4's roadmap order (4), part G, by both of the sponsor's rulings of 2026-12-09 (REG-D-227): each sha256 of the file's UTF-8 text with every CR LF pair made LF, by one function; Design F 8.3 §3)* and the scope settings' hash; the `previous` record it took, none for `first`; each file it did not analyse,
+and why (`notAnalysed`); what it `found`, per identity; what it `kept`, per file and identity, for a file it could not
+analyse; each pinned exception it `expired`, by the exception's whole pin; each marked exception past its term, with
+its sites (`expiredMarked`); and its outcome); and `README.md`, for people. A record that a commit in HEAD's history
+added is read from git's history for good: no revert, merge or deletion takes its evidence away. A record VERSION is a
+`sweep.json` blob at `docs/operations/sonar-cycles/<one folder>/sweep.json` (one folder deep; anything deeper is not a
+record) that a commit in HEAD's history added as a regular file: an ordinary commit against its parent, a merge against
+its first parent, a root commit against nothing, or a type change into a regular file. PROPER is judged on that blob,
+and WHOLE on its folder's files, so a proper `sweep.json` committed alone is not whole, yet is still evidence, and can
+only lower a count.
+- A version is PROPER when it parses (strict UTF-8); its schema is `jpwb-sonar-sweep/1` (a version of a
+  `jpwb-sonar-sweep` schema the reader does not know is red wherever it is); its folder is `sweep-<its date>-<the first
+  8 digits of its commit>`, its date the UTC day of its `startedAt`; its kind is `first` or `write`; each entry is well
+  formed and appears once (a `found` identity with at least one finding; a `kept` file and identity with a count and
+  `perLine` of at least 1; an `expired` item by its whole pin, with a `named` of at least 1); every path field of
+  `sweep.json` passes the PATH test (a repository path as git writes it, relative to the JPWB root), so a machine path
+  there makes the version no evidence (`git rm -r` it); and a `first` record keeps and expires nothing. A PROPER rule is
+  fixed for its schema: a stricter rule is a new schema, so no genuine old record loses its evidence.
+- A version is WHOLE when some commit that the check's history query lists as adding a file of its folder holds its
+  `sweep.json` with `run.json`, `results.json` and `README.md` beside it, all four regular files (an entry there that is
+  not a regular file means the folder is not whole at that commit, never an error); the run's schema `/5` and its status
+  `complete` or `incomplete`; the record's commit the run's `tree.head`, and the run's `tree.uncommitted` a list with no member (a run.json without that list, or whose value there is not a list, is not whole) *(Amended 2026-12-08, in S4's roadmap order (4), by REG-D-223, the sponsor's ruling of 2026-12-07, with the lead's rulings of that day (B1 to B3: a run.json without the list is not whole; one definition, which reports the head, whether the list exists and whether it has a member apart, each caller in its own words and order): the one definition is `runTreeOf` in `scripts/sonar/baseline.ts`, which the sweep's judgement of the run's tree after its scan shares; Design F 8.2 §3)*; its provenance the run's (the scope settings'
+  hash included); the run's start on the record's date or the next day; its `found` exactly `results.json`'s findings
+  in the files the sweep counts as analysed for that rule; and each `kept` path in its own `notAnalysed`, under a
+  reason whose sensors leave that rule unread.
+
+**D.3 The held count.** For each identity: the LEAST, over every proper version, of what that version found plus
+what it kept; less the sum, over every distinct expired item of that identity that any proper version lists (an item
+told apart by its whole pin: its entry id, its ruling, its path, its rule as the RSPEC id, its code and its expiry), of
+the item's `named` at the largest any version gives it; never below 0. One more record can only lower a count, so a
+forged, edited or duplicated record can only hold the same or less.
+
+**D.4 The baseline file is computed.** `verif/floors/sonar-engine.baseline.json` holds `approved` (BASE-001's record,
+the only proper, whole `first` version: its folder, provenance and count, the findings it found), `lastSweep` (the
+newest record in HEAD's tree, by `startedAt`, then folder name: its folder, date and provenance; the monthly due date
+comes from it), `notAnalysed` (lastSweep's list), and `findings`: one entry per identity held at least once, with its rule, code and count, and, for
+people, where the last sweep found it, then each file it kept it in, with that count; the file has no other field.
+Nobody edits it. The check recomputes it from the records and compares it as text. After a merge, a revert or a lost
+record folder has been committed, `bun run sonar:sweep -- --fit` rewrites it and the operations page's cycle lines,
+puts back any record folder the tree lost, with no scan, and stages what it wrote; then commit.
+
+**D.5 The sweep.** `bun run sonar:sweep -- --first` runs once, for BASE-001 (`REG-D-185`, approved as the count S4's
+recorded sweep measures). `--write` is the monthly sweep, which the gate runs when it is due (`REG-D-186`), and a
+package that exists to fix findings runs it on its last commit, so that its falls are recorded with it. `--fit` takes
+no scan. `--next-id` prints the next exception id: one more than the highest the register holds, that any version of
+it in HEAD's history held, or that any proper record lists. `--redact` takes no scan and is refused as `--fit` is: it
+is the check's way out for a machine path in a committed record anywhere but a path field of `sweep.json` (there the
+version is not proper, and `git rm -r` clears it) *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's second ruling of 2026-12-09 (REG-D-227): nor in a `run.json` or `results.json` that does not parse, one that is not valid UTF-8 included, since JSON is UTF-8: `--redact` never rewrites it, and clause 7 names its machine path with the way out "it does not parse, so --redact cannot rewrite it: 6.2b's way out for its folder clears it"; Design F 8.3 §5.5)*. It rewrites only the `run.json`, `results.json` and `README.md`
+files the check names, never `sweep.json`, by the one redaction (D.7) without the account's names (the check judges
+without them): in `run.json` and `results.json`, each string the guard refuses, a server or text field from where its
+machine path begins to the end of its line in that string, and a path field or a key of `results.json` that the PATH
+test refuses, whole, each file written as the sweep writes it; in `README.md`, each line from where a machine path
+begins outside its repository paths. It stages what it wrote; then commit. A package that teaches the guard a new form of machine path runs it and commits its output with
+it. Before its scan of about 25 minutes, the sweep refuses, among other states: ~~uncommitted paths; a merge, rebase, cherry-pick, revert or bisect in progress;~~ right after the environment checks, a merge, rebase,
+cherry-pick, revert or bisect in progress, named alone (the lead's ruling of 2026-11-29, recorded with S4's code commit); uncommitted paths; the check red; and an engine, rule set or scope settings that are not the
+approved record's, since a re-baseline needs its own ruling (D-4). It writes only after checking its own output with
+the reader's own functions: the machine-path guard over the four files it is about to write, the account's names
+included (D.7), and PROPER and WHOLE on its own record; a failure of either is a defect of the sweep.
+
+**D.6 Expiry and the register.** A finding in a file whose bytes a test pins takes a pinned exception (D-5's route
+(b), located by path, rule and line) and no marker. It is held while its term runs, as the register holds that term at
+each `--write` on that line. Once a record lists it as expired, it is expired for good: a later ruling cannot hold it
+again (the sponsor's ruling of 2026-11-21, "Accept the limit"); only a re-baseline (no mechanism yet), or re-pinning
+the test so that the line can take a marker and approving a marked exception under a new id, can. Exceptions in
+byte-pinned files are given no end date. Two register rules live in the history reader. Under R-EXP, an expired
+pinned entry stays in the register as its record gives it, or goes; its id never pins another site and takes no new
+exception at all, so a marked entry under such an id is red too (renumber the entry and its markers with `--next-id`,
+under a ruling that ~~names~~ approves the new id *(Amended 2026-12-11, in S4's roadmap order (4), part H: a ruling approves an id by the approval line that states its entry, the latest line for the id deciding; Design F 8.4, C2)* *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09 (REG-D-227): the red prints the new id, and in one sweep each red that prints a new id takes the next in order, `--next-id`'s answer first, then the id after it, in the order the reds name the expired entries, so that each printed id serves its entry; Design F 8.3 §5.3)*). Under R-RUN, for each identity that some running pinned entry names (one whose
+id no proper version lists in `expired`), what the running entries name of it is no more than BASE-001 found of it,
+less the records' expired count of it, never below 0; that count takes each expired entry and identity once, at its
+largest `named` (coarser than the held count's whole pin, on purpose), and while APPROVED is red, R-RUN waits for the
+ruling. A sweep alone never turns them red. A landing can, though git merges the register cleanly; the lead then
+clears the red by the way out it names, and gates again (the sponsor's ruling of 2026-11-21). S5's join reads the
+clock's UTC day and joins only the entries whose expiry has not passed on it: each such pinned entry's file is in the
+Sonar scope and under a declared pinned folder, and holds at least one line whose code (D.1) is the entry's, so a typo,
+or a line moved to another file, is red at once ("fix its path or code"); an entry past its expiry is not joined at
+all, so a passing day can take an entry out of the join and never turns anything red. S5's form also requires every
+pinned entry's path, and every marked location's, to pass the PATH test whatever the day, so that a path retyped after
+its term is refused before the scan, naming the entry. ~~A ruling that approves an exception with an end date names that date as well as
+the id, so an end date moved later under the old ruling is red.~~ A ruling approves an entry, an exception or a baseline, by an approval line that states it whole: `- Approves: ` and the entry's statement, alone on a line, which names its id, what it excepts (its rule with its files and their counts, its pinned line, or a baseline's tool, kind and file) and its whole term; the latest line for its id in any ruling decides, so a change to what it excepts or to its term, an end date moved later among them, is red until a ruling states the new statement; and an entry whose id has left the register is red when it is held again, however it came back, until a ruling filed after the id left approves its line (a reused number, Design F 8.4 §5.3) *(Amended 2026-12-11, in S4's roadmap order (4), part H, by the lead's answers of 2026-12-11 (R4-1 and R4-2) and the sponsor's ruling of that day on what an approval line names: Design F 8.4, C1 to C5)*.
+
+**D.7 Machine paths.** The runner writes the server's texts as the server gave them, with the checkout's root written
+`<root>` on messages, into its own run folder (`.sonar-remediation/`, which git ignores and nothing stages). The sweep
+redacts every server text it writes into the record (each finding's message, each not-analysed file's `said`, and the
+rule-set echo's `ruleParameters`): the checkout's root and the home folder as literals, then each form of machine
+path, each with its own test of where it begins, to the end of its line, then the account's names as the operating
+system spells them and lower-cased; what no literal, form or name matches reaches the record (D.9). One guard, over
+one total table of the record's string fields by their kind (a repository path by the PATH test; a server text by the
+text test; `code` and the rule set's `sent`, repository content, not at all; every other string, and `README.md` line
+by line outside its repository paths, by the text test's patterns), runs twice: the sweep's, over the four files it is
+about to write, with the account's names, refusing a string field the table does not name before the write; and the
+check's, over every file of every record and `sweep-*` folder in HEAD's tree, without the names.
+
+**D.8 The check** (`verif/sonar-records.test.ts`), in nine clauses: (1) before BASE-001; (2) the records, proper,
+whole and in HEAD's tree, and a record folder left uncommitted judged by what it is (commit it, or delete it); (3)
+APPROVED, exactly one `first` record, named by BASE-001; (4) the baseline's blocks; (5) the baseline, as D.4 computes
+it; (6) the operations page's cycle lines, between two markers; (7) the register: BASE-001's item, S5's join, R-EXP,
+R-RUN and the machine-path guard; (8) the attribute, by its behaviour, not its file's text:
+`git check-attr text eol filter ident working-tree-encoding --` the baseline, the page and cycle 6's five custody
+files gives the baseline and the page `text` set, `eol` `lf`, and `filter`, `ident` and `working-tree-encoding` unset,
+and each custody file `text`, `filter`, `ident` and `working-tree-encoding` unset *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09 (REG-D-227): a custody file's `text` is read from `git ls-files --eol`'s attribute column, which must be exactly `-text`, since `check-attr`'s `unset` cannot tell an unset `text` from the value `unset`; and a configured `filter.unset.*` setting is red in its own right; Design F 8.3 §6.8)*, and HEAD's custody blobs keep the
+CR LF bytes `cycle-6/README.md` pins; (9) the run folder: ignored,
+and no path under it in the index, in HEAD's tree or in a commit of HEAD's history *(Amended 2026-12-10, in S4's roadmap order (4), part G, by the sponsor's first ruling of 2026-12-09 (REG-D-227): ignored as `git check-ignore` answers for a path inside it and for a runner-shaped `sweeps/<x>/run.json`; no untracked path under it that git does not ignore; and the untracked paths, the index, HEAD's tree and HEAD's history read in any case of the folder's name; Design F 8.3 §6.9)*. Each red names its way out.
+
+**D.9 Limits, by design.** Editing a flagged line, beyond its white space, makes its finding new. Identical flagged
+lines are counted together. A finding in a file a sweep could not analyse stays held while its code is in that file. A
+held finding that gets worse stays held (§8's risk 15). A whole-source reformat would turn about a fifth of the held
+findings new at once. A fix undone before any sweep saw it stays held. Where a pinned line has a held twin, the twin
+can fall early, and is then reported new. A machine path that no form, literal or account name matches can reach a
+record. S4's design names fifteen limits in all.

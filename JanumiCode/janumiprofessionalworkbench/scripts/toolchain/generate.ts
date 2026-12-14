@@ -85,11 +85,12 @@ function cell(s: string): string {
 	return s.replaceAll('|', String.raw`\|`).replace(/\r?\n/g, ' ');
 }
 
-/** The page's Pin cell for a machine row, by what judges it (the first three as T0 wrote them). */
+/** The page's Pin cell for a machine row, by what judges it (the first three as T0 wrote them; 'floor', JAN-SONARCM S4). */
 const MACHINE_PIN: Readonly<Record<MachineCheck, string>> = {
 	none: 'observed',
 	major: 'observed, major checked',
 	version: 'observed, version checked',
+	floor: 'observed, floor checked',
 	runner: 'observed, checked by the Sonar runner'
 };
 
