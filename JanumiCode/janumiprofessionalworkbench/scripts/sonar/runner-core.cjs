@@ -1394,7 +1394,7 @@ function asLf(text) {
  * @returns {string}
  */
 function withoutWhiteSpace(s) {
-	return s.replace(/\s/gu, '');
+	return s.replace(/\s/g, '');
 }
 
 /**

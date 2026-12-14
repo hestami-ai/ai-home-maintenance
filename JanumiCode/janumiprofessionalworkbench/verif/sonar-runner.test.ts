@@ -1155,6 +1155,7 @@ describe("Design F's shared pieces: the splitter, white space, a finding's ident
 	it("§2 WHITESPACE — a code loses every character JavaScript's \\s matches, and no other: U+0085 and U+001C stay", () => {
 		expect(core.withoutWhiteSpace(' \t\u00a0\ufeffa\u2028b\u3000')).toBe('ab');
 		expect(core.withoutWhiteSpace('a\u0085b\u001cc'), "not JavaScript's white space").toBe('a\u0085b\u001cc');
+		expect(core.withoutWhiteSpace.toString(), 'a global code-unit whitespace scan').toMatch(/\/\\s\/g\b/u);
 	});
 
 	it("§2 IDENTITY — a finding is its rule's RSPEC id and its line without white space, so typescript:S6551 and javascript:S6551 on one line are one identity", () => {
