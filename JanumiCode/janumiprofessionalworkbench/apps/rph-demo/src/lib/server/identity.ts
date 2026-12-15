@@ -9,14 +9,15 @@
 // becomes the credential this table would resolve. The ENGINE cannot tell the difference, which is what CON-000
 // AX-10 requires: "Deployment topology MUST NOT change professional meaning."
 //
-// ── FOUR PRINCIPALS, AND THE SEPARATION IS THE POINT ────────────────────────────────────────────────────────
+// ── ~~FOUR PRINCIPALS~~ ⭐ STANDALONE PRINCIPALS (D79, L17c-6 ruling 153), AND THE SEPARATION IS THE POINT ────────────────────────────────────────────────────────
 // The workbench user, the authoring agent, the assurance reviewer and the seeder are DIFFERENT
 // ACTORS and must resolve to different principals. Before this, every one of them was the same hardcoded `ui-user` (REG-F-054), which is why the
 // record could not answer "who did what". Giving the agent its own credential is also what stops D-1 from
 // making forgeability LIVE: without it the broker's AGENT identity would fall dead the moment the engine began
 // stamping, and every agent-authored command would silently acquire the human's identity (REG-F-056).
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { ActorReference } from '@janumipwb/rph-contracts';
-import { asCredential, type AuthenticationPort, type Principal } from '@janumipwb/rph-ports';
+import { asCredential, type AuthenticationPort, type Credential, type Principal } from '@janumipwb/rph-ports';
 
 /**
  * REG-D-026: carried, not governed. Standalone takes a well-known constant and it is PRESENT AND SINGULAR —
@@ -64,20 +65,31 @@ export const SYSTEM_CREDENTIAL = asCredential('jpwb.session.system');
  */
 export const REFERENCE_OWNER_CREDENTIAL = asCredential('jpwb.session.reference-owner');
 
+const WORKBENCH_PRINCIPAL: Principal = {
+	actorId: 'local-professional',
+	actorType: 'HUMAN',
+	displayName: 'Workbench User',
+	tenantId: STANDALONE_TENANT,
+	organizationId: STANDALONE_ORG,
+	// ⭐ THE INVOCATION THIS PARTY ACTS IN — required on BOTH sides or `DIFFERENT_INVOCATION` decides nothing.
+	// `checkIndependence`'s `differs()` demands the field PRESENT ON BOTH and unequal, so a one-sided id is
+	// worth exactly as much as no id: `pol_assumption_disclosure` and `pol_intent_completeness` would fail
+	// closed forever. `reference-undertaking.ts` records the same trap in its own words — *"independence you
+	// cannot demonstrate is independence you do not have."*
+	executionInstanceId: 'jpwb-workbench-session'
+};
+
+const SPONSOR_PRINCIPAL: Principal = {
+	actorId: 'local-sponsor',
+	actorType: 'HUMAN',
+	displayName: 'Workbench Sponsor',
+	tenantId: STANDALONE_TENANT,
+	organizationId: STANDALONE_ORG,
+	executionInstanceId: 'jpwb-sponsor-session'
+};
+
 const PRINCIPALS: Readonly<Record<string, Principal>> = {
-	[SESSION_CREDENTIAL]: {
-		actorId: 'local-professional',
-		actorType: 'HUMAN',
-		displayName: 'Workbench User',
-		tenantId: STANDALONE_TENANT,
-		organizationId: STANDALONE_ORG,
-		// ⭐ THE INVOCATION THIS PARTY ACTS IN — required on BOTH sides or `DIFFERENT_INVOCATION` decides nothing.
-		// `checkIndependence`'s `differs()` demands the field PRESENT ON BOTH and unequal, so a one-sided id is
-		// worth exactly as much as no id: `pol_assumption_disclosure` and `pol_intent_completeness` would fail
-		// closed forever. `reference-undertaking.ts` records the same trap in its own words — *"independence you
-		// cannot demonstrate is independence you do not have."*
-		executionInstanceId: 'jpwb-workbench-session'
-	},
+	[SESSION_CREDENTIAL]: WORKBENCH_PRINCIPAL,
 	[ASSURANCE_REVIEWER_CREDENTIAL]: {
 		// ⛔ DISTINCT IN BOTH DIMENSIONS THE DECLARED POLICIES ACTUALLY TEST, and neither is decoration:
 		// `actorId` is what `DIFFERENT_AGENT` compares (the seam maps `actorId`→`agentId`), and
@@ -156,17 +168,53 @@ export function actingActor(session: { readonly principal: Principal | undefined
 	};
 }
 
+interface StandaloneAuthentication extends AuthenticationPort {
+	browserSession(
+		presentation: string | undefined
+	): { readonly credential: Credential; readonly sponsor: boolean } | undefined;
+}
+
+function configuredDigest(fingerprint: string | undefined): Buffer | undefined {
+	if (fingerprint?.length !== 64 || /[^a-f0-9]/i.test(fingerprint)) return undefined;
+	return Buffer.from(fingerprint, 'hex');
+}
+
 /**
  * The standalone authenticator. CLOSED: an unrecognised credential is refused, never defaulted.
  *
- * `?? { ok: false }` rather than `?? SOME_PRINCIPAL` is the whole of the gate on this side. A default here
+ * ~~`?? { ok: false }` rather than `?? SOME_PRINCIPAL` is the whole of the gate on this side.~~
+ * ⭐ D79 (L17c-6 rulings 152–155) has two explicit sources: internal sessions and host-provisioned browser
+ * sessions. Browser admission only accepts a canonical presentation with one matching verifier. A default here
  * would make every refusal path in the engine unreachable from the app, and the increment would be decorative.
  */
-export function standaloneAuthenticator(): AuthenticationPort {
+export function standaloneAuthenticator(
+	fingerprints: { readonly sponsor?: string; readonly workbench?: string } = {}
+): StandaloneAuthentication {
+	const sponsorDigest = configuredDigest(fingerprints.sponsor);
+	const workbenchDigest = configuredDigest(fingerprints.workbench);
+
+	const browserSession: StandaloneAuthentication['browserSession'] = (presentation) => {
+		// Bound decoding first. Round-tripping checks the exact representation, including the final bits.
+		if (presentation?.length !== 43) return undefined;
+		const decoded = Buffer.from(presentation, 'base64url');
+		if (decoded.length !== 32 || decoded.toString('base64url') !== presentation) return undefined;
+
+		const digest = createHash('sha256').update(presentation, 'utf8').digest();
+		const sponsor = sponsorDigest !== undefined && timingSafeEqual(digest, sponsorDigest);
+		const workbench = workbenchDigest !== undefined && timingSafeEqual(digest, workbenchDigest);
+		if (sponsor === workbench) return undefined; // Neither verifier matched, or both claim this identity.
+		return { credential: asCredential(presentation), sponsor };
+	};
+
 	return {
+		browserSession,
 		authenticate(credential) {
-			const principal = PRINCIPALS[credential];
-			return principal ? { ok: true, principal } : { ok: false, reason: 'UNKNOWN_CREDENTIAL' };
+			if (Object.hasOwn(PRINCIPALS, credential)) {
+				return { ok: true, principal: PRINCIPALS[credential]! };
+			}
+			const session = browserSession(credential);
+			if (!session) return { ok: false, reason: 'UNKNOWN_CREDENTIAL' };
+			return { ok: true, principal: session.sponsor ? SPONSOR_PRINCIPAL : WORKBENCH_PRINCIPAL };
 		}
 	};
 }

@@ -28,6 +28,7 @@ import { PwaAuthoringBroker } from '@janumipwb/rph-authoring';
 import { buildPwaGraphExport, type PwaGraphExport, type PwaGraphNode } from '@janumipwb/rph-projections';
 import {
 	makeRphError,
+	type ActorReference,
 	type BoundaryContract,
 	type CommandResult,
 	type ContextSpecification,
@@ -42,11 +43,18 @@ import {
 	ASSURANCE_REVIEWER_CREDENTIAL,
 	SESSION_CREDENTIAL,
 	SYSTEM_CREDENTIAL,
+	actingActor,
 	standaloneAuthenticator
 } from './identity.js';
 import { openDraftOn } from './open-drafts.js';
 import { clearStipulations } from './stipulations.js';
 import { markLaneSegment } from './lane-control.js';
+
+// Optional private startup verifiers for the host-provisioned browser sessions (D79, row 12).
+const authentication = standaloneAuthenticator({
+	sponsor: process.env.STANDALONE_SPONSOR_SESSION_DIGEST,
+	workbench: process.env.STANDALONE_WORKBENCH_SESSION_DIGEST
+});
 
 const TEST_MODE = process.env.RPH_DEMO_MODE === 'test';
 /**
@@ -173,7 +181,7 @@ function newEngine(dbPath?: string): EngineHandle {
 		validateOntology,
 		// THE TRUST BOUNDARY. Standalone still AUTHENTICATES — the sponsor's own framing — so this is a real
 		// local identity table, not a bypass (REG-D-027; `./identity.ts`).
-		authenticate: standaloneAuthenticator(),
+		authenticate: authentication,
 		...(dbPath ? { store: new SqliteStorageAdapter({ filename: dbPath }) } : {})
 	};
 	// ⚠ THE HOST RETURNS AN UNAUTHENTICATED HANDLE, DELIBERATELY. Callers open their own session with the
@@ -476,7 +484,8 @@ export function dispatchBatch(commands: readonly UiCommandInput[]) {
 //
 // While a draft is open the page renders the draft's FORK, so a manual edit to canonical would be invisible there —
 // and would then refuse the draft at acceptance, destroying the work. Every page action and `test-api/dispatch` reach
-// canonical through `dispatch`, `dispatchBatch` and `dispatchMultiPartyBatch`, and all three ask here first. The check
+// canonical through `dispatch`, `dispatchBatch` and `dispatchMultiPartyBatch`, and ~~all three~~
+// ⭐ the three existing helpers and `SponsorSession.dispatch` (D79, L17c-6 ruling 153) ask here first. The check
 // runs INSIDE the helper, synchronously with the dispatch, so a turn beginning during an action's `await
 // request.formData()` cannot slip past it.
 //
@@ -555,6 +564,41 @@ export function dispatchMultiPartyBatch(
 			...(as === undefined ? {} : { as })
 		}))
 	);
+}
+
+const sponsorSessionBrand = Symbol('SponsorSession');
+
+interface SponsorSession {
+	readonly [sponsorSessionBrand]: true;
+	readonly actor: ActorReference;
+	dispatch(input: UiCommandInput): CommandResult;
+}
+
+export type SponsorAdmission =
+	| { readonly ok: true; readonly session: SponsorSession }
+	| {
+			readonly ok: false;
+			readonly code: 'RPH_AUTHENTICATION_REQUIRED' | 'RPH_AUTHORITY_INSUFFICIENT';
+	  };
+
+/** Bind the sponsor's guarded dispatch for this request, after browser admission and before any write. */
+export function admitSponsorSession(presentation: string | undefined): SponsorAdmission {
+	const session = authentication.browserSession(presentation);
+	if (!session) return { ok: false, code: 'RPH_AUTHENTICATION_REQUIRED' };
+	if (!session.sponsor) return { ok: false, code: 'RPH_AUTHORITY_INSUFFICIENT' };
+
+	const { principal, dispatch } = getEngine().as(session.credential);
+	return {
+		ok: true,
+		session: {
+			[sponsorSessionBrand]: true,
+			actor: actingActor({ principal }),
+			dispatch(input) {
+				const command = uiCommand(input);
+				return heldByOpenDraft([input], [command])?.refusal ?? dispatch(command);
+			}
+		}
+	};
 }
 
 /**

@@ -41,9 +41,9 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 527,
+		"files": 528,
 		"byRoot": {
-			"apps": 224,
+			"apps": 225,
 			"packages": 141,
 			"scripts": 126,
 			"verif": 36
@@ -52,11 +52,11 @@
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 506
+			".ts": 507
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
-			"excluded by **/*.test.ts": 600,
+			"excluded by **/*.test.ts": 601,
 			"excluded by **/__tests__/**": 5
 		}
 	},
@@ -147,6 +147,7 @@
 		"apps/rph-demo/playwright.live-exec.config.ts",
 		"apps/rph-demo/playwright.live.config.ts",
 		"apps/rph-demo/src/app.d.ts",
+		"apps/rph-demo/src/hooks.server.ts",
 		"apps/rph-demo/src/lib/actions/draggable.ts",
 		"apps/rph-demo/src/lib/authoring/pwuType.ts",
 		"apps/rph-demo/src/lib/authoring/riskProfile.ts",

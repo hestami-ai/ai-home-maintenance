@@ -2276,6 +2276,7 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 			'\t\t\treturn { ok: true, principal: principal ?? PRINCIPALS[SESSION_CREDENTIAL]! }; // MUTANT: open directory',
 		expectRed: ['apps/rph-demo/src/lib/server/floor-recording.test.ts'],
 		why: "THE WHOLE GATE IS ON THIS SIDE OF THE PORT. `?? { ok: false }` rather than `?? SOME_PRINCIPAL` is the entire standalone adapter's contribution — a default here makes every refusal path in the engine unreachable FROM THE APP, and D-1 becomes decorative while every test that exercises the happy path stays green. The victim's third case is a purpose-built CONTROL with its own failure mode: it drives an unresolvable credential and asserts the floor records NOTHING. Observed: reddens that ONE case and leaves the two recording cases green, which is the right sensitivity — a mutant that reddened all three would be measuring the recording path over again rather than the directory.",
+		defensiveEvidenceBy: "REG-D-239 — l17c-facts.md §8.233",
 		source: 'REG-D-027; DOC-004 §5; measured at 71573265'
 	},
 	{
@@ -9014,7 +9015,7 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 		find: "now: testNow, admitStipulatedAnswers: true }",
 		replace: "now: testNow } /* MUTANT: test mode builds a non-admitting engine */",
 		expectRed: ["apps/rph-demo/src/lib/server/workbench-admits-stipulations.test.ts"],
-		why: "PROMISE: a test process builds an admitting engine, and only a test process does. Without the flag the lane's stipulations could never count and the thirteen reds could never go green; the negative half of the same file pins that no other mode admits. OBSERVED: KILLED — 1 test(s) red in workbench-admits-stipulations.test.ts: '⛔ mode `test` builds an admitting engine' (AssertionError: expected false to be true // Object.is equality)",
+		why: "PROMISE: a test process builds an admitting engine, and only a test process does. Without the flag the lane's stipulations could never count and the thirteen reds could never go green; the negative half of the same file pins that no other mode admits. OBSERVED: KILLED — 1 test(s) red in workbench-admits-stipulations.test.ts: '⛔ mode `test` builds an admitting engine' (AssertionError: expected false to be true // Object.is equality) Remeasured 2026-12-15 for L17c-6 (l17c-facts.md §8.227): KILLED at the named title. The existing unset, server and harness-only control passed.",
 		source: "JAN-CRITREAD J1-1b — the admitting flag and the lock that keeps it off durable stores (REG-D-071 Q5 (b); REG-D-072 D1, D2, D5)"
 	},
 	{
