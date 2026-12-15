@@ -63,6 +63,7 @@ type Verdict =
 	| 'DUPLICATE'
 	// The guarded PROPERTY was removed by a named ruling (`abolishedBy`). History, like RETIRED - never a failure.
 	| 'ABOLISHED'
+	| 'DEFENSIVE_EVIDENCE'
 	// PREFLIGHT ONLY, and deliberately not a measurement. See `PREFLIGHT` below.
 	| 'APPLICABLE';
 
@@ -242,6 +243,16 @@ function preApplyVerdict(m: DeclaredMutant): { result: Result } | { original: st
 				mutant: m,
 				verdict: 'ABOLISHED',
 				detail: `abolished by ${m.abolishedBy.split(' —')[0]}`
+			}
+		};
+
+	// The guard still applies. Its historical declaration is retained with approved defensive evidence.
+	if (m.defensiveEvidenceBy !== undefined)
+		return {
+			result: {
+				mutant: m,
+				verdict: 'DEFENSIVE_EVIDENCE',
+				detail: 'defensive evidence under ' + m.defensiveEvidenceBy.split(' —')[0]
 			}
 		};
 
@@ -1187,7 +1198,8 @@ if (PREFLIGHT) {
 	console.log(
 		`\n=== PREFLIGHT: ${by('APPLICABLE').length} applicable, ${rot.length} rotted, ` +
 			`${by('RETIRED').length} retired, ${by('DUPLICATE').length} duplicate, ` +
-			`${by('ABOLISHED').length} abolished, ${by('TYPE_PREVENTED').length} type-prevented ===\n` +
+			`${by('ABOLISHED').length} abolished, ${by('DEFENSIVE_EVIDENCE').length} defensive evidence, ` +
+			`${by('TYPE_PREVENTED').length} type-prevented ===\n` +
 			'NOT A MEASUREMENT. No test ran; APPLICABLE means only that the mutant still lands and still builds.'
 	);
 	for (const r of rot) console.log(`\n${r.verdict}: ${r.mutant.id}\n  ${r.detail}`);
@@ -1241,15 +1253,18 @@ for (const v of [
 	'CONTROL_HELD',
 	'INCONCLUSIVE',
 	'DUPLICATE',
-	'ABOLISHED'
+	'ABOLISHED',
+	'DEFENSIVE_EVIDENCE'
 ] as const)
 	console.log(`${v.padEnd(11)} ${by(v).length}`);
 
 // THE HONEST DENOMINATOR. `DECLARED_MUTANTS.length` counts ENTRIES; what a reader wants is how many DISTINCT
 // mutations were measured. Printing the entry count alone is how "90 mutants, 0 SURVIVED" was reported for 87.
+const historical = by('DUPLICATE').length + by('RETIRED').length + by('ABOLISHED').length + by('DEFENSIVE_EVIDENCE').length;
 console.log(
-	`\n${selected.length} entries -> ${selected.length - by('DUPLICATE').length - by('RETIRED').length - by('ABOLISHED').length} distinct mutations measured ` +
-		`(${by('DUPLICATE').length} duplicate, ${by('RETIRED').length} retired, ${by('ABOLISHED').length} abolished).`
+	`\n${selected.length} entries -> ${selected.length - historical} distinct mutations measured ` +
+		`(${by('DUPLICATE').length} duplicate, ${by('RETIRED').length} retired, ${by('ABOLISHED').length} abolished, ` +
+		`${by('DEFENSIVE_EVIDENCE').length} defensive evidence).`
 );
 
 // INCONCLUSIVE prints WITH the failures, and the ordering is deliberate: it is listed LAST so that a run which is

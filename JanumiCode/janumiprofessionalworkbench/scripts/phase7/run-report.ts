@@ -29,6 +29,7 @@ import { createHash } from 'node:crypto';
 import {
 	closeSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	openSync,
 	readdirSync,
@@ -39,6 +40,12 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import {
+	EARLIER_ATTEMPT_READ_SCHEMA,
+	earlierAttemptReadNameOf,
+	replacedLineOf,
+	type EarlierAttemptRead
+} from '../../apps/rph-demo/src/lib/server/execution/earlier-attempt-record.js';
 import { accountNames, noAccountName, scanText, type ScanHit } from './archive-scan.js';
 import {
 	INHERITED_ARCHIVE,
@@ -50,14 +57,17 @@ import { workspaceTreeSha256 } from './node-tests.js';
 import {
 	ANSWER_UNLISTED_SENTENCE,
 	buildRunReport,
+	contentVerdict,
 	declaredWorkShown,
 	FINAL_ARCHIVE,
 	renderMarkdown,
 	type ActionRecord,
 	type ArchiveFacts,
+	type EarlierAttemptReadReceipt,
 	type LaneRows,
 	type PostLine,
 	type PredecessorReport,
+	type RetainedSessionOwner,
 	type StoredContent,
 	type StoredEvent,
 	type StoredObject,
@@ -115,6 +125,129 @@ interface ContentRow {
 	readonly bytes: string | null;
 }
 
+interface ArtifactBindingRow {
+	readonly name: string;
+	readonly storageKey: string;
+}
+
+/** Validate the writer's metadata before joining it. The private asking text is never copied out of the body. */
+function readReceiptBody(bytes: string): Omit<EarlierAttemptRead, 'asked'> | undefined {
+	let decoded: unknown;
+	try {
+		decoded = JSON.parse(bytes);
+	} catch {
+		return undefined;
+	}
+	if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) return undefined;
+	const { schema, attemptKey, ordinal, try: tryNumber, readerUnitId, unitId, part, parts, outcome, sha256, chars } =
+		decoded as Record<string, unknown>;
+	if (
+		schema !== EARLIER_ATTEMPT_READ_SCHEMA ||
+		typeof attemptKey !== 'string' ||
+		typeof readerUnitId !== 'string' ||
+		typeof unitId !== 'string' ||
+		typeof ordinal !== 'number' || !Number.isSafeInteger(ordinal) || ordinal < 1 ||
+		typeof tryNumber !== 'number' || !Number.isSafeInteger(tryNumber) || tryNumber < 1 ||
+		typeof part !== 'number' || !Number.isFinite(part) ||
+		typeof parts !== 'number' || !Number.isSafeInteger(parts) || parts < 0 ||
+		(outcome !== 'SERVED' && outcome !== 'OUTSIDE') ||
+		typeof sha256 !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(sha256) ||
+		typeof chars !== 'number' || !Number.isSafeInteger(chars) || chars < 0
+	) return undefined;
+	if (outcome === 'SERVED' && (!Number.isSafeInteger(part) || part < 1 || part > parts)) return undefined;
+	return { attemptKey, ordinal, try: tryNumber, readerUnitId, unitId, part, parts, outcome, sha256, chars };
+}
+
+/** D89 receipts are content-plane bindings of actual attempts, which can exist without a model exchange. */
+function readEarlierAttemptReceipts(
+	db: Database,
+	rows: readonly ContentRow[],
+	content: readonly StoredContent[],
+	objects: readonly StoredObject[],
+	events: readonly StoredEvent[]
+): EarlierAttemptReadReceipt[] {
+	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'artifact_name'").get()) return [];
+	const names = db.prepare(
+		"SELECT name, storage_key AS storageKey FROM artifact_name WHERE instr(name, '/earlier-attempt-read/') > 0"
+	).all() as ArtifactBindingRow[];
+	if (names.length === 0) return [];
+
+	const bodyByKey = new Map(rows.map((row) => [row.storageKey, row]));
+	const contentByKey = new Map(content.map((row) => [row.storageKey, row]));
+	const objectsById = new Map(objects.map((object) => [object.id, object]));
+	// The existing lineage reader uses the persisted PWUs and executor exchange identities.
+	const lineageRows = {
+		objects: new Map(objects.map((object) => [object.id, { type: object.objectType, state: object.state }])),
+		events: []
+	};
+	const startsByReaderAndStep = new Map<string, StoredEvent[]>();
+	for (const event of events) {
+		const step = event.payload.stepId;
+		if (event.eventType !== 'ExecutionStepStarted' || event.aggregateType !== 'EXECUTION_PLAN' || typeof step !== 'string') continue;
+		const plan = objectsById.get(event.aggregateId);
+		if (plan?.objectType !== 'EXECUTION_PLAN' || typeof plan.state.workUnitId !== 'string') continue;
+		const key = JSON.stringify([plan.state.workUnitId, step]);
+		const starts = startsByReaderAndStep.get(key);
+		if (starts === undefined) startsByReaderAndStep.set(key, [event]);
+		else starts.push(event);
+	}
+	const receipts = new Map<string, { sequence: number; receipt: EarlierAttemptReadReceipt } | null>();
+	for (const { name, storageKey } of names) {
+		const body = bodyByKey.get(storageKey);
+		if (typeof body?.bytes !== 'string' || !Number.isSafeInteger(body.byteSize)) continue;
+		if (contentVerdict({
+			status: 'STORED', storageKey, contentHash: body.contentHash, byteSize: body.byteSize
+		}, contentByKey) !== 'VERIFIED') continue;
+
+		const read = readReceiptBody(body.bytes);
+		if (read === undefined) continue;
+		// The SQLite writer's retained key and the canonical name must agree on the tenant, attempt and ordinal.
+		const suffix = '/RETAINED_BY_PARTICIPATION/' + body.contentHash.slice('sha256:'.length);
+		if (!storageKey.endsWith(suffix)) continue;
+		const tenant = storageKey.slice(0, -suffix.length);
+		if (tenant === '' || name !== earlierAttemptReadNameOf(tenant, read.attemptKey, read.ordinal)) continue;
+
+		const reader = objectsById.get(read.readerUnitId);
+		if (
+			reader?.objectType !== 'PROFESSIONAL_WORK_UNIT' || typeof reader.state.undertakingId !== 'string' ||
+			reader.state.undertakingId === ''
+		) continue;
+		const attempt = /^(.*)#([1-9][0-9]*)$/.exec(read.attemptKey);
+		if (!attempt?.[1]) continue;
+		const starts = startsByReaderAndStep.get(JSON.stringify([reader.id, attempt[1]]));
+		if (starts === undefined) continue;
+		const opened = starts[Number(attempt[2]) - 1];
+		if (opened === undefined || starts.some((event) => event.aggregateId !== opened.aggregateId)) continue;
+
+		const line = replacedLineOf(lineageRows, reader.id);
+		if (line.length === 0 || line.some(
+			({ unitId }) => objectsById.get(unitId)?.state.undertakingId !== reader.state.undertakingId
+		)) continue;
+		const predecessor = line.find(({ unitId }) => unitId === read.unitId);
+		if (read.outcome === 'SERVED' && predecessor?.hasRecord !== true) continue;
+
+		const receipt: EarlierAttemptReadReceipt = {
+			attemptKey: read.attemptKey,
+			ordinal: read.ordinal,
+			try: read.try,
+			readerUnitId: reader.id,
+			unitId: predecessor?.unitId ?? null,
+			part: read.part,
+			parts: read.parts,
+			outcome: read.outcome,
+			sha256: read.sha256,
+			chars: read.chars
+		};
+		// A duplicate reader, attempt and ordinal across binding namespaces is ambiguous.
+		const key = JSON.stringify([receipt.readerUnitId, receipt.attemptKey, receipt.ordinal]);
+		receipts.set(key, receipts.has(key) ? null : { sequence: opened.sequence, receipt });
+	}
+	return [...receipts.values()]
+		.filter((row) => row !== null)
+		.sort((a, b) => a.sequence - b.sequence || a.receipt.ordinal - b.receipt.ordinal)
+		.map(({ receipt }) => receipt);
+}
+
 /**
  * The rows of both archived stores, each opened read-only and closed. ⛔ Content bytes are hashed here and never kept; ⭐ P5
  * package B's check (finding 2) — and a declared review's prompt is read here for what it showed of its work
@@ -168,17 +301,19 @@ export function readStores(archive: string, includeContent = true): StoreRows {
 	}
 	const contentFile = join(archive, CONTENT_STORE);
 	let content: StoredContent[] | null = null;
+	let earlierAttemptReads: EarlierAttemptReadReceipt[] = [];
 	if (includeContent && existsSync(contentFile)) {
 		const store = new Database(contentFile, { readonly: true });
 		try {
-			content = (
+			const rows = (
 				store
 					.prepare(
 						'SELECT storage_key AS storageKey, content_hash AS contentHash, byte_size AS byteSize, purged, bytes ' +
 							'FROM artifact_content'
 					)
 					.all() as ContentRow[]
-			).map((r) => ({
+			);
+			content = rows.map((r) => ({
 				storageKey: r.storageKey,
 				contentHash: r.contentHash,
 				byteSize: r.byteSize,
@@ -191,11 +326,12 @@ export function readStores(archive: string, includeContent = true): StoreRows {
 				// ⭐⭐ Package L9 — design D64 (`REG-D-153`) — and whether it lists none of its answer's statements.
 				holdsAnswerUnlisted: r.bytes === null ? null : r.bytes.includes(ANSWER_UNLISTED_SENTENCE)
 			}));
+			earlierAttemptReads = readEarlierAttemptReceipts(store, rows, content, objects, events);
 		} finally {
 			store.close();
 		}
 	}
-	return { objects, events, content };
+	return { objects, events, content, ...(earlierAttemptReads.length === 0 ? {} : { earlierAttemptReads }) };
 }
 
 /** A lane file, parsed — or undefined when absent, with a problem pushed when it is present and unreadable. */
@@ -226,6 +362,38 @@ function archiveNames(archiveDir: string): string[] {
 	return (isDirectory(archiveDir) ? readdirSync(archiveDir) : [])
 		.filter((name) => isDirectory(join(archiveDir, name)))
 		.sort((a, b) => Number(a > b) - Number(a < b));
+}
+
+/**
+ * Row 26 draft: retained session owners in the selected archive, from directory entries alone. No session file is
+ * opened, hashed or parsed. A helper's earlier-press subfolder is retained material of the same round owner (D85),
+ * not evidence that its conversation was continued. Links are not followed and filenames are never published.
+ */
+function retainedSessionOwnersIn(archive: string): RetainedSessionOwner[] {
+	const entriesIn = (folder: string): import('node:fs').Dirent[] => {
+		try {
+			if (!lstatSync(folder).isDirectory()) return [];
+			return readdirSync(folder, { withFileTypes: true });
+		} catch (e) {
+			if ((e as { readonly code?: unknown }).code === 'ENOENT') return [];
+			throw new Error('the selected archive’s retained session inventory cannot be listed');
+		}
+	};
+	const holdsSession = (folder: string): boolean => {
+		const entries = entriesIn(folder);
+		return entries.some((entry) => entry.isFile() && entry.name.endsWith('.jsonl')) ||
+			entries.some((entry) => entry.isDirectory() && holdsSession(join(folder, entry.name)));
+	};
+	const root = join(archive, 'sessions');
+	// Checking this level too keeps a sessions-root link out of the inventory.
+	if (!entriesIn(archive).some((entry) => entry.name === 'sessions' && entry.isDirectory())) return [];
+	const roles = ['executor', 'hypothesizer', 'unsticking'] as const;
+	return roles.flatMap((role) => entriesIn(join(root, role))
+		.filter((entry) => entry.isDirectory())
+		.sort((a, b) => Number(a.name > b.name) - Number(a.name < b.name))
+		.flatMap((entry): RetainedSessionOwner[] => holdsSession(join(root, role, entry.name))
+			? [{ role, ownerId: entry.name }]
+			: []));
 }
 
 /** The lane's own files, and what each archive holds. */
@@ -294,6 +462,7 @@ export function readLane(run: string, archiveRead: string): LaneRows {
 		actions,
 		archives,
 		archiveRead,
+		retainedSessions: retainedSessionOwnersIn(join(archiveDir, archiveRead)),
 		problems
 	};
 }

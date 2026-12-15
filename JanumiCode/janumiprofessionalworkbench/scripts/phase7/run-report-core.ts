@@ -40,6 +40,8 @@ import { posix } from 'node:path';
 import { BLOCKING_SEVERITIES, dispositionFromFindings } from '@janumipwb/rph-assurance';
 // ⭐ R3-B F3 — the kernel's own reading of the policies a unit declares, for half B's count of declared verdicts. Pure.
 import { declaredAssurancePolicyIds } from '@janumipwb/rph-domain';
+import { HISTORIAN_VALIDATOR_ID } from '@janumipwb/rph-application';
+import { effectiveParentId, isCurrentUnit, liveEndOf, successorLinkOf } from '@janumipwb/rph-projections';
 import {
 	LANE_BUDGET,
 	PHASE7_NEGATIVE_CONTROL_RESERVE,
@@ -65,9 +67,13 @@ import {
 	historianAsksCase,
 	historianAsksOfRows,
 	historianReasonOf,
+	STAGE_PART,
 	stageRecordsOf,
-	type HistorianAsksCase
+	type HistorianAsksCase,
+	type StageRecord
 } from '../../apps/rph-demo/src/lib/server/assurance/assurance-stage-rows.js';
+import type { EarlierAttemptRead } from '../../apps/rph-demo/src/lib/server/execution/earlier-attempt-record.js';
+import { HISTORIAN_POLICY_ID, KNOWN_FAILURE_RECURRENCE } from '../../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
 import { scanText } from './archive-scan.js';
 // ⭐ P5 package B (F5) — the causes the archive's K5 check names, in the words it writes them (`run-archive.ts`).
 import { K5_JOIN_CAUSE, K5_STOP_CAUSE } from './k5-causes.js';
@@ -643,11 +649,19 @@ export interface StoredContent {
 	readonly holdsAnswerUnlisted?: boolean | null;
 }
 
+/** Shareable metadata from a verified D89 earlier-attempt read. A model's unknown unit selector becomes null. */
+export type EarlierAttemptReadReceipt = Pick<
+	EarlierAttemptRead,
+	'attemptKey' | 'ordinal' | 'try' | 'readerUnitId' | 'part' | 'parts' | 'outcome' | 'sha256' | 'chars'
+> & { readonly unitId: string | null };
+
 export interface StoreRows {
 	readonly objects: readonly StoredObject[];
 	readonly events: readonly StoredEvent[];
 	/** null when the archive holds no content store. */
 	readonly content: readonly StoredContent[] | null;
+	/** Safe metadata from the selected store's verified durable bindings. */
+	readonly earlierAttemptReads?: readonly EarlierAttemptReadReceipt[];
 }
 
 /** One line of `lane/posts.jsonl`: a POST the page sent. */
@@ -689,6 +703,13 @@ export interface ArchiveFacts {
 	readonly k5Causes?: readonly { readonly cause: string; readonly possible: boolean }[] | null;
 }
 
+/** Row 26 draft: ownership only; no filename, transcript, opening mode or session validity is inferred. */
+export interface RetainedSessionOwner {
+	readonly role: 'executor' | 'hypothesizer' | 'unsticking';
+	/** Executor: a PWU id. Helpers: their opening assessment's round id. */
+	readonly ownerId: string;
+}
+
 export interface LaneRows {
 	/** `lane/run.json`, parsed; undefined when it is absent. */
 	readonly run: unknown;
@@ -700,6 +721,7 @@ export interface LaneRows {
 	readonly archives: readonly ArchiveFacts[];
 	/** The archive whose stores were read. */
 	readonly archiveRead: string;
+	readonly retainedSessions?: readonly RetainedSessionOwner[];
 	/** What the reader could not read, by name. */
 	readonly problems: readonly string[];
 }
@@ -1203,6 +1225,62 @@ export interface HistorianAsksOfRound {
 	readonly reading: HistorianAsksCase;
 }
 
+interface LoopStageRecord {
+	readonly artifactId: string;
+	readonly part: StageRecord['part'];
+	readonly status: StageRecord['status'];
+	readonly chapterCheck?: 'passed' | 'failed' | 'unavailable';
+	readonly targetUnitId?: string;
+}
+
+interface LoopWayBack {
+	readonly decisionId: string;
+	readonly act: typeof REJECTED_RERUN_OPTION | typeof REPLACE_REACHED_WORK_OPTION;
+	readonly effect: 'unit-reset' | 'unit-replaced';
+	readonly successorUnitId?: string;
+	readonly targetUnitId?: string;
+	readonly replacements?: readonly {
+		readonly predecessorUnitId: string;
+		readonly successorUnitId: string;
+	}[];
+}
+
+interface LoopStageAttempt {
+	readonly laneSignOffRound: number;
+	readonly outcome: 'limit-denied' | 'unanswered' | 'refused' | 'error' | 'answered-without-success';
+	/** Scalar values of the lane's own check; neither its prose nor a request failure's words. */
+	readonly limitCheck: Pick<LaneLimitCheck, 'prior' | 'recorded' | 'reserve' | 'ahead' | 'total' | 'limit' | 'allowed'>;
+	readonly timedOutAfterMs: number | null;
+	readonly requestFailureRecorded: boolean;
+}
+
+interface UnlinkedLoopStageAttempt {
+	readonly unit: string;
+	readonly unitId: string | null;
+	readonly openingAssessmentId: null;
+	readonly attribution: 'native-round-not-uniquely-recorded';
+	readonly stageAttempt: LoopStageAttempt;
+}
+
+interface LoopRound {
+	readonly undertakingId: string;
+	readonly unitId: string;
+	readonly openingAssessmentId: string;
+	readonly rejectingAssessmentIds: readonly string[];
+	readonly records: readonly LoopStageRecord[];
+	readonly stageAttempt?: LoopStageAttempt;
+	readonly historian: readonly HistorianAskRow[];
+	readonly recurrences: readonly {
+		readonly id: string;
+		readonly assessmentId: string;
+		readonly code: typeof KNOWN_FAILURE_RECURRENCE;
+		readonly evidenceIds: readonly string[];
+	}[];
+	readonly wayBack?: LoopWayBack;
+	readonly laterAcceptance?: { readonly unitId: string; readonly assessmentId: string };
+}
+
+
 export interface PredecessorReport {
 	readonly predecessorId: string;
 	readonly startedAt: string | null;
@@ -1218,6 +1296,14 @@ interface BootPolicyRevision {
 	readonly revision: number;
 }
 
+interface ReplacementReport {
+	readonly predecessorUnitId: string;
+	readonly successorUnitId: string;
+	readonly decisionId: string | null;
+	/** Present on continued reports, using the linked effect's position relative to the inherited boundary. */
+	readonly origin?: 'inherited' | 'current' | 'unknown';
+}
+
 export interface RunReport {
 	readonly tool: 'phase7/run-report';
 	readonly reportVersion: 1;
@@ -1229,6 +1315,8 @@ export interface RunReport {
 		readonly half: RunHalf;
 		readonly startedAt: string | null;
 		readonly endReason: string | null;
+		/** D81: a terminal loop sign-off timeout with no individual Stage 7 cell. */
+		readonly signOffTimeout?: { readonly unitId: string; readonly act: string; readonly ms: number };
 		/**
 		 * ⭐⭐ `JAN-EXEC` Phase 7, package O — D24 (design revision 3) — WHAT A RUN THAT ENDED `withheld` NEVER PRESSED, OR NEVER SIGNED
 		 * OFF, each unit with the page's reason as the lane recorded it (`withheldOf`); null for a run that ended otherwise.
@@ -1267,6 +1355,8 @@ export interface RunReport {
 	};
 	readonly matrix: readonly MatrixCell[];
 	readonly units: readonly UnitSummary[];
+	/** D81: retired units remain as linked history beside their successors. */
+	readonly replacements?: readonly ReplacementReport[];
 	/** ⭐ E3 (C4, C5) — half B's authoring; null in half A. */
 	readonly authoring: AuthoringSummary | null;
 	readonly pairing: PairingReport;
@@ -1276,7 +1366,12 @@ export interface RunReport {
 	 * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 33 (`REG-F-677`; the lead's §8.3 ruling 5, §8.4 ruling 15) — each round the stage records name that
 	 * holds an ask of the Historian, in the order they first name it (`historianAsksOfRun`). Left out, not emptied, where no round holds one.
 	 */
+	readonly retainedSessions?: readonly RetainedSessionOwner[];
+	readonly loopRounds?: readonly LoopRound[];
+	readonly unlinkedLoopStageAttempts?: readonly UnlinkedLoopStageAttempt[];
 	readonly historianAsks?: readonly HistorianAsksOfRound[];
+	/** D89: the selected archive's recorded replacement reads for this Undertaking, where present. */
+	readonly earlierAttemptReads?: readonly EarlierAttemptReadReceipt[];
 	/**
 	 * ⭐ E12's polish (fix2's F9) — `rows`, the verdict that speaks per (unit, policy), the latest; `history`, each one a later
 	 * one superseded, its `supersededBy` naming the verdict that speaks.
@@ -1453,6 +1548,7 @@ export interface LanePress {
 }
 
 interface LaneUnit {
+	readonly order: number | null;
 	readonly slug: string;
 	readonly unitId: string | null;
 	readonly beginExecute: LanePress | null;
@@ -1622,51 +1718,81 @@ const RECOVERY_READ: Readonly<Record<string, string>> = {
 	rerunReview: 'the rule’s re-run of its review',
 	rerunWork: 'the rule’s re-run of its work'
 };
+const BEFORE_BEGIN_EXECUTE = 'its Begin & Execute';
 /** ⭐ E12's polish — what a sign-off's hold, and its limit check, was read before. */
 const BEFORE_RECORD_ASSURANCE = 'Record Assurance';
 const BEFORE_DECLARED_RERUN = 'the rule’s re-run of its declared reviews';
+const BEFORE_STAGE = 'Run the assurance stage';
+const BEFORE_HISTORIAN_AGAIN = 'Ask the Historian again';
 /** ⭐⭐ `JAN-EXEC` Phase 7, package L16 — D71 (`REG-D-163` (2)) — and the rule's re-run of the work its declared reviews rejected. */
 const BEFORE_REJECTED_RERUN = 'the rule’s re-run of the work its declared reviews rejected';
 
+/** Limit checks in the order the lane can reach them within one sign-off round (D8, D71, D82). */
+const SIGN_OFF_LIMITS = [
+	['limitCheck', BEFORE_RECORD_ASSURANCE],
+	['rerunLimitCheck', BEFORE_DECLARED_RERUN],
+	['stageLimitCheck', BEFORE_STAGE],
+	['historianAgainLimitCheck', BEFORE_HISTORIAN_AGAIN],
+	['rejectedRerunLimitCheck', BEFORE_REJECTED_RERUN]
+] as const;
+
+function deniedSignOffLimit(round: Record<string, unknown>) {
+	return SIGN_OFF_LIMITS.find(([field]) => bool(rec(round[field]).allowed) === false);
+}
+
 /** ⭐ E12's re-review F1 — the sign-off's acts, by the field the lane records each in and the button's name. */
+const LOOP_SIGN_OFF_ACTS = [
+	['stage', BEFORE_STAGE],
+	['historianAgain', BEFORE_HISTORIAN_AGAIN],
+	['sendBack', 'Send the work back']
+] as const;
+
 const SIGN_OFF_ACTS = [
 	['recordAssurance', 'Record Assurance'],
 	['rerunDeclared', 'Re-run the declared reviews'],
 	['markSatisfied', 'Mark Satisfied'],
+	...LOOP_SIGN_OFF_ACTS,
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L16 — D71 (`REG-D-163` (2)) — and the rule's re-run of the work its declared reviews rejected.
 	['rejectedRerun', 'Re-run the work with the reviews’ findings']
 ] as const;
 
-/**
- * The sign-off act that outlasted its bound, and the bound, or null (`LaneUnit.signOffOutlasted`). ⭐⭐ Package L16 — D71 — and in the unit's
- * sign-off after the rule's re-run of its rejected work (`afterRerun`), where one ran.
- */
+function recordedSignOffAct(round: Record<string, unknown>, field: (typeof SIGN_OFF_ACTS)[number][0]) {
+	const value = rec(round[field]);
+	return field === 'sendBack' ? rec(value.act) : value;
+}
+
+/** The first sign-off act that outlasted its bound, including acts in later D71 rounds. */
 function signOffOutlasted(signOff: Record<string, unknown>): LaneUnit['signOffOutlasted'] {
-	for (const [field, act] of SIGN_OFF_ACTS) {
-		const ms = int(rec(signOff[field]).timedOutAfterMs);
-		if (ms !== null) return { act, ms };
+	for (const round of signOffRounds(signOff)) {
+		for (const [field, act] of SIGN_OFF_ACTS) {
+			const ms = int(recordedSignOffAct(round, field).timedOutAfterMs);
+			if (ms !== null) return { act, ms };
+		}
 	}
-	return signOff.afterRerun === null || signOff.afterRerun === undefined ? null : signOffOutlasted(rec(signOff.afterRerun));
+	return null;
 }
 
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — the lead's §8.77 ruling 66 — THE ROUNDS OF A UNIT'S SIGN-OFF, in their order, as the lane keeps them: the first
  * round's record, then the round after each re-run of the unit's rejected work (D71), each kept inside the round's before it (`afterRerun`, one deeper for
- * each further round; `phase7-operator.ts`, `SignOffRound.wrap`). ⭑ ONE WALK, recursing as `signOffOutlasted` does, for every reader of a sign-off's
- * rounds: `pausedOf` reads every round by it, and `limitChecksOf` can (package L17c-5's row 30).
+ * each further round; `phase7-operator.ts`, `SignOffRound.wrap`). ⭑ The report's pause, unanswered acts and limit readers share this round order.
  */
 function signOffRounds(signOff: Record<string, unknown>): Record<string, unknown>[] {
-	return [
-		signOff,
-		...(signOff.afterRerun === null || signOff.afterRerun === undefined ? [] : signOffRounds(rec(signOff.afterRerun)))
-	];
+	const rounds = [signOff];
+	let next = signOff.afterRerun;
+	while (next !== null && next !== undefined) {
+		const round = rec(next);
+		rounds.push(round);
+		next = round.afterRerun;
+	}
+	return rounds;
 }
 
 /**
  * ⭐ R3-B F4 (the lead's round-3 item 4) — THE SIGN-OFFS THE LANE SKIPPED AFTER
  * IT STOPPED AT A LIMIT CHECK, each with where it stopped. The lane signs off the phases that did not stop, in order, then the
- * root, the record's first unit; a sign-off whose limit check — before Record Assurance, or before the rule's re-run of the
- * declared reviews — held its act back ends that loop (`runTheLane`, D8). So every unit after it in that order whose record
+ * root, the record's first unit. A denied sign-off limit in any of its rounds ends that loop (`runTheLane`, D8).
+ * Every unit after it in that order whose record
  * holds no sign-off was skipped there. ⚠ A unit the record does not say stopped is taken to be in the order: one never
  * pressed is read as never begun before its sign-off is (`completion`).
  * ⭐ R4 (the lead's round-4 item 3) — AND A SIGN-OFF ACT THAT GOT NO ANSWER ENDS THAT LOOP TOO (D4: nothing is pressed beside
@@ -1677,20 +1803,6 @@ function signOffsSkipped(
 	rows: readonly Record<string, unknown>[],
 	pressed: readonly string[] | null
 ): Map<Record<string, unknown>, LaneUnit['signOffSkippedAt']> {
-	const heldBefore = (r: Record<string, unknown>): string | null => {
-		const signOff = rec(r.signOff);
-		if (bool(rec(signOff.limitCheck).allowed) === false) return BEFORE_RECORD_ASSURANCE;
-		return bool(rec(signOff.rerunLimitCheck).allowed) === false ? BEFORE_DECLARED_RERUN : null;
-	};
-	/** ⭐ R4 (the lead's round-4 item 3) — the sign-off act of `r` that got no answer, by its button's name, or null. */
-	const unansweredAct = (r: Record<string, unknown>): string | null => {
-		const signOff = rec(r.signOff);
-		const act = SIGN_OFF_ACTS.find(([field]) => {
-			const pressed = rec(signOff[field]);
-			return int(pressed.timedOutAfterMs) !== null || str(pressed.requestFailure) !== '';
-		});
-		return act === undefined ? null : act[1];
-	};
 	const skipped = new Map<Record<string, unknown>, LaneUnit['signOffSkippedAt']>();
 	let stop: LaneUnit['signOffSkippedAt'] = null;
 	// ⭐ Package M (D6) — the lane's sign-offs, in the order it made them: each pressed unit's right after its press, in the
@@ -1704,10 +1816,22 @@ function signOffsSkipped(
 			if (r.signOff === null || r.signOff === undefined) skipped.set(r, stop);
 			continue;
 		}
-		const before = heldBefore(r);
-		if (before !== null) stop = { slug: str(r.slug), before };
-		const unanswered = unansweredAct(r);
-		if (unanswered !== null) stop = { slug: str(r.slug), unanswered };
+		const slug = str(r.slug);
+		for (const round of signOffRounds(rec(r.signOff))) {
+			const unanswered = SIGN_OFF_ACTS.find(([field]) => {
+				const act = recordedSignOffAct(round, field);
+				return int(act.timedOutAfterMs) !== null || str(act.requestFailure) !== '';
+			});
+			if (unanswered !== undefined) {
+				stop = { slug, unanswered: unanswered[1] };
+				break;
+			}
+			const held = deniedSignOffLimit(round);
+			if (held !== undefined) {
+				stop = { slug, before: held[1] };
+				break;
+			}
+		}
 	}
 	return skipped;
 }
@@ -1722,6 +1846,7 @@ function laneUnits(run: unknown): LaneUnit[] {
 		const be = rec(r.beginExecute);
 		const signOff = rec(r.signOff);
 		return {
+			order: int(r.order),
 			slug: str(r.slug),
 			unitId: str(r.unitId) || null,
 			// ⛔ D4 — `timedOutAfterMs` IS KEPT: a press that outlasted its allowance ended the run there, and its unit's
@@ -1756,38 +1881,46 @@ function laneUnits(run: unknown): LaneUnit[] {
  * pressed, what the lane held back was the rule's re-run of the declared reviews, read before it; else the sign-off itself.
  */
 function heldBackOf(slug: string, signOff: Record<string, unknown>): LaneUnit['signOffHeldBack'] {
-	const reason = str(signOff.notPressed);
-	if (reason === '') return null;
-	// ⭐⭐ Package L16 — D71 — the rule's re-run of the work its declared reviews rejected, held back at its limit check.
-	if ((signOff.rejectedRerunLimitCheck ?? null) !== null)
-		return { before: BEFORE_REJECTED_RERUN, reason, check: laneLimitCheck(slug, BEFORE_REJECTED_RERUN, signOff.rejectedRerunLimitCheck) };
-	if ((signOff.recordAssurance ?? null) !== null)
-		return { before: BEFORE_DECLARED_RERUN, reason, check: laneLimitCheck(slug, BEFORE_DECLARED_RERUN, signOff.rerunLimitCheck) };
-	return { before: BEFORE_RECORD_ASSURANCE, reason, check: laneLimitCheck(slug, 'its sign-off', signOff.limitCheck) };
+	for (const [depth, round] of signOffRounds(signOff).entries()) {
+		const reason = str(round.notPressed);
+		if (reason === '') continue;
+		const held = deniedSignOffLimit(round);
+		if (held !== undefined) {
+			const [field, before] = held;
+			const checkLabel = field === 'limitCheck' ? 'its sign-off' : before;
+			return { before, reason, check: laneLimitCheck(slug, checkLabel, round[field]) };
+		}
+		// Older initial records can say why they withheld a press without a complete limit check.
+		if (depth > 0) continue;
+		if ((round.rejectedRerunLimitCheck ?? null) !== null)
+			return { before: BEFORE_REJECTED_RERUN, reason, check: laneLimitCheck(slug, BEFORE_REJECTED_RERUN, round.rejectedRerunLimitCheck) };
+		if ((round.recordAssurance ?? null) !== null)
+			return { before: BEFORE_DECLARED_RERUN, reason, check: laneLimitCheck(slug, BEFORE_DECLARED_RERUN, round.rerunLimitCheck) };
+		return { before: BEFORE_RECORD_ASSURANCE, reason, check: laneLimitCheck(slug, 'its sign-off', round.limitCheck) };
+	}
+	return null;
 }
 
 /** ⭐ E12's polish (fix2's F8) — every read of the limit the lane recorded for one unit, in its order (`LaneUnit.limitChecks`). */
 function limitChecksOf(slug: string, r: Record<string, unknown>, signOff: Record<string, unknown>): LaneLimitCheck[] {
 	const recovery = Array.isArray(r.recovery) ? (r.recovery as unknown[]) : [];
 	return [
-		laneLimitCheck(slug, 'its Begin & Execute', r.limitCheck),
+		laneLimitCheck(slug, BEFORE_BEGIN_EXECUTE, r.limitCheck),
 		...recovery.map((x) => laneLimitCheck(slug, RECOVERY_READ[str(rec(x).act)] ?? `the rule’s ${str(rec(x).act)}`, rec(x).limitCheck)),
-		laneLimitCheck(slug, 'its sign-off', signOff.limitCheck),
-		laneLimitCheck(slug, BEFORE_DECLARED_RERUN, signOff.rerunLimitCheck),
-		// ⭐⭐ Package L16 — D71 — the rule's re-run of the work its declared reviews rejected, and the sign-off after it.
-		laneLimitCheck(slug, BEFORE_REJECTED_RERUN, signOff.rejectedRerunLimitCheck),
-		...(signOff.afterRerun === null || signOff.afterRerun === undefined
-			? []
-			: [
-					laneLimitCheck(slug, 'its sign-off after that re-run', rec(signOff.afterRerun).limitCheck),
-					laneLimitCheck(slug, BEFORE_DECLARED_RERUN, rec(signOff.afterRerun).rerunLimitCheck)
-				])
+		...signOffRounds(signOff).flatMap((round, index) => {
+			const signOffLabel = index === 0 ? 'its sign-off' : 'its sign-off after that re-run';
+			return SIGN_OFF_LIMITS.map(([field, before]) =>
+				laneLimitCheck(slug, field === 'limitCheck' ? signOffLabel : before, round[field])
+			);
+		})
 	].filter((c): c is LaneLimitCheck => c !== null);
 }
 
 // ── THE UNITS ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 interface Unit extends UnitSpec {
+	/** An explicit null marks a replacement-aware view with no uniquely recorded archive identity. */
+	readonly recordedArchive?: string | null;
 	readonly object: StoredObject | null;
 	readonly lane: LaneUnit | null;
 	readonly plan: StoredObject | null;
@@ -1860,8 +1993,24 @@ function undertakingOf(ix: Index, lane: readonly LaneUnit[], problems: string[])
 }
 
 /** One unit of the run, with what the record holds of it. */
-function unitOf(ix: Index, spec: UnitSpec, undertakingId: string | null, lane: readonly LaneUnit[], problems: string[]) {
-	const laneUnit = lane.find((u) => u.slug === spec.slug) ?? null;
+function unitOf(
+	ix: Index,
+	spec: UnitSpec,
+	undertakingId: string | null,
+	lane: readonly LaneUnit[],
+	problems: string[],
+	useLaneIdentity = false
+) {
+	const byUnitId = useLaneIdentity && spec.unitId !== undefined
+		? lane.filter((unit) => unit.unitId === spec.unitId) : [];
+	const laneUnit = useLaneIdentity
+		? (byUnitId.length === 1 ? byUnitId[0]! : null)
+		: lane.find((unit) => unit.slug === spec.slug) ?? null;
+	const order = laneUnit?.order;
+	const slug = laneUnit?.slug ?? '';
+	const recordedArchive = order != null && order > 0 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
+		lane.filter((unit) => unit.slug === slug).length === 1
+		? archiveNameOf(order, slug) : null;
 	const candidates = ix
 		.ofType('PROFESSIONAL_WORK_UNIT')
 		.filter((p) => str(p.state.undertakingId) === undertakingId && str(p.state.title) === spec.title);
@@ -1872,7 +2021,7 @@ function unitOf(ix: Index, spec: UnitSpec, undertakingId: string | null, lane: r
 	// ⭐ E3 (C2) — half B names the store's unit itself: the agent may give two units one title.
 	const own = spec.unitId ? candidates.find((p) => p.id === spec.unitId) : undefined;
 	const named = own ?? (laneUnit?.unitId ? candidates.find((p) => p.id === laneUnit.unitId) : undefined);
-	const object = named ?? candidates[0] ?? null;
+	const object = useLaneIdentity ? own ?? null : named ?? candidates[0] ?? null;
 	if (laneUnit?.unitId && object?.id !== laneUnit.unitId)
 		problems.push(`lane/run.json's ${spec.slug} unit is not the store's "${spec.title}" unit`);
 	const id = object?.id;
@@ -1893,6 +2042,10 @@ function unitOf(ix: Index, spec: UnitSpec, undertakingId: string | null, lane: r
 		problems.push(`the ${spec.slug} unit has ${begun.length} execution plans: it was begun more than once`);
 	const unit: Unit = {
 		...spec,
+		...(useLaneIdentity ? {
+			recordedArchive,
+			...(recordedArchive === null ? {} : { order: order!, slug })
+		} : {}),
 		object,
 		lane: laneUnit,
 		plan: plans.at(-1) ?? null,
@@ -1905,16 +2058,86 @@ function unitOf(ix: Index, spec: UnitSpec, undertakingId: string | null, lane: r
 	return { unit, duplicated: candidates.length > 1 };
 }
 
+/** The replacement link changes the live tree, while each stored revision keeps its own shape and lane identity. */
+function projectLiveParent(unit: StoredObject, successorOf: (id: string) => string | undefined): StoredObject {
+	const parent = str(unit.state.parentWorkUnitId) || undefined;
+	const live = effectiveParentId(parent, successorOf);
+	return live === undefined || parent === live ? unit :
+		{ ...unit, state: { ...unit.state, parentWorkUnitId: live } };
+}
+
+/**
+ * Lane slugs identify files only when the lane names the unit by ID. Its recorded slug can also be the current
+ * structure's fallback slug, if a send-back committed before the lane discovered the new unit.
+ */
+function distinctReplacementSlugs(units: Unit[]): Unit[] {
+	const reserved = new Set(units.map((unit) => unit.slug));
+	const seen = new Set(['unattributed']);
+	return units.map((unit) => {
+		if (!seen.has(unit.slug)) {
+			seen.add(unit.slug);
+			return unit;
+		}
+		const base = unit.unitId === undefined ? unit.slug : 'revision-' + unit.unitId;
+		let slug = base;
+		for (let suffix = 2; reserved.has(slug) || seen.has(slug); suffix++) slug = base + '-' + suffix;
+		seen.add(slug);
+		return { ...unit, slug };
+	});
+}
+
+function historicalHalfAUnits(
+	ix: Index,
+	lane: readonly LaneUnit[],
+	undertakingId: string,
+	successors: ReadonlyMap<string, string>,
+	problems: string[]
+): { undertakingId: string; units: Unit[]; structure: UnitStructure } {
+	const stored = ix.ofType('PROFESSIONAL_WORK_UNIT').filter((unit) => str(unit.state.undertakingId) === undertakingId);
+	const successorOf = (id: string) => successors.get(id);
+	const current = stored.filter((unit) => !successors.has(unit.id));
+	const missing: string[] = [];
+	const duplicated: string[] = [];
+	const history: Unit[] = [];
+	const units = PHASE7_UNITS.map((spec) => {
+		const candidates = current.filter((unit) => str(unit.state.title) === spec.title);
+		const originalId = lane.find((unit) => unit.slug === spec.slug)?.unitId;
+		const end = originalId == null ? null : liveEndOf(originalId, successorOf);
+		const chosen = (end?.ok === true ? candidates.find((unit) => unit.id === end.id) : undefined) ?? candidates[0];
+		if (candidates.length > 1) {
+			duplicated.push(spec.slug);
+			problems.push(`${candidates.length} current work units are titled "${spec.title}" in the Undertaking: a re-proposal`);
+		}
+		if (chosen === undefined) missing.push(spec.slug);
+		for (const unit of stored.filter((unit) => successors.has(unit.id) && str(unit.state.title) === spec.title)) {
+			history.push(unitOf(ix, {
+				...spec, unitId: unit.id, slug: `retired-${unit.id}`, order: PHASE7_UNITS.length + history.length + 1
+			}, undertakingId, lane, problems, true).unit);
+		}
+		return unitOf(ix, { ...spec, ...(chosen === undefined ? {} : { unitId: chosen.id }) },
+			undertakingId, lane, problems, true).unit;
+	});
+	const rootId = units[0]?.object?.id;
+	const orphaned = units.slice(1).filter((unit) =>
+		unit.object !== null && rootId !== undefined &&
+		str(projectLiveParent(unit.object, successorOf).state.parentWorkUnitId) !== rootId
+	).map((unit) => unit.slug);
+	for (const slug of orphaned) problems.push(`the ${slug} unit is not a child of the root`);
+	return { undertakingId, units: distinctReplacementSlugs([...units, ...history]), structure: { missing, duplicated, orphaned } };
+}
+
 function resolveUnits(
 	ix: Index,
 	lane: readonly LaneUnit[],
 	problems: string[],
-	half: RunHalf = 'A',
-	pwaId = '',
-	continuedUndertakingId?: string
+	half: RunHalf,
+	pwaId: string,
+	undertakingId: string | null,
+	successors: ReadonlyMap<string, string>
 ): { undertakingId: string | null; units: Unit[]; structure: UnitStructure } {
-	const undertakingId = continuedUndertakingId ?? undertakingOf(ix, lane, problems);
-	if (half === 'B') return resolveHalfBUnits(ix, lane, problems, undertakingId, pwaId);
+	if (half === 'B') return resolveHalfBUnits(ix, lane, problems, undertakingId, pwaId, successors);
+	if (undertakingId !== null && successors.size > 0)
+		return historicalHalfAUnits(ix, lane, undertakingId, successors, problems);
 	const resolved = PHASE7_UNITS.map((spec) => unitOf(ix, spec, undertakingId, lane, problems));
 	const units = resolved.map((r) => r.unit);
 	const root = units[0]!.object;
@@ -1949,7 +2172,8 @@ function resolveHalfBUnits(
 	lane: readonly LaneUnit[],
 	problems: string[],
 	undertakingId: string | null,
-	pwaId: string
+	pwaId: string,
+	successors: ReadonlyMap<string, string>
 ): { undertakingId: string | null; units: Unit[]; structure: UnitStructure } {
 	const stored = ix
 		.ofType('PROFESSIONAL_WORK_UNIT')
@@ -1957,20 +2181,36 @@ function resolveHalfBUnits(
 	const types = ix
 		.ofType('PWU_TYPE')
 		.filter((t) => str(t.state.pwaId) === pwaId && str(t.state.status) !== 'REMOVED');
-	const tree = unitsInTreeOrder(stored, types);
+	const useLaneIdentity = successors.size > 0;
+	const current = useLaneIdentity
+		? stored.filter((unit) => !successors.has(unit.id)).map((unit) => projectLiveParent(unit, (id) => successors.get(id)))
+		: stored;
+	const tree = unitsInTreeOrder(current, types);
 	problems.push(...tree.problems);
-	const resolved = tree.units.map((t) =>
-		unitOf(ix, { order: t.order, slug: t.slug, title: t.title, typeId: t.typeId, unitId: t.unitId }, undertakingId, lane, problems)
+	const currentUnits = tree.units.map((t) =>
+		unitOf(ix, { order: t.order, slug: t.slug, title: t.title, typeId: t.typeId, unitId: t.unitId },
+			undertakingId, lane, problems, useLaneIdentity).unit
 	);
-	const units = resolved.map((r) => r.unit);
+	const history = stored.filter((unit) => successors.has(unit.id)).map((unit, index) =>
+		unitOf(ix, {
+			order: currentUnits.length + index + 1,
+			slug: `retired-${unit.id}`,
+			title: str(unit.state.title),
+			typeId: str(unit.state.pwuTypeId),
+			unitId: unit.id
+		}, undertakingId, lane, problems, true).unit
+	);
+	const units = useLaneIdentity ? distinctReplacementSlugs([...currentUnits, ...history]) : currentUnits;
 	const titles = tree.units.map((t) => t.title);
 	for (const title of new Set(titles.filter((t, i) => titles.indexOf(t) !== i)))
 		problems.push(
 			`${titles.filter((t) => t === title).length} work units are titled ${JSON.stringify(title)}, each read by its own id: ` +
 				'a type more than one parent permits is built once under each (REG-D-112)'
 		);
-	const plan = treeAgainstPlan(stored, types);
-	const slugOf = (unitId: string): string => tree.units.find((t) => t.unitId === unitId)?.slug ?? unitId;
+	const plan = treeAgainstPlan(current, types);
+	const slugOf = (unitId: string): string => useLaneIdentity
+		? units.find((unit) => unit.object?.id === unitId)?.slug ?? unitId
+		: tree.units.find((unit) => unit.unitId === unitId)?.slug ?? unitId;
 	return {
 		undertakingId,
 		units,
@@ -1979,7 +2219,7 @@ function resolveHalfBUnits(
 			duplicated: plan.duplicated,
 			orphaned: plan.orphaned.map(slugOf),
 			halfB: {
-				units: units.length,
+				units: currentUnits.length,
 				conditional: plan.conditional,
 				unplanned: plan.unplanned.map((u) => ({ slug: slugOf(u.unitId), parentTitle: u.parentTitle })),
 				unresolved: plan.unresolved
@@ -2491,6 +2731,36 @@ function priorSpend(lane: LaneRows): number | null {
 	return checked.at(-1) ?? (/^\d+$/.test(given) ? Number(given) : null);
 }
 
+/** The order of contradictory limit reads when a fresh lane records enough to place them. */
+function freshUnitLimitChecksInPressOrder(run: unknown): LaneLimitCheck[] | null {
+	const pressed = pressOrderOf(run);
+	// A continued sign-off need not have a Begin & Execute press in this lane, and can occur between listed presses.
+	if (pressed === null || rec(run).continued !== undefined) return null;
+
+	const units = laneUnits(run);
+	const remaining = new Map(units.map((unit) => [unit.slug, unit]));
+	if (remaining.size !== units.length || remaining.has('')) return null;
+	const ordered: LaneLimitCheck[] = [];
+	for (const slug of pressed) {
+		const unit = remaining.get(slug);
+		if (unit === undefined || unit.beginExecute === null || ordered.at(-1)?.allowed === false) return null;
+		ordered.push(...unit.limitChecks);
+		remaining.delete(slug);
+	}
+
+	const unpressed = [...remaining.values()];
+	if (unpressed.some((unit) => unit.beginExecute !== null) || ordered.slice(0, -1).some((check) => !check.allowed))
+		return null;
+	const unmatched = unpressed.flatMap((unit) => unit.limitChecks);
+	if (unmatched.length === 0) return ordered;
+
+	// Before a denied Begin the lane records the check, ends paid-limit, and does not add the unit to the press order.
+	const denied = unmatched[0];
+	if (unmatched.length !== 1 || denied === undefined || denied.allowed || denied.before !== BEFORE_BEGIN_EXECUTE ||
+		str(rec(rec(run).end).reason) !== 'paid-limit' || ordered.at(-1)?.allowed === false) return null;
+	return [...ordered, denied];
+}
+
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package O — D27 (design revision 3; `REG-F-581`) — THE LIMIT A RUN'S OWN CHECKS USED: the one limit its
  * recorded reads of the limit hold. ~~⚠ A run that recorded no read — a dry run, a record made before the lane kept them — states
@@ -2579,7 +2849,11 @@ function buildReviewerCalls(
 	const total = prior === null ? null : prior + calls.length + NEGATIVE_CONTROL_RESERVE;
 	const laneLimitChecks = [...authoringLimitChecks(lane), ...laneUnits(lane.run).flatMap((u) => u.limitChecks)];
 	// ⭐⭐ Package O — D27 (`REG-F-581`) — ~~`limit: PAID_LIMIT`~~, today's for every run: THE LIMIT THIS RUN'S OWN CHECKS USED.
-	const limit = runLimitOf(laneLimitChecks, problems);
+	// Preserve the unit-by-unit evidence list, including for legacy and continued runs.
+	const ordered = inherited === undefined && laneLimitChecks.some((check) => check.limit !== laneLimitChecks[0]?.limit)
+		? freshUnitLimitChecksInPressOrder(lane.run)
+		: null;
+	const limit = runLimitOf(ordered === null ? laneLimitChecks : [...authoringLimitChecks(lane), ...ordered], problems);
 	return {
 		...countCalls(calls),
 		lowerBound: true,
@@ -2711,8 +2985,110 @@ const actionUnit = (a: ActionRecord): string => {
 	return pressed.endsWith(`-${a.action}`) ? pressed.slice(0, -(a.action.length + 1)) : '';
 };
 
+interface ReplacementEvidence {
+	readonly report: ReplacementReport;
+	readonly linkedSuccessorProposalSequence: number | null;
+}
+
+/** D81 histories and proposals associated with a successor by a recorded D72 replacement. */
+function replacementsOf(
+	ix: Index,
+	undertakingId: string | null,
+	problems: string[],
+	continuation?: { readonly inheritedThrough: number | undefined }
+): ReplacementEvidence[] {
+	if (undertakingId === null) return [];
+	const units = new Map(ix.ofType('PROFESSIONAL_WORK_UNIT')
+		.filter((unit) => str(unit.state.undertakingId) === undertakingId)
+		.map((unit) => [unit.id, unit]));
+	const successors = new Map<string, string>();
+	const predecessorCounts = new Map<string, number>();
+	const effects = ix.eventsOfType('PwuSuperseded');
+	const decisions = ix.eventsOfType('DecisionEffective');
+	const recorded = new Map<string, { readonly effect: StoredEvent | undefined; readonly decision: StoredEvent | undefined }>();
+	for (const unit of units.values()) {
+		if (isCurrentUnit(str(unit.state.workLifecycleState))) continue;
+		const successor = units.get(successorLinkOf(unit.state) ?? '');
+		const typeId = str(unit.state.pwuTypeId);
+		const local = unit.state.pwuTypeId === undefined && successor?.state.pwuTypeId === undefined &&
+			unit.state.isLocalExtension === true && successor?.state.isLocalExtension === true &&
+			str(unit.state.pwuKind) !== '' && unit.state.pwuKind === successor.state.pwuKind;
+		if (successor === undefined || (!local && (typeId === '' || str(successor.state.pwuTypeId) !== typeId))) {
+			problems.push(`superseded unit ${unit.id} has no linked successor of its type in this Undertaking`);
+			continue;
+		}
+		const predecessorUnitId = unit.id;
+		const successorUnitId = successor.id;
+		const matches = effects.filter((event) =>
+			event.aggregateType === 'PROFESSIONAL_WORK_UNIT' &&
+			event.aggregateId === predecessorUnitId &&
+			str(event.payload.workLifecycleState) === 'SUPERSEDED' &&
+			str(event.payload.supersedingWorkUnitId) === successorUnitId
+		);
+		const effect = matches.length === 1 ? matches[0] : undefined;
+		const effective = effect === undefined ? [] : decisions.filter((event) =>
+			event.sequence < effect.sequence &&
+			event.aggregateType === 'DECISION' &&
+			event.aggregateId === str(effect.payload.supersessionDecisionId) &&
+			str(event.payload.decisionId) === event.aggregateId &&
+			str(event.payload.decisionType) === 'REPLAN' &&
+			strs(event.payload.subjectObjectIds).includes(predecessorUnitId)
+		);
+		const decision = effective.length === 1 ? effective[0] : undefined;
+		// A published type identifies a legacy edge. Local extensions require the native D72 Decision and its linked effect.
+		if (local && decision?.payload.selectedOption !== REPLACE_REACHED_WORK_OPTION) {
+			problems.push(`superseded local unit ${predecessorUnitId} has no recorded reached-work replacement Decision`);
+			continue;
+		}
+		recorded.set(predecessorUnitId, { effect, decision });
+		successors.set(predecessorUnitId, successorUnitId);
+		predecessorCounts.set(successorUnitId, (predecessorCounts.get(successorUnitId) ?? 0) + 1);
+	}
+	const successorOf = (id: string) => {
+		const target = successors.get(id);
+		return target !== undefined && predecessorCounts.get(target) === 1 ? target : undefined;
+	};
+	const proposals = ix.eventsOfType('PwuProposed');
+	const result: ReplacementEvidence[] = [];
+	for (const [predecessorUnitId, successorUnitId] of successors) {
+		const live = liveEndOf(predecessorUnitId, successorOf);
+		const endState = live.ok ? str(units.get(live.id)?.state.workLifecycleState) : '';
+		if (endState === '' || !isCurrentUnit(endState)) {
+			problems.push(`supersession from ${predecessorUnitId} has no unambiguous current unit at the end of its links`);
+			continue;
+		}
+		const { effect, decision } = recorded.get(predecessorUnitId)!;
+		// Link this proposal by successor identity and the recorded decision window. The event order
+		// leaves dispatch membership unstated, and proposals made before the decision keep their audit.
+		const matchingProposals = decision === undefined || effect === undefined ||
+			str(decision.payload.selectedOption) !== 'REPLACE_REACHED_WORK'
+			? [] : proposals.filter((event) =>
+				event.aggregateType === 'PROFESSIONAL_WORK_UNIT' &&
+				event.aggregateId === successorUnitId &&
+				str(event.payload.pwuId) === successorUnitId &&
+				event.sequence > decision.sequence && event.sequence < effect.sequence
+			);
+		result.push({
+			report: {
+				predecessorUnitId,
+				successorUnitId,
+				decisionId: decision?.aggregateId ?? null,
+				...(continuation === undefined ? {} : {
+					origin: effect === undefined ? 'unknown' as const :
+						effect.sequence <= (continuation.inheritedThrough ?? 0) ? 'inherited' as const : 'current' as const
+				})
+			},
+			linkedSuccessorProposalSequence: matchingProposals.length === 1 ? matchingProposals[0]!.sequence : null
+		});
+	}
+	return result;
+}
+
 /** The audit's view of the run: who each event belongs to. */
 interface AuditView {
+	readonly linkedSuccessorProposals: ReadonlySet<number>;
+	readonly loopRounds: readonly LoopRound[];
+	readonly loopStages: readonly BoundLoopStage[];
 	readonly ix: Index;
 	readonly isCurrent: (event: { readonly sequence: number }) => boolean;
 	readonly unitOfPlan: (planId: string) => Unit | undefined;
@@ -2781,7 +3157,7 @@ function unassuredSatisfactions(v: AuditView): AuditFinding[] {
 		.map((e) => findingOf(e, v.unitOfObject(e.aggregateId), 'SATISFIED with no Record Assurance hop before it'));
 }
 
-/** 6. Every PwuProposed in the run's Undertaking after the creation batch — whose proposals are one contiguous block. */
+/** 6. Proposals outside the creation batch, excluding the linked successor proposals of recorded replacements. */
 function reproposals(v: AuditView, undertakingId: string | null): AuditFinding[] {
 	const first = v.ix.events.findIndex((e) => e.eventType === 'PwuProposed');
 	let last = first;
@@ -2789,7 +3165,8 @@ function reproposals(v: AuditView, undertakingId: string | null): AuditFinding[]
 	const inTheRun = (e: StoredEvent) =>
 		undertakingId === null || str(v.ix.byId.get(e.aggregateId)?.state.undertakingId) === undertakingId;
 	return v.ix.events
-		.filter((e, i) => e.eventType === 'PwuProposed' && (i < first || i > last) && inTheRun(e))
+		.filter((e, i) => e.eventType === 'PwuProposed' && (i < first || i > last) &&
+			inTheRun(e) && !v.linkedSuccessorProposals.has(e.sequence))
 		.map((e) => findingOf(e, v.unitOfObject(e.aggregateId), 'a work unit proposed after the creation batch'));
 }
 
@@ -2879,6 +3256,9 @@ export const DECLARED_RERUN_OPTION = 'RERUN_DECLARED_REVIEWS';
  * (`rejected-rerun.ts` `RERUN_REJECTED_WORK`), restated — this report loads no product module — and held to its source by the restatement test.
  */
 export const REJECTED_RERUN_OPTION = 'RERUN_REJECTED_WORK';
+
+/** Row 28 draft: D72's native effective-Decision option, restated from execution/send-back.ts. */
+export const REPLACE_REACHED_WORK_OPTION = 'REPLACE_REACHED_WORK';
 
 /** ⭐⭐ Package L16 — D71 — the suffix of the lane's action files of a unit's sign-off after that re-run (`phase7-operator.ts`, `AFTER_RERUN`). */
 export const AFTER_RERUN_SUFFIX = 'AfterRerun';
@@ -3038,10 +3418,135 @@ function forbiddenActs(v: AuditView, undertakingId: string | null, lane: LaneRow
 	];
 }
 
+interface BoundLoopStage {
+	readonly record: StageRecord;
+	readonly proposed: StoredEvent;
+}
+
+/** One witness shared by the round and its audit. A projected object alone proves no stage outcome. */
+function loopStageEvidence(ix: Index, record: StageRecord): StoredEvent | undefined {
+	return ix.eventsOfType('EvidenceProposed').find((event) => {
+		const ref = rec(event.payload.contentReference);
+		const stage = rec(ref.stage);
+		const limitations = strs(event.payload.limitations);
+		return event.aggregateId === record.evidenceId && event.aggregateType === 'EVIDENCE' &&
+			str(event.payload.evidenceType) === 'SOURCE' && str(ref.artifactId) === record.artifactId &&
+			str(ref.storageKey) === record.storageKey && str(ref.contentHash) === record.contentHash &&
+			str(stage.part) === record.part && str(stage.round) === record.roundId &&
+			str(stage.undertakingId) === record.undertakingId && str(stage.unitId) === record.unitId &&
+			str(stage.status) === record.status && str(stage.named) === (record.named ?? '') &&
+			str(stage.assessment) === (record.assessmentId ?? '') && limitations.length === record.limitations.length &&
+			limitations.every((limitation, index) => limitation === record.limitations[index]) &&
+			ix.eventsOfType('ArtifactRecorded').some((artifact) => artifact.aggregateType === 'ARTIFACT' &&
+				artifact.aggregateId === record.artifactId && artifact.sequence < event.sequence &&
+				artifact.payload.artifactType === record.part && artifact.payload.status === record.status &&
+				artifact.payload.storageKey === record.storageKey && artifact.payload.contentHash === record.contentHash);
+	});
+}
+
+/** Inherited stage witnesses remain context. The audit counts acts only on the current side of the boundary. */
+function boundLoopStagesOf(ix: Index, undertakingId: string | null): BoundLoopStage[] {
+	if (undertakingId === null) return [];
+	return stageRecordsOf({ events: ix.events, evidence: ix.ofType('EVIDENCE') }).flatMap((record) => {
+		const opening = assessmentOfUnit(ix, record.roundId, record.unitId);
+		const completed = ix.completionOf.get(record.roundId);
+		if (record.undertakingId !== undertakingId || !unitInUndertaking(ix, record.unitId, undertakingId) ||
+			strs(opening?.state.subjectObjectIds)[0] !== record.unitId ||
+			completed?.aggregateType !== 'ASSURANCE_ASSESSMENT' || completed.payload.disposition !== 'REJECTED' ||
+			!stageEvidenceIsBound(ix, record)) return [];
+		const proposed = loopStageEvidence(ix, record);
+		return proposed === undefined || proposed.sequence <= completed.sequence ? [] : [{ record, proposed }];
+	});
+}
+
+/** Row 28 draft: one stage witness per (unit, round), anchored to its first chapter evidence event, whatever the part's outcome. */
+function loopStageFindings(v: AuditView): AuditFinding[] {
+	const seen = new Set<string>();
+	return v.loopStages.flatMap(({ record, proposed }): AuditFinding[] => {
+		if (record.part !== STAGE_PART.CHAPTER) return [];
+		const key = record.unitId + '\0' + record.roundId;
+		if (seen.has(key)) return [];
+		seen.add(key);
+		return [findingOf(proposed, v.unitOfObject(record.unitId), `the round’s assurance stage recorded its chapter outcome (${record.status}); no Decision or recovery effect is inferred`)];
+	});
+}
+
+/**
+ * Reuse the round report's validated asks, including their opening/next-opening bounds. A retained stage record
+ * without a completion may witness its own ask. A missing or unrelated completion provides no audit witness.
+ */
+function historianReaskFindings(v: AuditView): AuditFinding[] {
+	const findings: AuditFinding[] = [];
+	const seen = new Set<number>();
+	for (const round of v.loopRounds) {
+		const asks = round.historian.flatMap((ask) => {
+			const ownStage = ask.record === null ? undefined : v.loopStages.find(({ record }) =>
+				record.roundId === round.openingAssessmentId && record.unitId === round.unitId &&
+				record.part === STAGE_PART.HISTORIAN && record.artifactId === ask.record?.artifactId &&
+				record.assessmentId === ask.assessment?.id
+			);
+			if (ask.record !== null && ownStage === undefined) return [];
+			const event = ask.assessment === null ? ownStage?.proposed : v.ix.completionOf.get(ask.assessment.id);
+			if (event === undefined || (ask.assessment !== null &&
+				(event.aggregateType !== 'ASSURANCE_ASSESSMENT' || event.payload.validatorId !== HISTORIAN_VALIDATOR_ID ||
+					!strs(event.payload.subjectObjectIds).includes(round.unitId)))) return [];
+			return [event];
+		});
+		// Use the round's ordinal before auditedAct removes inherited findings.
+		for (const [offset, event] of asks.slice(1).entries()) {
+			if (seen.has(event.sequence)) continue;
+			seen.add(event.sequence);
+			findings.push(findingOf(event, v.unitOfObject(round.unitId),
+				`the Historian’s ask ${offset + 2} of this round is recorded; no conclusion or recovery effect is inferred`));
+		}
+	}
+	return findings.sort((a, b) => a.sequence - b.sequence);
+}
+
+/**
+ * Row 28 draft: stage-linked D71 Decisions are choices, with only an exact native reset noted. Do not borrow an arbitrary
+ * later plan supersession. Preserve the pre-stage legacy projection for records outside this package's loop context.
+ */
+function loopRejectedWorkFindings(v: AuditView, records: readonly StageRecord[]): AuditFinding[] {
+	return reruns(v, REJECTED_RERUN_OPTION, 'a person’s re-run of the work its declared reviews rejected').map((legacy) => {
+		const decision = v.ix.events.find((event) => event.sequence === legacy.sequence);
+		if (decision === undefined) return legacy;
+		const subjects = strs(decision.payload.subjectObjectIds);
+		const unitId = subjects[0] ?? '';
+		if (!records.some((record) => record.unitId === unitId)) return legacy;
+		const context = records.find((record) => record.unitId === unitId && subjects.includes(record.roundId));
+		const reset = context === undefined ? undefined : v.ix.eventsOfType('PwuStateChanged').find((event) =>
+			event.sequence > decision.sequence && event.aggregateId === unitId &&
+			str(event.payload.previousState) === 'UNDER_ASSURANCE' && str(event.payload.newState) === 'PLANNED' &&
+			str(event.payload.executionState) === 'PLANNED' && str(event.payload.assuranceState) === 'UNASSESSED' &&
+			strs(event.payload.supportingObjectIds).includes(decision.aggregateId));
+		const observed = context === undefined ? 'no opening-round link is recorded' :
+			reset === undefined ? 'no native reset citing this Decision is recorded' : 'a native reset citing this Decision is recorded';
+		return findingOf(decision, v.unitOfObject(unitId), `an effective Decision selects ${REJECTED_RERUN_OPTION}; ${observed}; no later execution or acceptance is inferred`);
+	});
+}
+
+/** Row 28 draft: an effective D72 Decision made about this Undertaking, distinct from any later replacement effect. */
+function sendBackDecisionFindings(v: AuditView, undertakingId: string | null): AuditFinding[] {
+	if (undertakingId === null) return [];
+	return v.ix.eventsOfType('DecisionEffective').flatMap((event): AuditFinding[] => {
+		if (event.aggregateType !== 'DECISION' || str(event.payload.decisionType) !== 'REPLAN' ||
+			str(event.payload.selectedOption) !== REPLACE_REACHED_WORK_OPTION) return [];
+		const unitId = strs(event.payload.subjectObjectIds)[0] ?? '';
+		const unit = v.ix.byId.get(unitId);
+		if (unit?.objectType !== 'PROFESSIONAL_WORK_UNIT' || str(unit.state.undertakingId) !== undertakingId) return [];
+		return [findingOf(event, v.unitOfObject(unitId), `an effective Decision selects ${REPLACE_REACHED_WORK_OPTION}; replacement effects and later acceptance are not inferred`)];
+	});
+}
+
 /** The other hand acts, which change what the run measures though P7-3 does not name them. */
 function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): AuditAct[] {
 	const onPlan = (e: StoredEvent) => v.unitOfPlan(e.aggregateId)?.slug ?? null;
 	const fails = v.ix.eventsOfType('ExecutionStepFailed').filter(v.isCurrent);
+	const auditedParts: ReadonlySet<string> = new Set([STAGE_PART.CHAPTER, STAGE_PART.DIAGNOSIS, STAGE_PART.HISTORIAN, STAGE_PART.STEP_BACK]);
+	const loopRecords = v.loopStages.map(({ record }) => record).filter((record) => auditedParts.has(record.part));
+	const durableLoop = loopRecords.length > 0;
+	const sendBackDecisions = sendBackDecisionFindings(v, undertakingId);
 	return [
 		auditedAct(v, 'abandonPwu', false, v.ix.eventsOfType('PwuAbandoned').map((e) => findingOf(e, v.unitOfObject(e.aggregateId), 'a work unit abandoned')), posted(lane, ['abandonPwu'])),
 		auditedAct(v, 'proposePwu (re-proposal)', false, reproposals(v, undertakingId), posted(lane, ['proposePwu'])),
@@ -3071,15 +3576,23 @@ function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): 
 			v,
 			'rerunRejectedWork',
 			false,
-			reruns(v, REJECTED_RERUN_OPTION, 'a person’s re-run of the work its declared reviews rejected'),
+			loopRejectedWorkFindings(v, loopRecords),
 			posted(lane, ['rerunRejectedWork']),
 			{ note: REJECTED_RERUN_NOTE }
 		),
-		// ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — D82 — the loop's three acts, each allowed by the run plan's rule: their POSTs counted, and the log not read
-		// for them until design D81 reads their findings (`auditable: false`, so a verdict never says "none" of a log it did not read).
-		auditedAct(v, 'runAssuranceStage', false, [], posted(lane, ['runAssuranceStage']), { auditable: false, note: STAGE_NOTE }),
-		auditedAct(v, 'rerunHistorian', false, [], posted(lane, ['rerunHistorian']), { auditable: false, note: HISTORIAN_AGAIN_NOTE }),
-		auditedAct(v, 'sendWorkBack', false, [], posted(lane, ['sendWorkBack']), { auditable: false, note: SEND_BACK_NOTE }),
+		// Row 28 draft: native witnesses beside POST counts. Keep legacy no-loop flags/notes byte-identical.
+		auditedAct(v, 'runAssuranceStage', false, loopStageFindings(v), posted(lane, ['runAssuranceStage']), {
+			auditable: durableLoop,
+			note: durableLoop ? 'allowed by the run plan’s rule (D82): one durable chapter outcome per round; no Decision or recovery effect is inferred' : STAGE_NOTE
+		}),
+		auditedAct(v, 'rerunHistorian', false, historianReaskFindings(v), posted(lane, ['rerunHistorian']), {
+			auditable: durableLoop,
+			note: durableLoop ? 'allowed by the run plan’s rule (D82): durable second and later asks are read within their own round; no recovery effect is inferred' : HISTORIAN_AGAIN_NOTE
+		}),
+		auditedAct(v, 'sendWorkBack', false, sendBackDecisions, posted(lane, ['sendWorkBack']), {
+			auditable: durableLoop || sendBackDecisions.length > 0,
+			note: durableLoop || sendBackDecisions.length > 0 ? 'allowed by the run plan’s rule (D82): each effective REPLACE_REACHED_WORK Decision is listed; its effects are read separately' : SEND_BACK_NOTE
+		}),
 		...PAGE_ONLY_ACTS.map(([name, type]) =>
 			auditedAct(v, name, false, handEventsOf(v, type).map((e) => findingOf(e, onPlan(e), type)), posted(lane, [name]))
 		),
@@ -3102,10 +3615,15 @@ function buildAudit(
 	units: readonly Unit[],
 	undertakingId: string | null,
 	lane: LaneRows,
-	inheritedThrough: number | undefined
+	inheritedThrough: number | undefined,
+	replacements: readonly ReplacementEvidence[],
+	loop: { readonly rounds: readonly LoopRound[]; readonly stages: readonly BoundLoopStage[] }
 ): AuditReport {
 	const v: AuditView = {
 		ix,
+		loopRounds: loop.rounds,
+		loopStages: loop.stages,
+		linkedSuccessorProposals: new Set(replacements.flatMap((edge) => edge.linkedSuccessorProposalSequence === null ? [] : [edge.linkedSuccessorProposalSequence])),
 		// Historical events remain context for classifying a current act, but are not current acts themselves.
 		isCurrent: (event) => inheritedThrough === undefined || event.sequence > inheritedThrough,
 		unitOfPlan: (planId) => units.find((u) => u.object !== null && u.object.id === str(ix.byId.get(planId)?.state.workUnitId)),
@@ -3327,8 +3845,12 @@ export function manifestArgv(
 	return { argv: out, problems };
 }
 
-const archiveFacts = (lane: LaneRows, u: UnitSpec): ArchiveFacts | undefined =>
-	lane.archives.find((a) => a.name === archiveNameOf(u.order, u.slug));
+const unitArchiveName = (unit: Unit): string | null =>
+	unit.recordedArchive === undefined ? archiveNameOf(unit.order, unit.slug) : unit.recordedArchive;
+const unitPressSlug = (unit: Unit): string | null =>
+	unit.recordedArchive === undefined ? unit.slug : unit.recordedArchive === null ? null : unit.lane?.slug ?? null;
+const archiveFacts = (lane: LaneRows, u: Unit): ArchiveFacts | undefined =>
+	lane.archives.find((archive) => archive.name === unitArchiveName(u));
 
 /** The writable copy keeps inherited output. Only new captures belong to the current lane's K5 counts. */
 function withCurrentCaptures(lane: LaneRows, inheritedBoundary: string): LaneRows {
@@ -3354,10 +3876,11 @@ function recordedCommand(
 	const argv = strs(ref.command);
 	if (argv.length === 0 || argv[0] === '') return { reason: 'its evidence records no command' };
 	if (written.problems.length > 0) return { reason: written.problems.join('; ') };
-	if (tree === null)
-		return {
-			reason: `the unit's archive ${archiveNameOf(u.order, u.slug)} holds no workspace copy, so the tree it is re-run on cannot be named`
-		};
+	if (tree === null) {
+		const name = unitArchiveName(u);
+		if (name === null) return { reason: 'the lane records no unique archive identity for this unit' };
+		return { reason: `the unit's archive ${name} holds no workspace copy, so the tree it is re-run on cannot be named` };
+	}
 	const evidenceVerdict = evidenceVerdictOf(floorOf(ix, evidence.id));
 	if (evidenceVerdict === undefined) return { reason: 'its floor holds a state no evidence verdict names: the floor did not conclude' };
 	const exitCode = ref.exitCode === null ? null : int(ref.exitCode);
@@ -3427,10 +3950,13 @@ function capturesAdded(
 	units: readonly Unit[],
 	lane: LaneRows
 ): { readonly added: readonly string[] | null; readonly unknownBecause: string | null } {
-	const listing = (o: UnitSpec) =>
-		archiveFacts(lane, o) === undefined
-			? `there is no archive ${archiveNameOf(o.order, o.slug)}`
-			: `the archive ${archiveNameOf(o.order, o.slug)} holds no capture listing, and no checks.json says the run had none`;
+	const listing = (o: Unit) => {
+		const name = unitArchiveName(o);
+		if (name === null) return 'the lane records no unique archive identity for this unit';
+		return archiveFacts(lane, o) === undefined
+			? `there is no archive ${name}`
+			: `the archive ${name} holds no capture listing, and no checks.json says the run had none`;
+	};
 	const mine = capturesIn(archiveFacts(lane, u));
 	if (mine === null) return { added: null, unknownBecause: listing(u) };
 	// ⭐⭐ Package M (`REG-D-135` (2); design D6) — THE ARCHIVE BEFORE IS THE ONE PRESSED BEFORE, as the record orders the presses
@@ -3438,11 +3964,11 @@ function capturesAdded(
 	// so the first press read its gain over the root's archive, taken last and holding every run of the run. ⚠ A record made
 	// before package M holds no order, and its lane pressed in the units' order, which is then read.
 	const pressed = pressOrderOf(lane.run);
-	const at = pressed?.indexOf(u.slug) ?? -1;
-	const before =
-		pressed === null
-			? units.filter((o) => o.order < u.order).at(-1)
-			: units.find((o) => at > 0 && o.slug === pressed[at - 1]);
+	const slug = unitPressSlug(u);
+	const at = slug === null ? -1 : pressed?.indexOf(slug) ?? -1;
+	const before = pressed === null
+		? units.filter((o) => o.order < u.order && unitArchiveName(o) !== null).sort((a, b) => a.order - b.order).at(-1)
+		: units.find((o) => at > 0 && unitPressSlug(o) === pressed[at - 1]);
 	// The root's archive holds no process-output: the first model unit's predecessor left no capture.
 	let prior: readonly string[] | null = [];
 	if (before !== undefined) prior = capturesIn(archiveFacts(lane, before)) ?? (before.order === 1 ? [] : null);
@@ -3491,7 +4017,8 @@ function unitRuns(u: Unit, units: readonly Unit[], lane: LaneRows, ix: Index): U
 	const own = [...folders(u.evidence)].filter((f) => listed.has(f)).length;
 	const { added, unknownBecause } = capturesAdded(u, units, lane);
 	const unrecorded = added === null ? null : added.filter((c) => !named.has(c)).length;
-	const why = unrecorded ? unrecordedCause(archiveFacts(lane, u), archiveNameOf(u.order, u.slug)) : undefined;
+	const archive = unitArchiveName(u);
+	const why = unrecorded && archive !== null ? unrecordedCause(archiveFacts(lane, u), archive) : undefined;
 	let observedCalls = 0;
 	let observedCallsCut = false;
 	for (const t of u.tries) {
@@ -3769,18 +4296,22 @@ const compositeDone = (v: UnitView): boolean =>
 	v.children.length > 0 && v.stepState === 'SUCCEEDED' && !modelRanFor(v.unit);
 
 /**
- * ⭐ `REG-D-112` (E3's re-review, finding 1) — the units of the Undertaking that name `u` as their parent, the tree
- * instantiation built: each by its slug, or its title when the report lists it under none. ⚠ A unit the store does not
- * hold has none.
+ * D81's current composition follows D72's links for the parent of a kept child. A retired view still reads
+ * the stored relationship. Use the same child list for completion, the composition verdicts and their work.
  */
-function childrenOf(ix: Index, u: Unit, units: readonly Unit[]): string[] {
-	const id = u.object?.id;
-	return id === undefined
-		? []
-		: ix
-				.ofType('PROFESSIONAL_WORK_UNIT')
-				.filter((p) => str(p.state.parentWorkUnitId) === id)
-				.map((p) => units.find((x) => x.object?.id === p.id)?.slug ?? str(p.state.title));
+function reportChildren(ix: Index, successors: ReadonlyMap<string, string>): (id: string) => readonly StoredObject[] {
+	const raw = new Map<string, StoredObject[]>();
+	const current = new Map<string, StoredObject[]>();
+	const successorOf = (id: string) => successors.get(id);
+	for (const unit of ix.ofType('PROFESSIONAL_WORK_UNIT')) {
+		const parent = str(unit.state.parentWorkUnitId) || undefined;
+		if (parent === undefined) continue;
+		append(raw, parent, unit);
+		if (successors.size === 0 || successors.has(unit.id)) continue;
+		const liveParent = effectiveParentId(parent, successorOf);
+		if (liveParent !== undefined) append(current, liveParent, unit);
+	}
+	return (id) => (successors.size === 0 || successors.has(id) ? raw : current).get(id) ?? [];
 }
 
 /** ⭐ E3 (C5) — did a model run for the unit: an execution try of it answered (`ACCEPTED`). */
@@ -4821,6 +5352,295 @@ function historianAsksOfRun(ix: Index, units: readonly Unit[]): HistorianAsksOfR
 	});
 }
 
+function unitInUndertaking(ix: Index, unitId: string, undertakingId: string): boolean {
+	const unit = ix.byId.get(unitId);
+	return unit?.objectType === 'PROFESSIONAL_WORK_UNIT' && str(unit.state.undertakingId) === undertakingId;
+}
+
+function assessmentOfUnit(ix: Index, assessmentId: string, unitId: string): StoredObject | undefined {
+	const assessment = ix.byId.get(assessmentId);
+	return assessment?.objectType === 'ASSURANCE_ASSESSMENT' && strs(assessment.state.subjectObjectIds).includes(unitId)
+		? assessment
+		: undefined;
+}
+
+function stageEvidenceIsBound(ix: Index, record: StageRecord): boolean {
+	const artifact = ix.byId.get(record.artifactId);
+	return Object.values(STAGE_PART).includes(record.part) &&
+		(['recorded', 'failing', 'refused', 'not-run'] as const).includes(record.status) &&
+		artifact?.objectType === 'ARTIFACT' &&
+		record.storageKey !== '' && record.contentHash !== '' &&
+		str(artifact.state.storageKey) === record.storageKey && str(artifact.state.contentHash) === record.contentHash;
+}
+
+function loopStageRecord(ix: Index, record: StageRecord): LoopStageRecord {
+	const chapterCheck = record.part !== STAGE_PART.CHAPTER ? undefined
+		: record.status === 'recorded' ? 'passed'
+		: record.status === 'failing' && record.limitations.length > 0 &&
+			record.limitations.every((line) => !line.startsWith("the writer's call failed:"))
+			? 'failed' : 'unavailable';
+	const targetUnitId = record.part === STAGE_PART.DIAGNOSIS && record.named !== undefined &&
+		unitInUndertaking(ix, record.named, record.undertakingId) ? record.named : undefined;
+	return {
+		artifactId: record.artifactId, part: record.part, status: record.status,
+		...(chapterCheck === undefined ? {} : { chapterCheck }),
+		...(targetUnitId === undefined ? {} : { targetUnitId })
+	};
+}
+
+function loopReplacements(ix: Index, undertakingId: string, decision: StoredEvent, before: number) {
+	return ix.eventsOfType('PwuSuperseded').flatMap((event) => {
+		if (event.sequence <= decision.sequence || event.sequence >= before ||
+			event.aggregateType !== 'PROFESSIONAL_WORK_UNIT' ||
+			event.payload.supersessionDecisionId !== decision.aggregateId) return [];
+		const predecessorUnitId = event.aggregateId;
+		const successorUnitId = str(event.payload.supersedingWorkUnitId);
+		if (predecessorUnitId === successorUnitId || !unitInUndertaking(ix, predecessorUnitId, undertakingId) ||
+			!unitInUndertaking(ix, successorUnitId, undertakingId)) return [];
+		return [{ predecessorUnitId, successorUnitId, sequence: event.sequence }];
+	});
+}
+
+/** D77's start of a replacement, from the recorded successor dependency and parent links. */
+function replacementTarget(ix: Index, replacements: NonNullable<LoopWayBack['replacements']>): string | undefined {
+	const successors = new Set(replacements.map((replacement) => replacement.successorUnitId));
+	const candidates = replacements.filter(({ successorUnitId }) => {
+		const unit = ix.byId.get(successorUnitId);
+		return !strs(unit?.state.dependencyIds).some((id) => id !== successorUnitId && successors.has(id)) &&
+			!replacements.some((replacement) =>
+				ix.byId.get(replacement.successorUnitId)?.state.parentWorkUnitId === successorUnitId);
+	});
+	return candidates.length === 1 ? candidates[0]?.predecessorUnitId : undefined;
+}
+
+function loopWayBack(ix: Index, round: StageRecord, after: number, before: number):
+	{ readonly reading: LoopWayBack; readonly sequence: number } | undefined {
+	const matched: { reading: LoopWayBack; sequence: number }[] = [];
+	const { unitId, roundId, undertakingId } = round;
+	const inWindow = (event: StoredEvent) => event.sequence > after && event.sequence < before;
+	for (const event of ix.eventsOfType('DecisionEffective').filter(inWindow)) {
+		const subjects = strs(event.payload.subjectObjectIds);
+		const act = event.payload.selectedOption;
+		if (event.aggregateType !== 'DECISION' || str(event.payload.decisionId) !== event.aggregateId ||
+			event.payload.decisionType !== 'REPLAN' || subjects[0] !== unitId || !subjects.includes(roundId)) continue;
+		const decisionId = event.aggregateId;
+		if (act === REJECTED_RERUN_OPTION) {
+			const effect = ix.eventsOfType('PwuStateChanged').find((candidate) => inWindow(candidate) &&
+				candidate.sequence > event.sequence && candidate.aggregateType === 'PROFESSIONAL_WORK_UNIT' &&
+				candidate.aggregateId === unitId && candidate.payload.previousState === 'UNDER_ASSURANCE' &&
+				candidate.payload.newState === 'PLANNED' && strs(candidate.payload.supportingObjectIds).includes(decisionId) &&
+				strs(candidate.payload.supportingObjectIds).includes(roundId));
+			if (effect !== undefined) matched.push({ reading: { decisionId, act, effect: 'unit-reset' }, sequence: effect.sequence });
+		} else if (act === REPLACE_REACHED_WORK_OPTION) {
+			const effects = loopReplacements(ix, undertakingId, event, before);
+			const ownEffects = effects.filter((effect) => effect.predecessorUnitId === unitId);
+			const own = ownEffects[0];
+			if (ownEffects.length === 1 && own !== undefined) {
+				const replacements = effects.map(({ predecessorUnitId, successorUnitId }) => ({ predecessorUnitId, successorUnitId }));
+				const targetUnitId = replacementTarget(ix, replacements);
+				matched.push({
+					reading: { decisionId, act, effect: 'unit-replaced', successorUnitId: own.successorUnitId, replacements,
+						...(targetUnitId === undefined ? {} : { targetUnitId }) },
+					sequence: own.sequence
+				});
+			}
+		}
+	}
+	return matched.length === 1 ? matched[0] : undefined;
+}
+
+function loopAcceptance(ix: Index, unitId: string, after: number, before: number): LoopRound['laterAcceptance'] {
+	const states = ix.eventsOfType('PwuStateChanged').filter((event) => event.aggregateType === 'PROFESSIONAL_WORK_UNIT' &&
+		event.aggregateId === unitId && event.sequence > after && event.sequence < before);
+	const nextReject = states.find((event) => event.payload.assuranceState === 'REJECTED' &&
+		strs(event.payload.supportingObjectIds).some((id) => {
+			const assessment = assessmentOfUnit(ix, id, unitId);
+			const completion = ix.completionOf.get(id);
+			return assessment !== undefined && assessment.state.assurancePolicyId !== HISTORIAN_POLICY_ID &&
+				completion?.payload.disposition === 'REJECTED' &&
+				completion.sequence > after && completion.sequence <= event.sequence;
+		}));
+	const signedOff = states.find((event) => event.sequence < (nextReject?.sequence ?? before) &&
+		event.payload.previousState === 'UNDER_ASSURANCE' && event.payload.newState === 'SATISFIED');
+	if (signedOff === undefined) return undefined;
+	const assured = states.filter((event) => event.sequence < signedOff.sequence && event.payload.assuranceState === 'SATISFIED').at(-1);
+	const accepted = strs(assured?.payload.supportingObjectIds).find((id) => {
+		const record = assessmentOfUnit(ix, id, unitId);
+		const completion = ix.completionOf.get(id);
+		return record !== undefined && completion?.payload.disposition === 'SATISFIED' &&
+			completion.sequence > after && completion.sequence <= (assured?.sequence ?? 0);
+	});
+	return accepted === undefined ? undefined : { unitId, assessmentId: accepted };
+}
+
+
+function loopRoundsOf(ix: Index, stages: readonly BoundLoopStage[], asks: readonly HistorianAsksOfRound[]): LoopRound[] {
+	const grouped = new Map<string, StageRecord[]>();
+	for (const { record } of stages) append(grouped, record.roundId, record);
+	const openings = [...grouped].flatMap(([id, records]) => {
+		const first = records[0];
+		const completion = ix.completionOf.get(id);
+		return first === undefined || completion === undefined ? [] : [{ id, first, records, sequence: completion.sequence }];
+	}).sort((a, b) => a.sequence - b.sequence);
+	return openings.map(({ id, first, records, sequence }, position) => {
+		const { unitId } = first;
+		const before = openings.slice(position + 1).find((round) => round.first.unitId === unitId)?.sequence ?? Infinity;
+		const inWindow = (event: StoredEvent) => event.sequence > sequence && event.sequence < before;
+		const rejectingState = ix.eventsOfType('PwuStateChanged').find((event) => inWindow(event) &&
+			event.aggregateType === 'PROFESSIONAL_WORK_UNIT' && event.aggregateId === unitId &&
+			event.payload.assuranceState === 'REJECTED' && strs(event.payload.supportingObjectIds).includes(id));
+		const rejectingAssessmentIds = [id, ...strs(rejectingState?.payload.supportingObjectIds).filter((candidate) => candidate !== id &&
+			assessmentOfUnit(ix, candidate, unitId) !== undefined && ix.completionOf.get(candidate)?.payload.disposition === 'REJECTED')];
+		const historian = (asks.find((round) => round.round === id)?.asks ?? []).filter((ask) => {
+			if (ask.record !== null && !records.some((record) => record.part === STAGE_PART.HISTORIAN &&
+				record.artifactId === ask.record?.artifactId && record.assessmentId === ask.assessment?.id)) return false;
+			if (ask.assessment === null) return true;
+			const assessment = assessmentOfUnit(ix, ask.assessment.id, unitId);
+			const completion = ix.completionOf.get(ask.assessment.id);
+			return assessment !== undefined && assessment.state.assurancePolicyId === HISTORIAN_POLICY_ID &&
+				completion !== undefined && inWindow(completion);
+		});
+		const historianAssessmentIds = new Set(historian.map((ask) => ask.assessment?.id));
+		const recurrences = ix.eventsOfType('AssuranceObservationRecorded').filter(inWindow).flatMap<LoopRound['recurrences'][number]>((event) => {
+			const assessmentId = str(event.payload.assessmentId);
+			return historianAssessmentIds.has(assessmentId) && event.aggregateType === 'ASSURANCE_OBSERVATION' &&
+				event.payload.observationId === event.aggregateId && event.payload.findingCode === KNOWN_FAILURE_RECURRENCE &&
+				strs(event.payload.subjectObjectIds).includes(unitId)
+				? [{ id: event.aggregateId, assessmentId, code: KNOWN_FAILURE_RECURRENCE,
+					evidenceIds: strs(event.payload.evidenceIds).filter((evidenceId) => ix.byId.has(evidenceId)) }]
+				: [];
+		});
+		const act = loopWayBack(ix, first, sequence, before);
+		const laterAcceptance = act === undefined ? undefined
+			: loopAcceptance(ix, act.reading.successorUnitId ?? unitId, act.sequence, before);
+		return {
+			undertakingId: first.undertakingId, unitId, openingAssessmentId: id, rejectingAssessmentIds,
+			records: records.map((record) => loopStageRecord(ix, record)), historian, recurrences,
+			...(act === undefined ? {} : { wayBack: act.reading }),
+			...(laterAcceptance === undefined ? {} : { laterAcceptance })
+		};
+	});
+}
+
+
+/** R23: a native lane stop before any stage artifact. The lane ordinal alone never identifies an assessment. */
+function stoppedLoopStagesOf(
+	ix: Index,
+	undertakingId: string | null,
+	units: readonly Unit[],
+	run: unknown,
+	recorded: readonly LoopRound[],
+	inheritedThrough: number | undefined
+): { readonly rounds: readonly LoopRound[]; readonly unlinked: readonly UnlinkedLoopStageAttempt[] } {
+	const rounds: LoopRound[] = [];
+	const unlinked: UnlinkedLoopStageAttempt[] = [];
+	if (undertakingId === null) return { rounds, unlinked };
+	const raw = rec(run).units;
+	const laneUnits = (Array.isArray(raw) ? raw : []).map(rec);
+	for (const laneUnit of laneUnits) {
+		const attempts = signOffRounds(rec(laneUnit.signOff)).flatMap((round, ordinal): LoopStageAttempt[] => {
+			const check = laneLimitCheck(str(laneUnit.slug), BEFORE_STAGE, round.stageLimitCheck);
+			if (check === null) return [];
+			const stage = rec(round.stage);
+			const ms = int(stage.timedOutAfterMs);
+			const timedOutAfterMs = ms !== null && ms > 0 ? ms : null;
+			const requestFailureRecorded = str(stage.requestFailure) !== '';
+			const status = int(stage.status);
+			let outcome: LoopStageAttempt['outcome'] | undefined;
+			if (!check.allowed && (round.stage === null || round.stage === undefined)) outcome = 'limit-denied';
+			if (check.allowed && stage.status === null && stage.envelopeType === null &&
+				(timedOutAfterMs !== null || requestFailureRecorded)) outcome = 'unanswered';
+			if (check.allowed && status !== null && status >= 100 && status <= 599 &&
+				timedOutAfterMs === null && !requestFailureRecorded) {
+				if (stage.envelopeType === 'failure') outcome = 'refused';
+				if (stage.envelopeType === 'error') outcome = 'error';
+				if (stage.envelopeType === null || stage.envelopeType === 'redirect') outcome = 'answered-without-success';
+			}
+			if (outcome === undefined) return [];
+			const { prior, recorded: calls, reserve, ahead, total, limit, allowed } = check;
+			return [{ laneSignOffRound: ordinal + 1, outcome,
+				limitCheck: { prior, recorded: calls, reserve, ahead, total, limit, allowed },
+				timedOutAfterMs, requestFailureRecorded }];
+		});
+		if (attempts.length === 0) continue;
+		const unitId = str(laneUnit.unitId);
+		const unit = units.find((candidate) => candidate.object?.id === unitId);
+		const current = unit?.object;
+		const positivelyIdentified = unitId !== '' && current !== null && current !== undefined &&
+			unitInUndertaking(ix, unitId, undertakingId) && laneUnits.filter((candidate) => candidate.unitId === unitId).length === 1;
+		const state = current?.state;
+		const hops = ix.eventsOfType('PwuStateChanged').filter((event) =>
+			event.aggregateType === 'PROFESSIONAL_WORK_UNIT' && event.aggregateId === unitId);
+		const terminal = hops.at(-1);
+		const ids = strs(terminal?.payload.supportingObjectIds);
+		const policies = new Set(unit === undefined ? [] : declaredPoliciesOf(ix, unit));
+		const declaredRejection = (id: string, hop: StoredEvent | undefined = terminal): boolean => {
+			const assessment = assessmentOfUnit(ix, id, unitId);
+			const completion = ix.completionOf.get(id);
+			return assessment !== undefined && str(assessment.state.assessmentState) === 'REJECTED' &&
+				strs(assessment.state.subjectObjectIds)[0] === unitId && policies.has(str(assessment.state.assurancePolicyId)) &&
+				completion?.aggregateType === 'ASSURANCE_ASSESSMENT' && completion.aggregateId === id &&
+				str(completion.payload.assessmentId) === id && completion.payload.disposition === 'REJECTED' &&
+				strs(completion.payload.subjectObjectIds)[0] === unitId &&
+				(DECLARED_REVIEW_VALIDATORS as readonly string[]).includes(str(completion.payload.validatorId)) &&
+				hop !== undefined && completion.sequence < hop.sequence;
+		};
+		// Native declaredHop writes the rejecting assessments first, before its observation IDs. Require its first ID;
+		// never pick a convenient later assessment or pair nested lane ordinals with event order.
+		const opening = ids[0];
+		const hasRecordedRound = (id: string) => recorded.some((round) => round.unitId === unitId && round.openingAssessmentId === id);
+		if (attempts.length === 1 && opening !== undefined && hasRecordedRound(opening)) continue;
+		const unrepresented = hops.filter((hop) => {
+			const first = strs(hop.payload.supportingObjectIds)[0];
+			return hop.sequence > (inheritedThrough ?? 0) &&
+				hop.payload.previousState === 'UNDER_ASSURANCE' && hop.payload.newState === 'UNDER_ASSURANCE' &&
+				hop.payload.executionState === 'SUCCEEDED' && hop.payload.assuranceState === 'REJECTED' &&
+				first !== undefined && !hasRecordedRound(first) && declaredRejection(first, hop);
+		});
+		const identified = positivelyIdentified && attempts.length === 1 && terminal !== undefined &&
+			unrepresented.length === 1 && unrepresented[0] === terminal &&
+			hops.filter((hop) => hop.sequence === terminal.sequence).length === 1 &&
+			state?.workLifecycleState === 'UNDER_ASSURANCE' && state.executionState === 'SUCCEEDED' && state.assuranceState === 'REJECTED' &&
+			opening !== undefined && declaredRejection(opening);
+		if (identified && opening !== undefined) {
+			const rejectingAssessmentIds: string[] = [];
+			for (const id of ids) {
+				if (!declaredRejection(id)) break;
+				rejectingAssessmentIds.push(id);
+			}
+			rounds.push({ undertakingId, unitId, openingAssessmentId: opening, rejectingAssessmentIds,
+				records: [], historian: [], recurrences: [], stageAttempt: attempts[0]! });
+			continue;
+		}
+		for (const stageAttempt of attempts) unlinked.push({
+			unit: positivelyIdentified ? (unit?.slug ?? 'unidentified') : 'unidentified', unitId: positivelyIdentified ? unitId : null,
+			openingAssessmentId: null, attribution: 'native-round-not-uniquely-recorded', stageAttempt
+		});
+	}
+	return { rounds, unlinked };
+}
+
+function retainedSessionsOfRun(
+	rounds: readonly LoopRound[],
+	replacements: readonly ReplacementReport[],
+	inventory: readonly RetainedSessionOwner[] | undefined
+): RetainedSessionOwner[] {
+	const units = new Set(rounds.map((round) => round.unitId));
+	for (const round of rounds) {
+		const wayBack = round.wayBack;
+		if (wayBack === undefined || wayBack.successorUnitId === undefined) continue;
+		const successor = wayBack.successorUnitId;
+		if (replacements.some((edge) => edge.predecessorUnitId === round.unitId &&
+			edge.successorUnitId === successor && edge.decisionId === wayBack.decisionId)) units.add(successor);
+	}
+	const openings = new Set(rounds.map((round) => round.openingAssessmentId));
+	const owners = (inventory ?? []).filter((owner) => owner.role === 'executor' ? units.has(owner.ownerId) : openings.has(owner.ownerId));
+	const unique = new Map(owners.map((owner) => [owner.role + '\0' + owner.ownerId, owner]));
+	const roleOrder = { executor: 0, hypothesizer: 1, unsticking: 2 };
+	return [...unique.values()].sort((a, b) => roleOrder[a.role] - roleOrder[b.role] || byCodeUnit(a.ownerId, b.ownerId));
+}
+
+
 function unitView(
 	ix: Index,
 	u: Unit,
@@ -4829,6 +5649,7 @@ function unitView(
 	pairing: PairingReport,
 	declared: readonly DeclaredVerdict[],
 	history: readonly DeclaredVerdict[],
+	childrenOf: (id: string) => readonly StoredObject[],
 	reviewBoundary?: { readonly evidence: readonly StoredObject[]; readonly inheritedExchangeIds: ReadonlySet<string> }
 ): UnitView {
 	const state = u.object
@@ -4851,8 +5672,12 @@ function unitView(
 		)
 		.filter((x) => str(x.state.plane) !== 'ASSURANCE' || !reviewBoundary?.inheritedExchangeIds.has(x.id));
 	// ⭐⭐ L17c-1 — row 31 — its own action files, read by what the lane wrote (`actionUnit`): a slug holding a digit, and a later press, included.
-	const actions = lane.actions.filter((a) => actionUnit(a) === archiveNameOf(u.order, u.slug));
+	const actions = lane.actions.filter((a) => actionUnit(a) === unitArchiveName(u));
 	const readings = exchanges.map((x) => exchangeReading(x, ix.content));
+	const id = u.object?.id;
+	const ofUnit = (verdict: DeclaredVerdict) => id !== undefined &&
+		strs(ix.byId.get(verdict.assessmentId)?.state.subjectObjectIds)[0] === id;
+	const unitVerdicts = declared.filter(ofUnit);
 	return {
 		unit: u,
 		state,
@@ -4860,10 +5685,13 @@ function unitView(
 		pressed: u.plan !== null || (u.lane?.beginExecute ?? null) !== null,
 		timedOut: u.lane?.beginExecute?.timedOutAfterMs ?? null,
 		signOffOutlasted: u.lane?.signOffOutlasted ?? null,
-		reviews: pairing.rows.filter((r) => r.unit === u.slug),
+		reviews: id === undefined ? [] : pairing.rows.filter((r) => {
+			const subject = r.subjectId === null ? undefined : ix.byId.get(r.subjectId);
+			return subject !== undefined && ownerOf(subject) === id;
+		}),
 		runs: unitRuns(u, units, lane, ix),
-		declared: declared.filter((d) => d.unit === u.slug),
-		superseded: history.filter((d) => d.unit === u.slug),
+		declared: unitVerdicts,
+		superseded: history.filter(ofUnit),
 		signOffAttempted:
 			u.lane?.signOffAttempted === true ||
 			actions.some((a) => a.action === 'recordAssurance' || a.action === 'markSatisfied'),
@@ -4886,8 +5714,9 @@ function unitView(
 			unretained: readings.filter((r) => r === 'not retained').length
 		},
 		contentStore: ix.content !== null,
-		children: childrenOf(ix, u, units),
-		workSeen: declared.some((d) => d.unit === u.slug) ? workSeenOf(ix, u, units) : null
+		children: id === undefined ? [] :
+			childrenOf(id).map((child) => units.find((unit) => unit.object?.id === child.id)?.slug ?? str(child.state.title)),
+		workSeen: unitVerdicts.length === 0 ? null : workSeenOf(ix, u, units, childrenOf)
 	};
 }
 
@@ -4902,17 +5731,21 @@ function unitView(
  * phase abandoned and none of it shown — ⛔ then, after F6, "judged over the work of Requirements, Design, Implementation
  * and unit tests", though its two prompts showed the work of Requirements and part of Design, and no command.
  */
-function workSeenOf(ix: Index, u: Unit, units: readonly Unit[]): string | null {
+function workSeenOf(
+	ix: Index, u: Unit, units: readonly Unit[], childrenOf: (id: string) => readonly StoredObject[]
+): string | null {
 	const id = u.object?.id;
 	if (id === undefined) return null;
-	const all = ix.ofType('PROFESSIONAL_WORK_UNIT');
 	const completed = (unitId: string): boolean => {
 		const plans = new Set(ix.ofType('EXECUTION_PLAN').filter((p) => str(p.state.workUnitId) === unitId).map((p) => p.id));
 		return ix.eventsOfType('ExecutionStepSucceeded').some((e) => plans.has(e.aggregateId));
 	};
 	const below: StoredObject[] = [];
+	const seen = new Set([id]);
 	const walk = (parent: string): void => {
-		for (const child of all.filter((p) => str(p.state.parentWorkUnitId) === parent)) {
+		for (const child of childrenOf(parent)) {
+			if (seen.has(child.id)) continue;
+			seen.add(child.id);
 			below.push(child);
 			walk(child.id);
 		}
@@ -5193,13 +6026,14 @@ export function buildRunReport(
 	if (lane.run === undefined) problems.push('lane/run.json is absent: the lane’s own record of each unit is not read');
 	// ⭐ E3 — THE HALF THE RUN WAS, and in half B the PWA the lane authored into, whose units are read from it (C2).
 	const half = halfOf(lane);
-	const { undertakingId, units: resolvedUnits, structure } = resolveUnits(
-		ix,
-		laneUnits(lane.run),
-		problems,
-		half,
-		o.continuation?.pwaId ?? str(authoringOf(lane).pwaId),
-		o.continuation?.undertakingId
+	const recordedUnits = laneUnits(lane.run);
+	const undertakingId = o.continuation?.undertakingId ?? undertakingOf(ix, recordedUnits, problems);
+	const replacementEvidence = replacementsOf(ix, undertakingId, problems,
+		o.continuation === undefined ? undefined : { inheritedThrough });
+	const replacements = replacementEvidence.map((edge) => edge.report);
+	const successors = new Map(replacements.map((edge) => [edge.predecessorUnitId, edge.successorUnitId]));
+	const { units: resolvedUnits, structure } = resolveUnits(
+		ix, recordedUnits, problems, half, o.continuation?.pwaId ?? str(authoringOf(lane).pwaId), undertakingId, successors
 	);
 	const inheritedEvidence = new Set(inherited?.objects.filter((object) => object.objectType === 'EVIDENCE').map((object) => object.id));
 	const units =
@@ -5226,22 +6060,22 @@ export function buildRunReport(
 		}) };
 	const inheritedExchangeIds = new Set(inherited?.objects.filter((object) => object.objectType === 'MODEL_EXCHANGE').map((object) => object.id));
 	const currentCaptureLane = o.continuation === undefined ? lane : withCurrentCaptures(lane, o.continuation.predecessor.inheritedBoundary);
+	const childrenOf = reportChildren(ix, successors);
 	const views = units.map((u, i) =>
-		unitView(ix, u, units, currentCaptureLane, currentPairing, declared, history,
+		unitView(ix, u, units, currentCaptureLane, currentPairing, declared, history, childrenOf,
 			inherited === undefined ? undefined : { evidence: resolvedUnits[i]!.evidence, inheritedExchangeIds })
 	);
 	// ⭐ E12's polish (fix2's F10) — each unit composed of others, and the verdicts that speak the model reviewer made of it;
 	// ⭐ R3-A F2 — and, apart from them, those a replay served it.
-	const parents = new Set(ix.ofType('PROFESSIONAL_WORK_UNIT').map((p) => str(p.state.parentWorkUnitId)));
-	const composites = units
-		.filter((u) => u.object !== null && parents.has(u.object.id))
-		.map((u) => ({
-			unit: u.slug,
-			reviews: declared.filter((d) => d.unit === u.slug && d.validatorId === DECLARED_REVIEW_VALIDATORS[0]).length,
-			replayed: declared.filter((d) => d.unit === u.slug && d.validatorId === REPLAYED_DECLARED_REVIEW_VALIDATOR).length,
+	const composites = views
+		.filter((view) => view.children.length > 0)
+		.map((view) => ({
+			unit: view.unit.slug,
+			reviews: view.declared.filter((d) => d.validatorId === DECLARED_REVIEW_VALIDATORS[0]).length,
+			replayed: view.declared.filter((d) => d.validatorId === REPLAYED_DECLARED_REVIEW_VALIDATOR).length,
 			// ⭐ P5 package B (F6) — what its reviews were given, and what their prompts showed of it, as its completion says it
 			// (`workSeenOf`), its own words.
-			seen: views.find((v) => v.unit === u)?.workSeen ?? null
+			seen: view.workSeen
 		}));
 	const endReason = str(rec(rec(lane.run).end).reason) || null;
 	// ⛔ D4 — ~~every act the lane presses ends the run when it outlasts its bound~~ ⭐ E12's polish (fix3's F2): every act
@@ -5264,16 +6098,30 @@ export function buildRunReport(
 	// ⭐ R3-B F6 (the lead's round-3 item 6) — AND A ROOT WHOSE TYPE CANNOT BE
 	// READ FAILS CLOSED: measured as a phase, its cells reported, broke or not determined, each with why (`failedClosed`).
 	// ⛔ Read as UNDECLARED, it was skipped by its place.
-	const rootUnreadable = units[0] === undefined ? null : typeUnreadable(ix, units[0]);
-	const phases = views.filter((v, i) => i > 0 || rootUnreadable !== null || dischargeOf(ix, v.unit) === 'MODEL');
-	const cellsOf = (v: UnitView): MatrixCell[] =>
-		v.unit === units[0] && rootUnreadable !== null
-			? failedClosed(phaseCells(v, ix), v.unit.slug, rootUnreadable)
-			: phaseCells(v, ix);
+	const isRetired = (view: UnitView) => view.unit.object !== null && successors.has(view.unit.object.id);
+	const current = views.filter((view) => !isRetired(view));
+	const currentRoot = current[0];
+	const rootUnreadable = currentRoot === undefined ? null : typeUnreadable(ix, currentRoot.unit);
+	const phases = views.filter((v) => v !== currentRoot || rootUnreadable !== null || dischargeOf(ix, v.unit) === 'MODEL');
+	// A root with no phase cell, and a unit retired by the recorded send-back, still own their lane's terminal timeout.
+	const timedOutSignOffs = endReason === 'allowance-exceeded' ? views.filter((v) => v.signOffOutlasted !== null) : [];
+	const stoppedSignOff = timedOutSignOffs.length === 1 ? timedOutSignOffs[0] : undefined;
+	const signOffTimeout = stoppedSignOff?.signOffOutlasted;
+	const stoppedUnitId = stoppedSignOff?.unit.object?.id;
+	const terminalSignOff = stoppedSignOff !== undefined && stoppedUnitId !== undefined && signOffTimeout != null &&
+		LOOP_SIGN_OFF_ACTS.some(([, act]) => act === signOffTimeout.act) &&
+		(isRetired(stoppedSignOff) || !phases.includes(stoppedSignOff))
+		? { unitId: stoppedUnitId, ...signOffTimeout }
+		: undefined;
+	const cellsOf = (v: UnitView): MatrixCell[] => {
+		const cells = phaseCells(v, ix);
+		if (v === currentRoot && rootUnreadable !== null) return failedClosed(cells, v.unit.slug, rootUnreadable);
+		return isRetired(v) ? cells.filter((cell) => cell.stage !== '7') : cells;
+	};
 	const matrix: MatrixCell[] = [
 		o.continuation === undefined ? stageOne(ix, half, lane) : stageOneContinued(o.continuation.inherited, o.continuation.pwaId),
 		stageTwo(undertakingId, structure),
-		stageSevenWhole(views, rootUnreadable),
+		stageSevenWhole(current, rootUnreadable),
 		...phases.flatMap(cellsOf)
 	];
 	const counts = Object.fromEntries(CELL_VALUES.map((value) => [value, matrix.filter((c) => c.value === value).length]));
@@ -5287,7 +6135,16 @@ export function buildRunReport(
 	const findings = findingsByType(lane);
 	// ⭐⭐ L17c-2 (row 33; the lead's §8.3 ruling 5, §8.4 ruling 15) — each round's asks of the Historian, read with the rule's reader.
 	const historianAsks = historianAsksOfRun(ix, units);
+	const loopStages = boundLoopStagesOf(ix, undertakingId);
+	const recordedLoopRounds = loopRoundsOf(ix, loopStages, historianAsks);
+	const stoppedStages = stoppedLoopStagesOf(ix, undertakingId, units, lane.run, recordedLoopRounds, inheritedThrough);
+	const loopRounds = [...recordedLoopRounds, ...stoppedStages.rounds].sort((a, b) =>
+		(ix.completionOf.get(a.openingAssessmentId)?.sequence ?? 0) - (ix.completionOf.get(b.openingAssessmentId)?.sequence ?? 0));
+	const earlierAttemptReads = undertakingId === null ? [] : (store.earlierAttemptReads ?? []).filter(
+		(read) => ix.byId.get(read.readerUnitId)?.state.undertakingId === undertakingId
+	);
 	// ⭐⭐ L17c-3 (row 13's end reading; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it) — what a run that ended `paused-for-person` paused for.
+	const retainedSessions = retainedSessionsOfRun(loopRounds, replacements, lane.retainedSessions);
 	const paused = pausedOf(lane.run);
 	const report: RunReport = {
 		tool: 'phase7/run-report',
@@ -5298,6 +6155,7 @@ export function buildRunReport(
 			half,
 			startedAt,
 			endReason,
+			...(terminalSignOff === undefined ? {} : { signOffTimeout: terminalSignOff }),
 			withheld: withheldOf(lane.run),
 			// ⭐⭐ L17c-3 (ruling 56) — left out, never null, for any end but `paused-for-person`, so the golden reports are byte for byte.
 			...(paused === undefined ? {} : { paused }),
@@ -5321,12 +6179,17 @@ export function buildRunReport(
 		},
 		matrix,
 		units: views.map((v) => unitSummary(v, findings)),
+		...(replacements.length === 0 ? {} : { replacements }),
 		authoring: authoringSummary(ix, lane, half),
 		pairing,
 		reviewerCalls: buildReviewerCalls(ix, units, lane, problems, inherited),
-		audit: buildAudit(ix, units, undertakingId, lane, inheritedThrough),
+		audit: buildAudit(ix, units, undertakingId, lane, inheritedThrough, replacementEvidence, { rounds: loopRounds, stages: loopStages }),
 		// ⭐⭐ L17c-2 (row 33) — left out, not emptied, where no round the stage records name holds an ask (ruling 15; the golden reports).
+		...(retainedSessions.length === 0 ? {} : { retainedSessions }),
+		...(loopRounds.length === 0 ? {} : { loopRounds }),
+		...(stoppedStages.unlinked.length === 0 ? {} : { unlinkedLoopStageAttempts: stoppedStages.unlinked }),
 		...(historianAsks.length === 0 ? {} : { historianAsks }),
+		...(earlierAttemptReads.length === 0 ? {} : { earlierAttemptReads }),
 		// ⭐ E3 — half B's declared verdicts are the agent's policies: each unit's, as instantiation copied them from its type.
 		// ⭐ R3-B F3 (the lead's delegated decision of 2026-10-16, registered as REG-D-114 (16)) — ~~each unit's own list~~: THE
 		// KERNEL'S DECLARED SET of each unit (`declaredPoliciesOf`), the set the lane counts its limit by (J1).
@@ -5379,12 +6242,16 @@ function shown(c: MatrixCell | undefined): string {
 
 function headerLines(r: RunReport): string[] {
 	const started = r.run.startedAt ? `, started ${r.run.startedAt}` : '';
+	const signOffTimeout = r.run.signOffTimeout;
 	const values = CELL_VALUES.map((v) => `${r.answer.counts[v]} ${v}`).join('; ');
 	return [
 		'# Phase 7 run report',
 		'',
 		`- **Basis:** ${r.basis}.`,
 		`- **Run:** ${r.run.mode ?? 'mode unrecorded'}${started}; ended: ${r.run.endReason ?? 'unrecorded'}.`,
+		...(signOffTimeout === undefined ? [] : [
+			`- **Sign-off timeout (D4):** ${esc(signOffTimeout.unitId)}’s ${signOffTimeout.act} gave no answer within ${signOffTimeout.ms} ms.`
+		]),
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it) — and,
 		// a run that ended `paused-for-person`, what it paused for (`pausedOf`), no period added; no line for any other end.
 		...(r.run.paused === undefined ? [] : [`- **Paused for the person:** ${r.run.paused}`]),
@@ -5700,6 +6567,58 @@ function historianAskLines(rounds: readonly HistorianAsksOfRound[]): string[] {
 	];
 }
 
+function loopStageAttemptLine(attempt: LoopStageAttempt): string {
+	const checked = attempt.limitCheck;
+	const prefix = `lane sign-off ${attempt.laneSignOffRound}: `;
+	switch (attempt.outcome) {
+		case 'limit-denied':
+			return prefix + `the assurance stage was not pressed; its recorded check denied ${checked.total} of ${checked.limit} reviewer calls`;
+		case 'refused': return prefix + 'the assurance-stage press was refused';
+		case 'error': return prefix + 'the assurance-stage press answered with an error';
+		case 'answered-without-success': return prefix + 'the assurance-stage press answered without success';
+		case 'unanswered':
+			return prefix + 'the assurance-stage press was unanswered' +
+				(attempt.timedOutAfterMs === null ? '' : ` within ${attempt.timedOutAfterMs} ms`) +
+				(attempt.requestFailureRecorded ? '; a request failure is recorded' : '');
+	}
+}
+
+function unlinkedLoopStageLines(attempts: readonly UnlinkedLoopStageAttempt[]): string[] {
+	return ['## Unlinked loop stage stops (D81)', '', ...attempts.map((attempt) =>
+		'- Unit ' + esc(attempt.unitId ?? attempt.unit) + ', ' + loopStageAttemptLine(attempt.stageAttempt) +
+		'; the native opening assessment is not uniquely recorded, so no rejected round or way back is inferred.')];
+}
+
+function loopRoundLines(rounds: readonly LoopRound[]): string[] {
+	return [
+		'## Rejected sign-off rounds (D81)',
+		'',
+		...rounds.flatMap((round) => [
+			'- Unit ' + esc(round.unitId) + ', opening assessment ' + esc(round.openingAssessmentId) +
+				'. Rejecting assessments: ' + esc(round.rejectingAssessmentIds.join(', ')) + '.',
+			...(round.stageAttempt === undefined ? [] : ['  - ' + loopStageAttemptLine(round.stageAttempt) + '; no verified stage artifact is recorded.']),
+			...round.records.map((record) => '  - ' + esc(record.part + ' ' + record.artifactId + ' ' + record.status) +
+				(record.chapterCheck === undefined ? '' : ', chapter check ' + record.chapterCheck) +
+				(record.targetUnitId === undefined ? '' : ', names ' + esc(record.targetUnitId)) + '.'),
+			...round.historian.map((ask) => '  - Historian assessment ' +
+				(ask.assessment === null ? 'unavailable' : esc(ask.assessment.id + ' ' + (ask.assessment.state ?? 'unavailable'))) +
+				', ' + esc(askedAct(ask)) + '.'),
+			...round.recurrences.map((recurrence) => '  - ' + esc(recurrence.code + ' ' + recurrence.id) +
+				', on ' + esc(recurrence.assessmentId) +
+				(recurrence.evidenceIds.length === 0 ? '' : ', citing ' + esc(recurrence.evidenceIds.join(', '))) + '.'),
+			...(round.wayBack === undefined ? [] : ['  - Decision ' + esc(round.wayBack.decisionId) + ' ' +
+				round.wayBack.act + ' recorded ' + (round.wayBack.successorUnitId === undefined
+					? 'a reset of this unit' : 'its replacement with ' + esc(round.wayBack.successorUnitId)) + '.' +
+				(round.wayBack.targetUnitId === undefined ? '' : ' Work sent back to ' + esc(round.wayBack.targetUnitId) + '.'),
+				...(round.wayBack.replacements ?? []).map((replacement) => '    - ' +
+					esc(replacement.predecessorUnitId) + ' was replaced by ' + esc(replacement.successorUnitId) + '.')]),
+			...(round.laterAcceptance === undefined ? [] : ['  - Unit ' + esc(round.laterAcceptance.unitId) +
+				' was accepted later. Satisfying assessment ' + esc(round.laterAcceptance.assessmentId) + '.'])
+		])
+	];
+}
+
+
 function adjudicationLine(a: AdjudicationRow): string {
 	let truth = '—';
 	if (a.groundTruth?.kind === 'command') {
@@ -5763,6 +6682,32 @@ function verdictLines(r: RunReport): string[] {
 	];
 }
 
+function earlierAttemptReadLines(reads: readonly EarlierAttemptReadReceipt[]): string[] {
+	const codeId = (id: string): string => '`' + JSON.stringify(id).slice(1, -1).replaceAll('`', '\\u0060') + '`';
+	return [
+		'## Earlier-attempt reads',
+		'',
+		...reads.map((read) =>
+			`- ${codeId(read.readerUnitId)}, attempt ${codeId(read.attemptKey)}, read ${read.ordinal} (try ${read.try}): ` +
+			`${read.unitId === null ? 'unknown unit' : codeId(read.unitId)}, part ${read.part} of ${read.parts}, ` +
+			`${read.outcome}, ${read.sha256} (${read.chars} characters)`
+		)
+	];
+}
+
+/** Row 26 draft: role beside its PWU owner or round owner, without session names, contents or opening claims. */
+function retainedSessionLines(owners: readonly RetainedSessionOwner[]): string[] {
+	return [
+		'## Retained sessions, by owner',
+		'',
+		'| Role | Unit owner | Round owner |',
+		'|---|---|---|',
+		...owners.map((owner) => owner.role === 'executor'
+			? `| ${owner.role} | ${esc(owner.ownerId)} | — |`
+			: `| ${owner.role} | — | ${esc(owner.ownerId)} |`)
+	];
+}
+
 /** ⭐ The report as a person reads it — the same facts as report.json, nothing added. */
 export function renderMarkdown(r: RunReport): string {
 	return [
@@ -5774,13 +6719,27 @@ export function renderMarkdown(r: RunReport): string {
 		...(r.authoring === null ? [] : [...authoringLines(r), '']),
 		...unitLines(r),
 		'',
+		...(r.replacements === undefined ? [] : [
+			'## Replaced units',
+			'',
+			...r.replacements.map((edge) => {
+				const decision = edge.decisionId === null ? '' : ` (Decision ${edge.decisionId})`;
+				const origin = edge.origin === undefined ? '' : ` [${edge.origin === 'unknown' ? 'origin unknown' : edge.origin}]`;
+				return `- ${edge.predecessorUnitId} superseded by ${edge.successorUnitId}${decision}${origin}`;
+			}),
+			''
+		]),
 		...pairingLines(r),
 		'',
 		...auditLines(r),
 		'',
 		// ⭐⭐ L17c-2 (row 33; the lead's §8.3 ruling 5, §8.4 ruling 16) — the Historian's asks, by round, after the audit of hand acts and before the
 		// declared verdicts; nothing where no round holds an ask.
+		...(r.retainedSessions === undefined ? [] : [...retainedSessionLines(r.retainedSessions), '']),
+		...(r.loopRounds === undefined ? [] : [...loopRoundLines(r.loopRounds), '']),
+		...(r.unlinkedLoopStageAttempts === undefined ? [] : [...unlinkedLoopStageLines(r.unlinkedLoopStageAttempts), '']),
 		...(r.historianAsks === undefined ? [] : [...historianAskLines(r.historianAsks), '']),
+		...(r.earlierAttemptReads === undefined ? [] : [...earlierAttemptReadLines(r.earlierAttemptReads), '']),
 		...verdictLines(r),
 		'',
 		'## Problems with the inputs',

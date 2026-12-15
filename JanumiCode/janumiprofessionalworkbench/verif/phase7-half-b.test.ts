@@ -3547,6 +3547,43 @@ describe('⛔ REG-D-112 (E3’s re-review, 4) — the limit before the root coun
 		]);
 	});
 
+	it('L17c-5 row 30 keeps an unpressed root’s terminal budget denial as the last conflicting read', async () => {
+		const l = halfBLane({
+			paid: true,
+			prior: PRIOR,
+			types: MODEL_ROOT_TYPES,
+			floorCalls: FLOOR_CALLS,
+			unitCalls: { pwu_v: 1 },
+			signOffs: ALL_SIGNED_OFF
+		});
+		const record = await l.run();
+		const root = record.units[0]!;
+		const rootCheck = root.limitCheck!;
+		expect(root.beginExecute).toBeNull();
+		expect(rootCheck).toMatchObject({ allowed: false, limit: PHASE7_PAID_LIMIT, total: PHASE7_PAID_LIMIT + 1 });
+		expect(record.end?.reason).toBe('paid-limit');
+
+		// The lane's shape is native. Give its final, already denied check a conflicting recorded limit.
+		const terminalLimit = PHASE7_PAID_LIMIT - 1;
+		const units = record.units.map((unit) => unit === root ? { ...unit, limitCheck: { ...rootCheck, limit: terminalLimit } } : unit);
+		const { report } = buildRunReport(
+			halfBStore({ types: MODEL_ROOT_TYPES, ran: { pwu_s: 'model', pwu_b: 'model', pwu_v: 'model' } }),
+			{ ...halfBLaneRows({ types: MODEL_ROOT_TYPES }), run: { ...record, units } },
+			{ accountNames: NAMES }
+		);
+
+		expect.soft(report.run.pressOrder).not.toContain('root');
+		expect.soft(report.run.endReason).toBe('paid-limit');
+		expect.soft(report.reviewerCalls.laneLimitChecks[1]).toMatchObject({
+			unit: 'root', before: 'its Begin & Execute', allowed: false, limit: terminalLimit
+		});
+		expect.soft(report.reviewerCalls.limit.limit).toBe(terminalLimit);
+		expect.soft(report.problems).toContain(
+			`lane/run.json's reads of the limit used 2 limits (${PHASE7_PAID_LIMIT}, ${terminalLimit}): the report states the last read's`
+		);
+		expect(renderMarkdown(report)).toContain(`= ${rootCheck.total} of ${terminalLimit}, past it: held back.`);
+	});
+
 	it('⭐ CONTROL — one floor call fewer, ~~the worst case~~ ~~one try’s reserve~~ ⭐ the whole press fits exactly: the MODEL root is pressed', async () => {
 		// ⭑ Package M (D6, D7) — ~~one floor call fewer~~: the last child spends none, and the whole press fits exactly.
 		const l = halfBLane({ paid: true, prior: PRIOR, types: MODEL_ROOT_TYPES, floorCalls: FLOOR_CALLS, signOffs: ALL_SIGNED_OFF });
@@ -4922,6 +4959,299 @@ const rowsOf = (units: readonly (readonly [string, string, string | null, readon
 			...(successor === undefined ? {} : { supersedingWorkUnitId: successor })
 		}
 	}));
+
+describe('L17c-5 row 24 — the report follows a decision-linked replacement', () => {
+	it('retains the retired-to-successor history, completes the live tree, and flags an unrelated ui proposal', () => {
+		const decisionId = 'dec_replace_build_and_verify';
+		const rejected = 'pwu_v';
+		const reached = 'pwu_b';
+		const retired = [reached, rejected];
+		const verifyPolicies = ['pol_fitness_for_purpose', 'pol_test_adequacy'];
+		const verdicts = ['asm_row24_first_rejection', 'asm_row24_second_rejection'];
+		const stageIds = ['art_row24_chapter', 'art_row24_diagnosis', 'art_row24_historian'];
+		const historian = 'asm_row24_historian';
+		const units = [...AGENT_UNITS, ...REPLACED.add].map((u) =>
+			u.id === rejected || u.id === VERIFY_2 ? { ...u, policies: verifyPolicies } : u
+		);
+		const store = halfBStore({
+			units,
+			ran: { pwu_r: 'press', pwu_s: 'model', pwu_b: 'model', pwu_v: 'model', [BUILD_2]: 'model', [VERIFY_2]: 'model' },
+			declared: verdicts.map((id, i) => ({
+				id, unit: rejected, policy: verifyPolicies[i]!, state: 'REJECTED', at: '2026-10-11T00:02:00.000Z', answered: true
+			}))
+		});
+		const objects: StoredObject[] = store.objects.map((o) => {
+			const successor = REPLACED.supersede[o.id];
+			if (o.id === VERIFY_2) return { ...o, state: { ...o.state, dependencyIds: [BUILD_2] } };
+			if (successor === undefined) return o;
+			return {
+				...o, state: {
+					...o.state, workLifecycleState: 'SUPERSEDED',
+					assuranceState: o.id === rejected ? 'REJECTED' : 'SATISFIED',
+					...(o.id === rejected ? { dependencyIds: [reached] } : {}),
+					supersedingWorkUnitId: successor
+				}
+			};
+		});
+		const content = [...(store.content ?? [])];
+		const events: StoredEvent[] = [];
+		const emit = (eventType: string, aggregateType: string, aggregateId: string, payload: Record<string, unknown>, instantiate = false) => {
+			const sequence = events.length + 1;
+			const event: StoredEvent = { sequence, eventType, aggregateType, aggregateId, payload,
+				commandId: instantiate ? 'fixture-instantiation' : 'ui-' + sequence,
+				correlationId: instantiate ? 'fixture-instantiation' : 'ui'
+			};
+			events.push(event);
+			return event;
+		};
+		const propose = (u: AgentUnit, instantiate = false) =>
+			emit('PwuProposed', 'PROFESSIONAL_WORK_UNIT', u.id, {
+				pwuId: u.id, pwuTypeId: u.typeId,
+				pwuKind: AGENT_TYPES.find((t) => t.id === u.typeId)!.state.pwuKind,
+				isLocalExtension: false, title: u.title, intentId: 'intent_realize_wordfreq',
+				...(u.parent === null ? {} : { parentWorkUnitId: u.parent })
+			}, instantiate);
+		const setFirstSequence = (id: string, sequence: number) => {
+			const index = objects.findIndex((object) => object.id === id);
+			if (index === -1) throw new Error('The fixture is missing ' + id);
+			objects[index] = { ...objects[index]!, firstSequence: sequence };
+		};
+		for (const unit of AGENT_UNITS) setFirstSequence(unit.id, propose(unit, true).sequence);
+		for (const [i, id] of verdicts.entries()) {
+			const policy = verifyPolicies[i]!;
+			const subject = { assessmentId: id, assurancePolicyId: policy, subjectObjectIds: [rejected] };
+			const opened = emit('AssuranceAssessmentRequested', 'ASSURANCE_ASSESSMENT', id, subject);
+			setFirstSequence(id, opened.sequence);
+			emit('AssuranceCriterionEvaluated', 'ASSURANCE_ASSESSMENT', id, { assessmentId: id, criterionId: policy + '-01', result: 'NOT_MET' });
+			emit('AssuranceAssessmentCompleted', 'ASSURANCE_ASSESSMENT', id, {
+				...subject, disposition: 'REJECTED', validatorId: 'reviewer.declared-policy', validatorVersion: '1'
+			});
+		}
+		emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', rejected, {
+			previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE',
+			executionState: 'SUCCEEDED', assuranceState: 'REJECTED', supportingObjectIds: verdicts
+		});
+		for (const [i, artifactId] of stageIds.entries()) {
+			const part = ['narrative-chapter', 'fault-diagnosis', 'historical-assessment'][i]!;
+			if (i === 2) {
+				const subject = { assessmentId: historian, assurancePolicyId: 'pol_historical_consistency', subjectObjectIds: [rejected] };
+				const opened = emit('AssuranceAssessmentRequested', 'ASSURANCE_ASSESSMENT', historian, subject);
+				emit('AssuranceAssessmentCompleted', 'ASSURANCE_ASSESSMENT', historian, {
+					...subject, disposition: 'SATISFIED', validatorId: 'historian.historical-consistency', validatorVersion: '1'
+				});
+				objects.push({ id: historian, objectType: 'ASSURANCE_ASSESSMENT', firstSequence: opened.sequence,
+					state: { ...subject, assessmentState: 'SATISFIED' } });
+			}
+			const body = JSON.stringify(i === 0 ? { statements: [{ text: 'Synthetic chapter.', cites: [verdicts[0]] }] } :
+				i === 1 ? { named: reached } : { assessment: historian });
+			const contentHash = 'sha256:' + createHash('sha256').update(body).digest('hex');
+			const ref = { storageKey: 'row24-' + part, contentHash, byteSize: Buffer.byteLength(body) };
+			content.push({ ...ref, purged: false, actualHash: contentHash, actualSize: ref.byteSize, actualChars: body.length });
+			const artifact = { ...ref, artifactId, artifactType: part, mediaType: 'application/json', storageProvider: 'sqlite',
+				status: 'recorded', securityClassification: 'unclassified', retentionClass: 'retained-by-participation' };
+			const recorded = emit('ArtifactRecorded', 'ARTIFACT', artifactId, artifact);
+			objects.push({ id: artifactId, objectType: 'ARTIFACT', firstSequence: recorded.sequence, state: artifact });
+			const evidenceId = 'evd_row24_' + part;
+			const evidence = { evidenceId, evidenceType: 'SOURCE', producedBy: { actorId: 'fixture-stage', actorType: 'AGENT' },
+				supportsClaimIds: [], contradictsClaimIds: [], scope: 'Synthetic row 24 stage', limitations: [],
+				capturedAt: '2026-10-11T00:02:30.000Z',
+				contentReference: { ...ref, artifactId, stage: { part, round: verdicts[0], undertakingId: 'und_1', unitId: rejected,
+					status: 'recorded', ...(i === 1 ? { named: reached } : {}), ...(i === 2 ? { assessment: historian } : {}) } } };
+			const proposed = emit('EvidenceProposed', 'EVIDENCE', evidenceId, evidence);
+			objects.push({ id: evidenceId, objectType: 'EVIDENCE', firstSequence: proposed.sequence, state: { ...evidence, status: 'PROPOSED' } });
+		}
+
+		const subjectObjectIds = [rejected, ...verdicts, ...stageIds, reached];
+		const decision = { decisionType: 'REPLAN', subjectObjectIds, selectedOption: 'REPLACE_REACHED_WORK',
+			rationale: 'Synthetic replacement rationale for row 24' };
+		const proposal = emit('DecisionProposed', 'DECISION', decisionId, {
+			...decision, status: 'PROPOSED', authority: { actorId: 'local-professional', actorType: 'HUMAN' }
+		});
+		emit('DecisionEffective', 'DECISION', decisionId, {
+			...decision, decisionId, effectiveAt: '2026-10-11T00:03:00.000Z',
+			subjectSemanticVersions: Object.fromEntries(subjectObjectIds.map((id) => [id, 1]))
+		});
+		objects.push({ id: decisionId, objectType: 'DECISION', firstSequence: proposal.sequence, state: { ...decision, status: 'EFFECTIVE' } });
+		for (const unit of REPLACED.add) setFirstSequence(unit.id, propose(unit).sequence);
+		for (const oldId of retired)
+			emit('PwuSuperseded', 'PROFESSIONAL_WORK_UNIT', oldId, {
+				workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: REPLACED.supersede[oldId], supersessionDecisionId: decisionId
+			});
+		const baseLane = halfBLaneRows({ units });
+		const recordedIds = ['pwu_r', 'pwu_s', reached, rejected, BUILD_2, VERIFY_2];
+		const recordedSlugs = [...TREE_ORDER, 'build-wordfreq-2', 'verify-wordfreq-end-to-end-2'];
+		const laneName = (id: string): string => recordedSlugs[recordedIds.indexOf(id)]!;
+		const laneOrder = (id: string): number => recordedIds.indexOf(id) + 1;
+		const withArchive = (id: string, captures: readonly string[]) => ({
+			name: `${String(laneOrder(id)).padStart(2, '0')}-${laneName(id)}`,
+			workspaceTree: null,
+			captures
+		});
+		const lane: LaneRows = {
+			...baseLane,
+			run: {
+				...(baseLane.run as Record<string, unknown>),
+				units: units.map((unit) => ({
+					unitId: unit.id, title: unit.title, order: laneOrder(unit.id), slug: laneName(unit.id)
+				})),
+				order: { pressed: ['pwu_s', reached, rejected, BUILD_2, VERIFY_2, 'pwu_r'].map(laneName) }
+			},
+			archives: [
+				withArchive(reached, []),
+				withArchive(rejected, ['synthetic-old-verify-capture']),
+				withArchive(BUILD_2, ['synthetic-old-verify-capture', 'synthetic-new-build-a', 'synthetic-new-build-b'])
+			]
+		};
+		const report = buildRunReport({ ...store, objects, events, content }, lane, { accountNames: NAMES }).report;
+		expect.soft(cellOf(report, '2', 'whole run').value).toBe('as intended');
+		expect.soft(cellOf(report, '2', 'whole run').basis[0]).toMatch(/^4 work units/);
+		for (const [id, count] of [[rejected, 1], [BUILD_2, 2]] as const) {
+			expect.soft(report.units.find((unit) => unit.unitId === id)).toMatchObject({
+				order: laneOrder(id), slug: laneName(id), runs: { unrecorded: count }
+			});
+		}
+		expect.soft(cellOf(report, '7', 'whole run').value).toBe('as intended');
+		const reproposals = (r: RunReport) => r.audit.acts.find((act) => act.act === 'proposePwu (re-proposal)')?.found.map((f) => f.aggregateId);
+		expect.soft(reproposals(report)).toEqual([]);
+
+		// Read only the dedicated row-24 section. The loop report independently names the same unit and way back.
+		const history = (report as RunReport & {
+			readonly replacements?: readonly {
+				readonly predecessorUnitId: string;
+				readonly successorUnitId: string;
+				readonly decisionId: string | null;
+			}[];
+		}).replacements;
+		expect.soft(history).toHaveLength(retired.length);
+		for (const predecessorUnitId of retired) {
+			expect.soft(history?.filter((row) => row.predecessorUnitId === predecessorUnitId)).toEqual([
+				{ predecessorUnitId, successorUnitId: REPLACED.supersede[predecessorUnitId], decisionId }
+			]);
+		}
+
+		const extra = { ...AGENT_UNITS.find((u) => u.id === reached)!, id: 'pwu_extra_build', title: 'Extra Build' };
+		const ordinary = propose(extra);
+		const ordinaryObject = { id: extra.id, objectType: 'PROFESSIONAL_WORK_UNIT', firstSequence: ordinary.sequence,
+			state: { undertakingId: 'und_1', pwuTypeId: extra.typeId, parentWorkUnitId: extra.parent, title: extra.title, workLifecycleState: 'PROPOSED' } };
+		const control = buildRunReport({ ...store, objects: [...objects, ordinaryObject], events, content }, lane, { accountNames: NAMES }).report;
+		expect(reproposals(control)).toEqual([extra.id]);
+	});
+
+	it('reads a HUMAN D72 successor as a completed composite when its retained child still names the predecessor', () => {
+		const design = SHARED_UNITS.find((unit) => unit.id === 'pwu_sd')!;
+		const rejected = SHARED_UNITS.find((unit) => unit.id === 'pwu_rv_b')!;
+		const retained = SHARED_UNITS.find((unit) => unit.id === 'pwu_rv_d')!;
+		const designNext = { ...design, id: 'pwu_row24_design_successor' };
+		const rejectedNext = { ...rejected, id: 'pwu_row24_review_successor' };
+		const decisionId = 'dec_row24_replace_composite_and_rejected';
+		const decompositionId = 'dcp_row24_design_successor';
+		const rejection = 'asm_row24_composite_rejecting_review';
+		const acceptance = 'asm_row24_composite_successor_accepted';
+		const policy = 'pol_intent_preservation';
+		const units = [...SHARED_UNITS, designNext, rejectedNext];
+		const store = halfBStore({ types: SHARED_TYPES, units,
+			ran: { pwu_sr: 'press', pwu_sd: 'press', pwu_sb: 'press', pwu_rv_d: 'model', pwu_rv_b: 'model',
+				[designNext.id]: 'press', [rejectedNext.id]: 'model' },
+			declared: [
+				{ id: rejection, unit: rejected.id, policy, state: 'REJECTED', at: '2026-10-11T00:02:00.000Z', answered: true },
+				{ id: acceptance, unit: designNext.id, policy, state: 'SATISFIED', at: '2026-10-11T00:06:00.000Z', answered: true }
+			]
+		});
+		const events: StoredEvent[] = [];
+		let sequence = Math.max(...store.objects.map((object) => object.firstSequence));
+		const emit = (eventType: string, aggregateType: string, aggregateId: string, payload: Record<string, unknown>) => {
+			sequence += 1;
+			events.push({ sequence, eventType, aggregateType, aggregateId, payload, commandId: 'ui-' + sequence, correlationId: 'ui' });
+			return sequence;
+		};
+		const firstSeen = new Map<string, number>();
+		const propose = (unit: AgentUnit, dependencyIds: readonly string[] = []) => {
+			const proposal = {
+				pwuId: unit.id, pwuTypeId: unit.typeId, pwuKind: SHARED_TYPES.find((type) => type.id === unit.typeId)!.state.pwuKind,
+				undertakingId: 'und_1', intentId: 'intent_realize_wordfreq', title: unit.title, isLocalExtension: false, dependencyIds,
+				...(unit.parent === null ? {} : { parentWorkUnitId: unit.parent })
+			};
+			firstSeen.set(unit.id, emit('PwuProposed', 'PROFESSIONAL_WORK_UNIT', unit.id, proposal));
+		};
+		for (const unit of SHARED_UNITS) propose(unit, unit.id === rejected.id ? [design.id] : []);
+		// Design and the retained review had already run. The root and Build have not yet started at the send-back.
+		const stepSucceeded = (id: string) => emit('ExecutionStepSucceeded', 'EXECUTION_PLAN', `plan_${id}`, { stepId: `step_${id}` });
+		stepSucceeded(retained.id);
+		stepSucceeded(design.id);
+		stepSucceeded(rejected.id);
+		const review = (id: string, unit: AgentUnit, disposition: 'REJECTED' | 'SATISFIED') => {
+			const subject = { assessmentId: id, assurancePolicyId: policy, subjectObjectIds: [unit.id] };
+			firstSeen.set(id, emit('AssuranceAssessmentRequested', 'ASSURANCE_ASSESSMENT', id, subject));
+			emit('AssuranceCriterionEvaluated', 'ASSURANCE_ASSESSMENT', id, {
+				assessmentId: id, criterionId: policy + '-01', result: disposition === 'SATISFIED' ? 'MET' : 'NOT_MET'
+			});
+			emit('AssuranceAssessmentCompleted', 'ASSURANCE_ASSESSMENT', id, {
+				...subject, disposition, validatorId: 'reviewer.declared-policy', validatorVersion: '1'
+			});
+			emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', unit.id, {
+				previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED',
+				assuranceState: disposition, compositionState: 'PRESERVED', supportingObjectIds: [id]
+			});
+		};
+		review(rejection, rejected, 'REJECTED');
+		const decision = {
+			decisionId, decisionType: 'REPLAN', selectedOption: 'REPLACE_REACHED_WORK',
+			subjectObjectIds: [rejected.id, rejection, design.id],
+			subjectSemanticVersions: { [rejected.id]: 1, [rejection]: 1, [design.id]: 1 },
+			authority: { actorId: 'local-professional', actorType: 'HUMAN' }, rationale: 'Synthetic D72 composite correction'
+		};
+		const proposed = emit('DecisionProposed', 'DECISION', decisionId, { ...decision, status: 'PROPOSED' });
+		emit('DecisionEffective', 'DECISION', decisionId, { ...decision, effectiveAt: '2026-10-11T00:03:00.000Z' });
+		propose(designNext);
+		propose(rejectedNext, [designNext.id]);
+		const decomposition = { parentWorkUnitId: designNext.id, childWorkUnitIds: [retained.id], rationale: 'The retained review follows its composite' };
+		const decomposed = emit('DecompositionProposed', 'DECOMPOSITION_CONTRACT', decompositionId, { ...decomposition, status: 'UNDER_REVIEW' });
+		emit('DecompositionValidated', 'DECOMPOSITION_CONTRACT', decompositionId, { status: 'VALID' });
+		for (const [old, next] of [[design, designNext], [rejected, rejectedNext]] as const) {
+			emit('PwuSuperseded', 'PROFESSIONAL_WORK_UNIT', old.id, {
+				workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: next.id, supersessionDecisionId: decisionId
+			});
+		}
+		stepSucceeded(designNext.id);
+		review(acceptance, designNext, 'SATISFIED');
+		emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', designNext.id, {
+			previousState: 'UNDER_ASSURANCE', newState: 'SATISFIED', executionState: 'SUCCEEDED',
+			assuranceState: 'SATISFIED', compositionState: 'PRESERVED', supportingObjectIds: []
+		});
+		for (const later of [rejectedNext.id, 'pwu_sb', 'pwu_sr']) stepSucceeded(later);
+		const objects: StoredObject[] = store.objects.map((object) => {
+			const updated = { ...object, firstSequence: firstSeen.get(object.id) ?? object.firstSequence };
+			const next = object.id === design.id ? designNext : object.id === rejected.id ? rejectedNext : undefined;
+			if (next !== undefined) return { ...updated, state: { ...object.state, workLifecycleState: 'SUPERSEDED',
+				supersedingWorkUnitId: next.id, ...(object.id === rejected.id ? { assuranceState: 'REJECTED', dependencyIds: [design.id] } : {}) } };
+			return object.id === rejectedNext.id ? { ...updated, state: { ...object.state, dependencyIds: [designNext.id] } } : updated;
+		});
+		objects.push(
+			{ id: decisionId, objectType: 'DECISION', firstSequence: proposed, state: { ...decision, status: 'EFFECTIVE' } },
+			{ id: decompositionId, objectType: 'DECOMPOSITION_CONTRACT', firstSequence: decomposed, state: { ...decomposition, status: 'VALID' } },
+			{ id: 'mex_row24_composite_successor_review', objectType: 'MODEL_EXCHANGE', firstSequence: ++sequence,
+				state: { plane: 'ASSURANCE', subjectObjectId: designNext.id, assurancePolicyId: policy, disposition: 'ACCEPTED' } }
+		);
+		expect(objects.find((object) => object.id === retained.id)?.state.parentWorkUnitId, 'the kept child retains the native predecessor parent').toBe(design.id);
+		expect(objects.some(({ objectType, state }) => objectType === 'MODEL_EXCHANGE' && state.plane === 'EXECUTION' && state.subjectObjectId === designNext.id),
+			'the successor runs no executor').toBe(false);
+		const lane = halfBLaneRows({ types: SHARED_TYPES, units });
+		const { report } = buildRunReport({ ...store, objects, events }, lane, { accountNames: NAMES });
+		expect(report.replacements).toContainEqual({ predecessorUnitId: design.id, successorUnitId: designNext.id, decisionId });
+		const child = report.units.find((unit) => unit.unitId === retained.id)!;
+		const successor = report.units.find((unit) => unit.unitId === designNext.id)!;
+		expect.soft(cellOf(report, '2', 'whole run')).toMatchObject({ value: 'as intended', basis: expect.arrayContaining([expect.stringMatching(/^5 work units/)]) });
+		const step = cellOf(report, '3', successor.slug);
+		expect.soft(step).toMatchObject({ value: 'as intended', registerIds: [] });
+		expect.soft(step.basis.join('\n')).toContain(`a composite of the tree, the parent of ${child.slug}`);
+		const completion = cellOf(report, '7', successor.slug);
+		expect.soft(completion).toMatchObject({ value: 'as intended', registerIds: [] });
+		expect.soft(completion.basis.join('\n')).toContain(`its declared reviews were given the work of ${retained.title}`);
+		expect.soft(completion.basis.join('\n')).toContain('its prompt is not retained');
+		const whole = cellOf(report, '7', 'whole run');
+		expect(whole).toMatchObject({ value: 'as intended', registerIds: [] });
+	});
+});
 
 describe('⭐⭐ L17a (D72) — the lane follows a replacement made on the page: it finds the successors, presses them as the page offers them, and never presses or waits on a superseded unit', () => {
 	it('⛔ RED FIRST — PAID: after Verify’s sign-off the page replaces Build and Verify; the lane finds both successors, presses each as the page offers it, and the root — which waits for the successors through the links — last; the run ends complete', async () => {

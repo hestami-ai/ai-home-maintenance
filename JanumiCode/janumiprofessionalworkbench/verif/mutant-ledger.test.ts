@@ -21,19 +21,25 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DECLARED_MUTANTS, isHistory } from '../scripts/mutants/ledger.js';
 
-/** The `REG-D-` rulings the register actually holds, read from its entry headings. */
-function registerRulings(): ReadonlySet<string> {
+/** The filed decisions, keyed by the register headings. */
+function registerDecisions(): ReadonlyMap<string, string> {
 	const register = readFileSync(
 		fileURLToPath(new URL('../docs/canon/JPWB-REG-005 Decision and Divergence Register.md', import.meta.url)),
 		'utf8'
 	);
-	return new Set([...register.matchAll(/^### ~?~?(REG-D-\d+)/gm)].map((m) => m[1]!));
+	const headings = [...register.matchAll(/^### ~?~?(REG-[DFQ]-\d+)\b/gm)];
+	const decisions = new Map<string, string>();
+	for (const [index, heading] of headings.entries()) {
+		const id = heading[1]!;
+		if (id.startsWith('REG-D-')) decisions.set(id, register.slice(heading.index, headings[index + 1]?.index));
+	}
+	return decisions;
 }
 
 type Disposed = Pick<
 	(typeof DECLARED_MUTANTS)[number],
 	'id' | 'supersededBy' | 'duplicateOf' | 'expectSurvive' | 'expectNoCompile' | 'abolishedBy'
->;
+> & { readonly defensiveEvidenceBy?: string };
 
 /** Every `abolishedBy` must cite an existing `REG-D-` ruling and stand alone. Pure, so its control can use fixtures. */
 function abolishedByDefects(entries: readonly Disposed[], rulings: ReadonlySet<string>): string[] {
@@ -45,6 +51,26 @@ function abolishedByDefects(entries: readonly Disposed[], rulings: ReadonlySet<s
 			defects.push(`${m.id}: abolishedBy names no REG-D ruling in the register (${m.abolishedBy})`);
 		for (const field of ['supersededBy', 'duplicateOf', 'expectSurvive', 'expectNoCompile'] as const)
 			if (m[field] !== undefined) defects.push(`${m.id}: abolishedBy combined with ${field}`);
+		return defects;
+	});
+}
+
+/** An active decision must approve this declaration and its exact evidence reference on one explicit line. */
+function defensiveEvidenceDefects(entries: readonly Disposed[], decisions: ReadonlyMap<string, string>): string[] {
+	return entries.flatMap((entry) => {
+		const evidence = entry.defensiveEvidenceBy;
+		if (evidence === undefined) return [];
+		const citation = /^(REG-D-\d+) — (l17c-facts\.md §8\.\d+)$/.exec(evidence);
+		const [heading = '', ...body] = (citation === null ? '' : decisions.get(citation[1]!) ?? '').split(/\r?\n/);
+		const activeDecision = /^### (REG-D-\d+)(?=[ \t]|$)/.exec(heading)?.[1];
+		const approvalPrefix = '- **Approved defensive-evidence history.** `' + entry.id + '` — ';
+		const approvals = body.filter((line) => line.startsWith(approvalPrefix));
+		const defects: string[] = [];
+		if (citation === null || citation[0] !== evidence || activeDecision !== citation[1] || approvals.length !== 1 ||
+			approvals[0] !== approvalPrefix + '`' + citation[2] + '`.')
+			defects.push(entry.id + ': defensiveEvidenceBy needs an evidence reference and a filed decision naming this exact entry');
+		for (const field of ['supersededBy', 'duplicateOf', 'expectSurvive', 'expectNoCompile', 'abolishedBy'] as const)
+			if (entry[field] !== undefined) defects.push(entry.id + ': defensiveEvidenceBy combined with ' + field);
 		return defects;
 	});
 }
@@ -124,12 +150,11 @@ describe('the mutant ledger is internally coherent', () => {
 
 	// ── `DD-0`: A GUARD ABOLISHED BY RULING MUST NAME A RULING THAT EXISTS, AND BE NOTHING ELSE ──────────────
 	//
-	// `abolishedBy` is the one disposition that removes a mutant from measurement WITHOUT naming another entry that
-	// still proves its guard. That makes it the easiest to abuse: an inconvenient SURVIVED silenced by prose. So the
+	// `abolishedBy` records removal of the guarded property itself. That makes it the easiest to abuse: an inconvenient SURVIVED silenced by prose. So the
 	// ruling it cites must be a `REG-D-` DECISION that exists in the register, and the entry may carry no other
 	// disposition — `supersededBy` would claim the guard MOVED, `expectSurvive` that it never guarded anything.
 	it('resolves every abolishedBy to a REG-D ruling that exists, and never combines it with another disposition', () => {
-		expect(abolishedByDefects(DECLARED_MUTANTS, registerRulings())).toEqual([]);
+		expect(abolishedByDefects(DECLARED_MUTANTS, new Set(registerDecisions().keys()))).toEqual([]);
 	});
 
 	it('CONTROL: the abolishedBy rule reddens on a ruling that does not exist and on a combined disposition', () => {
@@ -148,6 +173,41 @@ describe('the mutant ledger is internally coherent', () => {
 		expect(
 			abolishedByDefects([{ ...base, abolishedBy: 'REG-D-070', expectSurvive: 'inert' }], rulings)
 		).toEqual(['x: abolishedBy combined with expectSurvive']);
+	});
+
+	it('requires the filed decision and evidence reference for every defensive-evidence disposition', () => {
+		expect(defensiveEvidenceDefects(DECLARED_MUTANTS, registerDecisions())).toEqual([]);
+	});
+
+	it('CONTROL: defensive history requires one active approval for the exact ID and fact section', () => {
+		const base = { id: 'fixture-1', defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.203' };
+		const approval = '- **Approved defensive-evidence history.** `fixture-1` — `l17c-facts.md §8.203`.';
+		const decisions = (body: string, heading = '### REG-D-070 — Fixture decision') => new Map([['REG-D-070', heading + '\n' + body]]);
+		const approved = decisions(approval + '\n- **Approved defensive-evidence history.** `fixture-2` — `l17c-facts.md §8.204`.');
+		expect(defensiveEvidenceDefects([base], approved)).toEqual([]);
+		const needsApproval = base.id + ': defensiveEvidenceBy needs an evidence reference and a filed decision naming this exact entry';
+		for (const [label, entries, register] of [
+			['withdrawn decision', [base], decisions(approval, '### ~~REG-D-070~~ — Withdrawn')],
+			['decision ID prefix', [base], decisions(approval, '### REG-D-070' + '0 — Different decision')],
+			['struck approval line', [base], decisions('~~' + approval + '~~')],
+			['incidental ID mention', [base], decisions('- Checked the earlier fixture-1 guards.')],
+			['approval ID prefix', [base], decisions(approval.replace('fixture-1', 'fixture-10'))],
+			['mismatched fact section', [base], decisions(approval.replace('§8.203', '§8.2030'))],
+			['duplicate approvals for the same ID', [base], decisions(approval + '\n' + approval)],
+			['malformed evidence reference', [{ ...base, defensiveEvidenceBy: 'REG-D-070 — current defensive fixture' }], approved],
+			['trailing prose on the citation', [{ ...base, defensiveEvidenceBy: base.defensiveEvidenceBy + ' approved' }], approved],
+			['extra newline on the citation', [{ ...base, defensiveEvidenceBy: base.defensiveEvidenceBy + '\n' }], approved],
+			['missing decision', [{ ...base, defensiveEvidenceBy: 'REG-D-999 — l17c-facts.md §8.203' }], approved]
+		] as const) expect.soft(defensiveEvidenceDefects(entries, register), label).toEqual([needsApproval]);
+		expect(defensiveEvidenceDefects([{ ...base, abolishedBy: 'REG-D-070' }], approved)).toEqual([
+			'fixture-1: defensiveEvidenceBy combined with abolishedBy'
+		]);
+	});
+
+	it('keeps a traceable defensive-evidence entry as history with no fresh mutation grade', () => {
+		const plain = DECLARED_MUTANTS.find((m) => !isHistory(m))!;
+		const prior = { ...plain, defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.203' };
+		expect(isHistory(prior)).toBe(true);
 	});
 
 	it('treats every kind of history as history — retired, duplicated AND abolished — and a plain entry as measurable', () => {

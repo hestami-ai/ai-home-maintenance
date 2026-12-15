@@ -60,7 +60,18 @@ import {
 } from '@janumipwb/rph-assurance';
 // ⭐ `JAN-EXEC` Phase 7 completion E2 — each declared policy's criteria, from the ontology the product seeds.
 import { ontology } from '@janumipwb/rph-product-realization-pwa';
-import { createSqliteDriver, SCHEMA_SQL } from '@janumipwb/rph-persistence';
+import {
+	EARLIER_ATTEMPT_READ_SCHEMA,
+	earlierAttemptReadNameOf,
+	readEarlierAttempt,
+	recordEarlierAttemptRead,
+	type EarlierAttemptPort,
+	type EarlierAttemptRead,
+	replacedLineOf,
+	type RecordRows,
+	unitConversationOf
+} from '../apps/rph-demo/src/lib/server/execution/earlier-attempt-record.js';
+import { createSqliteDriver, SCHEMA_SQL, SqliteArtifactStore } from '@janumipwb/rph-persistence';
 import { afterAll, describe, expect, it } from 'vitest';
 import { main as finalize, RESULTS_NAME } from '../scripts/phase7/finalize-run.js';
 import { manifestProblems } from '../scripts/phase7/rerun-commands.js';
@@ -144,6 +155,7 @@ import { BLOCK_SAYS, BLOCK_SAYS_ANSWER_UNLISTED } from '../apps/rph-demo/src/lib
 // round's rows are built with.
 import { HISTORIAN_VALIDATOR_ID } from '@janumipwb/rph-application';
 import { STAGE_PART } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-records.js';
+import { checkNarrativeChapter } from '../apps/rph-demo/src/lib/server/assurance/narrative-chapter.js';
 import { HISTORIAN_POLICY_ID } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
 // ⭐⭐ L17c-3, amendment a (the lead's ruling 60) — the page's statement that the sponsor decides, in the page's own words, as the lane records it.
 import { sponsorDecidesStatement } from '../apps/rph-demo/src/lib/server/execution/loop-rule.js';
@@ -2476,6 +2488,281 @@ describe('JAN-EXEC P7-2 D9 — the stage matrix (§1)', () => {
 	const unpressed = { recordAssurance: null, rerunDeclared: null, rerunLimitCheck: null, markSatisfied: null, refused: null };
 	const OVER = "the limit: 234 of 230 reviewer calls, the sign-off's own 16 counted (D8; E12F F2)";
 
+	// L17c-5, D81, rows 29 and 30. Only the report input is arranged here. The current
+	// continuation has an action in an existing round and did not begin the unit again.
+	type LoopReportAct = {
+		readonly status: number | null;
+		readonly envelopeType: string | null;
+		readonly timedOutAfterMs: number | null;
+		readonly requestFailure: string | null;
+		readonly after: null;
+	};
+	const loopReportOk: LoopReportAct = { status: 200, envelopeType: 'success', timedOutAfterMs: null, requestFailure: null, after: null };
+	const loopReportRejected = { status: 400, envelopeType: 'failure', timedOutAfterMs: null, requestFailure: null, after: null };
+	const loopReportRejectedRound = { offered: true, recordAssurance: loopReportRejected, markSatisfied: null, notPressed: null };
+
+	function reportAtContinuedDesignLoop(
+		signOff: Record<string, unknown>,
+		reason: 'allowance-exceeded' | 'paid-limit' | 'withheld'
+	) {
+		const run = aRun(
+			{
+				design: {
+					unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' },
+					signedOff: false
+				},
+				implementation: { begun: false },
+				'end-to-end': { begun: false }
+			},
+			{ rootSignedOff: false }
+		);
+		const laneRun = run.lane.run as { units: Record<string, unknown>[] };
+		const units = laneRun.units.map((unit) => ({
+			...unit,
+			beginExecute: null,
+			...(unit.slug === 'design' ? { signOff } : {})
+		}));
+		const lane: LaneRows = {
+			...run.lane,
+			run: { ...laneRun, continued: true, units, order: { pressed: [] }, end: { reason } }
+		};
+		return buildRunReport(run.store, lane, { accountNames: NAMES }).report;
+	}
+
+	function continuedDesignRoundTwo(lastRound: Record<string, unknown>): Record<string, unknown> {
+		return {
+			...loopReportRejectedRound,
+			recordAssurance: null,
+			stage: loopReportOk,
+			rejectedRerun: loopReportOk,
+			afterRerun: {
+				...loopReportRejectedRound,
+				stage: loopReportOk,
+				rejectedRerun: loopReportOk,
+				afterRerun: { ...loopReportRejectedRound, ...lastRound }
+			}
+		};
+	}
+
+	it.each([
+		['Run the assurance stage', 1_281_000, (act: LoopReportAct) => ({ stage: act })],
+		['Ask the Historian again', 561_000, (act: LoopReportAct) => ({ stage: loopReportOk, historianAgain: act })],
+		['Send the work back', 300_000, (act: LoopReportAct) => ({
+			stage: loopReportOk,
+			sendBack: { targetId: 'pwu_requirements', targetTitle: 'Requirements', act }
+		})]
+	] as const)('⛔ L17c-5 row 29 — a round-two %s with no answer names the sign-off act and its %i ms bound', (label, ms, fields) => {
+		const outlasted = { status: null, envelopeType: null, timedOutAfterMs: ms, requestFailure: null, after: null };
+		const r = reportAtContinuedDesignLoop(continuedDesignRoundTwo({
+			...fields(outlasted),
+			refused: { act: label, reason: `no answer within ${ms} ms` }
+		}), 'allowance-exceeded');
+
+		expect.soft(r.problems, 'the recorded bound accounts for the lane end').not.toContain(
+			'lane/run.json ended allowance-exceeded, and names no unit whose Begin & Execute, recovery act or sign-off act outlasted its allowance'
+		);
+		const cell = cellOf(r, '7', 'design');
+		expect.soft(cell.value).toBe('broke');
+		expect.soft(cell.registerIds).toContain('REG-F-527');
+		expect(cell.basis.join('\n')).toContain(`its ${label} gave no answer within ${ms} ms (design D4)`);
+	});
+
+
+	it('L17c-5 row 29 reports the HUMAN root’s assurance-stage timeout in both formats', () => {
+		const unitId = 'pwu_root';
+		const assessmentId = 'asm_row29_root_rejected';
+		const policyId = PHASE7_UNITS[0]!.type.policyIds[0]!;
+		const assessment = { assessmentId, assurancePolicyId: policyId, subjectObjectIds: [unitId] };
+		const run = aRun({}, { rootSignedOff: false, extraEvents: [
+			{ eventType: 'AssuranceAssessmentRequested', aggregateType: 'ASSURANCE_ASSESSMENT', aggregateId: assessmentId,
+				payload: assessment, commandId: 'ui-row29-root-review', correlationId: null },
+			{ eventType: 'AssuranceAssessmentCompleted', aggregateType: 'ASSURANCE_ASSESSMENT', aggregateId: assessmentId,
+				payload: { ...assessment, disposition: 'REJECTED', validatorId: DECLARED_REVIEW_VALIDATORS[0], validatorVersion: '1' },
+				commandId: 'ui-row29-root-review', correlationId: null },
+			{ eventType: 'PwuStateChanged', aggregateType: 'PROFESSIONAL_WORK_UNIT', aggregateId: unitId,
+				payload: { previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED',
+					assuranceState: 'REJECTED', supportingObjectIds: [assessmentId] }, commandId: 'ui-row29-root-review', correlationId: null }
+		] });
+		const objects = run.store.objects.map((object) => object.id === unitId ? {
+			...object, state: { ...object.state, workLifecycleState: 'UNDER_ASSURANCE', assuranceState: 'REJECTED' }
+		} : object);
+		const request = run.store.events.find((event) => event.aggregateId === assessmentId)!;
+		objects.push({ id: assessmentId, objectType: 'ASSURANCE_ASSESSMENT', firstSequence: request.sequence,
+			state: { ...assessment, assessmentState: 'REJECTED' } });
+		const ms = 1_281_000;
+		const act = 'Run the assurance stage';
+		const laneRun = run.lane.run as { readonly units: readonly Record<string, unknown>[] };
+		const units = laneRun.units.map((unit) => unit.unitId === unitId ? {
+			...unit,
+			signOff: {
+				...loopReportRejectedRound,
+				stage: { status: null, envelopeType: null, timedOutAfterMs: ms, requestFailure: null, after: null },
+				refused: { act, reason: 'no answer within ' + ms + ' ms' }
+			}
+		} : unit);
+		const lane = { ...run.lane, run: { ...laneRun, units, order: { pressed: ['requirements', 'design', 'implementation', 'end-to-end', 'root'] },
+			end: { reason: 'allowance-exceeded', detail: 'The root’s assurance stage outlasted its allowance of 1281000 ms' } } };
+		const { report } = buildRunReport({ ...run.store, objects }, lane, { accountNames: NAMES });
+
+		expect.soft(report.matrix.some((cell) => cell.stage === '7' && cell.row === 'root')).toBe(false);
+		expect.soft(cellOf(report, '7', 'whole run').registerIds).toContain('REG-F-527');
+		expect.soft(report.run, 'the root’s terminal sign-off is available in JSON').toHaveProperty('signOffTimeout', { unitId, act, ms });
+		expect(renderMarkdown(report), 'the root’s exact act and bound appear in Markdown')
+			.toContain('**Sign-off timeout (D4):** pwu_root’s Run the assurance stage gave no answer within 1281000 ms.');
+	});
+
+	it('⭑ L17c-5 row 29 — an answered refusal of the round’s stage is not a timeout', () => {
+		const r = reportAtContinuedDesignLoop(continuedDesignRoundTwo({
+			stage: loopReportRejected,
+			refused: { act: 'Run the assurance stage', reason: 'the stage was refused' }
+		}), 'withheld');
+
+		const cell = cellOf(r, '7', 'design');
+		expect(cell.registerIds).not.toContain('REG-F-527');
+		expect(cell.basis.join('\n')).not.toContain('gave no answer within');
+	});
+
+	function continuedDesignBudgetStop(deepestLimit = 4_600) {
+		const stage = (recorded: number, limit = 4_600) => ({
+			...read(3_900, recorded, 2, limit),
+			counted: 'the stage’s two reviewer calls'
+		});
+		const reask = (recorded: number) => ({
+			...read(3_900, recorded, 1, 4_600),
+			counted: 'the Historian’s one reviewer call'
+		});
+		const firstStage = stage(156);
+		const firstReask = reask(158);
+		const nextStage = stage(430);
+		const nextReask = reask(432);
+		const deniedStage = stage(696, deepestLimit);
+		const reason = `the limit: ${deniedStage.total} of ${deniedStage.limit} reviewer calls, the stage's 2 reviewer calls counted (D8; REG-D-135 (4); D82)`;
+		// No POST or action for the denied stage. The check survives in the round even though no press did.
+		const report = reportAtContinuedDesignLoop({
+			...loopReportRejectedRound,
+			recordAssurance: null,
+			stageLimitCheck: firstStage,
+			stage: loopReportOk,
+			historianAgainLimitCheck: firstReask,
+			historianAgain: loopReportOk,
+			rejectedRerun: loopReportOk,
+			afterRerun: {
+				...loopReportRejectedRound,
+				stageLimitCheck: nextStage,
+				stage: loopReportOk,
+				historianAgainLimitCheck: nextReask,
+				historianAgain: loopReportOk,
+				rejectedRerun: loopReportOk,
+				afterRerun: { ...loopReportRejectedRound, stageLimitCheck: deniedStage, notPressed: reason }
+			}
+		}, 'paid-limit');
+		return { report, firstStage, firstReask, nextStage, nextReask, deniedStage, reason };
+	}
+
+	it('⛔ L17c-5 row 30 — the report keeps the stage and Historian checks in round order, including a depth-two check whose stage was not pressed', () => {
+		const { report, firstStage, firstReask, nextStage, nextReask, deniedStage } = continuedDesignBudgetStop();
+		expect(report.reviewerCalls.laneLimitChecks.filter((check) => check.unit === 'design')).toEqual([
+			{ unit: 'design', before: 'Run the assurance stage', ...firstStage },
+			{ unit: 'design', before: 'Ask the Historian again', ...firstReask },
+			{ unit: 'design', before: 'Run the assurance stage', ...nextStage },
+			{ unit: 'design', before: 'Ask the Historian again', ...nextReask },
+			{ unit: 'design', before: 'Run the assurance stage', ...deniedStage }
+		]);
+	});
+
+	it('⛔ L17c-5 row 30 — the held-back sign-off names the depth-two stage and its refused limit check', () => {
+		const { report, deniedStage, reason } = continuedDesignBudgetStop();
+		const cell = cellOf(report, '7', 'design');
+		expect.soft(cell.basis).toContain(`its sign-off was held back before Run the assurance stage: ${reason}`);
+		expect(cell.basis).toContain(`the limit as the lane read it: 3900 + 696 + 4 + 2 ahead (${deniedStage.counted}) = 4602 of 4600, past it`);
+	});
+
+	it('⛔ L17c-5 row 30 — the deepest retained check contributes to the existing inconsistent-limit diagnostic', () => {
+		const { report } = continuedDesignBudgetStop(4_599);
+		expect.soft(report.problems).toContain(
+			"lane/run.json's reads of the limit used 2 limits (4600, 4599): the report states the last read's"
+		);
+		expect(report.reviewerCalls.limit.limit).toBe(4_599);
+	});
+
+	it('L17c-5 row 30 uses the fresh lane’s root-last press order for conflicting limits', () => {
+		const designRead = { ...read(3_900, 0, 210, 4_600), counted: 'the whole press’s worst case' };
+		const rootStageRead = { ...read(3_900, 440, 2, 4_599), counted: 'the stage’s two reviewer calls' };
+		const run = aRun({}, { rootSignedOff: false });
+		const laneRun = run.lane.run as { readonly units: readonly Record<string, unknown>[] };
+		const units = laneRun.units.map((unit) => {
+			if (unit.slug === 'design') return { ...unit, limitCheck: designRead };
+			if (unit.slug !== 'root') return unit;
+			return { ...unit, signOff: { ...loopReportRejectedRound, stageLimitCheck: rootStageRead, stage: loopReportOk } };
+		});
+		const lane = { ...run.lane, run: { ...laneRun, units,
+			order: { pressed: ['requirements', 'design', 'implementation', 'end-to-end', 'root'] },
+			end: { reason: 'withheld' }
+		} };
+		const { report } = buildRunReport(run.store, lane, { accountNames: NAMES });
+
+		expect.soft(report.reviewerCalls.laneLimitChecks).toEqual([
+			{ unit: 'root', before: 'Run the assurance stage', ...rootStageRead },
+			{ unit: 'design', before: 'its Begin & Execute', ...designRead }
+		]);
+		expect.soft(report.reviewerCalls.limit.limit).toBe(4_599);
+		expect.soft(report.problems).toContain(
+			"lane/run.json's reads of the limit used 2 limits (4600, 4599): the report states the last read's"
+		);
+
+		const continued = { ...lane, run: { ...lane.run, continued: true } };
+		const previousReading = buildRunReport(run.store, continued, { accountNames: NAMES }).report;
+		expect.soft(previousReading.reviewerCalls.laneLimitChecks).toEqual(report.reviewerCalls.laneLimitChecks);
+		expect.soft(previousReading.reviewerCalls.limit.limit).toBe(4_600);
+		expect(previousReading.problems).toContain(
+			"lane/run.json's reads of the limit used 2 limits (4599, 4600): the report states the last read's"
+		);
+	});
+
+	// The absent-order compatibility reader treats completed work as preceding the
+	// deferred sign-off pass. No new Begin is modeled after the sign-off stop.
+	function reportAtDeferredDesignSignOff(signOff: Record<string, unknown>, reason: 'request-failed' | 'paid-limit') {
+		const completed = { lifecycle: 'EXECUTING', execution: 'SUCCEEDED', assurance: 'UNASSESSED' };
+		const pending = { unit: completed, signedOff: false };
+		const run = aRun(
+			{ requirements: pending, design: pending, implementation: pending, 'end-to-end': pending },
+			{ rootSignedOff: false, run: { end: { reason } } }
+		);
+		const laneRun = run.lane.run as { units: Record<string, unknown>[] };
+		const units = laneRun.units.map((unit) => unit.slug === 'design' ? { ...unit, signOff } : unit);
+		return buildRunReport(run.store, { ...run.lane, run: { ...laneRun, units } }, { accountNames: NAMES }).report;
+	}
+
+	it('L17c-5 row 29 — deferred sign-offs attribute a nested Historian request lost in transit to its exact act', () => {
+		const lost = { status: null, envelopeType: null, timedOutAfterMs: null, requestFailure: 'net::ERR_EMPTY_RESPONSE', after: null };
+		const report = reportAtDeferredDesignSignOff(continuedDesignRoundTwo({
+			stage: loopReportOk,
+			historianAgain: lost,
+			refused: { act: 'Ask the Historian again', reason: 'no answer: the request failed in transit (net::ERR_EMPTY_RESPONSE)' }
+		}), 'request-failed');
+		const why = 'its sign-off was not attempted: the lane stopped after the design unit’s Ask the Historian again, which got no answer, and pressed no sign-off after it (D4)';
+		expect.soft(cellOf(report, '7', 'implementation').basis.at(-1)).toBe(why);
+		expect.soft(cellOf(report, '7', 'end-to-end').basis.at(-1)).toBe(why);
+		expect.soft(cellOf(report, '7', 'whole run').basis).toContain('root: not reached — ' + why);
+		expect(cellOf(report, '7', 'requirements').basis.at(-1)).toBe('its sign-off was never attempted');
+	});
+
+	it('L17c-5 row 30 — a denied nested Historian limit attributes deferred sign-offs without inventing a press', () => {
+		const check = { ...read(3_900, 696, 1, 4_600), counted: 'the Historian’s one reviewer call' };
+		const report = reportAtDeferredDesignSignOff(continuedDesignRoundTwo({
+			stage: loopReportOk,
+			historianAgainLimitCheck: check,
+			notPressed: 'the limit: 4601 of 4600 reviewer calls, the Historian’s one reviewer call counted (D8; REG-D-135 (4); D82)'
+		}), 'paid-limit');
+		const why = 'its sign-off was not attempted: the lane stopped at the design unit’s limit check, before Ask the Historian again, and pressed no sign-off after it (D8)';
+		expect.soft(report.reviewerCalls.laneLimitChecks).toContainEqual({ unit: 'design', before: 'Ask the Historian again', ...check });
+		expect.soft(cellOf(report, '7', 'implementation').basis.at(-1)).toBe(why);
+		expect.soft(cellOf(report, '7', 'end-to-end').basis.at(-1)).toBe(why);
+		expect.soft(cellOf(report, '7', 'whole run').basis).toContain('root: not reached — ' + why);
+		expect(cellOf(report, '7', 'requirements').basis.at(-1)).toBe('its sign-off was never attempted');
+	});
+
+
 	it('⛔ E12’s polish (fix2’s F8) — stage 7: a sign-off the LIMIT held back reads as held back by the limit, its reason and its check — never as one never attempted', () => {
 		// ⛔ PREDICTED RED, read from the code: "its sign-off was never attempted", the words a run cut short before its sign-offs
 		// reads, and nothing of the 234 of 230 or the sign-off's own 16 calls.
@@ -4017,6 +4304,262 @@ function cliNamed(run: string, names: readonly string[]): { code: number | null;
 	const r = spawnSync('bun', ['--eval', script], { cwd: ROOT, encoding: 'utf8', timeout: 120_000 });
 	return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
+
+describe('L17c-5 row 27 — reports of a replacement’s recorded reads', () => {
+	async function checkRecordedReads(reuseStepId: boolean): Promise<void> {
+		const readerUnitId = 'pwu_design_successor';
+		const priorUnitId = 'pwu_design';
+		const rejectedUnitId = 'pwu_implementation';
+		const rejectedSuccessor = 'pwu_implementation_successor';
+		const subjectObjectIds = [rejectedUnitId, priorUnitId];
+		const priorTitle = PHASE7_UNITS.find((u) => u.slug === 'design')!.type.name;
+		const rejectedTitle = PHASE7_UNITS.find((u) => u.slug === 'implementation')!.type.name;
+		const planId = 'plan_design_successor';
+		const stepId = reuseStepId ? 'step_design' : 'step_design_successor';
+		const attemptKey = stepId + '#1';
+		const decisionId = 'dec_replace_design';
+		const priorExchangeId = 'mex_design_try0';
+		const canary = 'Earlier conversation body canary Z63FQ8';
+		const tenantPrefix = 'tnt-local';
+		const wrongAttemptHash = 'sha256:' + sha('Synthetic reply for the wrong attempt');
+		const unboundHash = 'sha256:' + sha('Synthetic reply for the unbound record');
+		const replacement = {
+			decisionId, decisionType: 'REPLAN',
+			subjectObjectIds, subjectSemanticVersions: { [rejectedUnitId]: 1, [priorUnitId]: 1 },
+			rationale: 'Replace the Design work reached by the rejected Implementation.'
+		};
+		const source = aRun({
+			implementation: {
+				unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' },
+				signedOff: false
+			},
+			'end-to-end': { begun: false }
+		}, { rootSignedOff: false, extraEvents: [
+			{
+				eventType: 'ModelExchangeRecorded', aggregateType: 'MODEL_EXCHANGE', aggregateId: priorExchangeId, commandId: 'prior-execution',
+				payload: { modelExchangeId: priorExchangeId, subjectObjectId: priorUnitId, plane: 'EXECUTION' }
+			},
+			{
+				eventType: 'PwuStateChanged', aggregateType: 'PROFESSIONAL_WORK_UNIT', aggregateId: rejectedUnitId, commandId: 'record-rejection',
+				payload: { previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', assuranceState: 'REJECTED' }
+			},
+			{
+				eventType: 'DecisionProposed', aggregateType: 'DECISION', aggregateId: decisionId, commandId: 'replace-reached-work',
+				payload: {
+					decisionType: replacement.decisionType, subjectObjectIds, rationale: replacement.rationale,
+					selectedOption: 'REPLACE_REACHED_WORK', authority: 'fixture-professional', status: 'PROPOSED'
+				}
+			},
+			{
+				eventType: 'DecisionEffective', aggregateType: 'DECISION', aggregateId: decisionId, commandId: 'replace-reached-work',
+				payload: {
+					...replacement, selectedOption: 'REPLACE_REACHED_WORK', effectiveAt: '2026-10-09T12:00:00.000Z'
+				}
+			},
+			{
+				eventType: 'PwuProposed', aggregateType: 'PROFESSIONAL_WORK_UNIT', aggregateId: readerUnitId, commandId: 'replace-reached-work',
+				payload: {
+					pwuId: readerUnitId, pwuKind: 'SOLUTION_DESIGN', title: priorTitle, intentId: 'intent_realize_wordfreq',
+					isLocalExtension: true, parentWorkUnitId: 'pwu_root'
+				}
+			},
+			{
+				eventType: 'PwuProposed', aggregateType: 'PROFESSIONAL_WORK_UNIT', aggregateId: rejectedSuccessor, commandId: 'replace-reached-work',
+				payload: {
+					pwuId: rejectedSuccessor, pwuKind: 'PRODUCT_IMPLEMENTATION', title: rejectedTitle, intentId: 'intent_realize_wordfreq',
+					isLocalExtension: true, parentWorkUnitId: 'pwu_root'
+				}
+			},
+			{
+				eventType: 'PwuSuperseded', aggregateType: 'PROFESSIONAL_WORK_UNIT', aggregateId: priorUnitId, commandId: 'replace-reached-work',
+				payload: { workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: readerUnitId, supersessionDecisionId: decisionId }
+			},
+			{
+				eventType: 'PwuSuperseded', aggregateType: 'PROFESSIONAL_WORK_UNIT', aggregateId: rejectedUnitId, commandId: 'replace-reached-work',
+				payload: { workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: rejectedSuccessor, supersessionDecisionId: decisionId }
+			},
+			{
+				eventType: 'ExecutionStepStarted', aggregateType: 'EXECUTION_PLAN', aggregateId: planId, commandId: 'begin-replacement',
+				payload: { stepId, stepState: 'RUNNING' }
+			},
+			{
+				eventType: 'ExecutionStepFailed', aggregateType: 'EXECUTION_PLAN', aggregateId: planId, commandId: 'begin-replacement',
+				payload: { stepId, stepState: 'FAILED', failureReason: 'Synthetic executor failure after tool use.' }
+			}
+		] });
+		// When the step id is reused, the predecessor's earlier start is a native start of its own plan.
+		const events = reuseStepId
+			? source.store.events.map((event) =>
+					event.aggregateId === 'plan_design' && event.eventType === 'ExecutionStepStarted'
+						? { ...event, aggregateType: 'EXECUTION_PLAN' }
+						: event
+				)
+			: source.store.events;
+		const prior = source.store.objects.find((o) => o.id === priorUnitId)!;
+		const contentName = 'demo.sqlite.content.sqlite';
+		const contentFile = join(tempDir('earlier-attempt-content'), contentName);
+		const driver = createSqliteDriver(contentFile);
+		const content = new SqliteArtifactStore({ driver });
+		const captured: EarlierAttemptRead[] = [];
+		const objects = [...source.store.objects];
+		const updateObject = (o: StoredObject) => {
+			const i = objects.findIndex((existing) => existing.id === o.id);
+			expect(i).toBeGreaterThanOrEqual(0);
+			objects[i] = o;
+		};
+		const privateUnitSelector = 'fixture unrecognized unit selector text';
+		const privatePartSelector = 'fixture unrecognized part selector text';
+		const outsideSummaries: string[] = [];
+		try {
+			const retained = await content.put({ tenantPrefix, bytes: canary, mediaType: 'text/plain', purgeability: 'RETAINED_BY_PARTICIPATION' });
+			const request = await content.put({
+				tenantPrefix, bytes: 'Synthetic earlier request', mediaType: 'text/plain', purgeability: 'RETAINED_BY_PARTICIPATION'
+			});
+			const priorExchange = objects.find((o) => o.id === priorExchangeId)!;
+			updateObject({
+				...priorExchange,
+				state: {
+					...priorExchange.state,
+					materializedInputRef: { status: 'STORED', ...request },
+					rawOutputBeforeCoercionRef: { status: 'STORED', ...retained }
+				}
+			});
+			for (const [oldId, supersedingWorkUnitId] of [[priorUnitId, readerUnitId], [rejectedUnitId, rejectedSuccessor]] as const) {
+				const old = objects.find((o) => o.id === oldId)!;
+				updateObject({ ...old, state: { ...old.state, workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId } });
+			}
+			const rows: RecordRows = {
+				objects: new Map(objects.map((o) => [o.id, { type: o.objectType, state: o.state }])),
+				events: events.map((e) => ({ seq: e.sequence, type: e.eventType, aggregateId: e.aggregateId, payload: e.payload }))
+			};
+			const port: EarlierAttemptPort = {
+				readerUnitId,
+				attemptKey,
+				currentTry: () => 1,
+				units: replacedLineOf(rows, readerUnitId),
+				conversationOf: (unitId) => unitConversationOf(rows, content, tenantPrefix, unitId),
+				record: async (read) => {
+					const result = await recordEarlierAttemptRead(content, tenantPrefix, read);
+					if (result.recorded) captured.push(read);
+					return result;
+				}
+			};
+			const served = await readEarlierAttempt(port, 1, {});
+			const outsidePart = await readEarlierAttempt(port, 2, { part: 99 });
+			const outsideUnit = await readEarlierAttempt(port, 3, { unit: privateUnitSelector, part: privatePartSelector });
+			const answers = [served, outsidePart, outsideUnit];
+			outsideSummaries.push(outsidePart.summary, outsideUnit.summary);
+			expect(answers.map(({ ok }) => ok)).toEqual([true, false, false]);
+			expect(served.summary).toContain(canary);
+			expect(captured.map(({ ordinal, part, outcome }) => [ordinal, part, outcome])).toEqual([
+				[1, 1, 'SERVED'], [2, 99, 'OUTSIDE'], [3, 0, 'OUTSIDE']
+			]);
+			expect(captured.map(({ sha256 }) => sha256)).toEqual(answers.map(({ summary }) => 'sha256:' + sha(summary)));
+			expect(captured.map(({ unitId }) => unitId)).toEqual([priorUnitId, priorUnitId, privateUnitSelector]);
+			expect(captured[2]?.asked).toContain(privateUnitSelector);
+			expect(captured[2]?.asked).toContain(privatePartSelector);
+
+			for (const read of captured) {
+				const bound = await content.resolveName(earlierAttemptReadNameOf(tenantPrefix, read.attemptKey, read.ordinal));
+				expect(bound).toBeDefined();
+				expect(JSON.parse((await content.get(bound!.storageKey))!)).toEqual({ schema: EARLIER_ATTEMPT_READ_SCHEMA, ...read });
+			}
+
+			const wrongAttempt = { ...captured[0]!, attemptKey: stepId + '#99', sha256: wrongAttemptHash };
+			expect((await recordEarlierAttemptRead(content, tenantPrefix, wrongAttempt)).recorded).toBe(true);
+			await content.put({
+				tenantPrefix,
+				bytes: JSON.stringify({ schema: EARLIER_ATTEMPT_READ_SCHEMA, ...captured[0], ordinal: 4, sha256: unboundHash }),
+				mediaType: 'application/json',
+				purgeability: 'RETAINED_BY_PARTICIPATION'
+			});
+			driver.exec('PRAGMA journal_mode = DELETE');
+		} finally {
+			content.close();
+		}
+		const firstSequence = Math.max(...objects.map((o) => o.firstSequence)) + 1;
+		objects.push(
+			{
+				id: decisionId, objectType: 'DECISION', firstSequence,
+				state: { ...replacement, status: 'EFFECTIVE', selectedOption: 'REPLACE_REACHED_WORK' }
+			},
+			{
+				...prior, id: readerUnitId, firstSequence: firstSequence + 1,
+				state: { ...prior.state, workLifecycleState: 'EXECUTING', executionState: 'FAILED', assuranceState: 'UNASSESSED' }
+			},
+			{
+				id: planId, objectType: 'EXECUTION_PLAN', firstSequence: firstSequence + 2,
+				state: { workUnitId: readerUnitId, steps: [{ id: stepId, stepState: 'FAILED' }] }
+			},
+			{
+				...source.store.objects.find((o) => o.id === rejectedUnitId)!,
+				id: rejectedSuccessor, firstSequence: firstSequence + 3,
+				state: {
+					undertakingId: 'und_1', parentWorkUnitId: 'pwu_root', title: rejectedTitle, dependencyIds: [readerUnitId],
+					workLifecycleState: 'PROPOSED', executionState: 'NOT_STARTED', assuranceState: 'UNASSESSED'
+				}
+			}
+		);
+		if (reuseStepId) {
+			const sharedStarts = events.filter((event) =>
+				event.eventType === 'ExecutionStepStarted' && event.aggregateType === 'EXECUTION_PLAN' && event.payload.stepId === stepId
+			);
+			expect(sharedStarts.map((event) => event.aggregateId)).toEqual(['plan_design', planId]);
+			expect(sharedStarts.map((event) => objects.find(({ id }) => id === event.aggregateId)?.state.workUnitId)).toEqual([
+				priorUnitId, readerUnitId
+			]);
+		}
+		const run = runFolder({ ...source.store, objects, events });
+		const laneRun = source.lane.run as { units: readonly Record<string, unknown>[] };
+		writeFileSync(join(run, 'lane', 'run.json'), JSON.stringify({
+			...laneRun, half: 'B', authoring: { pwaId: 'pwa_1' },
+			units: [...laneRun.units, { unitId: readerUnitId, slug: 'design-2', beginExecute: { status: 200, envelopeType: 'failure' } }]
+		}));
+		cpSync(contentFile, join(run, 'lane', 'archive', '06-final', contentName));
+		const result = cliNamed(run, NAMES);
+		expect(result.code, result.out).toBe(0);
+		const reportDir = join(run, 'lane', 'report');
+		const json = readFileSync(join(reportDir, 'report.json'), 'utf8');
+		const md = readFileSync(join(reportDir, 'report.md'), 'utf8');
+		for (const output of [json, md]) {
+			for (const privateText of [canary, privateUnitSelector, privatePartSelector, ...outsideSummaries]) {
+				expect.soft(output).not.toContain(privateText);
+			}
+			expect.soft(output).not.toContain(wrongAttemptHash);
+			expect.soft(output).not.toContain(unboundHash);
+		}
+		// Draft public contract. An unknown selector is not an authenticated predecessor ID.
+		// Keep the durable outcome and digest, with the unknown unit rendered as null in JSON.
+		const report = JSON.parse(json) as { earlierAttemptReads?: readonly unknown[] };
+		const publicReads = captured.map((read) => ({
+			attemptKey: read.attemptKey,
+			ordinal: read.ordinal,
+			try: read.try,
+			readerUnitId: read.readerUnitId,
+			unitId: read.ordinal === 3 ? null : priorUnitId,
+			part: read.part,
+			parts: read.parts,
+			outcome: read.outcome,
+			sha256: read.sha256,
+			chars: read.chars
+		}));
+		expect.soft(report.earlierAttemptReads).toEqual(publicReads);
+		const markdownLines = md.split('\n');
+		for (const read of publicReads) {
+			const line = markdownLines.find((candidate) => candidate.includes(read.sha256));
+			const unit = read.unitId === null ? 'unknown unit' : `\`${read.unitId}\``;
+			expect.soft(line, 'human-readable receipt at ordinal ' + read.ordinal).toContain(
+				`\`${read.readerUnitId}\`, attempt \`${read.attemptKey}\`, read ${read.ordinal} (try ${read.try})`
+			);
+			expect.soft(line, 'predecessor and outcome at ordinal ' + read.ordinal).toContain(
+				`${unit}, part ${read.part} of ${read.parts}, ${read.outcome}`
+			);
+		}
+	}
+
+	it('lists bound SERVED and OUTSIDE reads after an attempt fails before leaving an exchange', () => checkRecordedReads(false));
+	it('keeps the replacement receipts when another unit’s earlier plan used the same step ID', () => checkRecordedReads(true));
+});
 
 function digestOf(dir: string): Record<string, string> {
 	const out: Record<string, string> = {};
@@ -6020,7 +6563,9 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 	const HEADING = '## The Historian’s asks, by round (D73)';
 	/** What a round's rows are written with: a stage record of the round, its artifact's id returned; and a Historian's assessment over its unit. */
 	interface RoundWriter {
-		readonly record: (part: string, status: string, assessmentId?: string) => string;
+		readonly record: (part: string, status: string, assessmentId?: string, named?: string, limitations?: readonly string[], bytes?: string) => string;
+		readonly verdict: (id: string, unit: Slug, policyIndex: number) => void;
+		readonly emit: (eventType: string, aggregateType: string, aggregateId: string, payload: Record<string, unknown>) => StoredEvent;
 		/**
 		 * ⭐ L17c-2's round 2d (the lead's §8.7) — ~~`readonly historian: (id: string, state: string, recommended?: { readonly action: string; readonly reason: string }) => void;`~~:
 		 * and over `unit`, another unit of the run, where it is given; over the design unit, as before, where it is not. An assessment names no round
@@ -6044,8 +6589,10 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 	 * unit of the run where `round` names one, the stage records after it naming that unit too; and a Historian's assessment over another unit where
 	 * `historian` names one. Where neither names a unit, every row is the design unit's, byte for byte as before.
 	 */
-	function aRunWithRound(write: (w: RoundWriter) => void): ReturnType<typeof aRun> {
-		const run = aRun({ design: { signedOff: false, unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } } });
+	function aRunWithRound(
+		write: (w: RoundWriter) => void,
+		run = aRun({ design: { signedOff: false, unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } } })
+	): ReturnType<typeof aRun> {
 		let seq = Math.max(...run.store.objects.map((o) => o.firstSequence), ...run.store.events.map((e) => e.sequence));
 		const objects: StoredObject[] = [];
 		const events: StoredEvent[] = [];
@@ -6081,10 +6628,21 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 				current = id;
 				currentUnit = unit;
 			},
-			record: (part, status, assessmentId) => {
+			verdict: (id, unit, policyIndex) => {
+				const policy = PHASE7_UNITS.find((candidate) => candidate.slug === unit)?.type.policyIds[policyIndex];
+				if (!policy) throw new Error('The fixture has no such declared policy');
+				assessment(id, policy, 'REJECTED', DECLARED_REVIEW_VALIDATORS[0], [], unit);
+			},
+			emit: (eventType, aggregateType, aggregateId, payload) => {
+				const sequence = ++seq;
+				const event: StoredEvent = { sequence, eventType, aggregateType, aggregateId, commandId: 'ui-row23-' + sequence, correlationId: 'ui', payload };
+				events.push(event);
+				return event;
+			},
+			record: (part, status, assessmentId, named, limitations = [], suppliedBytes) => {
 				const k = ++n;
 				const artifactId = `art_stage_${k}`;
-				const bytes = JSON.stringify({ part, status, assessmentId: assessmentId ?? null });
+				const bytes = suppliedBytes ?? JSON.stringify({ part, status, assessmentId: assessmentId ?? null });
 				const ref = { storageKey: `k_stage_${k}`, contentHash: `sha256:${sha(bytes)}`, byteSize: bytes.length };
 				// As `readStores` reads a row (`run-report.ts` 167 to 179): these bytes are ASCII, so their size in bytes is their length.
 				content.push({
@@ -6109,7 +6667,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 				recorded(artifactId, 'ARTIFACT', artifact, ['ArtifactRecorded', artifact]);
 				// ⭐ L17c-2's code round — ~~`round: ROUND`~~ and ~~`round ${ROUND}`~~ (the scope's): the round the writer has open, the first until a later one is.
 				// ⭐ L17c-2's round 2d — ~~`unitId: 'pwu_design'`~~ and ~~`work unit pwu_design`~~ (the scope's): the unit of the round the writer has open.
-				const stage = { part, round: current, undertakingId: 'und_1', unitId: `pwu_${currentUnit}`, status, ...(assessmentId === undefined ? {} : { assessment: assessmentId }) };
+				const stage = { part, round: current, undertakingId: 'und_1', unitId: `pwu_${currentUnit}`, status, ...(assessmentId === undefined ? {} : { assessment: assessmentId }), ...(named === undefined ? {} : { named }) };
 				const evidence = {
 					evidenceId: `evd_stage_${k}`,
 					evidenceType: 'SOURCE',
@@ -6118,7 +6676,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 					supportsClaimIds: [],
 					contradictsClaimIds: [],
 					scope: `the assurance stage of work unit pwu_${currentUnit}, round ${current}: ${part}`,
-					limitations: [],
+					limitations: [...limitations],
 					capturedAt: '2026-12-09T12:00:00.000Z'
 				};
 				recorded(`evd_stage_${k}`, 'EVIDENCE', { ...evidence, status: 'PROPOSED' }, ['EvidenceProposed', evidence]);
@@ -6139,6 +6697,554 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 		const report = reportOf(run).report;
 		return { json: JSON.parse(JSON.stringify(report)) as Record<string, unknown>, md: renderMarkdown(report) };
 	};
+	/** Native SignOffRecord/declaredHop shapes; no assurance-stage artifact was made before this stop. */
+	function stoppedNativeStage(kind: 'limit-denied' | 'timeout' | 'request-failed'): ReturnType<typeof aRun> {
+		const run = aRunWithRound(() => undefined);
+		const unitId = 'pwu_design';
+		const sequence = Math.max(...run.store.events.map((event) => event.sequence), ...run.store.objects.map((object) => object.firstSequence)) + 1;
+		const check = { prior: 0, recorded: kind === 'limit-denied' ? 226 : 10, reserve: 4, ahead: 2,
+			counted: 'the round’s assurance stage', total: kind === 'limit-denied' ? 232 : 16, limit: 230, allowed: kind !== 'limit-denied' };
+		const after = { lifecycleState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED', assuranceState: 'REJECTED', compositionState: 'PRESERVED' };
+		const rejected = { status: 400, envelopeType: 'failure', timedOutAfterMs: null, requestFailure: null,
+			refusal: 'Synthetic declared rejection', after };
+		const stage = { status: null, envelopeType: null, timedOutAfterMs: kind === 'timeout' ? 1_281_000 : null,
+			requestFailure: kind === 'request-failed' ? 'Synthetic transport detail retained only by the lane' : null, refusal: null, after: null };
+		const signOff = { offered: true, limitCheck: { ...check, recorded: 10, total: 30, ahead: 16, allowed: true },
+			recordAssurance: rejected, rerunDeclared: null, rerunLimitCheck: null, markSatisfied: null,
+			stageLimitCheck: check,
+			...(kind === 'limit-denied' ? {} : { stage }),
+			refused: kind === 'limit-denied' ? { act: 'Record Assurance', reason: 'Synthetic declared rejection' }
+				: { act: 'Run the assurance stage', reason: kind === 'timeout' ? 'no answer within 1281000 ms' : 'Synthetic request failed in transit' },
+			notPressed: kind === 'limit-denied' ? "the limit: 232 of 230 reviewer calls, the stage's 2 reviewer calls counted (D8; REG-D-135 (4); D82)" : null };
+		const laneRun = run.lane.run as { readonly units: readonly Record<string, unknown>[] };
+		return {
+			store: { ...run.store,
+				objects: run.store.objects.map((object) => object.id === unitId
+					? { ...object, state: { ...object.state, assurancePolicyIds: [DESIGN_POLICY] } } : object),
+				events: [...run.store.events, { sequence, eventType: 'PwuStateChanged', aggregateType: 'PROFESSIONAL_WORK_UNIT',
+					aggregateId: unitId, commandId: 'ui-native-declared-rejection', correlationId: 'ui', payload: {
+						previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED',
+						assuranceState: 'REJECTED', compositionState: 'PRESERVED', supportingObjectIds: [ROUND]
+					} }]
+			},
+			lane: { ...run.lane, run: { ...laneRun, end: { reason: kind === 'limit-denied' ? 'paid-limit' : kind === 'timeout' ? 'allowance-exceeded' : 'request-failed' },
+				units: laneRun.units.map((unit) => unit.unitId === unitId ? { ...unit, signOff } : unit) } }
+		};
+	}
+
+	it.each(['limit-denied', 'timeout', 'request-failed'] as const)(
+		'L17c-5 row 23 reports the exact native rejected round when its stage stops before an artifact (%s)', (kind) => {
+			const run = stoppedNativeStage(kind);
+			const opening = run.store.events.find((event) => event.eventType === 'AssuranceAssessmentCompleted' && event.aggregateId === ROUND)!;
+			const hop = run.store.events.at(-1)!;
+			expect(opening.payload).toMatchObject({ assessmentId: ROUND, disposition: 'REJECTED', subjectObjectIds: ['pwu_design'] });
+			expect(hop.payload).toMatchObject({ previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED',
+				assuranceState: 'REJECTED', supportingObjectIds: [ROUND] });
+			expect(opening.sequence).toBeLessThan(hop.sequence);
+			expect(run.store.objects.some((object) => object.objectType === 'EVIDENCE' &&
+				((object.state.contentReference as { readonly stage?: unknown } | undefined)?.stage !== undefined))).toBe(false);
+			const { json, md } = writtenOf(run);
+			expect(json.loopRounds).toEqual([{
+				undertakingId: 'und_1', unitId: 'pwu_design', openingAssessmentId: ROUND, rejectingAssessmentIds: [ROUND],
+				records: [], historian: [], recurrences: [], stageAttempt: {
+					laneSignOffRound: 1, outcome: kind === 'limit-denied' ? 'limit-denied' : 'unanswered',
+					limitCheck: { prior: 0, recorded: kind === 'limit-denied' ? 226 : 10, reserve: 4, ahead: 2,
+						total: kind === 'limit-denied' ? 232 : 16, limit: 230, allowed: kind !== 'limit-denied' },
+					timedOutAfterMs: kind === 'timeout' ? 1_281_000 : null, requestFailureRecorded: kind === 'request-failed'
+				}
+			}]);
+			expect(json.unlinkedLoopStageAttempts).toBeUndefined();
+			expect(md).toContain('opening assessment ' + ROUND);
+			expect(md).toContain('no verified stage artifact is recorded');
+			expect(md).toContain(kind === 'limit-denied' ? 'its recorded check denied 232 of 230 reviewer calls' : 'the assurance-stage press was unanswered');
+			expect(JSON.stringify(json) + md).not.toContain('Synthetic transport detail retained only by the lane');
+		});
+
+	it.each([
+		{ status: 200, envelopeType: 'failure', outcome: 'refused', reading: 'the assurance-stage press was refused' },
+		{ status: 500, envelopeType: 'error', outcome: 'error', reading: 'the assurance-stage press answered with an error' },
+		{ status: 303, envelopeType: 'redirect', outcome: 'answered-without-success', reading: 'the assurance-stage press answered without success' },
+		{ status: 502, envelopeType: null, outcome: 'answered-without-success', reading: 'the assurance-stage press answered without success' }
+	] as const)('L17c-5 row 23 retains an answered $outcome ($status) before the stage writes evidence', ({ status, envelopeType, outcome, reading }) => {
+		const run = stoppedNativeStage('request-failed');
+		const laneRun = run.lane.run as { readonly units: readonly Record<string, unknown>[] };
+		const privateDetail = 'Synthetic server refusal retained only in the lane';
+		const { json, md } = writtenOf({
+			...run,
+			lane: { ...run.lane, run: { ...laneRun, end: { reason: 'withheld' }, units: laneRun.units.map((unit) => {
+				if (unit.unitId !== 'pwu_design') return unit;
+				return { ...unit, signOff: { ...(unit.signOff as Record<string, unknown>),
+					stage: { status, envelopeType, timedOutAfterMs: null, requestFailure: null, refusal: privateDetail, after: null },
+					refused: { act: 'Run the assurance stage', reason: privateDetail } } };
+			}) } }
+		});
+
+		expect.soft(json.loopRounds).toMatchObject([{
+			unitId: 'pwu_design', openingAssessmentId: ROUND, rejectingAssessmentIds: [ROUND], records: [],
+			stageAttempt: { outcome, timedOutAfterMs: null, requestFailureRecorded: false }
+		}]);
+		expect.soft(json.unlinkedLoopStageAttempts).toBeUndefined();
+		expect.soft(md).toContain(reading);
+		expect.soft(md).not.toContain('the assurance-stage press was unanswered');
+		expect.soft(JSON.stringify(json) + md).not.toContain(privateDetail);
+	});
+
+	it('L17c-5 rows 23 and 28 keep a native stage stop when the projected chapter never had a witness', () => {
+		const run = stoppedNativeStage('request-failed');
+		let artifactId = '';
+		const staged = aRunWithRound((w) => { artifactId = w.record(STAGE_PART.CHAPTER, 'recorded'); });
+		const stageObjects = staged.store.objects.filter((object) => object.id === artifactId || (object.objectType === 'EVIDENCE' &&
+			(object.state.contentReference as { readonly artifactId?: string } | undefined)?.artifactId === artifactId));
+		expect(stageObjects).toHaveLength(2);
+		const { json, md } = writtenOf({ ...run, store: { ...run.store, objects: [...run.store.objects, ...stageObjects] } });
+		expect.soft(json.loopRounds).toMatchObject([{ unitId: 'pwu_design', openingAssessmentId: ROUND, records: [],
+			stageAttempt: { outcome: 'unanswered', requestFailureRecorded: true } }]);
+		expect.soft(md).toContain('a request failure is recorded');
+		expect.soft(md).not.toContain(STAGE_PART.CHAPTER + ' ' + artifactId + ' recorded');
+	});
+
+	it('L17c-5 row 23 keeps a current unanswered stage attempt unlinked from an inherited native rejection', () => {
+		const run = stoppedNativeStage('request-failed');
+		// An unanswered current client request need add no native event. The preserved predecessor prefix is unchanged.
+		const inherited = run.store;
+		const inheritedThrough = inherited.events.at(-1)!.sequence;
+		const current: StoreRows = { ...inherited, events: [...inherited.events] };
+		const currentLane: LaneRows = { ...run.lane, run: { ...(run.lane.run as Record<string, unknown>), continued: true } };
+		expect(inherited.events.at(-1)).toMatchObject({ eventType: 'PwuStateChanged', aggregateId: 'pwu_design',
+			payload: { supportingObjectIds: [ROUND], assuranceState: 'REJECTED' } });
+		expect(current.events.every((event) => event.sequence <= inheritedThrough)).toBe(true);
+		const { report } = buildRunReport(current, currentLane, {
+			accountNames: NAMES,
+			continuation: {
+				pwaId: 'pwa_1', undertakingId: 'und_1', inherited,
+				predecessor: { predecessorId: 'synthetic-r23-predecessor', startedAt: null, endReason: 'withheld',
+					endedAt: '2026-12-14T12:00:00.000Z', archiveRead: '06-final', archivesPresent: ['06-final'], inheritedBoundary: '00-inherited' }
+			}
+		});
+		const json = JSON.parse(JSON.stringify(report)) as Record<string, unknown>;
+		const md = renderMarkdown(report);
+		expect(json.loopRounds).toBeUndefined();
+		expect(json.unlinkedLoopStageAttempts).toEqual([{
+			unit: 'design', unitId: 'pwu_design', openingAssessmentId: null, attribution: 'native-round-not-uniquely-recorded',
+			stageAttempt: { laneSignOffRound: 1, outcome: 'unanswered',
+				limitCheck: { prior: 0, recorded: 10, reserve: 4, ahead: 2, total: 16, limit: 230, allowed: true },
+				timedOutAfterMs: null, requestFailureRecorded: true }
+		}]);
+		expect(md).toContain('## Unlinked loop stage stops (D81)');
+		expect(md).toContain('the native opening assessment is not uniquely recorded');
+		expect(md).not.toContain('opening assessment ' + ROUND);
+		expect(JSON.stringify(json) + md).not.toContain('Synthetic transport detail retained only by the lane');
+	});
+
+	it('L17c-5 row 23 leaves a rejected store with no stage stop and no stage artifact outside the new round projection', () => {
+		const { json, md } = writtenOf(aRunWithRound(() => undefined));
+		expect(json.loopRounds).toBeUndefined();
+		expect(json.unlinkedLoopStageAttempts).toBeUndefined();
+		expect(md).not.toContain('## Rejected sign-off rounds (D81)');
+		expect(md).not.toContain('## Unlinked loop stage stops (D81)');
+	});
+
+	it('L17c-5 row 23 joins a rejected round to its stage and its own D71 decision before later acceptance', () => {
+		const work = 'pwu_design';
+		const decision = 'dec_d81_own_rerun';
+		const plan = 'plan_d81_rerun_design';
+		const laterVerdict = 'asm_d81_design_accepted_after';
+		const historian = 'asm_d81_historian_recurrence';
+		const recurrence = 'obs_d81_recurrence';
+		const earlierArtifact = 'art_requirements';
+		const authorText = 'fixture-private-decision-rationale-d81';
+		let chapter = '';
+		let diagnosis = '';
+		let stepBack = '';
+		const run = aRunWithRound((w) => {
+			chapter = w.record(STAGE_PART.CHAPTER, 'recorded');
+			diagnosis = w.record(STAGE_PART.DIAGNOSIS, 'recorded', undefined, work);
+			w.historian(historian, 'REJECTED', { action: 'RESHAPE_PWU', reason: REASON });
+			w.record(STAGE_PART.HISTORIAN, 'recorded', historian);
+			stepBack = w.record(STAGE_PART.STEP_BACK, 'recorded');
+		});
+		expect(run.store.objects.some(({ id }) => id === earlierArtifact)).toBe(true);
+		const firstCompletion = run.store.events.find(({ eventType, aggregateId }) =>
+			eventType === 'AssuranceAssessmentCompleted' && aggregateId === historian
+		);
+		if (!firstCompletion) throw new Error('The Historian completion is missing from the fixture');
+		const observation = {
+			observationId: recurrence, assessmentId: historian, policyId: HISTORIAN_POLICY_ID,
+			subjectObjectIds: [work], findingCode: 'KNOWN_FAILURE_RECURRENCE', severity: 'MATERIAL',
+			statement: 'fixture-private-recurrence-statement-d81', implication: '', evidenceIds: [earlierArtifact], disposition: 'OPEN'
+		};
+		const sequence = firstCompletion.sequence;
+		const events = run.store.events.map((e) => e.sequence < sequence ? e : { ...e, sequence: e.sequence + 1 });
+		const objects = run.store.objects.map((o) => {
+			const firstSequence = o.firstSequence < sequence ? o.firstSequence : o.firstSequence + 1;
+			const state = o.id === work
+				? { ...o.state, workLifecycleState: 'SATISFIED', executionState: 'SUCCEEDED', assuranceState: 'SATISFIED' }
+				: o.id === 'plan_design' ? { ...o.state, status: 'SUPERSEDED' } : o.state;
+			return { ...o, firstSequence, state };
+		});
+		const event = (sequence: number, eventType: string, aggregateType: string, aggregateId: string, payload: Record<string, unknown>): StoredEvent => ({
+			sequence, eventType, aggregateType, aggregateId, commandId: `ui-${sequence}`, correlationId: `d81-${aggregateId}`, payload
+		});
+		objects.push({ id: recurrence, objectType: 'ASSURANCE_OBSERVATION', state: observation, firstSequence: sequence });
+		events.push(event(sequence, 'AssuranceObservationRecorded', 'ASSURANCE_OBSERVATION', recurrence, observation));
+		let next = Math.max(...events.map((e) => e.sequence));
+		const append = (type: string, objectType: string, id: string, payload: Record<string, unknown>) =>
+			events.push(event(++next, type, objectType, id, payload));
+		const subjects = [work, 'plan_design', 'art_design', ROUND];
+		const reason = {
+			decisionType: 'REPLAN', subjectObjectIds: subjects, selectedOption: 'RERUN_REJECTED_WORK', rationale: authorText
+		};
+		objects.push({
+			id: decision, objectType: 'DECISION', firstSequence: next + 1,
+			state: { ...reason, status: 'EFFECTIVE', consideredObservationIds: [recurrence] }
+		});
+		append('DecisionProposed', 'DECISION', decision, {
+			...reason, status: 'PROPOSED', authority: { actorId: 'local-professional', actorType: 'HUMAN' },
+			consideredObservationIds: [recurrence]
+		});
+		append('DecisionEffective', 'DECISION', decision, {
+			...reason, decisionId: decision, subjectSemanticVersions: Object.fromEntries(subjects.map((id) => [id, 1])),
+			effectiveAt: '2026-12-09T12:00:00.000Z'
+		});
+		append('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+			previousState: 'UNDER_ASSURANCE', newState: 'PLANNED', executionState: 'PLANNED',
+			assuranceState: 'UNASSESSED', compositionState: 'PRESERVED', supportingObjectIds: [decision, ROUND]
+		});
+		objects.push({
+			id: plan, objectType: 'EXECUTION_PLAN', firstSequence: next + 1,
+			state: { workUnitId: work, status: 'ACTIVE', steps: [{ id: 'step_d81_rerun', stepState: 'SUCCEEDED' }] }
+		});
+		append('ExecutionPlanProposed', 'EXECUTION_PLAN', plan, { executionPlanId: plan, workUnitId: work });
+		append('ExecutionPlanSuperseded', 'EXECUTION_PLAN', 'plan_design', { supersedingExecutionPlanId: plan, status: 'SUPERSEDED' });
+		append('ExecutionPlanApproved', 'EXECUTION_PLAN', plan, { executionPlanId: plan });
+		append('ExecutionPlanActivated', 'EXECUTION_PLAN', plan, { executionPlanId: plan });
+		append('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+			previousState: 'PLANNED', newState: 'EXECUTING', executionState: 'QUEUED', supportingObjectIds: [plan]
+		});
+		append('ExecutionStepStarted', 'EXECUTION_PLAN', plan, { stepId: 'step_d81_rerun' });
+		append('ExecutionStepSucceeded', 'EXECUTION_PLAN', plan, {
+			outputArtifactIds: ['art_design'], proposedEvidenceIds: [],
+			executionProvenance: { executedBy: { actorId: 'model:fixture-executor', actorType: 'AGENT', displayName: MODEL_EXECUTOR_NAME } }
+		});
+		append('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+			previousState: 'EXECUTING', newState: 'EXECUTING', executionState: 'SUCCEEDED', supportingObjectIds: [plan]
+		});
+		append('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+			previousState: 'EXECUTING', newState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED'
+		});
+		const review = { assessmentId: laterVerdict, assurancePolicyId: DESIGN_POLICY, subjectObjectIds: [work] };
+		objects.push({
+			id: laterVerdict, objectType: 'ASSURANCE_ASSESSMENT', firstSequence: next + 1,
+			state: { ...review, assessmentState: 'SATISFIED' }
+		});
+		append('AssuranceAssessmentRequested', 'ASSURANCE_ASSESSMENT', laterVerdict, review);
+		for (const criterion of POLICY_CRITERIA.get(DESIGN_POLICY) ?? [])
+			append('AssuranceCriterionEvaluated', 'ASSURANCE_ASSESSMENT', laterVerdict, {
+				assessmentId: laterVerdict, criterionId: criterion.id, result: 'MET'
+			});
+		append('AssuranceAssessmentCompleted', 'ASSURANCE_ASSESSMENT', laterVerdict, {
+			...review, disposition: 'SATISFIED', validatorId: DECLARED_REVIEW_VALIDATORS[0], validatorVersion: '1'
+		});
+		append('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+			previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', assuranceState: 'SATISFIED', supportingObjectIds: [laterVerdict]
+		});
+		append('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+			previousState: 'UNDER_ASSURANCE', newState: 'SATISFIED', assuranceState: 'SATISFIED'
+		});
+		const lane = run.lane.run as { readonly units: readonly { readonly unitId: string; readonly signOff?: unknown }[] };
+		const withRound = {
+			store: { ...run.store, events: events.sort((a, b) => a.sequence - b.sequence), objects },
+			lane: {
+				...run.lane,
+				run: {
+					...lane,
+					units: lane.units.map((u) => u.unitId !== work ? u : {
+						...u,
+						signOff: {
+							recordAssurance: { status: 200, envelopeType: 'failure' },
+							stage: { status: 200, envelopeType: 'success' },
+							...laterRounds([{ signOffPressed: 'success' }])
+						}
+					})
+				}
+			}
+		};
+		const report = reportOf(withRound).report;
+		const { json, md } = writtenOf(withRound);
+		const completion = cellOf(report, '7', 'design');
+		expect(completion.value, 'the existing report identifies the design unit as accepted').toBe('as intended');
+		expect(completion.basis.join('\n')).toContain('its sign-off is the one after that re-run, not its first try');
+		// Data joins are required. The field names and Markdown heading remain prospective.
+		function namesTogether(value: unknown, owner: string, fields: readonly string[]): boolean {
+			if (value === null || typeof value !== 'object') return false;
+			const entries = Object.entries(value);
+			const holds = (v: unknown) => fields.every((field) => JSON.stringify(v).includes(`"${field}"`));
+			return (entries.some(([, v]) => v === owner) && holds(value)) ||
+				entries.some(([k, v]) => (k === owner && holds(v)) || namesTogether(v, owner, fields));
+		}
+		expect.soft(namesTogether(json, ROUND, [chapter, diagnosis, historian, 'KNOWN_FAILURE_RECURRENCE', 'RESHAPE_PWU', stepBack]),
+			'the rejected verdict does not own its stage records and recurrence in the report').toBe(true);
+		expect.soft(namesTogether(json, ROUND, [decision, 'RERUN_REJECTED_WORK']),
+			'the rejected verdict does not own its actual D71 decision in the report').toBe(true);
+		expect.soft(namesTogether(json, chapter, ['recorded']),
+			'the chapter’s recorded check status is absent from its report record').toBe(true);
+		expect.soft(md.includes(chapter), 'the human-readable report does not identify the rejected round’s chapter').toBe(true);
+		for (const text of [JSON.stringify(json), md]) {
+			expect(text).not.toContain(authorText);
+			expect(text).not.toContain(observation.statement);
+			expect(text).not.toContain(REASON);
+		}
+	});
+
+	it.each([false, true])('L17c-5 row 23 keeps a D71 round and a later D72 round separate (successor rejects: %s)', (successorRejects) => {
+		const work = 'pwu_design';
+		const producer = 'pwu_requirements';
+		const successorWork = 'pwu_row23_design_next';
+		const successorProducer = 'pwu_row23_requirements_next';
+		const successorRejected = 'asm_row23_successor_rejected';
+		const successorSatisfied = 'asm_row23_successor_satisfied';
+		const d71 = 'dec_row23_rerun';
+		const d72 = 'dec_row23_replacement';
+		const plan = 'plan_row23_rerun';
+		const first = { round: ROUND, otherVerdict: 'asm_row23_first_other', historian: 'asm_row23_first_historian' };
+		const later = { round: 'asm_row23_later_round', otherVerdict: 'asm_row23_later_other', historian: 'asm_row23_later_historian' };
+		const privateCheck = 'fixture-row23-private-invalid-citation';
+		const privateDecision = 'synthetic row23 rationale body';
+		const projections: StoredObject[] = [];
+		const records: string[][] = [];
+		const fixture = aRunWithRound((w) => {
+			const reject = (round: typeof first) => {
+				w.verdict(round.otherVerdict, 'design', 1);
+				w.emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+					previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE',
+					executionState: 'SUCCEEDED', assuranceState: 'REJECTED',
+					supportingObjectIds: [round.round, round.otherVerdict]
+				});
+			};
+			const stage = (round: typeof first, target: string, failing = false) => {
+				const chapterBytes = JSON.stringify({ statements: [{ text: 'Synthetic chapter statement.',
+					cites: failing ? [privateCheck] : [round.round] }] });
+				const checked = checkNarrativeChapter(chapterBytes, new Set([round.round, round.otherVerdict]));
+				expect(checked.failures, round.round + ' fixture chapter check').toHaveLength(failing ? 1 : 0);
+				const chapter = w.record(STAGE_PART.CHAPTER, checked.failures.length === 0 ? 'recorded' : 'failing',
+					undefined, undefined, checked.failures, chapterBytes);
+				const diagnosis = w.record(STAGE_PART.DIAGNOSIS, 'recorded', undefined, target);
+				w.historian(round.historian, failing ? 'SATISFIED' : 'REJECTED',
+					failing ? undefined : { action: 'RESHAPE_PWU', reason: REASON });
+				const history = w.record(STAGE_PART.HISTORIAN, 'recorded', round.historian);
+				const ids = [chapter, diagnosis, history];
+				records.push(ids);
+				return ids;
+			};
+			const effective = (id: string, selectedOption: string, subjectObjectIds: readonly string[]) => {
+				const payload = { decisionType: 'REPLAN', selectedOption, subjectObjectIds, rationale: privateDecision };
+				const proposal = w.emit('DecisionProposed', 'DECISION', id, {
+					...payload, status: 'PROPOSED', authority: { actorId: 'local-professional', actorType: 'HUMAN' }
+				});
+				w.emit('DecisionEffective', 'DECISION', id, {
+					...payload, decisionId: id, effectiveAt: '2026-12-09T12:00:00.000Z',
+					subjectSemanticVersions: Object.fromEntries(subjectObjectIds.map((id) => [id, 1]))
+				});
+				projections.push({ id, objectType: 'DECISION', firstSequence: proposal.sequence, state: { ...payload, status: 'EFFECTIVE' } });
+			};
+
+			reject(first);
+			stage(first, work);
+			effective(d71, 'RERUN_REJECTED_WORK', [work, 'plan_design', 'art_design', first.round, first.otherVerdict]);
+			w.emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+				previousState: 'UNDER_ASSURANCE', newState: 'PLANNED', executionState: 'PLANNED',
+				assuranceState: 'UNASSESSED', compositionState: 'PRESERVED', supportingObjectIds: [d71, first.round, first.otherVerdict]
+			});
+			const proposed = w.emit('ExecutionPlanProposed', 'EXECUTION_PLAN', plan, { executionPlanId: plan, workUnitId: work });
+			w.emit('ExecutionPlanSuperseded', 'EXECUTION_PLAN', 'plan_design', { supersedingExecutionPlanId: plan, status: 'SUPERSEDED' });
+			w.emit('ExecutionPlanApproved', 'EXECUTION_PLAN', plan, { executionPlanId: plan });
+			w.emit('ExecutionPlanActivated', 'EXECUTION_PLAN', plan, { executionPlanId: plan });
+			w.emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, { previousState: 'PLANNED', newState: 'EXECUTING', supportingObjectIds: [plan] });
+			w.emit('ExecutionStepStarted', 'EXECUTION_PLAN', plan, { stepId: 'step_row23_rerun' });
+			w.emit('ExecutionStepSucceeded', 'EXECUTION_PLAN', plan, {
+				outputArtifactIds: ['art_design'], proposedEvidenceIds: [],
+				executionProvenance: { executedBy: { actorId: 'model:fixture-executor', actorType: 'AGENT', displayName: MODEL_EXECUTOR_NAME } }
+			});
+			w.emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', work, {
+				previousState: 'EXECUTING', newState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED', supportingObjectIds: [plan]
+			});
+			projections.push({ id: plan, objectType: 'EXECUTION_PLAN', firstSequence: proposed.sequence,
+				state: { workUnitId: work, status: 'ACTIVE', steps: [{ id: 'step_row23_rerun', stepState: 'SUCCEEDED' }] } });
+
+			w.round(later.round);
+			reject(later);
+			// The diagnosis names the rejected worker. The governed replacement starts at its requirements dependency.
+			const stageIds = stage(later, work, true);
+			effective(d72, 'REPLACE_REACHED_WORK', [work, later.round, later.otherVerdict, ...stageIds, producer]);
+			for (const [prior, successor, kind, typeId, dependencyIds] of [
+				[producer, successorProducer, 'REQUIREMENT_DEFINITION', 'pwutype_requirements', []],
+				[work, successorWork, 'SOLUTION_DESIGN', 'pwutype_design', [successorProducer]]
+			] as const) {
+				const state = { pwuId: successor, pwuKind: kind, pwuTypeId: typeId, parentWorkUnitId: 'pwu_root', undertakingId: 'und_1',
+					title: PHASE7_UNITS.find((unit) => prior === 'pwu_' + unit.slug)?.type.name ?? prior,
+					intentId: 'intent_realize_wordfreq', isLocalExtension: true, workLifecycleState: 'PROPOSED',
+					executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED', dependencyIds };
+				const proposal = w.emit('PwuProposed', 'PROFESSIONAL_WORK_UNIT', successor, state);
+				projections.push({ id: successor, objectType: 'PROFESSIONAL_WORK_UNIT', firstSequence: proposal.sequence,
+					state: successor === successorWork
+						? { ...state, workLifecycleState: 'SATISFIED', executionState: 'SUCCEEDED', assuranceState: 'SATISFIED' } : state });
+			}
+			for (const [prior, successor] of [[producer, successorProducer], [work, successorWork]] as const)
+				w.emit('PwuSuperseded', 'PROFESSIONAL_WORK_UNIT', prior, {
+					workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: successor, supersessionDecisionId: d72
+				});
+			const successorState = (
+				previousState: string, newState: string, executionState: string, assuranceState: string,
+				supportingObjectIds: readonly string[] = []
+			) => w.emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', successorWork, {
+				previousState, newState, executionState, assuranceState, compositionState: 'PRESERVED', supportingObjectIds
+			});
+			const runSuccessor = (planId: string, replacePlan?: string) => {
+				const stepId = planId + '_step';
+				const proposed = w.emit('ExecutionPlanProposed', 'EXECUTION_PLAN', planId, { executionPlanId: planId, workUnitId: successorWork });
+				if (replacePlan !== undefined) w.emit('ExecutionPlanSuperseded', 'EXECUTION_PLAN', replacePlan, { supersedingExecutionPlanId: planId });
+				w.emit('ExecutionPlanApproved', 'EXECUTION_PLAN', planId, { executionPlanId: planId });
+				w.emit('ExecutionPlanActivated', 'EXECUTION_PLAN', planId, { executionPlanId: planId });
+				projections.push({ id: planId, objectType: 'EXECUTION_PLAN', firstSequence: proposed.sequence, state: {
+					workUnitId: successorWork, status: replacePlan === undefined && successorRejects ? 'SUPERSEDED' : 'ACTIVE',
+					steps: [{ id: stepId, stepState: 'SUCCEEDED' }]
+				} });
+				if (replacePlan === undefined) successorState('PROPOSED', 'PLANNED', 'PLANNED', 'UNASSESSED', [planId]);
+				successorState('PLANNED', 'EXECUTING', 'QUEUED', 'UNASSESSED', [planId]);
+				w.emit('ExecutionStepStarted', 'EXECUTION_PLAN', planId, { stepId });
+				w.emit('ExecutionStepSucceeded', 'EXECUTION_PLAN', planId, { stepId, outputArtifactIds: [], proposedEvidenceIds: [] });
+				successorState('EXECUTING', 'EVIDENCE_PENDING', 'SUCCEEDED', 'EVIDENCE_REQUIRED');
+				successorState('EVIDENCE_PENDING', 'UNDER_ASSURANCE', 'SUCCEEDED', 'READY_FOR_ASSESSMENT');
+			};
+			const assessSuccessor = (assessmentId: string, disposition: 'REJECTED' | 'SATISFIED') => {
+				const subject = { assessmentId, assurancePolicyId: DESIGN_POLICY, subjectObjectIds: [successorWork] };
+				const request = w.emit('AssuranceAssessmentRequested', 'ASSURANCE_ASSESSMENT', assessmentId, subject);
+				for (const [index, criterion] of (POLICY_CRITERIA.get(DESIGN_POLICY) ?? []).entries())
+					w.emit('AssuranceCriterionEvaluated', 'ASSURANCE_ASSESSMENT', assessmentId, {
+						assessmentId, criterionId: criterion.id, result: disposition === 'REJECTED' && index === 0 ? 'NOT_MET' : 'MET'
+					});
+				w.emit('AssuranceAssessmentCompleted', 'ASSURANCE_ASSESSMENT', assessmentId, {
+					...subject, disposition, validatorId: DECLARED_REVIEW_VALIDATORS[0], validatorVersion: '1'
+				});
+				projections.push({ id: assessmentId, objectType: 'ASSURANCE_ASSESSMENT', firstSequence: request.sequence,
+					state: { ...subject, assessmentState: disposition } });
+				successorState('UNDER_ASSURANCE', 'UNDER_ASSURANCE', 'SUCCEEDED', disposition, [assessmentId]);
+			};
+			const successorPlan = 'plan_row23_successor';
+			runSuccessor(successorPlan);
+			if (successorRejects) {
+				assessSuccessor(successorRejected, 'REJECTED');
+				const retry = 'dec_row23_successor_rerun';
+				effective(retry, 'RERUN_REJECTED_WORK', [successorWork, successorPlan, successorRejected]);
+				successorState('UNDER_ASSURANCE', 'PLANNED', 'PLANNED', 'UNASSESSED', [retry, successorRejected]);
+				// This synthetic follow-on holds native assurance and recovery events with no stage rows.
+				runSuccessor('plan_row23_successor_rerun', successorPlan);
+			}
+			assessSuccessor(successorSatisfied, 'SATISFIED');
+			successorState('UNDER_ASSURANCE', 'SATISFIED', 'SUCCEEDED', 'SATISFIED');
+		});
+		const originals = new Map([[producer, successorProducer], [work, successorWork]]);
+		expect(fixture.store.events.flatMap((event) =>
+			event.eventType === 'PwuSuperseded' && event.payload.supersessionDecisionId === d72
+				? [[event.aggregateId, event.payload.supersedingWorkUnitId]]
+				: []), 'the same native D72 Decision replaces both the earlier target and the rejected worker').toEqual([
+			[producer, successorProducer], [work, successorWork]
+		]);
+		const successorSignOff = fixture.store.events.filter((event) =>
+			event.eventType === 'PwuStateChanged' && event.aggregateId === successorWork && event.payload.previousState === 'UNDER_ASSURANCE' &&
+			(event.payload.assuranceState === 'REJECTED' || event.payload.assuranceState === 'SATISFIED'));
+		expect(successorSignOff.map(({ payload }) => [payload.newState, payload.assuranceState, payload.supportingObjectIds]),
+			"the successor's native rejection, review and final sign-off are present in order").toEqual([
+			...(successorRejects ? [['UNDER_ASSURANCE', 'REJECTED', [successorRejected]]] : []),
+			['UNDER_ASSURANCE', 'SATISFIED', [successorSatisfied]], ['SATISFIED', 'SATISFIED', []]
+		]);
+		expect(fixture.store.objects.some(({ objectType, state }) =>
+			objectType === 'EVIDENCE' && (state.contentReference as { stage?: { unitId?: unknown } } | undefined)?.stage?.unitId === successorWork),
+			'the successor supplies no stage rows to set the boundary').toBe(false);
+		const objects = fixture.store.objects.map((object) => {
+			const successor = originals.get(object.id);
+			if (successor !== undefined)
+				return { ...object, state: { ...object.state, workLifecycleState: 'SUPERSEDED',
+					supersedingWorkUnitId: successor, pwuTypeId: object.id === work ? 'pwutype_design' : 'pwutype_requirements',
+					...(object.id === work ? { dependencyIds: [producer] } : {}) } };
+			return object.id === 'plan_design' ? { ...object, state: { ...object.state, status: 'SUPERSEDED' } } : object;
+		});
+		const lane = fixture.lane.run as { readonly units: readonly { readonly unitId: string }[] };
+		const { json, md } = writtenOf({
+			store: { ...fixture.store, objects: [...objects, ...projections] },
+			lane: { ...fixture.lane, run: { ...lane, units: lane.units.map((unit) => unit.unitId !== work ? unit : {
+				...unit, signOff: {
+					recordAssurance: { status: 200, envelopeType: 'failure' },
+					stage: { status: 200, envelopeType: 'success' },
+					...laterRounds([{ signOffPressed: 'failure' }])
+				}
+			}) } }
+		});
+
+		const contains = (row: unknown, id: string) => JSON.stringify(row).includes(JSON.stringify(id));
+		function recordsNaming(value: unknown, id: string): Record<string, unknown>[] {
+			if (!value || typeof value !== 'object') return [];
+			if (Array.isArray(value)) return value.flatMap((entry) => recordsNaming(entry, id));
+			const row = value as Record<string, unknown>;
+			return [
+				...(Object.values(row).includes(id) ? [row] : []),
+				...(row[id] && typeof row[id] === 'object' && !Array.isArray(row[id]) ? [row[id] as Record<string, unknown>] : []),
+				...Object.values(row).flatMap((entry) => recordsNaming(entry, id))
+			];
+		}
+		const wanted = [
+			{ round: first, decision: d71, act: 'RERUN_REJECTED_WORK', ids: records[0]!, check: /^pass(?:ed)?$/i },
+			{ round: later, decision: d72, act: 'REPLACE_REACHED_WORK', ids: records[1]!, check: /^fail(?:ed|ing)?$/i }
+		] as const;
+		for (const [own, foreign] of [[wanted[0], wanted[1]], [wanted[1], wanted[0]]] as const) {
+			// Find the row that explicitly names this round; an ancestor containing both rounds cannot satisfy this assertion.
+			const candidates = recordsNaming(json, own.round.round).filter((row) => contains(row, own.decision));
+			expect(candidates, own.round.round + ' must own exactly one report row with its Decision').toHaveLength(1);
+			const [row] = candidates;
+			for (const id of [own.round.otherVerdict, own.round.historian, own.act, ...own.ids])
+				expect.soft(contains(row, id), own.round.round + ' lost ' + id).toBe(true);
+			for (const id of [foreign.round.round, foreign.round.otherVerdict, foreign.round.historian, foreign.decision, foreign.act, ...foreign.ids])
+				expect.soft(contains(row, id), own.round.round + ' picked up ' + id + ' from the other round').toBe(false);
+			// The check field name is a reporting choice. Require its outcome on the chapter record, apart from the stage transport status.
+			const checks = recordsNaming(row, own.ids[0]!).flatMap((chapter) =>
+				Object.entries(chapter).filter(([key]) => /check|verification/i.test(key)).flatMap(([, value]) => {
+					if (typeof value === 'boolean') return [value ? 'passed' : 'failed'];
+					if (typeof value === 'string') return [value];
+					return value && typeof value === 'object' ? Object.values(value).filter((part): part is string => typeof part === 'string') : [];
+				})
+			);
+			expect.soft(checks.some((value) => own.check.test(value)), own.ids[0]! + ' lacks its own chapter check result').toBe(true);
+			expect.soft(md).toContain(own.ids[0]!);
+			if (own.decision === d72) {
+				expect.soft(row?.wayBack, 'the D72 target is the original requirements unit at the start of the replacement reach')
+					.toMatchObject({ decisionId: d72, targetUnitId: producer, successorUnitId: successorWork });
+				expect.soft(row?.laterAcceptance, 'only a direct successor sign-off belongs to the D72 round')
+					.toEqual(successorRejects ? undefined : { unitId: successorWork, assessmentId: successorSatisfied });
+				const lines = md.split('\n');
+				const roundAt = lines.findIndex((line) => line.startsWith('- Unit ' + work + ', opening assessment ' + later.round + '.'));
+				expect(roundAt, 'the Markdown names the original D72 round').toBeGreaterThanOrEqual(0);
+				const next = lines.findIndex((line, index) => index > roundAt && !line.startsWith('  '));
+				const roundLines = lines.slice(roundAt + 1, next === -1 ? lines.length : next);
+				const decisionLine = roundLines.find((line) => line.startsWith('  - Decision ' + d72 + ' '));
+				expect.soft(decisionLine, 'the Markdown puts the selected target beside its D72 Decision')
+					.toContain('Work sent back to ' + producer);
+				const acceptedLine = roundLines.find((line) => line.includes('Unit ' + successorWork + ' was accepted later.'));
+				if (successorRejects) {
+					expect.soft(acceptedLine, 'the Markdown does not attribute the successor’s later sign-off to D72').toBeUndefined();
+					expect.soft(roundLines.join('\n')).not.toContain(successorSatisfied);
+				} else {
+					expect.soft(acceptedLine, 'the Markdown names the direct successor sign-off beside D72')
+						.toContain('Satisfying assessment ' + successorSatisfied);
+				}
+			}
+		}
+		for (const text of [JSON.stringify(json), md]) {
+			expect(text).not.toContain(privateCheck);
+			expect(text).not.toContain(privateDecision);
+			expect(text).not.toContain(REASON);
+		}
+	});
+
 	/** The markdown's section of the asks, its trailing blank lines left out; and where it stands among the sections. */
 	const sectionOf = (md: string): { readonly lines: readonly string[]; readonly after: boolean; readonly before: boolean } => {
 		const lines = md.split('\n');
@@ -6152,6 +7258,355 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 		return { lines: section, after: audit !== -1 && audit < at, before: verdicts > at };
 	};
 	const TABLE_HEAD = ['| Unit | Round | Ask | Record | Assessment | Concluded | Recommended act |', '|---|---|---|---|---|---|---|'];
+
+	it('⛔ L17c-5 row 28 — a chapter records one stage for its round even when there is no lane POST', () => {
+		let chapter = '';
+		const run = aRunWithRound((w) => {
+			chapter = w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+		});
+		const evidence = run.store.events.find((event) => event.eventType === 'EvidenceProposed' &&
+			(event.payload.contentReference as { artifactId?: string } | undefined)?.artifactId === chapter);
+		if (!evidence) throw new Error('The chapter has no durable evidence row');
+		const stage = actOf(reportOf(run).report, 'runAssuranceStage');
+
+		expect.soft(stage.posted).toBe(0);
+		expect.soft(stage.auditable).toBe(true);
+		expect(stage.found).toEqual([expect.objectContaining({ sequence: evidence.sequence,
+			eventType: 'EvidenceProposed', aggregateId: evidence.aggregateId, unit: 'design' })]);
+	});
+
+	it('L17c-5 row 28 identifies a durable not-run chapter marker as an outcome', () => {
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'not-run');
+		});
+		const stage = actOf(reportOf(run).report, 'runAssuranceStage');
+		expect(stage.found).toHaveLength(1);
+		expect(stage.found[0]?.why).toContain('recorded its chapter outcome (not-run)');
+	});
+
+	it('L17c-5 row 28 declines a stage witness when the retained artifact metadata is incomplete', () => {
+		let artifactId = '';
+		const run = aRunWithRound((w) => {
+			artifactId = w.record(STAGE_PART.CHAPTER, 'recorded');
+		});
+		const retainedArtifact = run.store.objects.find((object) => object.id === artifactId);
+		expect(retainedArtifact?.state.contentHash).toMatch(/^sha256:/);
+		const incompleteArchive = {
+			...run,
+			store: {
+				...run.store,
+				objects: run.store.objects.map((object) => object.id === artifactId
+					? { ...object, state: { ...object.state, contentHash: undefined } }
+					: object)
+			}
+		};
+		const report = reportOf(incompleteArchive).report;
+		expect.soft(report.loopRounds).toBeUndefined();
+		const audit = actOf(report, 'runAssuranceStage');
+		expect.soft(audit.posted).toBe(0);
+		expect(audit.found, 'an incomplete archive does not substantiate a chapter witness').toEqual([]);
+	});
+
+	it.each(['ArtifactRecorded', 'EvidenceProposed'] as const)(
+		'L17c-5 rows 23 and 28 do not verify a retained chapter without its %s event',
+		(missingEventType) => {
+			let artifactId = '';
+			const { store, lane } = aRunWithRound((w) => {
+				artifactId = w.record(STAGE_PART.CHAPTER, 'recorded');
+			});
+			const artifact = store.objects.find((object) => object.id === artifactId);
+			const evidence = store.objects.find((object) => object.objectType === 'EVIDENCE' &&
+				(object.state.contentReference as { readonly artifactId?: string } | undefined)?.artifactId === artifactId);
+			if (artifact === undefined || evidence === undefined) throw new Error('The chapter fixture needs both object records');
+			const ref = evidence.state.contentReference as { readonly contentHash?: string };
+			expect(artifact.state.contentHash).toMatch(/^sha256:/);
+			expect(ref.contentHash).toBe(artifact.state.contentHash);
+			const ownerId = missingEventType === 'ArtifactRecorded' ? artifact.id : evidence.id;
+			const events = store.events.filter((event) => event.eventType !== missingEventType || event.aggregateId !== ownerId);
+			expect(events).toHaveLength(store.events.length - 1);
+
+			const { report } = reportOf({ store: { ...store, events }, lane });
+			expect.soft(report.loopRounds?.flatMap((round) => round.records) ?? []).not.toContainEqual(
+				expect.objectContaining({ artifactId, part: STAGE_PART.CHAPTER })
+			);
+			expect.soft(renderMarkdown(report)).not.toContain(`${STAGE_PART.CHAPTER} ${artifactId} recorded`);
+			expect(actOf(report, 'runAssuranceStage').found).toEqual([]);
+		}
+	);
+
+	it('L17c-5 rows 23 and 28 require the recorded stage metadata for a diagnosis target', () => {
+		let diagnosis = '';
+		const { store, lane } = aRunWithRound((w) => { diagnosis = w.record(STAGE_PART.DIAGNOSIS, 'recorded', undefined, 'pwu_requirements'); });
+		const objects = store.objects.map((object) => {
+			const ref = object.state.contentReference as { readonly artifactId?: string; readonly stage?: Record<string, unknown> } | undefined;
+			return object.objectType !== 'EVIDENCE' || ref?.artifactId !== diagnosis ? object :
+				{ ...object, state: { ...object.state, contentReference: { ...ref, stage: { ...ref.stage, named: 'pwu_implementation' } } } };
+		});
+		const { report } = reportOf({ store: { ...store, objects }, lane });
+		expect.soft(report.loopRounds?.flatMap((round) => round.records) ?? []).not.toContainEqual(
+			expect.objectContaining({ artifactId: diagnosis, targetUnitId: 'pwu_implementation' })
+		);
+		expect.soft(renderMarkdown(report)).not.toContain('pwu_implementation (D73)');
+	});
+
+	it('⛔ L17c-5 row 28 — the audited re-ask uses the second ask of that round and no other unit’s assessment', () => {
+		const firstAsk = 'asm_design_first_ask';
+		const secondAsk = 'asm_design_reask';
+		let reaskArtifact = '';
+		const run = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian(firstAsk, 'INCONCLUSIVE');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', firstAsk);
+			w.historian('asm_implementation_unrelated', 'SATISFIED', undefined, 'implementation');
+			w.historian(secondAsk, 'SATISFIED');
+			reaskArtifact = w.record(STAGE_PART.HISTORIAN, 'recorded', secondAsk);
+		});
+		const supportingSequences = run.store.events.filter((event) => {
+			if (event.eventType === 'AssuranceAssessmentCompleted') return event.aggregateId === secondAsk;
+			if (event.eventType === 'ArtifactRecorded') return event.aggregateId === reaskArtifact;
+			const ref = event.payload.contentReference as { artifactId?: string } | undefined;
+			return event.eventType === 'EvidenceProposed' && ref?.artifactId === reaskArtifact;
+		}).map((event) => event.sequence);
+		const again = actOf(reportOf(run).report, 'rerunHistorian');
+
+		expect(supportingSequences).toHaveLength(3);
+		expect.soft(again.posted).toBe(0);
+		expect.soft(again.auditable).toBe(true);
+		expect.soft(again.found).toEqual([expect.objectContaining({ unit: 'design' })]);
+		expect(supportingSequences).toContain(again.found[0]?.sequence);
+	});
+
+	it('L17c-5 row 28 audits the current re-ask after a prior round on the same unit was inherited', () => {
+		const inheritedFirst = 'asm_row28_prior_first';
+		const inheritedAgain = 'asm_row28_prior_reask';
+		const currentRound = 'asm_row28_current_round';
+		const currentFirst = 'asm_row28_current_first';
+		const currentAgain = 'asm_row28_current_reask';
+		let currentChapter = '';
+		let currentReask = '';
+		const fixture = aRunWithRound((w) => {
+			w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.historian(inheritedFirst, 'INCONCLUSIVE');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', inheritedFirst);
+			w.historian(inheritedAgain, 'SATISFIED');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', inheritedAgain);
+			w.round(currentRound);
+			currentChapter = w.record(STAGE_PART.CHAPTER, 'recorded');
+			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian(currentFirst, 'INCONCLUSIVE');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', currentFirst);
+			w.historian(currentAgain, 'SATISFIED');
+			currentReask = w.record(STAGE_PART.HISTORIAN, 'recorded', currentAgain);
+		});
+		const currentOpener = fixture.store.events.find((event) =>
+			event.aggregateId === currentRound && event.eventType === 'AssuranceAssessmentRequested'
+		);
+		if (!currentOpener) throw new Error('The current rejecting round is absent from its fixture');
+		const prefix = fixture.store.events.filter((event) => event.sequence < currentOpener.sequence);
+		const priorObjects = fixture.store.objects.filter((object) => object.firstSequence < currentOpener.sequence);
+		const priorKeys = new Set(priorObjects.map((object) => object.state.storageKey).filter((key): key is string => typeof key === 'string'));
+		const inherited: StoreRows = { ...fixture.store, events: prefix, objects: priorObjects,
+			content: fixture.store.content?.filter((row) => priorKeys.has(row.storageKey)) ?? null };
+		const completed = (id: string) => fixture.store.events.find((event) =>
+			event.aggregateId === id && event.eventType === 'AssuranceAssessmentCompleted'
+		);
+		const reask = completed(currentAgain);
+		const reaskRecord = fixture.store.events.find((event) => event.eventType === 'EvidenceProposed' &&
+			(event.payload.contentReference as { artifactId?: string } | undefined)?.artifactId === currentReask);
+		const stageRecord = fixture.store.events.find((event) => event.eventType === 'EvidenceProposed' &&
+			(event.payload.contentReference as { artifactId?: string } | undefined)?.artifactId === currentChapter);
+		if (!reask || !reaskRecord || !stageRecord) throw new Error('The current round is missing its durable witnesses');
+		expect((reaskRecord.payload.contentReference as { stage: unknown }).stage).toMatchObject({
+			part: STAGE_PART.HISTORIAN, round: currentRound, unitId: 'pwu_design', assessment: currentAgain
+		});
+		expect((stageRecord.payload.contentReference as { stage: unknown }).stage).toMatchObject({
+			part: STAGE_PART.CHAPTER, round: currentRound, unitId: 'pwu_design'
+		});
+		expect(prefix).toContain(completed(inheritedAgain));
+		expect(reask.sequence).toBeGreaterThan(prefix.at(-1)!.sequence);
+
+		const report = buildRunReport(fixture.store, { ...fixture.lane, actions: [], posts: [] }, {
+			accountNames: NAMES,
+			continuation: { pwaId: 'pwa_1', undertakingId: 'und_1', inherited,
+				predecessor: { predecessorId: 'synthetic-row28-predecessor', startedAt: null, endReason: 'paused-for-person',
+					endedAt: '2026-12-09T12:00:00.000Z', archiveRead: '06-final', archivesPresent: ['06-final'], inheritedBoundary: '00-inherited' }
+			}
+		}).report;
+		const stage = actOf(report, 'runAssuranceStage');
+		expect.soft(stage).toMatchObject({ posted: 0, auditable: true });
+		expect.soft(stage.found).toEqual([expect.objectContaining({
+			sequence: stageRecord.sequence, aggregateId: stageRecord.aggregateId, eventType: 'EvidenceProposed', unit: 'design'
+		})]);
+		const again = actOf(report, 'rerunHistorian');
+		expect.soft(again).toMatchObject({ posted: 0, auditable: true });
+		expect(again.found).toEqual([expect.objectContaining({
+			sequence: reask.sequence, aggregateId: currentAgain, eventType: 'AssuranceAssessmentCompleted', unit: 'design'
+		})]);
+	});
+
+	function aRunWithCommittedSendBack(base?: ReturnType<typeof aRun>) {
+		const rejected = 'pwu_design';
+		const target = 'pwu_requirements';
+		const decisionId = 'dec_row_28_send_back';
+		const historian = 'asm_row_28_historian';
+		const stageIds: string[] = [];
+		const run = aRunWithRound((w) => {
+			stageIds.push(w.record(STAGE_PART.CHAPTER, 'recorded'));
+			stageIds.push(w.record(STAGE_PART.DIAGNOSIS, 'recorded', undefined, target));
+			w.historian(historian, 'SATISFIED');
+			stageIds.push(w.record(STAGE_PART.HISTORIAN, 'recorded', historian));
+		}, base);
+		const replacements = new Map([[target, 'pwu_row_28_requirements_next'], [rejected, 'pwu_row_28_design_next']]);
+		const events = [...run.store.events];
+		let sequence = Math.max(...events.map((event) => event.sequence), ...run.store.objects.map((object) => object.firstSequence));
+		const emit = (eventType: string, aggregateType: string, aggregateId: string, payload: Record<string, unknown>): StoredEvent => {
+			const event = { sequence: ++sequence, eventType, aggregateType, aggregateId, payload, commandId: `ui-${sequence}`, correlationId: decisionId };
+			events.push(event);
+			return event;
+		};
+		const subjects = [rejected, ROUND, ...stageIds, target];
+		const decision = {
+			decisionType: 'REPLAN', selectedOption: 'REPLACE_REACHED_WORK',
+			subjectObjectIds: subjects, rationale: 'Fixture send-back to the named earlier producer.'
+		};
+		const proposal = emit('DecisionProposed', 'DECISION', decisionId, {
+			...decision, status: 'PROPOSED', authority: { actorId: 'local-professional', actorType: 'HUMAN' }
+		});
+		const approval = emit('DecisionEffective', 'DECISION', decisionId, {
+			...decision, decisionId, subjectSemanticVersions: Object.fromEntries(subjects.map((id) => [id, 1])),
+			effectiveAt: '2026-12-09T12:00:00.000Z'
+		});
+		const objects = run.store.objects.map((object) => {
+			const next = replacements.get(object.id);
+			return next === undefined ? object : {
+				...object,
+				state: {
+					...object.state, workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: next,
+					...(object.id === rejected ? { dependencyIds: [target] } : {})
+				}
+			};
+		});
+		objects.push({
+			id: decisionId, objectType: 'DECISION', firstSequence: proposal.sequence,
+			state: { ...approval.payload, status: 'EFFECTIVE' }
+		});
+		for (const [old, next] of replacements) {
+			const original = run.store.objects.find((object) => object.id === old)!;
+			const payload = {
+				pwuId: next, isLocalExtension: true, pwuKind: old === rejected ? 'SOLUTION_DESIGN' : 'REQUIREMENTS_SPECIFICATION',
+				title: original.state.title, intentId: 'intent_fixture_row_28', parentWorkUnitId: 'pwu_root',
+				workLifecycleState: 'PROPOSED', executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED', shapeIntegrityState: 'UNKNOWN'
+			};
+			const proposed = emit('PwuProposed', 'PROFESSIONAL_WORK_UNIT', next, payload);
+			const state = { ...original.state, ...payload, dependencyIds: old === rejected ? [replacements.get(target)!] : [] };
+			objects.push({ id: next, objectType: original.objectType, firstSequence: proposed.sequence, state });
+		}
+		for (const [old, next] of replacements) {
+			emit('PwuSuperseded', 'PROFESSIONAL_WORK_UNIT', old, {
+				workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: next, supersessionDecisionId: decisionId
+			});
+		}
+		return { store: { ...run.store, objects, events }, lane: run.lane, approval, decisionId, rejected, target, replacements };
+	}
+
+	it('⛔ L17c-5 row 28 — one effective D72 replacement Decision is audited without a lane POST', () => {
+		const { store, lane, approval, decisionId } = aRunWithCommittedSendBack();
+		const sent = actOf(reportOf({ store, lane: { ...lane, actions: [], posts: [] } }).report, 'sendWorkBack');
+		expect.soft(sent.posted).toBe(0);
+		expect.soft(sent.forbidden).toBe(false);
+		expect.soft(sent.auditable).toBe(true);
+		expect.soft(sent.verdict).toBe('FOUND');
+		expect(sent.found).toEqual([expect.objectContaining({
+			sequence: approval.sequence, eventType: 'DecisionEffective', aggregateId: decisionId, unit: 'design'
+		})]);
+	});
+
+
+	it('L17c-5 row 29 reports a send-back timeout after its replacement commits', () => {
+		const base = aRun({
+			design: { signedOff: false, unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } },
+			implementation: { begun: false },
+			'end-to-end': { begun: false }
+		}, { rootSignedOff: false });
+		const { store, lane, rejected, target, replacements, decisionId } = aRunWithCommittedSendBack(base);
+		const replacement = replacements.get(rejected)!;
+		// The old and new PWUs carry the same declared type, as the native replacement does.
+		const types = new Map([
+			[rejected, 'pwutype_design'], [replacement, 'pwutype_design'],
+			[target, 'pwutype_requirements'], [replacements.get(target)!, 'pwutype_requirements']
+		]);
+		const objects = store.objects.map((object) => {
+			const pwuTypeId = types.get(object.id);
+			return pwuTypeId === undefined ? object : { ...object, state: { ...object.state, pwuTypeId } };
+		});
+		const events = store.events.map((event) => {
+			const pwuTypeId = types.get(event.aggregateId);
+			return event.eventType === 'PwuProposed' && pwuTypeId !== undefined
+				? { ...event, payload: { ...event.payload, pwuTypeId } }
+				: event;
+		});
+		const act = 'Send the work back';
+		const ms = 300_000;
+		const laneRun = lane.run as { readonly units: readonly Record<string, unknown>[] };
+		const units = laneRun.units.map((unit) => {
+			if (unit.slug === 'root') return { ...unit, beginExecute: null };
+			if (unit.unitId !== rejected) return unit;
+			return { ...unit, signOff: {
+				offered: true,
+				recordAssurance: { status: 400, envelopeType: 'failure', timedOutAfterMs: null, requestFailure: null },
+				stage: { status: 200, envelopeType: 'success', timedOutAfterMs: null, requestFailure: null },
+				sendBack: { targetId: target, targetTitle: 'Requirements', act: {
+					status: null, envelopeType: null, timedOutAfterMs: ms, requestFailure: null, after: null
+				} },
+				refused: { act, reason: 'no answer within ' + ms + ' ms' }
+			} };
+		});
+		const captured = { ...lane,
+			posts: [{ seq: 1, action: 'sendWorkBack' }],
+			run: { ...laneRun, units, order: { pressed: ['requirements', 'design'] },
+				end: { reason: 'allowance-exceeded', detail: 'Design’s send-back outlasted its allowance of 300000 ms' } }
+		};
+		const { report } = buildRunReport({ ...store, objects, events }, captured, { accountNames: NAMES });
+		const md = renderMarkdown(report);
+
+		expect.soft(report.replacements).toContainEqual({ predecessorUnitId: rejected, successorUnitId: replacement, decisionId });
+		const live = report.units.find((unit) => unit.unitId === replacement);
+		const retired = report.units.find((unit) => unit.unitId === rejected);
+		if (live === undefined || retired === undefined) throw new Error('The replacement or its predecessor is absent');
+		expect.soft(live).toMatchObject({ state: { lifecycle: 'PROPOSED' }, step: null });
+		expect.soft(retired).toMatchObject({ state: { lifecycle: 'SUPERSEDED' } });
+		expect.soft(live.slug, 'the live and retired rows have different labels').not.toBe(retired.slug);
+		expect.soft(report.matrix.filter((cell) => cell.stage === '7' && cell.row === live.slug)).toEqual([
+			expect.objectContaining({ value: 'not reached' })
+		]);
+		expect.soft(report.matrix.some((cell) => cell.stage === '7' && cell.row === retired.slug)).toBe(false);
+		expect.soft(report.reviewerCalls.byUnit[live.slug]?.recorded, 'the successor paid for no reviews').toBe(0);
+		expect.soft(report.reviewerCalls.byUnit[retired.slug]?.recorded).toBe(1);
+		const review = report.pairing.rows.find((row) => row.assessmentId === 'asmt_art_design_2');
+		expect.soft(review).toMatchObject({ unit: retired.slug, subjectId: 'art_design' });
+		expect.soft(report.pairing.rows.some((row) => row.unit === live.slug)).toBe(false);
+		const unitTable = md.split('\n## The units\n')[1]?.split('\n## ')[0] ?? '';
+		const titleColumn = (title: string) => report.run.half === 'B' ? `${title} | ` : '';
+		expect.soft(unitTable).toContain(`| ${live.slug} | ${titleColumn(live.title)}PROPOSED |`);
+		expect.soft(unitTable).toContain(`| ${retired.slug} | ${titleColumn(retired.title)}SUPERSEDED |`);
+		expect.soft(md).toContain(`| asmt_art_design_2 | ${retired.slug} |`);
+		expect.soft(report.run, 'the retired origin’s terminal sign-off is available in JSON').toHaveProperty('signOffTimeout', { unitId: rejected, act, ms });
+		expect.soft(md).toContain('**Sign-off timeout (D4):** pwu_design’s Send the work back gave no answer within 300000 ms.');
+		expect([JSON.stringify(report), md].join('\n')).not.toContain('Fixture send-back to the named earlier producer.');
+	});
+
+	it.each(['runAssuranceStage', 'rerunHistorian', 'sendWorkBack'] as const)(
+		'⭑ L17c-5 row 28 — one rejected %s POST with no durable witness is counted but adds no finding',
+		(action) => {
+			const run = aRun({}, { lane: { posts: [{ seq: 1, action, status: 400 }] } });
+			const audit = actOf(reportOf(run).report, action);
+
+			expect(audit.posted).toBe(1);
+			expect(audit.found).toEqual([]);
+		}
+	);
 
 	it('⛔ RED FIRST — L17c-2 (row 33): one round, its first ask’s historical-assessment record failing and naming no assessment, then a Historian’s assessment no record names: the report lists the two asks in that order, neither concluded, and reads the round as the sponsor’s case, not concluded twice — in its JSON and in its markdown, which never says the run paused', () => {
 		const run = aRunWithRound((w) => {
@@ -6227,7 +7682,288 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 		expect(md, 'the report says the run paused (ruling 5)').not.toMatch(/paus/i);
 	});
 
-	it('⭑ CONTROL — L17c-2 (row 33): a store holding a round’s stage records but no ask of the Historian — no historical-assessment record and no Historian’s assessment — gives a report whose JSON has the golden report’s fields, the field of the asks left out, not emptied, and whose markdown has the sections of the same run holding no stage record, none of them the asks’ section', () => {
+	type ReportSessionOwner = readonly [role: 'executor' | 'hypothesizer' | 'unsticking', id: string];
+	const privateSessionTurn = 'fixture-private-session-turn-d81';
+
+	function writeReportSessionInventory(archive: string, owners: readonly ReportSessionOwner[]): void {
+		for (const [role, id] of owners) {
+			const dir = join(archive, 'sessions', role, id);
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, 'fixture.jsonl'), [
+				JSON.stringify({ type: 'session', version: 3, id, timestamp: '2026-12-09T12:00:00.000Z', cwd: dir }),
+				JSON.stringify({
+					type: 'message', id: 'fixture-turn', parentId: null, timestamp: '2026-12-09T12:00:01.000Z',
+					message: { role: 'assistant', content: [{ type: 'text', text: privateSessionTurn }], stopReason: 'stop' }
+				}),
+				''
+			].join('\n'));
+		}
+		const material = digestOf(archive);
+		const sessions = Object.keys(material).filter((path) => path.startsWith('sessions/'));
+		writeFileSync(join(archive, 'checks.json'), JSON.stringify({
+			archived: {
+				sessions: owners.length > 0 ? {
+					present: true, files: sessions.length,
+					folders: 1 + new Set(owners.map(([role]) => role)).size + owners.length,
+					bytes: sessions.reduce((sum, name) => sum + statSync(join(archive, name)).size, 0), links: [], skipped: []
+				} : { present: false }
+			},
+			archivedFiles: Object.entries(material).map(([path, sha256]) => ({ path, sha256 }))
+		}));
+	}
+
+	function reportWithSessions(folder: string): { readonly json: string; readonly md: string } {
+		const archives = join(folder, 'lane', 'archive');
+		const before = digestOf(archives);
+		const result = cliNamed(folder, NAMES);
+		expect(result.code, result.out).toBe(0);
+		expect(digestOf(archives)).toEqual(before);
+		const output = join(folder, 'lane', 'report');
+		const report = {
+			json: readFileSync(join(output, 'report.json'), 'utf8'),
+			md: readFileSync(join(output, 'report.md'), 'utf8')
+		};
+		for (const text of [report.json, report.md]) {
+			expect(text).not.toContain(privateSessionTurn);
+			expect(text).not.toContain('fixture-turn');
+		}
+		return report;
+	}
+
+	function hasReportSession(value: unknown, role: ReportSessionOwner[0], id: string): boolean {
+		if (typeof value === 'string') {
+			const path = value.replaceAll('\\', '/').split('/');
+			return path.some((segment, i) => segment.toLowerCase() === role && path[i + 1] === id);
+		}
+		if (value === null || typeof value !== 'object') return false;
+		const nested = Object.values(value);
+		return (!Array.isArray(value) && nested.includes(id) &&
+			nested.some((item) => typeof item === 'string' && item.toLowerCase() === role)) ||
+			nested.some((item) => hasReportSession(item, role, id));
+	}
+
+
+	function d81ReplacementReport(local: boolean) {
+		const decisionId = 'dec_d81_session_send_back';
+		const acceptedAssessmentId = 'asm_d81_successor_accepted';
+		const root = 'pwu_root';
+		const chosen = 'pwu_requirements';
+		const rejected = 'pwu_design';
+		const rootNext = 'pwu_d81_root_successor';
+		const chosenNext = 'pwu_d81_requirements_successor';
+		const rejectedNext = 'pwu_d81_design_successor';
+		const pairs = [
+			{ predecessorUnitId: root, successorUnitId: rootNext, slug: 'root', parent: {}, dependencies: [] },
+			{ predecessorUnitId: chosen, successorUnitId: chosenNext, slug: 'requirements', parent: { parentWorkUnitId: rootNext }, dependencies: [] },
+			{ predecessorUnitId: rejected, successorUnitId: rejectedNext, slug: 'design', parent: { parentWorkUnitId: rootNext }, dependencies: [chosenNext] }
+		] as const;
+		const typeOf = (pair: (typeof pairs)[number]) => ({
+			pwuKind: PHASE7_UNITS.find((unit) => unit.slug === pair.slug)!.type.pwuKind,
+			...(local && pair.predecessorUnitId !== root ? { isLocalExtension: true } : { pwuTypeId: 'pwutype_d81_' + pair.slug, isLocalExtension: false })
+		});
+		const objects: StoredObject[] = [];
+		const run = aRunWithRound((w) => {
+			w.emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', rejected, {
+				previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED', assuranceState: 'REJECTED',
+				compositionState: 'PRESERVED', supportingObjectIds: [ROUND]
+			});
+			const historian = 'asm_d81_session_historian';
+			const chapter = w.record(STAGE_PART.CHAPTER, 'recorded');
+			const diagnosis = w.record(STAGE_PART.DIAGNOSIS, 'recorded', undefined, chosen);
+			w.historian(historian, 'SATISFIED');
+			const judgement = w.record(STAGE_PART.HISTORIAN, 'recorded', historian);
+			const decision = { decisionId, decisionType: 'REPLAN', selectedOption: 'REPLACE_REACHED_WORK',
+				subjectObjectIds: [rejected, ROUND, chapter, diagnosis, judgement, root, chosen],
+				authority: { actorId: 'fixture-professional', actorType: 'HUMAN' }, rationale: 'Synthetic D72 reach' };
+			const proposed = w.emit('DecisionProposed', 'DECISION', decisionId, { ...decision, status: 'PROPOSED' });
+			const effective = w.emit('DecisionEffective', 'DECISION', decisionId, { ...decision,
+				subjectSemanticVersions: Object.fromEntries(decision.subjectObjectIds.map((id) => [id, 1])),
+				effectiveAt: '2026-12-09T12:01:00.000Z' });
+			objects.push({ id: decisionId, objectType: 'DECISION', firstSequence: proposed.sequence, state: { ...effective.payload, status: 'EFFECTIVE' } });
+			for (const pair of pairs) {
+				const { successorUnitId, parent, dependencies } = pair;
+				const title = PHASE7_UNITS.find((unit) => unit.slug === pair.slug)!.type.name;
+				const proposal = { pwuId: successorUnitId, title, undertakingId: 'und_1', intentId: 'intent_realize_wordfreq',
+					...parent, ...typeOf(pair), dependencyIds: [...dependencies], workLifecycleState: 'PROPOSED',
+					executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED' };
+				const event = w.emit('PwuProposed', 'PROFESSIONAL_WORK_UNIT', successorUnitId, proposal);
+				objects.push({ id: successorUnitId, objectType: 'PROFESSIONAL_WORK_UNIT', firstSequence: event.sequence,
+					state: successorUnitId === rejectedNext ? { ...proposal, workLifecycleState: 'SATISFIED', executionState: 'SUCCEEDED', assuranceState: 'SATISFIED' } : proposal });
+			}
+			for (const { predecessorUnitId, successorUnitId } of pairs) {
+				w.emit('PwuSuperseded', 'PROFESSIONAL_WORK_UNIT', predecessorUnitId, {
+					workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: successorUnitId, supersessionDecisionId: decisionId
+				});
+			}
+			const assessment = { assessmentId: acceptedAssessmentId, assurancePolicyId: DESIGN_POLICY, subjectObjectIds: [rejectedNext] };
+			const request = w.emit('AssuranceAssessmentRequested', 'ASSURANCE_ASSESSMENT', acceptedAssessmentId, assessment);
+			w.emit('AssuranceAssessmentCompleted', 'ASSURANCE_ASSESSMENT', acceptedAssessmentId, {
+				...assessment, disposition: 'SATISFIED', validatorId: DECLARED_REVIEW_VALIDATORS[0], validatorVersion: '1', recommendedControlActions: []
+			});
+			objects.push({ id: acceptedAssessmentId, objectType: 'ASSURANCE_ASSESSMENT', firstSequence: request.sequence,
+				state: { ...assessment, assessmentState: 'SATISFIED' } });
+			for (const [newState, supportingObjectIds] of [['UNDER_ASSURANCE', [acceptedAssessmentId]], ['SATISFIED', []]] as const) {
+				w.emit('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', rejectedNext, {
+					previousState: 'UNDER_ASSURANCE', newState, executionState: 'SUCCEEDED', assuranceState: 'SATISFIED', compositionState: 'PRESERVED', supportingObjectIds
+				});
+			}
+		}, aRun({ design: { signedOff: false, unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } } },
+			{ rootSignedOff: false }));
+		const store = { ...run.store, objects: [...run.store.objects.map((object) => {
+			const pair = pairs.find(({ predecessorUnitId }) => predecessorUnitId === object.id);
+			return pair === undefined ? object : { ...object, state: { ...object.state, ...typeOf(pair),
+				workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: pair.successorUnitId,
+				...(object.id === rejected ? { dependencyIds: [chosen] } : {}) } };
+		}), ...objects] };
+		return { store, lane: run.lane, decisionId, acceptedAssessmentId, chosen, chosenNext, rejected, rejectedNext };
+	}
+
+	it('L17c-5 row 24 keeps the verified D72 links and proposal attribution for untyped local extensions', () => {
+		const fixture = d81ReplacementReport(true);
+		const { chosen, chosenNext, rejected, rejectedNext, decisionId } = fixture;
+		for (const id of [chosen, chosenNext, rejected, rejectedNext]) {
+			const state = fixture.store.objects.find((object) => object.id === id)?.state;
+			expect(state?.isLocalExtension, 'arrangement: local PWU ' + id).toBe(true);
+			expect(state?.pwuTypeId, 'arrangement: no published type on ' + id).toBeUndefined();
+		}
+		const unrelated = 'pwu_d81_unrelated_proposal';
+		const { report } = reportOf({ ...fixture, store: row24OrdinaryProposal(fixture.store, unrelated) });
+		expect.soft(report.replacements).toEqual(expect.arrayContaining([
+			{ predecessorUnitId: chosen, successorUnitId: chosenNext, decisionId },
+			{ predecessorUnitId: rejected, successorUnitId: rejectedNext, decisionId }
+		]));
+		expect(actOf(report, 'proposePwu (re-proposal)').found.map(({ aggregateId }) => aggregateId)).toEqual([unrelated]);
+	});
+
+	it('L17c-5 row 26 reads the retained executor session of a directly verified D72 successor', () => {
+		const fixture = d81ReplacementReport(false);
+		const { rejected, rejectedNext, acceptedAssessmentId, decisionId } = fixture;
+		const unrelated = 'pwu_implementation';
+		const { report } = reportOf({ ...fixture, lane: { ...fixture.lane,
+			retainedSessions: [rejected, rejectedNext, unrelated].map((ownerId) => ({ role: 'executor', ownerId })) } });
+		expect(report.replacements).toContainEqual({ predecessorUnitId: rejected, successorUnitId: rejectedNext, decisionId });
+		expect(report.loopRounds).toContainEqual(expect.objectContaining({
+			unitId: rejected, laterAcceptance: { unitId: rejectedNext, assessmentId: acceptedAssessmentId }
+		}));
+		expect.soft(report.retainedSessions).toEqual([
+			{ role: 'executor', ownerId: rejectedNext },
+			{ role: 'executor', ownerId: rejected }
+		]);
+		const md = renderMarkdown(report);
+		expect.soft(md).toContain(`| executor | ${rejectedNext} | — |`);
+		expect(md).not.toContain(`| executor | ${unrelated} | — |`);
+	});
+
+	it('L17c-5 row 26 reads a stopped stage and retained role sessions from the selected archive', () => {
+		let chapter = '';
+		let diagnosis = '';
+		let stepBack = '';
+		const staged = aRunWithRound((w) => {
+			chapter = w.record(STAGE_PART.CHAPTER, 'recorded');
+			diagnosis = w.record(STAGE_PART.DIAGNOSIS, 'recorded');
+			w.historian('asm_row26_historian', 'REJECTED');
+			w.record(STAGE_PART.HISTORIAN, 'recorded', 'asm_row26_historian');
+			stepBack = w.record(STAGE_PART.STEP_BACK, 'recorded');
+		});
+		const completion = staged.store.events.find((event) =>
+			event.eventType === 'AssuranceAssessmentCompleted' && event.aggregateId === 'asm_row26_historian'
+		);
+		if (!completion) throw new Error('The fixture did not stage its Historian assessment');
+		const sequence = completion.sequence;
+		const statement = 'The synthetic round records a recurring failure.';
+		const observation = {
+			observationId: 'obs_row26_recurrence', assessmentId: completion.aggregateId, policyId: HISTORIAN_POLICY_ID,
+			subjectObjectIds: ['pwu_design'], findingCode: 'KNOWN_FAILURE_RECURRENCE', severity: 'MATERIAL',
+			statement, implication: statement,
+			evidenceIds: ['art_requirements'], disposition: 'OPEN'
+		};
+		const store: StoreRows = {
+			...staged.store,
+			events: [
+				...staged.store.events.filter((event) => event.sequence < sequence),
+				{
+					sequence, eventType: 'AssuranceObservationRecorded', aggregateType: 'ASSURANCE_OBSERVATION',
+					aggregateId: observation.observationId, payload: observation, commandId: 'ui-row26-recurrence', correlationId: 'ui'
+				},
+				...staged.store.events.filter((event) => event.sequence >= sequence)
+					.map((event) => ({ ...event, sequence: event.sequence + 1 }))
+			],
+			objects: [
+				...staged.store.objects.map((object) => object.firstSequence < sequence
+					? object : { ...object, firstSequence: object.firstSequence + 1 }),
+				{ id: observation.observationId, objectType: 'ASSURANCE_OBSERVATION', firstSequence: sequence,
+					state: { ...observation, observationType: 'FINDING' } }
+			]
+		};
+		const bodies = [
+			{ storageKey: 'k_stage_1', bytes: JSON.stringify({ part: STAGE_PART.CHAPTER, status: 'recorded', assessmentId: null }) },
+			{ storageKey: 'k_stage_2', bytes: JSON.stringify({ part: STAGE_PART.DIAGNOSIS, status: 'recorded', assessmentId: null }) },
+			{ storageKey: 'k_stage_3', bytes: JSON.stringify({ part: STAGE_PART.HISTORIAN, status: 'recorded', assessmentId: 'asm_row26_historian' }) },
+			{ storageKey: 'k_stage_4', bytes: JSON.stringify({ part: STAGE_PART.STEP_BACK, status: 'recorded', assessmentId: null }) }
+		];
+		const owners = [['executor', 'pwu_design'], ['hypothesizer', ROUND], ['unsticking', ROUND]] as const;
+		const otherOwner = ['executor', 'pwu_unselected_fixture'] as const;
+		const report = (scenario: { readonly archiveName: string; readonly owners: readonly ReportSessionOwner[] }) => {
+			const folder = runFolder(store, scenario.archiveName);
+			const allArchives = join(folder, 'lane', 'archive');
+			const selected = join(allArchives, scenario.archiveName);
+			const unselected = join(allArchives, scenario.archiveName === '06-final' ? '07-decoy' : '02-decoy');
+			mkdirSync(unselected);
+			writeStore(join(unselected, 'demo.sqlite'), aRun().store);
+			writeReportSessionInventory(unselected, [otherOwner]);
+
+			const stopped = { ...(staged.lane.run as Record<string, unknown>), end: { reason: 'withheld', at: '2026-12-09T12:01:00.000Z' } };
+			writeFileSync(join(folder, 'lane', 'run.json'), JSON.stringify(stopped));
+			const content = join(selected, 'demo.sqlite.content.sqlite');
+			writeContentStore(content, bodies);
+			const db = createSqliteDriver(content);
+			try {
+				db.exec("UPDATE artifact_content SET media_type = 'application/json', purgeability = 'RETAINED_BY_PARTICIPATION'");
+				db.exec('PRAGMA journal_mode = DELETE');
+			} finally {
+				db.close();
+			}
+			writeReportSessionInventory(selected, scenario.owners);
+			const written = reportWithSessions(folder);
+			const parsed = JSON.parse(written.json) as RunReport;
+			expect(parsed.run.archiveRead).toBe(scenario.archiveName);
+			for (const text of [written.json, written.md]) expect(text).not.toContain(otherOwner[1]);
+			expect.soft(written.json).toContain(chapter);
+			expect.soft(written.md).toContain(diagnosis);
+			expect.soft(written.json).toContain(stepBack);
+			return { ...written, parsed };
+		};
+
+		const final = report({ archiveName: '06-final', owners });
+		const fallback = report({ archiveName: '05-stopped', owners: [owners[2]] });
+		const fallbackWithoutSessions = report({ archiveName: '05-stopped', owners: [] });
+		for (const [role, id] of owners) {
+			expect.soft(hasReportSession(final.parsed, role, id), 'selected session ' + role + '/' + id).toBe(true);
+			expect.soft(final.md.split('\n').some((line) => line.toLowerCase().includes(role) && line.includes(id)),
+				'human-readable selected session ' + role + '/' + id
+			).toBe(true);
+			expect.soft(hasReportSession(fallback.parsed, role, id), 'session in selected fallback ' + role + '/' + id).toBe(role === 'unsticking');
+			expect.soft(fallback.md.split('\n').some((line) => line.toLowerCase().includes(role) && line.includes(id))).toBe(role === 'unsticking');
+			expect.soft(hasReportSession(fallbackWithoutSessions.parsed, role, id)).toBe(false);
+			expect.soft(fallbackWithoutSessions.md.split('\n').some((line) => line.toLowerCase().includes(role) && line.includes(id))).toBe(false);
+		}
+	});
+
+	it('L17c-5 row 26 keeps a complete no-loop report byte-identical with an ordinary executor session retained', () => {
+		const ordinary = aRun();
+		const read = (owners: readonly ReportSessionOwner[]) => {
+			const folder = runFolder(ordinary.store);
+			writeFileSync(join(folder, 'lane', 'run.json'), JSON.stringify(ordinary.lane.run));
+			writeReportSessionInventory(join(folder, 'lane', 'archive', '06-final'), owners);
+			return reportWithSessions(folder);
+		};
+		const absent = read([]);
+		const present = read([['executor', 'pwu_design']]);
+		expect(present.json).toBe(absent.json);
+		expect(present.md).toBe(absent.md);
+	});
+
+	it('⭑ CONTROL — L17c-2 (row 33): a store holding a round’s stage records but no ask of the Historian — no historical-assessment record and no Historian’s assessment — keeps the Historian asks out of both formats and reports its partial stage separately', () => {
 		const run = aRunWithRound((w) => {
 			w.record(STAGE_PART.CHAPTER, 'recorded');
 			w.record(STAGE_PART.DIAGNOSIS, 'recorded');
@@ -6248,9 +7984,12 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 		const plain = writtenOf(aRunWithRound(() => undefined));
 		const headings = (text: string) => text.split('\n').filter((l) => l.startsWith('## '));
 
-		expect(Object.keys(json), 'the report’s JSON fields are not the golden report’s').toEqual(Object.keys(golden));
-		expect(headings(md), 'the report’s markdown sections are not those of the run holding no stage record').toEqual(headings(plain.md));
+		expect(Object.keys(json).filter((key) => key !== 'loopRounds'), 'other report fields changed').toEqual(Object.keys(golden));
+		expect(headings(md).filter((line) => line !== '## Rejected sign-off rounds (D81)')).toEqual(headings(plain.md));
+		expect(json.historianAsks).toBeUndefined();
 		expect(headings(md), 'the report’s markdown has a section of the asks').not.toContain(HEADING);
+		expect(json.loopRounds).toHaveLength(1);
+		expect(headings(md)).toContain('## Rejected sign-off rounds (D81)');
 	});
 
 	// ⭐⭐ L17c-2's code round (the lead's §8.4 rulings 15 and 16, and its round 2: each test seen red before the code) — THE READINGS ROUND 1 DID NOT TEST,
@@ -7171,6 +8910,242 @@ describe('⭐⭐ L17c-3 (row 13’s end reading; D79; the lead’s ruling 81 (3)
 	});
 });
 
+const ROW24_ORIGINAL = 'pwu_design';
+const ROW24_TYPE = 'pwutype_row24_design';
+
+function row24Replacement(
+	store: StoreRows,
+	predecessorId: string,
+	successorId: string,
+	decisionId: string,
+	successorRejected = false
+): StoreRows {
+	const predecessor = store.objects.find((object) => object.id === predecessorId);
+	expect(predecessor).toBeDefined();
+	const first = Math.max(store.events.at(-1)!.sequence, ...store.objects.map((object) => object.firstSequence));
+	const event = (
+		offset: number,
+		eventType: string,
+		aggregateType: string,
+		aggregateId: string,
+		payload: Record<string, unknown>
+	): StoredEvent => ({
+		sequence: first + offset,
+		eventType,
+		aggregateType,
+		aggregateId,
+		payload,
+		commandId: decisionId + '-cmd-' + offset,
+		correlationId: 'ui'
+	});
+	const decision = {
+		decisionType: 'REPLAN',
+		subjectObjectIds: [predecessorId],
+		selectedOption: 'REPLACE_REACHED_WORK',
+		rationale: 'Synthetic row 24 reached-work replacement'
+	};
+	const proposal = event(3, 'PwuProposed', 'PROFESSIONAL_WORK_UNIT', successorId, {
+		pwuId: successorId,
+		pwuTypeId: ROW24_TYPE,
+		title: predecessor!.state.title
+	});
+	const newObjects: StoredObject[] = [
+		{ id: decisionId, objectType: 'DECISION', firstSequence: first + 1, state: { ...decision, status: 'EFFECTIVE' } },
+		{
+			id: successorId,
+			objectType: 'PROFESSIONAL_WORK_UNIT',
+			firstSequence: proposal.sequence,
+			state: {
+				title: predecessor!.state.title,
+				undertakingId: 'und_1',
+				parentWorkUnitId: 'pwu_root',
+				pwuTypeId: ROW24_TYPE,
+				workLifecycleState: successorRejected ? 'UNDER_ASSURANCE' : 'PROPOSED',
+				executionState: successorRejected ? 'SUCCEEDED' : 'NOT_STARTED',
+				assuranceState: successorRejected ? 'REJECTED' : 'UNASSESSED'
+			}
+		}
+	];
+	const events = [
+		event(1, 'DecisionProposed', 'DECISION', decisionId, {
+			...decision, authority: { actorId: 'fixture-professional', actorType: 'HUMAN' }, status: 'PROPOSED'
+		}),
+		event(2, 'DecisionEffective', 'DECISION', decisionId, {
+			...decision,
+			decisionId,
+			subjectSemanticVersions: { [predecessorId]: 1 },
+			effectiveAt: '2026-10-09T12:00:00.000Z'
+		}),
+		proposal,
+		event(4, 'PwuSuperseded', 'PROFESSIONAL_WORK_UNIT', predecessorId, {
+			workLifecycleState: 'SUPERSEDED',
+			supersedingWorkUnitId: successorId,
+			supersessionDecisionId: decisionId
+		})
+	];
+	if (successorRejected) {
+		const planId = 'plan_' + successorId;
+		const stepId = 'step_' + successorId;
+		newObjects.push({
+			id: planId,
+			objectType: 'EXECUTION_PLAN',
+			firstSequence: first + 5,
+			state: { workUnitId: successorId, steps: [{ id: stepId, stepState: 'SUCCEEDED' }] }
+		});
+		events.push(
+			event(5, 'ExecutionStepSucceeded', 'EXECUTION_PLAN', planId, { stepId }),
+			event(6, 'PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', successorId, {
+				previousState: 'UNDER_ASSURANCE', newState: 'UNDER_ASSURANCE', assuranceState: 'REJECTED'
+			})
+		);
+	}
+	return {
+		...store,
+		objects: [
+			...store.objects.map((object) => object.id === predecessorId ? {
+				...object,
+				state: {
+					...object.state,
+					pwuTypeId: ROW24_TYPE,
+					workLifecycleState: 'SUPERSEDED',
+					supersedingWorkUnitId: successorId
+				}
+			} : object),
+			...newObjects
+		],
+		events: [...store.events, ...events]
+	};
+}
+
+function row24OrdinaryProposal(store: StoreRows, id: string): StoreRows {
+	const sequence = store.events.at(-1)!.sequence + 1;
+	const title = 'Synthetic unrelated draft ' + id;
+	return {
+		...store,
+		objects: [...store.objects, {
+			id,
+			objectType: 'PROFESSIONAL_WORK_UNIT',
+			firstSequence: sequence,
+			state: { title, undertakingId: 'und_1', parentWorkUnitId: 'pwu_root', workLifecycleState: 'PROPOSED' }
+		}],
+		events: [...store.events, {
+			sequence,
+			eventType: 'PwuProposed',
+			aggregateType: 'PROFESSIONAL_WORK_UNIT',
+			aggregateId: id,
+			commandId: 'ordinary-' + id,
+			correlationId: 'ui',
+			payload: { pwuId: id, title }
+		}]
+	};
+}
+
+function row24Lane(lane: LaneRows, liveId: string, resumedId?: string): LaneRows {
+	const run = lane.run as { readonly units: readonly Record<string, unknown>[] };
+	const units = resumedId === undefined ? run.units : run.units.map((unit) => ({
+		...unit,
+		unitId: unit.unitId === ROW24_ORIGINAL ? resumedId : unit.unitId,
+		beginExecute: null,
+		signOff: null
+	}));
+	return {
+		...lane,
+		run: {
+			...run,
+			half: 'A',
+			units: [...units, { order: PHASE7_UNITS.length + 1, slug: 'design-2', unitId: liveId, beginExecute: null }],
+			end: { reason: 'withheld' }
+		}
+	};
+}
+
+const row24History = (report: RunReport) => (report as RunReport & {
+	readonly replacements?: readonly {
+		readonly predecessorUnitId: string;
+		readonly successorUnitId: string;
+		readonly decisionId: string | null;
+		readonly origin?: string;
+	}[];
+}).replacements;
+
+function expectRow24CurrentDesign(report: RunReport, liveId: string, retiredIds: readonly string[]) {
+	const live = report.units.find((unit) => unit.unitId === liveId);
+	expect.soft(live).toMatchObject({ slug: 'design-2', state: { lifecycle: 'PROPOSED' }, step: null });
+	const liveCell = report.matrix.find((cell) => cell.stage === '7' && cell.row === live?.slug);
+	expect.soft(liveCell).toMatchObject({ value: 'not reached', basis: ['the design-2 unit was never begun'] });
+	const whole = cellOf(report, '7', 'whole run');
+	expect.soft(whole.value).not.toBe('as intended');
+	expect.soft(whole.basis).toContain('design-2: not reached');
+	for (const id of retiredIds) {
+		const retired = report.units.find((unit) => unit.unitId === id);
+		expect.soft(retired).toMatchObject({ state: { lifecycle: 'SUPERSEDED' } });
+		expect.soft(report.matrix.some((cell) => cell.stage === '7' && cell.row === retired?.slug)).toBe(false);
+		expect.soft(whole.basis.some((line) => line.startsWith(retired?.slug + ': '))).toBe(false);
+	}
+}
+
+describe('L17c-5 row 24 — a Half A replacement keeps the fixed title and changes the current unit ID', () => {
+	it('measures the unbegun successor in Stage 7 and keeps the retired unit as history', () => {
+		const run = aRun({ design: { unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } } },
+			{ rootSignedOff: false });
+		const design2 = 'pwu_row24_fresh_design_2';
+		const decision = 'dec_row24_fresh';
+		const extra = 'pwu_row24_fresh_unrelated';
+		const recorded = row24OrdinaryProposal(row24Replacement(run.store, ROW24_ORIGINAL, design2, decision), extra);
+		const [effect, unrelated] = recorded.events.slice(-2);
+		expect(effect).toMatchObject({ eventType: 'PwuSuperseded', aggregateId: ROW24_ORIGINAL });
+		expect(unrelated).toMatchObject({ eventType: 'PwuProposed', aggregateId: extra, correlationId: 'ui' });
+		const store: StoreRows = {
+			...recorded,
+			objects: recorded.objects.map((object) => object.id === extra ? { ...object, firstSequence: effect!.sequence } : object),
+			events: [
+				...recorded.events.slice(0, -2),
+				{ ...unrelated!, sequence: effect!.sequence },
+				{ ...effect!, sequence: unrelated!.sequence }
+			]
+		};
+		const { report } = buildRunReport(store, row24Lane(run.lane, design2), { accountNames: NAMES });
+
+		expectRow24CurrentDesign(report, design2, [ROW24_ORIGINAL]);
+		expect(row24History(report)).toEqual([
+			{ predecessorUnitId: ROW24_ORIGINAL, successorUnitId: design2, decisionId: decision }
+		]);
+		expect(actOf(report, 'proposePwu (re-proposal)').found.map((finding) => finding.aggregateId)).toEqual([extra]);
+	});
+
+	it('keeps an ordinary proposal made before the Decision in the re-proposal audit', () => {
+		const run = aRun({ design: { unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } } },
+			{ rootSignedOff: false });
+		const successor = 'pwu_row24_existing_draft';
+		const decisionId = 'dec_row24_existing_draft';
+		const recorded = row24Replacement(run.store, ROW24_ORIGINAL, successor, decisionId);
+		const [proposed, effective, existing, effect] = recorded.events.slice(-4);
+		expect(existing).toMatchObject({ eventType: 'PwuProposed', aggregateId: successor, correlationId: 'ui' });
+		expect(effective).toMatchObject({ eventType: 'DecisionEffective', aggregateId: decisionId, correlationId: 'ui' });
+		const store: StoreRows = {
+			...recorded,
+			objects: recorded.objects.map((object) =>
+				object.id === successor ? { ...object, firstSequence: proposed!.sequence }
+					: object.id === decisionId ? { ...object, firstSequence: effective!.sequence } : object
+			),
+			events: [
+				...recorded.events.slice(0, -4),
+				{ ...existing!, sequence: proposed!.sequence, commandId: 'ordinary-existing-successor' },
+				{ ...proposed!, sequence: effective!.sequence },
+				{ ...effective!, sequence: existing!.sequence },
+				effect!
+			]
+		};
+
+		const { report } = buildRunReport(store, row24Lane(run.lane, successor), { accountNames: NAMES });
+		expectRow24CurrentDesign(report, successor, [ROW24_ORIGINAL]);
+		expect(row24History(report)).toEqual([
+			{ predecessorUnitId: ROW24_ORIGINAL, successorUnitId: successor, decisionId }
+		]);
+		expect(actOf(report, 'proposePwu (re-proposal)').found.map((finding) => finding.aggregateId)).toEqual([successor]);
+	});
+});
+
 describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 	const FINAL = '06-final';
 	const INHERITED = '00-inherited';
@@ -7586,6 +9561,28 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 			}
 		};
 	}
+
+	it('attributes successive row 24 links to their inherited and current lanes and audits only the unrelated current proposal', () => {
+		const run = aRun({ design: { unit: { lifecycle: 'UNDER_ASSURANCE', execution: 'SUCCEEDED', assurance: 'REJECTED' } } },
+			{ rootSignedOff: false });
+		const design2 = 'pwu_row24_continued_design_2';
+		const design3 = 'pwu_row24_continued_design_3';
+		const inheritedDecision = 'dec_row24_inherited';
+		const currentDecision = 'dec_row24_current';
+		const currentExtra = 'pwu_row24_current_unrelated';
+		const inherited = row24OrdinaryProposal(
+			row24Replacement(run.store, ROW24_ORIGINAL, design2, inheritedDecision, true), 'pwu_row24_inherited_unrelated'
+		);
+		const store = row24OrdinaryProposal(row24Replacement(inherited, design2, design3, currentDecision), currentExtra);
+		const { report } = buildRunReport(store, row24Lane(run.lane, design3, design2), continuedReportOptions(inherited));
+
+		expectRow24CurrentDesign(report, design3, [ROW24_ORIGINAL, design2]);
+		expect(row24History(report)).toEqual([
+			{ predecessorUnitId: ROW24_ORIGINAL, successorUnitId: design2, decisionId: inheritedDecision, origin: 'inherited' },
+			{ predecessorUnitId: design2, successorUnitId: design3, decisionId: currentDecision, origin: 'current' }
+		]);
+		expect(actOf(report, 'proposePwu (re-proposal)').found.map((finding) => finding.aggregateId)).toEqual([currentExtra]);
+	});
 
 	it('keeps an inherited command out of the current rerun manifest for the same unit on a different tree', () => {
 		const prior = aRun({ design: { commands: 1 } });
