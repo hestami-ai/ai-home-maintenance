@@ -4879,6 +4879,34 @@ describe('⭐⭐ L17b2 (D72’s “When”, D73, D87; rulings 3, 4, 14) — the 
 		).toEqual([true, ['Build', 'Lint', 'Source', 'Specification', 'Tests']]);
 	});
 
+	it('the route exposes the typed distinction when each round offers the same sole send-back target', async () => {
+		// Verification reads Source directly. Source consumes no earlier producer in this fixture.
+		const types = TYPES().map((type) => {
+			if (type.name === 'Source') return { ...type, inputs: [] };
+			if (type.name === 'Verification') return { ...type, inputs: ['source'] };
+			return type;
+		});
+		const offerOnVerification = (run: Rejected) => {
+			const pwuId = run.ids.verification;
+			const page = unitLoad({ params: { id: run.u.undertakingId } } as never) as unknown as {
+				readonly wayBackKindByPwu: Readonly<Record<string, string>>;
+				readonly sendBackByPwu: Readonly<Record<string, { readonly candidates: readonly { readonly id: string }[] }>>;
+			};
+			return { kind: page.wayBackKindByPwu[pwuId], targets: page.sendBackByPwu[pwuId]?.candidates.map(({ id }) => id) };
+		};
+
+		const named = await verificationRejected(types);
+		await pressWithHistorian(named, named.ids.source);
+		const namedOffer = offerOnVerification(named);
+		const unnamed = await verificationRejected(types);
+		await pressWithHistorian(unnamed, null);
+		const personOffer = offerOnVerification(unnamed);
+
+		expect(namedOffer.targets).toEqual([named.ids.source]);
+		expect(personOffer.targets).toEqual([unnamed.ids.source]);
+		expect([namedOffer.kind, personOffer.kind]).toEqual(['SEND_BACK', 'PERSON_CHOOSES']);
+	}, 60_000);
+
 	it('⛔ RED FIRST — the Historian recommending REQUEST_HUMAN_DECISION: no way back, the page saying the sponsor decides; recommending RESHAPE_PWU: the way back as when nothing is recommended (D87)', async () => {
 		const r = await verificationRejected();
 		await pressWithHistorian(r, r.ids.source, () => ({

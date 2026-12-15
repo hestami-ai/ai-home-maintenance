@@ -82,6 +82,7 @@ import {
 } from './pwa-content.js';
 // ⭐ E3 (C2, C5) — half B's units, read from the published PWA in the tree's order, and its authoring floor.
 import {
+	acceptedState,
 	floorDispositions,
 	treeAgainstPlan,
 	TURN_SETTLED,
@@ -1526,9 +1527,16 @@ export function withheldOf(run: unknown): readonly WithheldUnit[] | null {
 	if (str(rec(rec(run).end).reason) !== 'withheld') return null;
 	const units = rec(run).units;
 	return (Array.isArray(units) ? units : []).map(rec).flatMap((u): WithheldUnit[] => {
+		if (typeof u.supersededBy === 'string' || acceptedState(str(rec(u.recordedState).lifecycleState))) return [];
 		const named = { slug: str(u.slug), title: str(u.title) || str(u.slug) };
-		if (u.beginExecute === null || u.beginExecute === undefined)
-			return [{ ...named, reason: str(u.notStarted) || 'not started: never pressed' }];
+		if (u.beginExecute === null || u.beginExecute === undefined) {
+			const reason = str(u.notStarted) || 'not started: never pressed';
+			// The private lane keeps the native reason. The shareable report carries only its location.
+			const pointer = str(rec(u.inheritedWait).reason) === ''
+				? ''
+				: ' The stored wait reason is in the lane’s record (lane/run.json)';
+			return [{ ...named, reason: reason + pointer }];
+		}
 		if ((rec(u.signOff).recordAssurance ?? null) !== null) return [];
 		const why =
 			bool(u.stopped) === true

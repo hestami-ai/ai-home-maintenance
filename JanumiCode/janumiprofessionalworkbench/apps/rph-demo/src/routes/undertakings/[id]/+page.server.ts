@@ -204,12 +204,14 @@ import {
 // round that no stage record names (`historianRecordMissingSentences`).
 import {
 	historianRecordMissingSentences,
+	isNoActionCase,
 	offersRerunInPlace,
 	rerunRefusedByRule,
 	sendBackCandidatesOf,
 	sendBackRefusedByRule,
 	sponsorDecidesStatement,
 	wayBackOffer,
+	type NoActionCase,
 	type SponsorDecidesBecause
 } from '$lib/server/execution/loop-rule';
 // ⭐⭐ `JAN-EXEC` Phase 7, package L17b1 — design D85 (`REG-D-167` (4); `REG-D-169`) — where each executor session is kept and how it opens; D77
@@ -799,6 +801,7 @@ export const load: PageServerLoad = ({ params }) => {
 	// (`sponsorDecidesByPwu`). ⭑ A unit with no round is offered each as its own reading says, which refuses it anyway.
 	const ruledRerunByPwu: typeof rejectedRerunByPwu = {};
 	const ruledSendBackByPwu: typeof sendBackByPwu = {};
+	const wayBackKindByPwu: Partial<Record<string, NoActionCase['kind']>> = {};
 	const historianAgainByPwu: Record<string, { readonly roundId: string }> = {};
 	const sponsorDecidesByPwu: Record<string, { readonly because: SponsorDecidesBecause; readonly said: string }> = {};
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 2 (`REG-F-677`; design D73 amended, its line 1413; the lead's §8.3 ruling 3, §8.4 ruling 11) — and, by unit,
@@ -807,6 +810,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const historianRecordMissingByPwu: Record<string, readonly string[]> = {};
 	for (const p of pwus) {
 		const loop = wayBackOffer(engine, p.id, WAY_BACK_STAGE_READERS);
+		if (loop !== undefined && isNoActionCase(loop.choice)) wayBackKindByPwu[p.id] = loop.choice.kind;
 		const rerun = rejectedRerunByPwu[p.id];
 		const sendBack = sendBackByPwu[p.id];
 		if (rerun !== undefined && (loop === undefined || offersRerunInPlace(loop.choice))) ruledRerunByPwu[p.id] = rerun;
@@ -867,6 +871,7 @@ export const load: PageServerLoad = ({ params }) => {
 		// ⭐ L17b2 — each offered as the round's rule says (above); their shapes as before.
 		rejectedRerunByPwu: ruledRerunByPwu,
 		sendBackByPwu: ruledSendBackByPwu,
+		wayBackKindByPwu,
 		assuranceStageByPwu,
 		historianAgainByPwu,
 		sponsorDecidesByPwu,

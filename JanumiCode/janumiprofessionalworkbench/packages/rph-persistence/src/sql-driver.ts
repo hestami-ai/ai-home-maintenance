@@ -17,6 +17,14 @@ export interface SqlStatement {
 	all(...params: unknown[]): unknown[];
 }
 
+interface SqliteStatement extends SqlStatement {
+	iterate(...params: unknown[]): IterableIterator<unknown>;
+}
+
+interface SqliteDriver extends SqlDriver {
+	prepare(sql: string): SqliteStatement;
+}
+
 export interface SqlDriver {
 	exec(sql: string): void;
 	prepare(sql: string): SqlStatement;
@@ -36,11 +44,12 @@ export interface SqlDriver {
  *
  * `busyTimeoutMs` is how long a writer waits for another's lock before `StoreBusyError`. It is SET EXPLICITLY:
  * better-sqlite3's own default happened to be 5000 ms, and a timeout nobody chose is a behaviour nobody owns.
+ * `openExisting` refuses creation and preserves journal mode while a caller verifies an existing store.
  */
 export function createSqliteDriver(
 	filename = ':memory:',
-	opts: { readonly busyTimeoutMs?: number } = {}
-): SqlDriver {
+	opts: { readonly busyTimeoutMs?: number; readonly openExisting?: boolean } = {}
+): SqliteDriver {
 	// better-sqlite3 is a Node native addon that cannot dlopen under the Bun runtime (bun#4290). Every real host
 	// runs the engine under Node (vitest workers; the SvelteKit server, which Bun only *launches* via the Node-based
 	// vite binary). Fail loud with an actionable message if someone runs engine code under Bun directly (e.g.
@@ -51,14 +60,14 @@ export function createSqliteDriver(
 			'The RPH engine cannot open its SQLite store under the Bun runtime (better-sqlite3 is a Node native addon; bun#4290). Run engine code under Node — the SvelteKit server does this automatically. For a standalone script, use `node` (or `vite-node`), not `bun run`.'
 		);
 	}
-	const db = new Database(filename, { timeout: opts.busyTimeoutMs ?? 5000 });
-	db.pragma('journal_mode = WAL');
+	const db = new Database(filename, { timeout: opts.busyTimeoutMs ?? 5000, fileMustExist: opts.openExisting ?? false });
+	if (!opts.openExisting) db.pragma('journal_mode = WAL');
 	db.pragma('foreign_keys = ON');
 	return {
 		exec: (sql) => {
 			db.exec(sql);
 		},
-		prepare: (sql) => db.prepare(sql) as unknown as SqlStatement,
+		prepare: (sql) => db.prepare(sql) as unknown as SqliteStatement,
 		// ⚠ `BEGIN IMMEDIATE`, NOT the deferred default. Under WAL a deferred transaction's snapshot is fixed by its
 		// first READ; if another connection commits before its first WRITE, SQLite refuses that write with
 		// SQLITE_BUSY_SNAPSHOT, which no busy timeout retries — observed on the pre-DD-1 build as a raw SqliteError

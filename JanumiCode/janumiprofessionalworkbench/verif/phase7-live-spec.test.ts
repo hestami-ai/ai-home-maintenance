@@ -97,6 +97,7 @@ import {
 	sendBackOffered,
 	sendWorkBack,
 	sponsorDecides,
+	wayBackKindOf,
 	SEND_BACK_RATIONALE,
 	reviewerReadiness,
 	reviewerUnderTest,
@@ -107,6 +108,7 @@ import {
 	unitStateOf,
 	unpressed,
 	upstreamNotAssured,
+	withheldUnitsOf,
 	writeOnce,
 	type ActionOutcome,
 	type ArchiveCall,
@@ -127,10 +129,13 @@ import {
 } from '../apps/rph-demo/e2e-live-exec/phase7-operator.js';
 import { PHASE7_PWA, PRODUCT_BRIEF, promptMarkers } from '../scripts/phase7/pwa-content.js';
 // ⭐ L17b2 (§18; the lead's ruling 14 and §7) — the page's own words for the sponsor's case, so the page test reads what the page shows.
-import { sponsorDecidesStatement } from '../apps/rph-demo/src/lib/server/execution/loop-rule.js';
+import { isNoActionCase, sendBackCandidatesOf, sponsorDecidesStatement, wayBackChoice, type NoActionCase } from '../apps/rph-demo/src/lib/server/execution/loop-rule.js';
+import { STAGE_PART, historianAsksOfRows, stageRecordsOf, type StageEventRow } from '../apps/rph-demo/src/lib/server/assurance/assurance-stage-rows.js';
+import { HISTORIAN_VALIDATOR_ID } from '@janumipwb/rph-application';
 import { FINAL_ARCHIVE, PHASE7_ARCHIVE_UNITS } from '../scripts/phase7/run-archive.js';
-import { withheldOf } from '../scripts/phase7/run-report-core.js';
-import { readinessUnitOf, startReadiness } from '@janumipwb/rph-projections';
+import { scanText } from '../scripts/phase7/archive-scan.js';
+import { buildRunReport, renderMarkdown, withheldOf } from '../scripts/phase7/run-report-core.js';
+import { readinessUnitOf, replacementCandidates, startReadiness } from '@janumipwb/rph-projections';
 
 const APP = fileURLToPath(new URL('../apps/rph-demo/', import.meta.url));
 const SPEC = 'e2e-live-exec/phase7.live.ts';
@@ -351,7 +356,7 @@ describe('⛔ the spec, from source: Playwright’s own `test`, its own timeout,
 		// act pressed, on the unit's own row, by its id.
 		expect(callsTo(sf, 'rejectedRerunOffered'), 'rejectedRerunOffered').toEqual([['unitRowById(page, unit.unitId!)']]);
 		expect(callsTo(sf, 'rerunRejectedWork'), 'rerunRejectedWork').toEqual([
-			['page', 'unitRowById(page, unit.unitId!)', 'actionFields']
+			['page', 'unitRowById(page, unit.unitId!)', 'actionFields', 'rationale']
 		]);
 		expect(anyMethodCalls(sf, 'waitForResponse')).toEqual([]);
 		expect(callsTo(sf, 'pressAction')).toEqual([]);
@@ -372,8 +377,46 @@ describe('⛔ the spec, from source: Playwright’s own `test`, its own timeout,
 			['rerunHistorian', [['page', 'unitRowById(page, unit.unitId!)', 'actionFields', 'timeoutMs']]],
 			['sponsorDecides', [['unitRowById(page, unit.unitId!)']]],
 			['sendBackOffered', [['unitRowById(page, unit.unitId!)']]],
-			['sendWorkBack', [['page', 'unitRowById(page, unit.unitId!)', 'targetId', 'actionFields']]]
+			['sendWorkBack', [['page', 'unitRowById(page, unit.unitId!)', 'targetId', 'actionFields', 'rationale']]]
 		]);
+	});
+
+	it('reads the typed way-back choice from the current unit row in the live lane hands', () => {
+		const launch = nodes(sf, ts.isCallExpression).filter((call) => ts.isIdentifier(call.expression) && call.expression.text === 'runTheLane');
+		const input = launch[0]?.arguments[0];
+		const hands = input && ts.isObjectLiteralExpression(input)
+			? input.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText(sf) === 'hands')
+			: undefined;
+		const binding = hands && ts.isPropertyAssignment(hands) && ts.isObjectLiteralExpression(hands.initializer)
+			? hands.initializer.properties.flatMap((property) =>
+				ts.isPropertyAssignment(property) && property.name.getText(sf) === 'wayBackKind'
+					? [flat(sf, property.initializer)]
+					: []
+			)
+			: [];
+		expect(binding, 'the live lane hands must read the typed choice on this unit ID').toEqual([
+			'(unit) => wayBackKindOf(unitRowById(page, unit.unitId!))'
+		]);
+	});
+
+	it('carries the ruled way-back kind from the load result onto the matching Undertaking row', () => {
+		const route = 'src/routes/undertakings/[id]/+page';
+		const server = parsed(route + '.server.ts');
+		const assignments = nodes(server, ts.isIfStatement).filter(
+			(statement) => enclosingFunction(statement) === 'load' && flat(server, statement.thenStatement).startsWith('wayBackKindByPwu[')
+		);
+		expect(
+			assignments.map((statement) => [flat(server, statement.expression), flat(server, statement.thenStatement)]),
+			'the page must expose the ruled no-action choice for this unit'
+		).toEqual([['loop !== undefined && isNoActionCase(loop.choice)', 'wayBackKindByPwu[p.id] = loop.choice.kind;']]);
+		const returned = nodes(server, ts.isShorthandPropertyAssignment).some(
+			(property) => property.name.text === 'wayBackKindByPwu' && enclosingFunction(property) === 'load' &&
+				ts.isReturnStatement(property.parent.parent)
+		);
+		expect(returned, 'the typed choices must be returned by the page load').toBe(true);
+		expect(readFileSync(APP + route + '.svelte', 'utf8'), 'the typed kind must be rendered on the matching PWU row').toMatch(
+			/<tr\s+data-pwu-id=\{p\.id\}\s+data-way-back-kind=\{data\.wayBackKindByPwu\[p\.id\]\}\s*>/
+		);
 	});
 
 	it('⭐ the page is loaded afresh on the Undertaking the setup created, and its overview shown', () => {
@@ -796,7 +839,10 @@ function recoveryRow(
 	offered: readonly string[],
 	shows: {
 		readonly texts?: Readonly<Record<string, string>>;
+		readonly attributes?: Readonly<Record<string, string>>;
 		readonly options?: Readonly<Record<string, readonly { readonly value: string; readonly label: string }[]>>;
+		readonly responseBody?: string;
+		readonly responseTimeout?: boolean;
 	} = {}
 ) {
 	const log: string[] = [];
@@ -814,9 +860,10 @@ function recoveryRow(
 				),
 				timeout: options?.timeout
 			});
+			if (shows.responseTimeout) return Promise.reject(new errors.TimeoutError('no form response'));
 			return Promise.resolve({
 				status: () => 200,
-				body: async () => Buffer.from(SUCCESS_BODY, 'utf8')
+				body: async () => Buffer.from(shows.responseBody ?? SUCCESS_BODY, 'utf8')
 			});
 		}
 	};
@@ -873,6 +920,10 @@ function recoveryRow(
 		waitFor: async (o: { state: string; timeout: number }) => {
 			shown = true;
 			log.push(`wait for the row ${o.state} ${o.timeout}`);
+		},
+		getAttribute: async (name: string, options?: { timeout?: number }) => {
+			log.push(`read row attribute ${name} (${options?.timeout})`);
+			return shows.attributes?.[name] ?? null;
 		},
 		getByTestId: (id: string) => element(id),
 		getByRole: (_role: string, o: { name: string }) => element(o.name)
@@ -1907,6 +1958,11 @@ const LOST_IN_TRANSIT: ActionOutcome = {
 interface Script {
 	readonly paid: boolean;
 	readonly prior?: number;
+	readonly initialStates?: Readonly<Record<string, UnitState>>;
+	readonly dependencies?: Readonly<Record<string, readonly string[]>>;
+	readonly currentSlugs?: readonly string[];
+	readonly previouslyStaged?: readonly string[];
+	readonly inheritedRoundRows?: FixtureRoundRows;
 	readonly refusals?: readonly string[];
 	/** Each unit's press, by slug: what came back, the store after it, and the reviewer calls it recorded. */
 	readonly presses: Readonly<
@@ -1926,6 +1982,7 @@ interface Script {
 				ms?: ActionOutcome;
 				msAfter?: UnitState;
 				calls?: number;
+				recorded?: FixtureRoundRows;
 				/**
 				 * ⭐⭐ Package L16 — D71 (`REG-D-163` (2)) — after a refused Record Assurance with no declared re-run offered: whether the row
 				 * offers re-running the work its declared reviews rejected (absent: no such offer, its read not logged, so a script written
@@ -2041,6 +2098,12 @@ function refusedStore(named: Readonly<Record<string, number>>) {
 }
 type ObjectRowLike = { readonly id: string; readonly state: Record<string, unknown> };
 
+interface FixtureRoundRows {
+	readonly events: readonly (StageEventRow & Record<string, unknown>)[];
+	readonly assessments: readonly ObjectRowLike[];
+	readonly evidence: readonly ObjectRowLike[];
+}
+
 interface ContinuedLaneFixture {
 	readonly metadata: {
 		readonly predecessorId: string;
@@ -2048,6 +2111,7 @@ interface ContinuedLaneFixture {
 		readonly undertakingId: string;
 		readonly inheritedExchangeIds: readonly string[];
 		readonly inheritedReviewerCalls: number;
+		readonly inheritedEventCutoff: { readonly eventCount: number; readonly lastEventId: string };
 	};
 	readonly read: (snapshot: EngineSnapshot) => EngineSnapshot;
 	readonly rejectFreshSetup?: boolean;
@@ -2064,29 +2128,50 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 	/** ⭐ P7-6 B3 — each unit's plans: a re-run supersedes the last, whose step it cancels, and adds plan B (RD5). */
 	const plans = new Map<string, number>();
 	const recoveryReads = new Map<string, number>();
+	const observedReplacements = new Map<string, string>();
 	const idOf = (slug: string) => `pwu_${slug}`;
+	// A continued lane derives its record slugs from title and current order. This fixture's script names rows by their stable IDs.
+	const scriptSlugOf = (unit: RunUnit): string =>
+		continued !== undefined && unit.unitId?.startsWith('pwu_') ? unit.unitId.slice(4) : unit.slug;
+	const axesOf = (state: UnitState | undefined) => ({
+		workLifecycleState: state?.lifecycleState ?? 'PROPOSED',
+		executionState: state?.executionState ?? 'NOT_STARTED',
+		assuranceState: state?.assuranceState ?? 'UNASSESSED'
+	});
+	for (const [slug, state] of Object.entries(script.initialStates ?? {})) store.set(idOf(slug), state);
+	const currentUnits = PHASE7_ARCHIVE_UNITS.filter((unit) => script.currentSlugs?.includes(unit.slug) ?? true);
+	let roundRows = script.inheritedRoundRows;
+	const appendRoundRows = (added: FixtureRoundRows | undefined): void => {
+		if (added === undefined) return;
+		roundRows = {
+			events: [...(roundRows?.events ?? []), ...added.events],
+			assessments: [...(roundRows?.assessments ?? []), ...added.assessments],
+			evidence: [...(roundRows?.evidence ?? []), ...added.evidence]
+		};
+	};
 	let reviewerCallCount = 0;
 	let reads = 0;
 	let onDisk: RunRecord | null = null;
 	let onDiskAtMarkSatisfied: RunRecord | null = null;
+	const refused = refusedStore(script.refusedReviews ?? {});
 	const freshSnapshot = (): EngineSnapshot =>
 		({
 			undertakings: [{ id: 'und_1', state: { name: PHASE7_UNDERTAKING.name } }],
-			pwus: PHASE7_ARCHIVE_UNITS.map((u) => {
-				const s = store.get(idOf(u.slug));
-				return {
-					id: idOf(u.slug),
+			pwus: currentUnits.flatMap((u) => {
+				const id = idOf(u.slug);
+				const visible = {
+					id,
 					state: {
 						// ⭐ Package M (`REG-D-135` (2); design D1, D7) — what instantiation records of §3.2's PWA, which declares no
 						// data flow: the root waits for its four phases, and each phase for nothing.
 						objectType: 'PROFESSIONAL_WORK_UNIT',
 						title: u.title,
 						undertakingId: 'und_1',
-						dependencyIds: u.slug === 'root' ? PHASE7_ARCHIVE_UNITS.slice(1).map((p) => idOf(p.slug)) : [],
+						dependencyIds:
+							script.dependencies?.[u.slug] ??
+							(u.slug === 'root' ? currentUnits.filter((part) => part.slug !== 'root').map((part) => idOf(part.slug)) : []),
 						inputRequirements: [],
-						workLifecycleState: s?.lifecycleState ?? 'PROPOSED',
-						executionState: s?.executionState ?? 'NOT_STARTED',
-						assuranceState: s?.assuranceState ?? 'UNASSESSED',
+						...axesOf(store.get(id)),
 						// ⭐ L17b2 — and its type, where the script names the types (`Script.typeNames`).
 						// ⭐ L17c-3 — ~~`...(script.typeNames === undefined ? {} : { pwuTypeId: `pwut_${u.slug}` })`~~: or their discharges (`Script.discharges`);
 						// and, where it gives those, a phase's parent, the root, as instantiation records §3.2's tree.
@@ -2094,6 +2179,25 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 						...(script.discharges === undefined || u.slug === 'root' ? {} : { parentWorkUnitId: idOf('root') })
 					}
 				};
+				const successor = observedReplacements.get(id);
+				if (successor === undefined) return [visible];
+				const successorOf = (unitId: string): string => observedReplacements.get(unitId) ?? unitId;
+				const parent = visible.state.parentWorkUnitId;
+				return [
+					{
+						id,
+						state: { ...visible.state, workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: successor }
+					},
+					{
+						id: successor,
+						state: {
+							...visible.state,
+							...axesOf(store.get(successor)),
+							dependencyIds: visible.state.dependencyIds.map(successorOf),
+							...(parent === undefined ? {} : { parentWorkUnitId: successorOf(parent) })
+						}
+					}
+				];
 			}),
 			executionPlans: [...store].flatMap(([id, s]) =>
 				s.planStepState === null
@@ -2129,7 +2233,14 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 				}))
 			],
 			// ⭐ D16 — each named unit's stopped attempt: its work product, its command evidence, and their floors, refused.
-			...refusedStore(script.refusedReviews ?? {}),
+			...refused,
+			...(roundRows === undefined
+				? {}
+				: {
+						events: roundRows.events,
+						assessments: [...refused.assessments, ...roundRows.assessments],
+						evidence: [...refused.evidence, ...roundRows.evidence]
+					}),
 			// ⭐ L17b2 — each unit's type, named as the script says, else as the unit is titled; none where the script names no type.
 			// ⭐ L17c-3 — ~~`...(script.typeNames === undefined`~~ ~~`: { pwuTypes: PHASE7_ARCHIVE_UNITS.map((u) => ({ id: `pwut_${u.slug}`, state: { name:
 			// script.typeNames?.[u.slug] ?? u.title } })) })`~~: or where it gives the types' discharges (`Script.discharges`), each type declaring the one
@@ -2140,7 +2251,7 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 			...(script.typeNames === undefined && script.discharges === undefined
 				? { pwuTypes: [] }
 				: {
-						pwuTypes: PHASE7_ARCHIVE_UNITS.map((u) => ({
+						pwuTypes: currentUnits.map((u) => ({
 							id: `pwut_${u.slug}`,
 							state: {
 								name: script.typeNames?.[u.slug] ?? u.title,
@@ -2165,8 +2276,8 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 	const SCRIPTED_ROUNDS_BOUND = 50;
 	/** A unit's sign-off script — ⭐ D71: the round after each re-run of its rejected work, where the script gives one. */
 	const signOffOf = (unit: RunUnit): SignOffScript => {
-		let s: SignOffScript = script.signOffs?.[unit.slug] ?? { ra: null };
-		for (let n = rejectedRounds.get(unit.slug) ?? 0; n > 0 && s.rejected?.again !== undefined; n--) s = s.rejected.again;
+		let s: SignOffScript = script.signOffs?.[scriptSlugOf(unit)] ?? { ra: null };
+		for (let n = rejectedRounds.get(scriptSlugOf(unit)) ?? 0; n > 0 && s.rejected?.again !== undefined; n--) s = s.rejected.again;
 		return s;
 	};
 	/**
@@ -2174,9 +2285,9 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 	 * once pressed, is offered no more (`staged`); before it, no way back and no statement is shown (ruling 3); after it, the script's first offers, and
 	 * after each re-ask the next (`loopReads`). A script with no loop reads as before: its D71 offer as its `rejected` says, and no read of the loop logged.
 	 */
-	const staged = new Set<string>();
+	const staged = new Set((script.previouslyStaged ?? []).map((slug) => slug + '#0'));
 	const loopReads = new Map<string, number>();
-	const roundOf = (unit: RunUnit): string => `${unit.slug}#${rejectedRounds.get(unit.slug) ?? 0}`;
+	const roundOf = (unit: RunUnit): string => `${scriptSlugOf(unit)}#${rejectedRounds.get(scriptSlugOf(unit)) ?? 0}`;
 	const loopNow = (unit: RunUnit): LoopOffers | undefined => {
 		const loop = signOffOf(unit).loop;
 		return loop === undefined || !staged.has(roundOf(unit)) ? undefined : loop.offers[loopReads.get(roundOf(unit)) ?? 0];
@@ -2198,9 +2309,9 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 			);
 		},
 		beginExecute: async (unit) => {
-			calls.push(`beginExecute ${unit.slug}`);
-			const press = script.presses[unit.slug];
-			if (press === undefined) throw new Error(`the script presses no ${unit.slug}`);
+			calls.push(`beginExecute ${scriptSlugOf(unit)}`);
+			const press = script.presses[scriptSlugOf(unit)];
+			if (press === undefined) throw new Error(`the script presses no ${scriptSlugOf(unit)}`);
 			store.set(unit.unitId!, press.after);
 			reviewerCallCount += press.calls ?? 0;
 			return press.outcome;
@@ -2221,10 +2332,10 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 			);
 		},
 		recoveryOffers: async (unit) => {
-			calls.push(`recoveryOffers ${unit.slug}`);
-			const read = (recoveryReads.get(unit.slug) ?? 0) + 1;
-			recoveryReads.set(unit.slug, read);
-			const recovery = script.recoveries?.[unit.slug];
+			calls.push(`recoveryOffers ${scriptSlugOf(unit)}`);
+			const read = (recoveryReads.get(scriptSlugOf(unit)) ?? 0) + 1;
+			recoveryReads.set(scriptSlugOf(unit), read);
+			const recovery = script.recoveries?.[scriptSlugOf(unit)];
 			return (
 				(read > 1 ? recovery?.offersAfter : undefined) ??
 				recovery?.offers ?? {
@@ -2235,9 +2346,9 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 			);
 		},
 		recover: async (unit, act) => {
-			calls.push(`recover ${unit.slug} ${act}`);
-			const r = script.recoveries?.[unit.slug]?.acts?.[act];
-			if (r === undefined) throw new Error(`the script recovers no ${unit.slug} by ${act}`);
+			calls.push(`recover ${scriptSlugOf(unit)} ${act}`);
+			const r = script.recoveries?.[scriptSlugOf(unit)]?.acts?.[act];
+			if (r === undefined) throw new Error(`the script recovers no ${scriptSlugOf(unit)} by ${act}`);
 			// ⭐ P7-6 B3 — a re-run the server dispatched leaves a new plan B in the store; one refused before it, none.
 			if (act !== 'abandonPwu' && (r.newPlan ?? true))
 				plans.set(unit.unitId!, (plans.get(unit.unitId!) ?? 1) + 1);
@@ -2246,28 +2357,29 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 			return r.outcome;
 		},
 		recordAssurance: async (unit, timeoutMs) => {
-			calls.push(`recordAssurance ${unit.slug}`);
-			bounds.push([`recordAssurance ${unit.slug}`, timeoutMs]);
+			calls.push(`recordAssurance ${scriptSlugOf(unit)}`);
+			bounds.push([`recordAssurance ${scriptSlugOf(unit)}`, timeoutMs]);
 			const s = signOffOf(unit);
 			if (s.raAfter) store.set(unit.unitId!, s.raAfter);
+			appendRoundRows(s.recorded);
 			reviewerCallCount += s.calls ?? 0;
 			return s.ra;
 		},
 		// ⭐ `E12F` F1 — the row read, Record Assurance found or not, NOTHING pressed: no call recorded.
 		recordAssuranceOffered: async (unit) => {
-			calls.push(`offersRecordAssurance ${unit.slug}`);
+			calls.push(`offersRecordAssurance ${scriptSlugOf(unit)}`);
 			return signOffOf(unit).ra !== null;
 		},
 		// ⭐ `E12F` F3 — the row's declared re-run, and the act.
 		declaredRerunOffered: async (unit) => {
-			calls.push(`offersDeclaredRerun ${unit.slug}`);
+			calls.push(`offersDeclaredRerun ${scriptSlugOf(unit)}`);
 			return signOffOf(unit).rerun?.offered === true;
 		},
 		rerunDeclared: async (unit, timeoutMs) => {
-			calls.push(`rerunDeclared ${unit.slug}`);
-			bounds.push([`rerunDeclared ${unit.slug}`, timeoutMs]);
+			calls.push(`rerunDeclared ${scriptSlugOf(unit)}`);
+			bounds.push([`rerunDeclared ${scriptSlugOf(unit)}`, timeoutMs]);
 			const r = signOffOf(unit).rerun;
-			if (r?.outcome === undefined) throw new Error(`the script re-runs no declared review of ${unit.slug}`);
+			if (r?.outcome === undefined) throw new Error(`the script re-runs no declared review of ${scriptSlugOf(unit)}`);
 			if (r.after) store.set(unit.unitId!, r.after);
 			reviewerCallCount += r.calls ?? 0;
 			return r.outcome;
@@ -2277,7 +2389,7 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 		rejectedRerunOffered: async (unit) => {
 			const r = signOffOf(unit).rejected;
 			if (r === undefined) return false;
-			calls.push(`offersRejectedRerun ${unit.slug}`);
+			calls.push(`offersRejectedRerun ${scriptSlugOf(unit)}`);
 			// ⭐ L17b2 (ruling 3) — ~~`return r.offered;`~~ under a loop, offered only after the round's stage, as the loop's offers say; else as before.
 			return signOffOf(unit).loop === undefined ? r.offered : loopNow(unit)?.rerun === true;
 		},
@@ -2286,55 +2398,65 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 		stageOffered: async (unit) => {
 			const loop = signOffOf(unit).loop;
 			if (loop === undefined) return false;
-			calls.push(`offersStage ${unit.slug}`);
+			calls.push(`offersStage ${scriptSlugOf(unit)}`);
 			return loop.stage !== undefined && !staged.has(roundOf(unit));
 		},
 		// ⭐ L17b2 (§18) — ~~`async (unit) =>`~~: and the bound the lane hands the press, logged as Record Assurance's is (`bounds`).
 		runAssuranceStage: async (unit, timeoutMs) => {
-			calls.push(`runAssuranceStage ${unit.slug}`);
-			bounds.push([`runAssuranceStage ${unit.slug}`, timeoutMs]);
+			calls.push(`runAssuranceStage ${scriptSlugOf(unit)}`);
+			bounds.push([`runAssuranceStage ${scriptSlugOf(unit)}`, timeoutMs]);
 			const stage = signOffOf(unit).loop?.stage;
-			if (stage === undefined) throw new Error(`the script stages no ${unit.slug}`);
+			if (stage === undefined) throw new Error(`the script stages no ${scriptSlugOf(unit)}`);
 			staged.add(roundOf(unit));
 			loopReads.set(roundOf(unit), 0);
+			appendRoundRows(stage.recorded);
 			reviewerCallCount += stage.calls ?? 0;
 			return stage.outcome;
 		},
 		sponsorDecides: async (unit) => {
 			if (signOffOf(unit).loop === undefined) return null;
-			calls.push(`sponsorDecides ${unit.slug}`);
+			calls.push(`sponsorDecides ${scriptSlugOf(unit)}`);
 			return loopNow(unit)?.sponsorDecides ?? null;
 		},
 		historianAgainOffered: async (unit) => {
 			if (signOffOf(unit).loop === undefined) return false;
-			calls.push(`offersHistorianAgain ${unit.slug}`);
+			calls.push(`offersHistorianAgain ${scriptSlugOf(unit)}`);
 			return loopNow(unit)?.historianAgain !== undefined;
 		},
 		// ⭐ L17b2 (§18) — ~~`async (unit) =>`~~: and the bound the lane hands the press, logged as Record Assurance's is (`bounds`).
 		rerunHistorian: async (unit, timeoutMs) => {
-			calls.push(`rerunHistorian ${unit.slug}`);
-			bounds.push([`rerunHistorian ${unit.slug}`, timeoutMs]);
+			calls.push(`rerunHistorian ${scriptSlugOf(unit)}`);
+			bounds.push([`rerunHistorian ${scriptSlugOf(unit)}`, timeoutMs]);
 			const again = loopNow(unit)?.historianAgain;
-			if (again === undefined) throw new Error(`the script asks the Historian of ${unit.slug} nothing again`);
+			if (again === undefined) throw new Error(`the script asks the Historian of ${scriptSlugOf(unit)} nothing again`);
 			loopReads.set(roundOf(unit), (loopReads.get(roundOf(unit)) ?? 0) + 1);
+			appendRoundRows(again.recorded);
 			reviewerCallCount += again.calls ?? 0;
 			return again.outcome;
 		},
 		sendBackOffered: async (unit) => {
 			if (signOffOf(unit).loop === undefined) return [];
-			calls.push(`offersSendBack ${unit.slug}`);
+			calls.push(`offersSendBack ${scriptSlugOf(unit)}`);
 			return loopNow(unit)?.sendBack ?? [];
 		},
-		sendWorkBack: async (unit, targetId) => {
-			calls.push(`sendWorkBack ${unit.slug} ${targetId}`);
+		wayBackKind: (unit) => {
+			const kind = loopNow(unit)?.wayBackKind;
+			const row = recoveryRow([], kind === undefined ? {} : { attributes: { 'data-way-back-kind': kind } }).row;
+			return wayBackKindOf(row);
+		},
+		sendWorkBack: async (...[unit, targetId, ...formArgs]: Parameters<LaneHands['sendWorkBack']>) => {
+			calls.push(`sendWorkBack ${scriptSlugOf(unit)} ${targetId}`);
 			const sent = signOffOf(unit).loop?.sendBack;
-			if (sent === undefined) throw new Error(`the script sends no work of ${unit.slug} back`);
-			return sent.outcome;
+			if (sent === undefined) throw new Error(`the script sends no work of ${scriptSlugOf(unit)} back`);
+			for (const [retired, successor] of Object.entries(sent.observedReplacements ?? {}))
+				observedReplacements.set(retired, successor);
+			const form = sent.form;
+			return form === undefined ? sent.outcome : sendWorkBack(form.page, form.row, targetId, decode, ...formArgs);
 		},
 		rerunRejectedWork: async (unit) => {
-			calls.push(`rerunRejectedWork ${unit.slug}`);
+			calls.push(`rerunRejectedWork ${scriptSlugOf(unit)}`);
 			const r = signOffOf(unit).rejected;
-			if (r?.outcome === undefined) throw new Error(`the script re-runs no rejected work of ${unit.slug}`);
+			if (r?.outcome === undefined) throw new Error(`the script re-runs no rejected work of ${scriptSlugOf(unit)}`);
 			plans.set(unit.unitId!, (plans.get(unit.unitId!) ?? 1) + 1);
 			if (r.after) store.set(unit.unitId!, r.after);
 			reviewerCallCount += r.calls ?? 0;
@@ -2344,17 +2466,17 @@ function laneOf(script: Script, continued?: ContinuedLaneFixture) {
 			// a rule whose limit never stops (the mutant `PQ7-M235b`, under which it counts no call), or a script whose acts record no call, the scripted
 			// lane pressed this act for ever. Its hands answer at once, so no timer ever fired: vitest's own time bound could not end the test, and the
 			// mutant runner, which sets none, would never have returned. Past the bound the hand throws, saying so.
-			const round = (rejectedRounds.get(unit.slug) ?? 0) + 1;
+			const round = (rejectedRounds.get(scriptSlugOf(unit)) ?? 0) + 1;
 			if (round > SCRIPTED_ROUNDS_BOUND)
 				throw new Error(
-					`the script’s loop does not end: D71’s re-run of ${unit.slug} was pressed ${SCRIPTED_ROUNDS_BOUND} times, and is pressed again — the spend limit is D82’s one hard stop, and it has not stopped this run`
+					`the script’s loop does not end: D71’s re-run of ${scriptSlugOf(unit)} was pressed ${SCRIPTED_ROUNDS_BOUND} times, and is pressed again — the spend limit is D82’s one hard stop, and it has not stopped this run`
 				);
-			rejectedRounds.set(unit.slug, round);
+			rejectedRounds.set(scriptSlugOf(unit), round);
 			return r.outcome;
 		},
 		markSatisfied: async (unit) => {
-			calls.push(`markSatisfied ${unit.slug}`);
-			if (unit.slug === script.markSatisfiedThrowsOn) {
+			calls.push(`markSatisfied ${scriptSlugOf(unit)}`);
+			if (scriptSlugOf(unit) === script.markSatisfiedThrowsOn) {
 				// ⭐ E12's polish (fix3's F1) — lane/run.json as it stood on disk when the hand threw: what a kill there would leave.
 				onDiskAtMarkSatisfied = existsSync(lane.run) ? (JSON.parse(readFileSync(lane.run, 'utf8')) as RunRecord) : null;
 				throw new errors.TimeoutError(`locator.waitFor: Timeout ${PHASE7_UI_MS}ms exceeded.`);
@@ -2467,13 +2589,20 @@ function continuationLane(
 		readonly checkIdentity?: boolean;
 		readonly paidPrior?: number;
 		readonly observedInherited?: readonly ObjectRowLike[];
+		readonly currentEvents?: FixtureRoundRows['events'];
+		readonly additionalPwus?: readonly ObjectRowLike[];
+		readonly script?: Omit<Script, 'paid' | 'prior'>;
 	} = {}
 ) {
+	const inheritedRows = options.script?.inheritedRoundRows ?? CONTINUED_EVENT_PREFIX;
+	const lastEventId = inheritedRows.events.at(-1)?.eventId;
+	if (typeof lastEventId !== 'string') throw new Error('the continued fixture must seal an identified event prefix');
 	const fixture: ContinuedLaneFixture = {
 		metadata: {
 			...CONTINUED_IDENTITIES,
 			inheritedExchangeIds: INHERITED_EXCHANGES.map(({ id }) => id),
-			inheritedReviewerCalls: 2
+			inheritedReviewerCalls: 2,
+			inheritedEventCutoff: { eventCount: inheritedRows.events.length, lastEventId }
 		},
 		rejectFreshSetup: options.checkIdentity === true,
 		read: (snap) => {
@@ -2484,6 +2613,9 @@ function continuationLane(
 			);
 			return {
 				...snap,
+				...(options.currentEvents === undefined
+					? {}
+					: { events: [...inheritedRows.events, ...options.currentEvents, ...snap.events.slice(inheritedRows.events.length)] }),
 				pwas: [
 					{ id: 'pwa_other', state: { name: 'Shared PWA name', status: 'PUBLISHED' } },
 					{ id: CONTINUED_IDENTITIES.pwaId, state: { name: 'Shared PWA name', status: 'PUBLISHED' } }
@@ -2494,7 +2626,8 @@ function continuationLane(
 				],
 				pwus: [
 					{ id: 'pwu_unrelated_root', state: { title: 'Unrelated root', undertakingId: 'und_other' } },
-					...units
+					...units,
+					...(options.additionalPwus ?? [])
 				],
 				pwuTypes: snap.pwuTypes.map((type) => ({
 					...type,
@@ -2509,14 +2642,19 @@ function continuationLane(
 			paid: options.paidPrior !== undefined,
 			...(options.paidPrior === undefined ? {} : { prior: options.paidPrior }),
 			presses: ALL_COMPLETE,
-			discharges: { root: 'HUMAN', requirements: 'MODEL', design: 'MODEL', implementation: 'MODEL', 'end-to-end': 'MODEL' }
+			discharges: { root: 'HUMAN', requirements: 'MODEL', design: 'MODEL', implementation: 'MODEL', 'end-to-end': 'MODEL' },
+			...options.script,
+			inheritedRoundRows: inheritedRows
 		},
 		fixture
 	);
 	const inherited = join(lane.lane.archive, '00-inherited');
 	mkdirSync(inherited);
 	const capture = join(inherited, 'introspect.json');
-	const boundary = JSON.stringify({ modelExchanges: INHERITED_EXCHANGES });
+	const boundary = JSON.stringify({
+		modelExchanges: INHERITED_EXCHANGES,
+		...inheritedRows
+	});
 	writeFileSync(capture, boundary);
 	return { ...lane, capture, boundary };
 }
@@ -4548,6 +4686,7 @@ interface SignOffScript {
 	ms?: ActionOutcome;
 	msAfter?: UnitState;
 	calls?: number;
+	recorded?: FixtureRoundRows;
 	rerun?: { offered: boolean; outcome?: ActionOutcome; after?: UnitState; calls?: number };
 	rejected?: RejectedScript;
 	/** ⭐⭐ L17b2 (D82) — after a refused Record Assurance whose row offers no declared re-run: the round's stage and what the page offers after it. */
@@ -4559,14 +4698,19 @@ interface SignOffScript {
  * send-back came to, where one is pressed. D71's re-run, offered here (`rerun`), is pressed by the round's `rejected` script, as before.
  */
 interface LoopScript {
-	readonly stage?: { readonly outcome: ActionOutcome; readonly calls?: number };
+	readonly stage?: { readonly outcome: ActionOutcome; readonly calls?: number; readonly recorded?: FixtureRoundRows };
 	readonly offers: readonly LoopOffers[];
-	readonly sendBack?: { readonly outcome: ActionOutcome };
+	readonly sendBack?: {
+		readonly outcome: ActionOutcome;
+		readonly observedReplacements?: Readonly<Record<string, string>>;
+		readonly form?: ReturnType<typeof recoveryRow>;
+	};
 }
 /** ⭐⭐ L17b2 — what the page offers once the round's stage has run: the sponsor's statement, the Historian asked again, D71's re-run, the send-back's candidates. */
 interface LoopOffers {
+	readonly wayBackKind?: NoActionCase['kind'];
 	readonly sponsorDecides?: string;
-	readonly historianAgain?: { readonly outcome: ActionOutcome; readonly calls?: number };
+	readonly historianAgain?: { readonly outcome: ActionOutcome; readonly calls?: number; readonly recorded?: FixtureRoundRows };
 	readonly rerun?: boolean;
 	readonly sendBack?: readonly { readonly id: string; readonly title: string }[];
 }
@@ -4807,6 +4951,894 @@ const allPresses = (l: ReturnType<typeof laneOf>): string[] =>
 	l.only('beginExecute', 'recordAssurance', 'markSatisfied', 'rerunDeclared', 'recover', 'runAssuranceStage', 'rerunHistorian', 'sendWorkBack', 'rerunRejectedWork');
 /** ⭐ L17b2 — a unit's title, by its slug, as the run record names it. */
 const titleOf = (slug: string): string => PHASE7_ARCHIVE_UNITS.find((u) => u.slug === slug)!.title;
+
+const CONTINUED_EVENT_PREFIX: FixtureRoundRows = {
+	events: [
+		{
+			eventId: 'evt_und_1_created',
+			eventType: 'UndertakingCreated',
+			aggregateType: 'UNDERTAKING',
+			aggregateId: 'und_1',
+			payload: { undertakingId: 'und_1', pwaId: CONTINUED_IDENTITIES.pwaId, pwaVersion: 1 }
+		}
+	],
+	assessments: [],
+	evidence: []
+};
+
+/** Recorded fixture rows consumed by the same readers as the Undertaking page. */
+function rejectionRows(slug: string): FixtureRoundRows {
+	const unitId = 'pwu_' + slug;
+	const assessmentId = 'asmt_' + slug + '_declared';
+	const subjectObjectIds = [unitId];
+	return {
+		events: [
+			{
+				eventId: 'evt_' + assessmentId + '_complete',
+				eventType: 'AssuranceAssessmentCompleted',
+				aggregateType: 'ASSURANCE_ASSESSMENT',
+				aggregateId: assessmentId,
+				payload: { validatorId: 'fixture.declared', subjectObjectIds, recommendedControlActions: [] }
+			}
+		],
+		assessments: [
+			{
+				id: assessmentId,
+				state: {
+					objectType: 'ASSURANCE_ASSESSMENT',
+					assessmentState: 'REJECTED',
+					assurancePolicyId: 'pol_' + slug + '_declared',
+					subjectObjectIds
+				}
+			}
+		],
+		evidence: []
+	};
+}
+
+function stageRows(slug: string, named: string | null, historianState = 'SATISFIED'): FixtureRoundRows {
+	const unitId = 'pwu_' + slug;
+	const roundId = 'asmt_' + slug + '_declared';
+	const historianId = 'asmt_' + slug + '_history';
+	const evidence = [STAGE_PART.CHAPTER, STAGE_PART.DIAGNOSIS, STAGE_PART.HISTORIAN].map((part) => ({
+		id: 'evd_' + slug + '_' + part,
+		state: {
+			evidenceType: 'SOURCE',
+			status: 'PROPOSED',
+			producedBy: 'fixture.stage',
+			scope: { kind: 'UNDERTAKING', id: 'und_1' },
+			capturedAt: '2026-10-10T00:30:00.000Z',
+			contentReference: {
+				artifactId: 'art_' + slug + '_' + part,
+				storageKey: 'synthetic/' + slug + '/' + part,
+				contentHash: 'b'.repeat(64),
+				stage: {
+					part,
+					round: roundId,
+					undertakingId: 'und_1',
+					unitId,
+					status: 'recorded',
+					...(part === STAGE_PART.DIAGNOSIS && named !== null ? { named } : {}),
+					...(part === STAGE_PART.HISTORIAN ? { assessment: historianId } : {})
+				}
+			},
+			limitations: []
+		}
+	}));
+	return {
+		events: [
+			{
+				eventId: 'evt_' + historianId + '_complete',
+				eventType: 'AssuranceAssessmentCompleted',
+				aggregateType: 'ASSURANCE_ASSESSMENT',
+				aggregateId: historianId,
+				payload: { validatorId: HISTORIAN_VALIDATOR_ID, subjectObjectIds: [unitId], recommendedControlActions: [] }
+			},
+			...evidence.map(({ id, state }) => ({
+				eventId: 'evt_' + id,
+				eventType: 'EvidenceProposed',
+				aggregateType: 'EVIDENCE',
+				aggregateId: id,
+				payload: state
+			}))
+		],
+		assessments: [
+			{
+				id: historianId,
+				state: {
+					objectType: 'ASSURANCE_ASSESSMENT',
+					assessmentState: historianState,
+					assurancePolicyId: 'pol_historical_consistency',
+					subjectObjectIds: [unitId]
+				}
+			}
+		],
+		evidence
+	};
+}
+
+function observedWayBack(
+	slug: string,
+	declared: FixtureRoundRows,
+	staged: FixtureRoundRows,
+	candidates: readonly { id: string; title: string }[],
+	rerunInPlaceOffered: boolean
+) {
+	const rows = { events: [...declared.events, ...staged.events], evidence: staged.evidence };
+	const roundId = 'asmt_' + slug + '_declared';
+	const records = stageRecordsOf(rows);
+	const diagnosis = records.find((record) => record.part === STAGE_PART.DIAGNOSIS);
+	const reading = {
+		stageRunning: false,
+		stageRan: records.some((record) => record.part === STAGE_PART.CHAPTER),
+		stepBackNotRecorded: false,
+		historianAsks: historianAsksOfRows(rows, roundId, (id) => staged.assessments.find((row) => row.id === id)?.state),
+		diagnosis: diagnosis === undefined ? undefined : { status: diagnosis.status, named: diagnosis.named ?? null },
+		rejectedUnitId: 'pwu_' + slug,
+		candidates,
+		rerunInPlaceOffered
+	};
+	return { reading, choice: wayBackChoice(reading) };
+}
+
+describe('⭐ L17c-4b row 18 — dispatch from the recorded composition', () => {
+	const BASELINED = unitState('BASELINED', 'SUCCEEDED', 'SATISFIED', 'SUCCEEDED');
+
+	it('⛔ RED FIRST — records an inherited execution wait and leaves its offered recovery alone while a proposed dependent waits for it', async () => {
+		const offeredRecovery = await recoveryOffers(recoveryRow(['rerun-work', 'abandon-rationale']).row);
+		expect(offeredRecovery).toEqual({ rerunReview: false, rerunWork: true, abandon: true });
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				initialStates: { requirements: BASELINED, design: WAITING },
+				dependencies: { 'end-to-end': ['pwu_design'] },
+				refusedReviews: { design: 1 },
+				presses: { implementation: ALL_COMPLETE.implementation! },
+				signOffs: { implementation: GREEN },
+				recoveries: {
+					design: {
+						offers: offeredRecovery,
+						acts: {
+							rerunWork: { outcome: answered('success'), after: COMPLETED },
+							abandonPwu: { outcome: answered('success'), after: ABANDONED }
+						}
+					}
+				}
+			}
+		});
+		const record = await lane.run();
+
+		expect(allPresses(lane).filter((press) => !press.startsWith('recoveryOffers ')), 'an inherited item or its dependency-blocked row was pressed').toEqual([
+			'beginExecute implementation',
+			'recordAssurance implementation',
+			'markSatisfied implementation'
+		]);
+		const plan = lane.archives.at(-1)?.dump.snapshot.executionPlans.find((row) => row.state.workUnitId === 'pwu_design');
+		expect(plan?.state).toMatchObject({ status: 'ACTIVE', steps: [{ stepState: 'WAITING' }] });
+		expect.soft(lane.only('recoveryOffers '), 'the waiting plan’s actual recovery offer was not read').toEqual(['recoveryOffers design']);
+		expect.soft(record.units.find((row) => row.unitId === 'pwu_requirements')).toMatchObject({
+			beginExecute: null,
+			signOff: null,
+			notStarted: null
+		});
+		expect(record.units.find((row) => row.unitId === 'pwu_end-to-end')?.notStarted).toBe(
+			'not started: it waits for "Design" (EXECUTING) to be accepted'
+		);
+		expect(record.end?.reason).toBe('withheld');
+		expect.soft(record.end?.detail).toMatch(/Design — [^;]*(WAITING|waiting)/);
+		expect.soft(record.end?.detail).not.toContain(titleOf('requirements') + ' —');
+	});
+
+	it('⛔ RED FIRST — records the latest inherited wait reason for the current plan and step without taking recovery', async () => {
+		const offers = await recoveryOffers(recoveryRow(['rerun-work', 'abandon-rationale']).row);
+		const reason = 'Waiting for the confirmed design inputs';
+		const planId = 'pln_pwu_design';
+		const stepId = 'step_pwu_design_1';
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				initialStates: { requirements: SATISFIED, design: WAITING, implementation: WAITING, 'end-to-end': SATISFIED },
+				refusedReviews: { design: 1, implementation: 1 },
+				presses: {},
+				recoveries: { design: { offers } },
+				inheritedRoundRows: {
+					...CONTINUED_EVENT_PREFIX,
+					events: [
+						...CONTINUED_EVENT_PREFIX.events,
+						{
+							eventId: 'evt_design_waiting_for_draft',
+							eventType: 'ExecutionStepWaiting',
+							aggregateType: 'EXECUTION_PLAN',
+							aggregateId: planId,
+							payload: { stepId, waitReason: 'Waiting for the draft design inputs', stepState: 'WAITING' }
+						},
+						{
+							eventId: 'evt_design_draft_received',
+							eventType: 'ExecutionStepWaitResolved',
+							aggregateType: 'EXECUTION_PLAN',
+							aggregateId: planId,
+							payload: { stepId, resolution: 'Draft design inputs received', stepState: 'RUNNING' }
+						},
+						{
+							eventId: 'evt_design_waiting_for_confirmation',
+							eventType: 'ExecutionStepWaiting',
+							aggregateType: 'EXECUTION_PLAN',
+							aggregateId: planId,
+							payload: { stepId, waitReason: reason, stepState: 'WAITING' }
+						},
+						{
+							eventId: 'evt_implementation_waiting_for_sandbox',
+							eventType: 'ExecutionStepWaiting',
+							aggregateType: 'EXECUTION_PLAN',
+							aggregateId: 'pln_pwu_implementation',
+							payload: { stepId: 'step_pwu_implementation_1', waitReason: 'Waiting for the test environment', stepState: 'WAITING' }
+						}
+					]
+				}
+			}
+		});
+		const record = await lane.run();
+
+		expect(lane.only('recoveryOffers ')).toEqual(['recoveryOffers design', 'recoveryOffers implementation']);
+		expect(allPresses(lane).filter((press) => !press.startsWith('recoveryOffers '))).toEqual([]);
+		expect(record.end?.reason).toBe('withheld');
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+		expect(record.units.find((unit) => unit.unitId === 'pwu_design')?.inheritedWait).toEqual({
+			reason,
+			offers: { rerunReview: false, rerunWork: true, abandon: true }
+		});
+	});
+
+	it('⛔ RED FIRST — completes a continuation whose producers were already accepted without pressing them again', async () => {
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				initialStates: {
+					requirements: SATISFIED,
+					design: BASELINED
+				},
+				dependencies: { 'end-to-end': ['pwu_design'] },
+				presses: ALL_COMPLETE,
+				signOffs: { root: GREEN, implementation: GREEN, 'end-to-end': GREEN }
+			}
+		});
+		const record = await lane.run();
+
+		expect(lane.only('beginExecute ')).toEqual(['beginExecute implementation', 'beginExecute end-to-end', 'beginExecute root']);
+		expect.soft(record.end?.reason, 'inherited acceptance was treated as a current missing press').toBe('complete');
+		for (const slug of ['requirements', 'design']) {
+			expect(record.units.find((unit) => unit.unitId === 'pwu_' + slug)).toMatchObject({ beginExecute: null, signOff: null, notStarted: null });
+		}
+	});
+
+	it('⛔ RED FIRST — an inherited rejected sign-off takes its offered round before a competing Start', async () => {
+		const rejected = rejectionRows('design');
+		const stage = stageRows('design', 'pwu_design');
+		expect(await stageOffered(recoveryRow(['run-assurance-stage']).row)).toBe(true);
+		const { choice } = observedWayBack('design', rejected, stage, [], true);
+		expect(choice.kind).toBe('RERUN_IN_PLACE');
+
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				initialStates: { requirements: SATISFIED, design: REJECTED, 'end-to-end': BASELINED },
+				inheritedRoundRows: rejected,
+				presses: ALL_COMPLETE,
+				signOffs: {
+					root: GREEN,
+					implementation: GREEN,
+					design: {
+						ra: null,
+						loop: {
+							stage: { ...STAGED, recorded: stage },
+							offers: [{ rerun: true, ...(isNoActionCase(choice) ? { wayBackKind: choice.kind } : {}) }]
+						},
+						rejected: { offered: true, outcome: answered('success'), after: COMPLETED, again: GREEN }
+					}
+				}
+			}
+		});
+		const record = await lane.run();
+
+		expect(allPresses(lane).slice(0, 5), 'the existing round did not act before the offered independent phase').toEqual([
+			'runAssuranceStage design',
+			'rerunRejectedWork design',
+			'recordAssurance design',
+			'markSatisfied design',
+			'beginExecute implementation'
+		]);
+		expect(allPresses(lane).filter((press) => press.endsWith(' design'))).toEqual([
+			'runAssuranceStage design',
+			'rerunRejectedWork design',
+			'recordAssurance design',
+			'markSatisfied design'
+		]);
+		const design = record.units.find((unit) => unit.unitId === 'pwu_design')!;
+		expect(lane.action(design.archive + '-beginExecute')).toBe(false);
+		expect(lane.action(design.archive + '-recordAssurance')).toBe(false);
+		expect(lane.action(design.archive + '-recordAssuranceAfterRerun')).toBe(true);
+		const stageAction = JSON.parse(readFileSync(join(lane.lane.actions, design.archive + '-runAssuranceStage.json'), 'utf8')) as unknown;
+		expect(stageAction).toMatchObject({ unit: { unitId: 'pwu_design' }, action: 'runAssuranceStage' });
+		const rerunAction = JSON.parse(
+			readFileSync(join(lane.lane.actions, design.archive + '-rerunRejectedWork.json'), 'utf8')
+		) as unknown;
+		expect(rerunAction).toMatchObject({ unit: { unitId: 'pwu_design' }, action: 'rerunRejectedWork' });
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('ends a continued lane at its inherited rejected round\'s denied stage before checking a competing Start', async () => {
+		const inheritedCalls = 2;
+		const prior = PHASE7_PAID_LIMIT - PHASE7_NEGATIVE_CONTROL_RESERVE - inheritedCalls - 1;
+		const lane = continuationLane([], {
+			paidPrior: prior,
+			script: {
+				initialStates: { requirements: SATISFIED, design: REJECTED, 'end-to-end': BASELINED },
+				inheritedRoundRows: rejectionRows('design'),
+				presses: ALL_COMPLETE,
+				signOffs: { design: { ra: null, loop: { stage: STAGED, offers: [] } } }
+			}
+		});
+
+		const record = await lane.run();
+
+		const design = record.units.find(({ unitId }) => unitId === 'pwu_design')!;
+		const implementation = record.units.find(({ unitId }) => unitId === 'pwu_implementation')!;
+		expect(lane.only('offersStage ')).toEqual(['offersStage design']);
+		expect(design.signOff?.stageLimitCheck).toEqual({
+			prior,
+			recorded: inheritedCalls,
+			reserve: PHASE7_NEGATIVE_CONTROL_RESERVE,
+			ahead: 2,
+			counted: COUNTED_AHEAD.assuranceStage,
+			total: PHASE7_PAID_LIMIT + 1,
+			limit: PHASE7_PAID_LIMIT,
+			allowed: false
+		});
+		expect(design.signOff?.stage).toBeUndefined();
+		expect(lane.action(design.archive + '-runAssuranceStage')).toBe(false);
+		expect(allPresses(lane)).toEqual([]);
+		expect(implementation.notStarted).toBe('not started: offered, and the run ended before it was pressed');
+		expect(implementation.limitCheck, 'the lane checked a competing Start after the inherited stage was refused').toBeNull();
+		expect(record.end?.reason).toBe('paid-limit');
+		expect(lane.written().end?.reason).toBe('paid-limit');
+		expect(lane.archives.map(({ name }) => name)).toEqual([FINAL_ARCHIVE]);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('⛔ RED FIRST — a recorded stage resumes at the offered Historian re-ask and takes the resulting sponsor pause', async () => {
+		const rejected = rejectionRows('design');
+		const stage = stageRows('design', null, 'INCONCLUSIVE');
+		const first = observedWayBack('design', rejected, stage, [], true);
+		expect(first.choice.kind).toBe('ASK_HISTORIAN_AGAIN');
+		expect(await historianAgainOffered(recoveryRow(['ask-historian-again']).row)).toBe(true);
+		const secondId = 'asmt_design_history_again';
+		const secondRecord = stage.evidence.find((row) => row.id === 'evd_design_' + STAGE_PART.HISTORIAN)!;
+		const reference = secondRecord.state.contentReference as { stage: Record<string, unknown> };
+		const secondEvidence = {
+			id: 'evd_design_history_again',
+			state: {
+				...secondRecord.state,
+				contentReference: {
+					...reference,
+					artifactId: 'art_design_history_again',
+					storageKey: 'synthetic/design/historical-assessment-again',
+					stage: { ...reference.stage, assessment: secondId }
+				}
+			}
+		};
+		const second: FixtureRoundRows = {
+			assessments: stage.assessments.map((row) => ({ ...row, id: secondId })),
+			evidence: [secondEvidence],
+			events: [
+				{ ...stage.events[0]!, eventId: 'evt_' + secondId + '_complete', aggregateId: secondId },
+				{ ...stage.events.at(-1)!, eventId: 'evt_design_history_again', aggregateId: secondEvidence.id, payload: secondEvidence.state }
+			]
+		};
+		const after = observedWayBack(
+			'design',
+			rejected,
+			{
+				events: [...stage.events, ...second.events],
+				assessments: [...stage.assessments, ...second.assessments],
+				evidence: [...stage.evidence, ...second.evidence]
+			},
+			[],
+			true
+		);
+		if (after.choice.kind !== 'SPONSOR_DECIDES')
+			throw new Error('the two recorded fixture asks did not reach the sponsor’s case');
+		const said = sponsorDecidesStatement({ reading: after.reading, choice: after.choice });
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				initialStates: { requirements: SATISFIED, design: REJECTED, implementation: SATISFIED, 'end-to-end': BASELINED },
+				previouslyStaged: ['design'],
+				inheritedRoundRows: {
+					...stage,
+					events: [...rejected.events, ...stage.events],
+					assessments: [...rejected.assessments, ...stage.assessments]
+				},
+				presses: ALL_COMPLETE,
+				signOffs: {
+					design: {
+						ra: null,
+						loop: {
+							stage: { ...STAGED, recorded: stage },
+							offers: [{ historianAgain: { outcome: answered('success'), calls: 1, recorded: second } }, { sponsorDecides: said }]
+						}
+					}
+				}
+			}
+		});
+		const record = await lane.run();
+
+		expect(allPresses(lane), 'the lane did not start at the recorded round’s actual re-ask').toEqual(['rerunHistorian design']);
+		expect(record.end).toMatchObject({ reason: 'paused-for-person', detail: titleOf('design') + ': ' + said });
+		expect(lane.archives.at(-1)?.name).toBe(FINAL_ARCHIVE);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('⭐ CONTROL — a dry continuation keeps the recorded rejection and the boundary without pressing a stage or a Start', async () => {
+		const lane = continuationLane([], {
+			script: {
+				initialStates: { requirements: SATISFIED, design: REJECTED, 'end-to-end': BASELINED },
+				inheritedRoundRows: rejectionRows('design'),
+				presses: ALL_COMPLETE,
+				signOffs: { design: { ra: null, loop: { stage: STAGED, offers: [{ rerun: true }] } } }
+			}
+		});
+		const record = await lane.run();
+
+		expect(allPresses(lane)).toEqual([]);
+		expect(record.units.find((unit) => unit.unitId === 'pwu_implementation')?.notStarted).toBe(DRY_PRESS_NOT_REACHED);
+		expect(record.dryRun?.modelExchanges).toBe(0);
+		expect(record.end?.reason).toBe('dry-run-stop');
+		expect(laneVerdict(record)).toEqual([]);
+
+		const current = record.units.find(({ unitId }) => unitId === 'pwu_implementation')!;
+		const missingObservation = { ...current, notStarted: null };
+		expect(laneVerdict({ ...record, units: [...record.units.filter((u) => u !== current), missingObservation] })).toEqual([
+			`the continued dry run recorded no start observation for ${current.title} (${current.unitId})`
+		]);
+		const retired = { ...missingObservation, unitId: 'pwu_implementation_retired', supersededBy: current.unitId! };
+		expect(laneVerdict({ ...record, units: [...record.units, retired] })).toEqual([]);
+		expect(lane.archives.at(-1)?.name).toBe(FINAL_ARCHIVE);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('⛔ RED FIRST — a recomposed inherited composite and its accepted child complete with no new unit presses', async () => {
+		const recomposed = {
+			eventId: 'evt_und_1_root_recomposed',
+			eventType: 'PwuRecomposed',
+			aggregateType: 'PROFESSIONAL_WORK_UNIT',
+			aggregateId: 'pwu_root',
+			payload: { recompositionContractId: 'rcp_fixture_root', workLifecycleState: 'RECOMPOSED' }
+		};
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				currentSlugs: ['root', 'implementation'],
+				initialStates: {
+					root: unitState('RECOMPOSED', 'SUCCEEDED', 'SATISFIED', 'SUCCEEDED'),
+					implementation: SATISFIED
+				},
+				inheritedRoundRows: {
+					...CONTINUED_EVENT_PREFIX,
+					events: [...CONTINUED_EVENT_PREFIX.events, recomposed]
+				},
+				presses: {}
+			}
+		});
+		const record = await lane.run();
+
+		const final = lane.archives.at(-1);
+		expect(final?.name).toBe(FINAL_ARCHIVE);
+		expect(final?.dump.snapshot.events).toContainEqual(recomposed);
+		expect(final?.dump.snapshot.pwus).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: 'pwu_root',
+					state: expect.objectContaining({ workLifecycleState: 'RECOMPOSED', dependencyIds: ['pwu_implementation'] })
+				}),
+				expect.objectContaining({
+					id: 'pwu_implementation',
+					state: expect.objectContaining({ workLifecycleState: 'SATISFIED', parentWorkUnitId: 'pwu_root' })
+				})
+			])
+		);
+		expect(allPresses(lane)).toEqual([]);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+		expect.soft(record.end?.reason, 'the accepted parent and child were counted as owed current work').toBe('complete');
+		expect.soft(withheldUnitsOf(record)).toEqual([]);
+		expect.soft(withheldOf(lane.written())).toBeNull();
+		for (const unit of record.units) {
+			expect(unit).toMatchObject({ beginExecute: null, signOff: null, notStarted: null });
+		}
+	});
+
+	it('⛔ RED FIRST — shows only the withheld successor after a replacement, even when the retired rows share the new titles', async () => {
+		const rootId = 'pwu_root';
+		const childId = 'pwu_implementation';
+		const nextRootId = 'pwu_root_next';
+		const nextChildId = 'pwu_implementation_next';
+		const child = { id: childId, title: titleOf('implementation') };
+		const declared = rejectionRows('root');
+		const stage = stageRows('root', childId);
+		const { choice } = observedWayBack('root', declared, stage, [child], false);
+		expect(choice).toMatchObject({ kind: 'SEND_BACK', candidate: child });
+		const options = sendBackCandidatesOf(choice).map(({ id, title }) => ({ value: id, label: title }));
+		const page = recoveryRow(['send-work-back-target', 'send-work-back'], { options: { 'send-work-back-target': options } });
+		const offered = await sendBackOffered(page.row);
+		expect(offered).toEqual([child]);
+
+		const sent = { ...answered('success'), decoded: { advanced: 'work-sent-back' } };
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				currentSlugs: ['root', 'implementation'],
+				initialStates: { implementation: SATISFIED },
+				inheritedRoundRows: CONTINUED_EVENT_PREFIX,
+				presses: {
+					root: ALL_COMPLETE.root!,
+					implementation_next: ALL_COMPLETE.implementation!,
+					root_next: { outcome: answered('failure'), after: WAITING }
+				},
+				signOffs: {
+					root: {
+						ra: answered('failure'),
+						raAfter: REJECTED,
+						recorded: declared,
+						loop: {
+							stage: { ...STAGED, recorded: stage },
+							offers: [{ sendBack: offered, ...(isNoActionCase(choice) ? { wayBackKind: choice.kind } : {}) }],
+							// The HTTP answer has no IDs. A later fixture snapshot contains the projected links.
+							sendBack: { outcome: sent, observedReplacements: { [rootId]: nextRootId, [childId]: nextChildId } }
+						}
+					},
+					implementation_next: GREEN
+				}
+			}
+		});
+		const record = await lane.run();
+
+		expect(loopPresses(lane)).toEqual(['runAssuranceStage root', 'sendWorkBack root pwu_implementation']);
+		expect(lane.only('beginExecute ')).toEqual(['beginExecute root', 'beginExecute implementation_next', 'beginExecute root_next']);
+		const oldRoot = record.units.find((row) => row.unitId === rootId)!;
+		const oldChild = record.units.find((row) => row.unitId === childId)!;
+		const nextRoot = record.units.find((row) => row.unitId === nextRootId)!;
+		const nextChild = record.units.find((row) => row.unitId === nextChildId)!;
+		expect([oldRoot.supersededBy, oldChild.supersededBy]).toEqual([nextRootId, nextChildId]);
+		expect([oldRoot.title, oldChild.title]).toEqual([nextRoot.title, nextChild.title]);
+		expect(record.order?.dependencies[nextRoot.slug]).toEqual([nextChild.slug]);
+		expect(nextChild.signOff?.markSatisfied?.after).toEqual(SATISFIED);
+		const nextRootPress = JSON.parse(
+			readFileSync(join(lane.lane.actions, nextRoot.archive + '-beginExecute.json'), 'utf8')
+		) as unknown;
+		expect(nextRootPress).toMatchObject({ unit: { unitId: nextRootId }, action: 'beginExecute' });
+
+		const reason = 'pressed, and its sign-off never attempted: it stopped, and the lane presses no sign-off of a unit that stopped';
+		expect(record.end).toMatchObject({ reason: 'withheld', detail: nextRoot.title + ' — ' + reason });
+		expect(withheldUnitsOf(record)).toEqual([nextRoot.title + ' — ' + reason]);
+		expect(withheldOf(lane.written()), 'the report did not use the same current composition as the lane').toEqual([
+			{ slug: nextRoot.slug, title: nextRoot.title, reason }
+		]);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('excludes an unaccepted superseded row while reporting its identically titled withheld successor', () => {
+		const implementation = PHASE7_ARCHIVE_UNITS.find((unit) => unit.slug === 'implementation')!;
+		const [former, next] = unpressed([implementation, { ...implementation, slug: 'implementation-2' }]);
+		const historic = { ...former!, unitId: 'pwu_implementation', recordedState: WAITING };
+		const successor = { ...next!, unitId: 'pwu_implementation_next', notStarted: 'not started: the row offered no Start' };
+		const run = {
+			end: { at: '2026-12-14T00:00:00.000Z', reason: 'withheld', detail: successor.notStarted },
+			units: [historic, successor]
+		} satisfies Pick<RunRecord, 'end' | 'units'>;
+		const current = { slug: successor.slug, title: successor.title, reason: successor.notStarted };
+
+		expect(withheldOf(run), 'without the supersession link both same-title rows are withheld').toEqual([
+			{ slug: historic.slug, title: historic.title, reason: 'not started: never pressed' },
+			current
+		]);
+		expect(
+			withheldOf({ ...run, units: [{ ...historic, supersededBy: successor.unitId }, successor] }),
+			'with the supersession link only the current successor is withheld'
+		).toEqual([current]);
+	});
+});
+
+describe('⭐ L17c-4b row 21 — joined current effects at the inherited boundary', () => {
+	it.each([
+		{ case: 'complete current D72', option: 'REPLACE_REACHED_WORK', incomplete: false, split: false, consumed: true },
+		{ case: 'partial current D72', option: 'REPLACE_REACHED_WORK', incomplete: true, split: false, consumed: false },
+		{ case: 'complete current D71 after producer failure', option: 'RERUN_REJECTED_WORK', incomplete: false, split: false, consumed: true },
+		{ case: 'D71 reset after an inherited approval', option: 'RERUN_REJECTED_WORK', incomplete: false, split: true, consumed: false }
+	] as const)('$case', async ({ option, incomplete, split, consumed }) => {
+		const old = 'pwu_history_source';
+		const rejecting = 'pwu_history_verification';
+		const successor = 'pwu_history_source_next';
+		const rejectingNext = 'pwu_history_verification_next';
+		const approval = 'dec_history_way_back';
+		const verdict = 'asmt_history_rejected';
+		const plan = 'plan_history_rejected';
+		const replacement = option === 'REPLACE_REACHED_WORK';
+		const event = (eventType: string, aggregateType: string, aggregateId: string, payload: Record<string, unknown>) => ({
+			eventId: 'evt_' + eventType + '_' + aggregateId,
+			eventType,
+			aggregateType,
+			aggregateId,
+			payload
+		});
+		const proposed = (id: string) => event('PwuProposed', 'PROFESSIONAL_WORK_UNIT', id, { pwuId: id });
+		const row = (id: string, title: string, workLifecycleState: string, dependencyIds: string[] = []) => ({
+			id,
+			state: { undertakingId: CONTINUED_IDENTITIES.undertakingId, title, workLifecycleState, dependencyIds }
+		});
+		const superseded = (id: string, by: string) => event('PwuSuperseded', 'PROFESSIONAL_WORK_UNIT', id, {
+			workLifecycleState: 'SUPERSEDED', supersedingWorkUnitId: by, supersessionDecisionId: approval
+		});
+		const decision = event('DecisionEffective', 'DECISION', approval, {
+			decisionId: approval,
+			decisionType: 'REPLAN',
+			selectedOption: option,
+			subjectObjectIds: [rejecting, verdict, ...(replacement ? [old] : [plan])],
+			rationale: 'The prior operator recorded this reason.'
+		});
+		const effects = replacement
+			? [proposed(successor), proposed(rejectingNext), superseded(old, successor), ...(incomplete ? [] : [superseded(rejecting, rejectingNext)])]
+			: [
+					event('PwuStateChanged', 'PROFESSIONAL_WORK_UNIT', rejecting, {
+						previousState: 'UNDER_ASSURANCE',
+						newState: 'PLANNED',
+						executionState: 'PLANNED',
+						assuranceState: 'UNASSESSED',
+						supportingObjectIds: [approval, verdict]
+					}),
+					event('ExecutionStepFailed', 'EXECUTION_PLAN', 'plan_history_retry', { stepState: 'FAILED' })
+				];
+		const target = { id: 'pwu_requirements', title: titleOf('requirements') };
+		const rejection = rejectionRows('design');
+		const stage = stageRows('design', null);
+		const { choice } = observedWayBack('design', rejection, stage, [target], true);
+		if (choice.kind !== 'PERSON_CHOOSES') throw new Error('the next recorded round does not offer a person choice');
+		const form = recoveryRow(['rerun-rejected-work', 'send-work-back-target', 'send-work-back'], {
+			options: { 'send-work-back-target': sendBackCandidatesOf(choice).map(({ id, title }) => ({ value: id, label: title })) },
+			responseTimeout: true
+		});
+		const sendBack = await sendBackOffered(form.row);
+		const rerun = await rejectedRerunOffered(form.row);
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			currentEvents: [...(split ? [] : [decision]), ...effects],
+			additionalPwus: [
+				row(old, 'Historical Source', replacement ? 'SUPERSEDED' : 'SATISFIED'),
+				row(rejecting, 'Historical Verification', replacement && !incomplete ? 'SUPERSEDED' : 'EXECUTING', [old]),
+				...(replacement
+					? [row(successor, 'Historical Source', 'PROPOSED'), row(rejectingNext, 'Historical Verification', 'PROPOSED', [successor])]
+					: [])
+			],
+			script: {
+				initialStates: { requirements: SATISFIED, design: REJECTED, implementation: SATISFIED, 'end-to-end': SATISFIED },
+				dependencies: { design: [target.id] },
+				previouslyStaged: ['design'],
+				typeNames: { requirements: PHASE7_WORKHORSE_TYPE },
+				inheritedRoundRows: {
+					events: [
+						...CONTINUED_EVENT_PREFIX.events,
+						proposed(old),
+						proposed(rejecting),
+						event('ExecutionPlanProposed', 'EXECUTION_PLAN', plan, { workUnitId: rejecting }),
+						event('AssuranceAssessmentCompleted', 'ASSURANCE_ASSESSMENT', verdict, {
+							assessmentId: verdict, subjectObjectIds: [rejecting], disposition: 'REJECTED'
+						}),
+						...rejection.events,
+						...stage.events,
+						...(split ? [decision] : [])
+					],
+					assessments: [...rejection.assessments, ...stage.assessments],
+					evidence: [...rejection.evidence, ...stage.evidence]
+				},
+				presses: {},
+				signOffs: {
+					design: {
+						ra: null,
+						rejected: { offered: rerun },
+						loop: { offers: [{ wayBackKind: choice.kind, rerun, sendBack }], sendBack: { form, outcome: OUTLASTED } }
+					}
+				}
+			}
+		});
+
+		const record = await lane.run();
+		expect(loopPresses(lane)).toEqual(consumed ? ['sendWorkBack design pwu_requirements'] : []);
+		expect(form.asked).toEqual(consumed ? [{ action: 'sendWorkBack', timeout: PHASE7_SIGN_OFF_MS }] : []);
+		expect(form.log.filter((entry) => /^(select|fill|click)/.test(entry))).toEqual(consumed ? [
+			`select send-work-back-target: ${target.id} (${PHASE7_UI_MS})`,
+			`fill send-work-back-rationale: ${SEND_BACK_RATIONALE} (${PHASE7_UI_MS})`,
+			`click send-work-back (${PHASE7_UI_MS})`
+		] : []);
+		expect(record.end?.reason).toBe(consumed ? 'allowance-exceeded' : 'paused-for-person');
+		expect(lane.only('beginExecute ')).toEqual([]);
+		expect(lane.archives.at(-1)?.name).toBe(FINAL_ARCHIVE);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+		expect(lane.archives.at(-1)?.dump.snapshot.events.find((e) => e.eventId === decision.eventId)).toEqual(decision);
+	});
+});
+
+const RESUME_TYPES = {
+	root: 'HUMAN',
+	requirements: 'MODEL',
+	design: 'MODEL',
+	implementation: 'MODEL',
+	'end-to-end': 'MODEL'
+};
+
+describe('⭐ L17c-4b row 21 — the first continued way back follows authority, not the count of offers', () => {
+	type CaptureForm = (form: ReturnType<typeof recoveryRow>) => void;
+	function rootWayBack(named: string | null, continued: true, capture?: CaptureForm): Promise<ReturnType<typeof continuationLane>>;
+	function rootWayBack(named: string | null, continued: false, capture?: CaptureForm): Promise<ReturnType<typeof laneOf>>;
+	async function rootWayBack(named: string | null, continued: boolean, capture?: CaptureForm) {
+		// The actual one-child continued composition admits one D72 target and no D71 route on its HUMAN composite.
+		// The ordinary fresh composition still has four children. Only one is of the Source Construction type.
+		const slugs = continued ? ['root', 'implementation'] : PHASE7_ARCHIVE_UNITS.map((unit) => unit.slug);
+		const graph = slugs.map((slug) => ({
+			id: 'pwu_' + slug,
+			parentId: slug === 'root' ? undefined : 'pwu_root',
+			dependencyIds: slug === 'root' ? slugs.slice(1).map((child) => 'pwu_' + child) : [],
+			started: true
+		}));
+		const candidates = replacementCandidates(graph, 'pwu_root').map((id) => ({ id, title: titleOf(id.slice(4)) }));
+		const stored = rejectionRows('root');
+		const stage = stageRows('root', named);
+		const { choice } = observedWayBack('root', stored, stage, candidates, false);
+		expect(choice.kind).toBe(named === null ? 'PERSON_CHOOSES' : 'SEND_BACK');
+		const options = sendBackCandidatesOf(choice).map(({ id, title }) => ({ value: id, label: title }));
+		const refusedSendBack = answered('failure');
+		const page = recoveryRow(['send-work-back-target', 'send-work-back'], {
+			options: { 'send-work-back-target': options },
+			responseBody: refusedSendBack.rawBody!
+		});
+		capture?.(page);
+		const offered = await sendBackOffered(page.row);
+		expect(offered).toHaveLength(continued ? 1 : 4);
+		expect(offered.some(({ id }) => id === 'pwu_implementation')).toBe(true);
+		expect(await rejectedRerunOffered(page.row)).toBe(false);
+
+		const script = {
+			presses: ALL_COMPLETE,
+			discharges: RESUME_TYPES,
+			typeNames: { implementation: PHASE7_WORKHORSE_TYPE },
+			signOffs: {
+				requirements: GREEN,
+				design: GREEN,
+				implementation: GREEN,
+				'end-to-end': GREEN,
+				root: {
+					ra: answered('failure'),
+					raAfter: REJECTED,
+					recorded: stored,
+					loop: {
+						stage: { ...STAGED, recorded: stage },
+						offers: [{ sendBack: offered, ...(isNoActionCase(choice) ? { wayBackKind: choice.kind } : {}) }],
+						sendBack: { outcome: refusedSendBack, ...(capture === undefined ? {} : { form: page }) }
+					}
+				}
+			}
+		};
+		return continued
+			? continuationLane([], {
+					paidPrior: 0,
+					script: {
+						...script,
+						currentSlugs: slugs,
+						initialStates: { implementation: SATISFIED },
+						inheritedRoundRows: CONTINUED_EVENT_PREFIX
+					}
+				})
+			: laneOf({ ...script, paid: true });
+	}
+
+	it('⛔ RED FIRST — pauses the first continued round when the only rendered send-back is Source Construction and the diagnosis names none', async () => {
+		const lane = await rootWayBack(null, true);
+		const record = await lane.run();
+
+		expect(loopPresses(lane), 'the sole form option was mistaken for an authoritative named diagnosis').toEqual(['runAssuranceStage root']);
+		const root = record.units.find((unit) => unit.unitId === 'pwu_root')!;
+		expect(root.signOff?.sendBack).toBeUndefined();
+		expect(root.signOff?.sponsorDecides).toBeUndefined();
+		expect(record.end?.reason).toBe('paused-for-person');
+		expect(record.end?.detail).toContain(root.title);
+		expect(record.end?.detail).toMatch(/first way back|first recovery/i);
+		expect(record.end?.detail).toMatch(/diagnosis|Hypothesizer/i);
+		expect(record.end?.detail).toMatch(/sponsor.*decid/i);
+		expect(lane.action(root.archive + '-sendWorkBack')).toBe(false);
+		expect(lane.archives.at(-1)?.name).toBe(FINAL_ARCHIVE);
+		expect(readFileSync(lane.capture, 'utf8')).toBe(lane.boundary);
+	});
+
+	it('⭐ CONTROL — an eligible diagnosis names the very same singleton and the continued lane presses it', async () => {
+		const lane = await rootWayBack('pwu_implementation', true);
+		await lane.run();
+
+		expect(loopPresses(lane)).toEqual(['runAssuranceStage root', 'sendWorkBack root pwu_implementation']);
+	});
+
+	it('⭐ CONTROL — the ordinary fresh lane still chooses the sole workhorse from an otherwise open person-choice round', async () => {
+		const lane = await rootWayBack(null, false);
+		await lane.run();
+
+		expect(loopPresses(lane)).toEqual(['runAssuranceStage root', 'sendWorkBack root pwu_implementation']);
+	});
+
+	it('⛔ RED FIRST — a named first continued D72 press types its diagnosis authority, and the ordinary fresh fallback types its usual reason', async () => {
+		const forms: ReturnType<typeof recoveryRow>[] = [];
+		const capture = (form: ReturnType<typeof recoveryRow>) => { forms.push(form); };
+		const first = await rootWayBack('pwu_implementation', true, capture);
+		const ordinary = await rootWayBack(null, false, capture);
+		for (const lane of [first, ordinary]) {
+			await lane.run();
+			expect(loopPresses(lane)).toEqual(['runAssuranceStage root', 'sendWorkBack root pwu_implementation']);
+		}
+
+		const operations = (form: ReturnType<typeof recoveryRow>) => form.log
+			.filter((entry) => !entry.startsWith('wait for the row'))
+			.map((entry) => entry.replace(/\s+/g, ' '));
+		const wanted = (reason: string) => [
+			`select send-work-back-target: pwu_implementation (${PHASE7_UI_MS})`,
+			`fill send-work-back-rationale: ${reason} (${PHASE7_UI_MS})`,
+			`click send-work-back (${PHASE7_UI_MS})`
+		];
+		for (const form of forms) expect(form.asked).toEqual([{ action: 'sendWorkBack', timeout: PHASE7_SIGN_OFF_MS }]);
+		expect(operations(forms[1]!)).toEqual(wanted(SEND_BACK_RATIONALE));
+		expect(operations(forms[0]!)).toEqual(
+			wanted(SEND_BACK_RATIONALE + ' The recorded diagnosis names the earlier unit selected for replacement. REG-D-166.')
+		);
+	});
+
+	it('⛔ RED FIRST — the first continued model round pauses with an in-place rerun and one Source Construction send-back', async () => {
+		const slug = 'design';
+		const earlier = { id: 'pwu_requirements', title: titleOf('requirements') };
+		const stored = rejectionRows(slug);
+		const stage = stageRows(slug, null);
+		const { choice } = observedWayBack(slug, stored, stage, [earlier], true);
+		expect(choice).toMatchObject({ kind: 'PERSON_CHOOSES', rerunInPlace: true, candidates: [earlier] });
+		const options = sendBackCandidatesOf(choice).map(({ id, title }) => ({ value: id, label: title }));
+		const page = recoveryRow(['rerun-rejected-work', 'send-work-back-target', 'send-work-back'], {
+			options: { 'send-work-back-target': options }
+		});
+		const offered = await sendBackOffered(page.row);
+		const rerun = await rejectedRerunOffered(page.row);
+		expect([rerun, offered]).toEqual([true, [earlier]]);
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				initialStates: { requirements: SATISFIED, implementation: SATISFIED, 'end-to-end': SATISFIED },
+				inheritedRoundRows: CONTINUED_EVENT_PREFIX,
+				dependencies: { design: [earlier.id] },
+				typeNames: { requirements: PHASE7_WORKHORSE_TYPE },
+				presses: ALL_COMPLETE,
+				signOffs: {
+					design: {
+						ra: answered('failure'),
+						raAfter: REJECTED,
+						recorded: stored,
+						rejected: { offered: rerun, outcome: answered('failure') },
+						loop: {
+							stage: { ...STAGED, recorded: stage },
+							offers: [{ rerun, sendBack: offered, ...(isNoActionCase(choice) ? { wayBackKind: choice.kind } : {}) }],
+							sendBack: { outcome: answered('failure') }
+						}
+					}
+				}
+			}
+		});
+		const record = await lane.run();
+
+		expect(loopPresses(lane), 'the first continued round consumed the usual fallback').toEqual(['runAssuranceStage design']);
+		expect(record.end?.reason).toBe('paused-for-person');
+		expect(lane.archives.at(-1)?.name).toBe(FINAL_ARCHIVE);
+	});
+});
 
 describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after a declared rejection: the stage, the Historian asked again, the way back the page offers and the workhorse by type, with no count; the two pausing cases end the run ~~withheld~~ ⭐ paused for the person (⭐ L17c-3, D79)', () => {
 	it('⛔ RED FIRST — what the stage’s and the re-ask’s counts say: the writer’s and the Historian’s calls counted; the Hypothesizer’s and the Unsticking Agent’s Pi turns named, executor turns the limit does not count (ruling 20, as §16 restates it)', () => {
@@ -5293,6 +6325,21 @@ describe('⭐⭐ L17b2 (D82; rulings 6 (C), 14, 15, 20; §16) — the loop after
 		]);
 	});
 
+	it('reads the three typed way-back choices and rejects an absent or unrecognized row attribute', async () => {
+		for (const [kind, expected] of [
+			['PERSON_CHOOSES', 'PERSON_CHOOSES'],
+			['RERUN_IN_PLACE', 'RERUN_IN_PLACE'],
+			['SEND_BACK', 'SEND_BACK'],
+			[null, null],
+			['SPONSOR_DECIDES', null],
+			['unknown', null]
+		] as const) {
+			const fixture = recoveryRow([], { attributes: kind === null ? {} : { 'data-way-back-kind': kind } });
+			expect.soft(await wayBackKindOf(fixture.row), 'typed choice read from row attribute ' + kind).toBe(expected);
+			expect.soft(fixture.log).toEqual([`read row attribute data-way-back-kind (${PHASE7_UI_MS})`]);
+		}
+	});
+
 	// ⭐⭐ L17b2 (§18; the lead's ruling 14 and §7) — THE SPONSOR'S CASE ON THE PAGE, test first: the statement is the page's (`+page.svelte`,
 	// `sponsor-decides`), worded by the product (`sponsorDecidesStatement`), so this test reads what the page shows — the case, and for
 	// REQUEST_HUMAN_DECISION the Historian's reason as it gave it — and holds that the lane reads it whole, by its own test id, once the row is shown.
@@ -5670,5 +6717,76 @@ describe('⭐⭐ L17c-3 (D79; the lead’s §8.71 ruling 54 and §8.88 ruling 81
 		const design = record.units[2]!;
 		expect([design.beginExecute, design.limitCheck, design.signOff], 'the person’s step was pressed, its limit read, or its sign-off attempted').toEqual([null, null, null]);
 		expect(l.archives.map((a) => a.name), 'the final archive was not taken, or a unit past the stop was archived').toEqual(['02-requirements', '06-final']);
+	});
+});
+
+describe('⭐ L17c-4b ruling 129 — private and shareable inherited wait evidence', () => {
+	it.each([
+		{ kind: 'plain text', reason: 'private wait reason: completion shape failed' },
+		{
+			kind: 'host path',
+			reason: 'private wait reason: synthetic ' + ['C:', 'Users', 'fixture-operator', 'secret.txt'].join('\\')
+		},
+		{ kind: 'no reason', reason: null }
+	])('records the latest matching inherited wait reason privately with $kind', async ({ reason }) => {
+		const waiting = (id: string, aggregateId: string, stepId: string, waitReason: string | null) => ({
+			eventId: id,
+			eventType: 'ExecutionStepWaiting',
+			aggregateType: 'EXECUTION_PLAN',
+			aggregateId,
+			payload: { stepId, ...(waitReason === null ? {} : { waitReason }) }
+		});
+		const activePlan = 'pln_pwu_design';
+		const activeStep = 'step_pwu_design_1';
+		const offers = { rerunReview: false, rerunWork: true, abandon: true };
+		const lane = continuationLane([], {
+			paidPrior: 0,
+			script: {
+				initialStates: { requirements: SATISFIED, design: WAITING, implementation: SATISFIED, 'end-to-end': SATISFIED },
+				refusedReviews: { design: 1 },
+				presses: {},
+				recoveries: { design: { offers, acts: {} } },
+				inheritedRoundRows: {
+					...CONTINUED_EVENT_PREFIX,
+					events: [
+						...CONTINUED_EVENT_PREFIX.events,
+						waiting('evt_old_match', activePlan, activeStep, 'older matched reason'),
+						waiting('evt_latest_match', activePlan, activeStep, reason),
+						waiting('evt_wrong_step', activePlan, 'step_other', 'do not use this other step'),
+						waiting('evt_wrong_plan', 'pln_other', activeStep, 'do not use this other plan')
+					]
+				}
+			}
+		});
+		const result = await lane.run();
+		const stored = lane.written();
+		const unit = stored.units.find(({ unitId }) => unitId === 'pwu_design');
+		expect(unit?.inheritedWait).toEqual({ reason, offers });
+		expect(lane.only('recoveryOffers ')).toEqual(['recoveryOffers design']);
+		expect(lane.only('rerunWork ', 'rerunReview ', 'abandonPwu ')).toEqual([]);
+		expect(result.end?.reason).toBe('withheld');
+
+		const { report } = buildRunReport(
+			{ objects: [], events: [], content: null },
+			{ run: stored, boot: undefined, actions: [], archives: [], archiveRead: FINAL_ARCHIVE, posts: [], problems: [] },
+			{ accountNames: ['fixture-operator'] }
+		);
+		const pointer = 'The stored wait reason is in the lane’s record (lane/run.json)';
+		const safe = {
+			slug: 'design',
+			title: titleOf('design'),
+			reason: 'Inherited active execution is WAITING for the operator. Offered recovery: re-run the work, abandon the unit.' +
+				(reason === null ? '' : ' ' + pointer)
+		};
+		expect(report.run.withheld).toContainEqual(safe);
+		const markdown = renderMarkdown(report);
+		expect(markdown).toContain(safe.reason);
+		expect(markdown.includes(pointer)).toBe(reason !== null);
+		for (const text of [JSON.stringify(report), markdown]) {
+			expect(text).not.toContain('private wait reason');
+			expect(text).not.toContain('older matched reason');
+			expect(text).not.toContain('do not use this other');
+			expect(scanText(text, 'synthetic report', ['fixture-operator'])).toEqual([]);
+		}
 	});
 });

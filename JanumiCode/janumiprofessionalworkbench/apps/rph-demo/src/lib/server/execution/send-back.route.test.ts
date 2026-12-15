@@ -754,6 +754,16 @@ describe('⭐⭐ L17a (D72) — the act, in one batch: the Decision, the new uni
 			'PwuSuperseded',
 			'PwuSuperseded'
 		]);
+		expect(events[1]).toMatchObject({
+			eventType: 'DecisionEffective',
+			aggregateId: decision.id,
+			payload: {
+				decisionId: decision.id,
+				decisionType: 'REPLAN',
+				selectedOption: 'REPLACE_REACHED_WORK',
+				subjectObjectIds: decision.state.subjectObjectIds
+			}
+		});
 		const proposedIds = events.filter((e) => e.eventType === 'PwuProposed').map((e) => e.aggregateId);
 		const stateOf = (id: string) => getObject(getEngine(), id) ?? {};
 		expect(proposedIds.map((id) => stateOf(id).title), 'the new units, not parents before children').toEqual(['Build', 'Verification', 'Source', 'Tests']);
@@ -792,10 +802,13 @@ describe('⭐⭐ L17a (D72) — the act, in one batch: the Decision, the new uni
 			['SUPERSEDED', source2],
 			['SUPERSEDED', tests2]
 		]);
-		expect(
-			events.filter((e) => e.eventType === 'PwuSuperseded').map((e) => (e.payload as { supersessionDecisionId?: string }).supersessionDecisionId),
-			'a supersession does not cite the Decision'
-		).toEqual([decision.id, decision.id, decision.id, decision.id]);
+		const supersessions = events.filter((e) => e.eventType === 'PwuSuperseded');
+		expect(Object.fromEntries(supersessions.map((e) => [e.aggregateId, e.payload]))).toMatchObject({
+			[r.ids.build]: { supersedingWorkUnitId: build2, supersessionDecisionId: decision.id },
+			[r.ids.verification]: { supersedingWorkUnitId: verification2, supersessionDecisionId: decision.id },
+			[r.ids.source]: { supersedingWorkUnitId: source2, supersessionDecisionId: decision.id },
+			[r.ids.tests]: { supersedingWorkUnitId: tests2, supersessionDecisionId: decision.id }
+		});
 		expect(
 			[r.ids.spec, r.ids.lint, r.ids.docs, r.ids.product].map((id) => stateOf(id).workLifecycleState),
 			'a unit the fault did not reach, or never started, was moved'

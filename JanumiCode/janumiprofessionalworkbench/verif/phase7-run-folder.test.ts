@@ -38,8 +38,33 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { createSqliteDriver, SCHEMA_SQL, SqliteArtifactStore } from '@janumipwb/rph-persistence';
+import {
+	DEFAULT_CONTEXT_ASSEMBLY_POLICY,
+	LOOP_CONTEXT_ASSEMBLY_POLICY
+} from '@janumipwb/rph-application';
+import type { DomainEvent } from '@janumipwb/rph-contracts';
+import * as engineApi from '@janumipwb/rph-engine';
+import * as persistenceApi from '@janumipwb/rph-persistence';
+import {
+	authorProductRealizationPwa,
+	createEngine,
+	SEED_PWA,
+	SEED_PWA_VERSION,
+	seedAdditivePolicies,
+	seedFloorPolicies,
+	seedPolicyLibrary,
+	type AuthedEngineHandle
+} from '@janumipwb/rph-engine';
+import {
+	createSqliteDriver,
+	SqliteArtifactStore,
+	SqliteStorageAdapter
+} from '@janumipwb/rph-persistence';
+import type { Principal } from '@janumipwb/rph-ports';
+import { testDirectory } from '@janumipwb/rph-ports/testing';
+import { ontology } from '@janumipwb/rph-product-realization-pwa';
 import ts from 'typescript';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -50,7 +75,8 @@ import {
 	PHASE7_PRIOR_CALLS_VARIABLE,
 	REVIEWER_MODEL_VARIABLE
 } from '../apps/rph-demo/e2e-live-exec/lane-config.js';
-import { bootOf } from '../apps/rph-demo/e2e-live-exec/phase7-operator.js';
+import { bootOf, openLane, writeOnce } from '../apps/rph-demo/e2e-live-exec/phase7-operator.js';
+import { SESSION_CREDENTIAL, standaloneAuthenticator } from '../apps/rph-demo/src/lib/server/identity.js';
 import {
 	MINTED_STORE_VARIABLE,
 	ONE_UNIT_SPEC,
@@ -62,7 +88,11 @@ import {
 	runFolderProblems,
 	type RunFolderHost
 } from '../apps/rph-demo/e2e-live-exec/run-folder.js';
-import { readVerifiedContinuationBoot } from '../scripts/phase7/continuation-custody.js';
+import {
+	prepareContinuation,
+	readVerifiedContinuationBoot,
+	reuseContinuation
+} from '../scripts/phase7/continuation-custody.js';
 import type { ContinuationReceipt } from '../scripts/phase7/continuation-receipt.js';
 import { workspaceTreeSha256 } from '../scripts/phase7/node-tests.js';
 import {
@@ -614,10 +644,222 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 			);
 	}
 
-	function writeSyntheticStores(final: string, eventPrefix = 'evt_fixture'): void {
-		const record = createSqliteDriver(join(final, RECORD_STORE));
+	const HISTORIAN = 'pol_historical_consistency';
+	const DEFAULT_CONTEXT = 'ctxpol_00000000000000000000000CTX';
+	const LOOP_CONTEXT = 'ctxpol_0000000000000000000000CTX2';
+	const OTHER_LOOP_CONTEXT = 'ctxpol_0000000000000000000000CTX3';
+	const EARLIER_BINDING = 'bind_01ARZ3NDEKTSV4RRFFQ69H17B1';
+	const HELD_INTENT = 'int_01ARZ3NDEKTSV4RRFFQ69G5F03';
+	const HELD_UNIT = 'pwu_01ARZ3NDEKTSV4RRFFQ69G5F04';
+	const HELD_ASSESSMENT = 'asmt_01ARZ3NDEKTSV4RRFFQ69G5F05';
+	const LATE_DECISION = 'dec_01ARZ3NDEKTSV4RRFFQ69G5F06';
+	const NARROW_APPLICABILITY = {
+		objectTypeConditions: ['PROFESSIONAL_WORK_UNIT'],
+		pwuKindConditions: ['ARCHITECTURE_DECISION']
+	};
+	type NativePredecessor = 'legacy' | 'ready' | 'loop ready' | 'historian ready' | 'duplicate loop' | 'conflicting loop' | 'held assessment';
+	const predecessorOwner = {
+		actorId: 'native-predecessor-owner',
+		actorType: 'HUMAN',
+		displayName: 'Synthetic predecessor owner',
+		executionInstanceId: 'native-custody-fixture',
+		tenantId: 'tenant-test',
+		organizationId: 'org-test'
+	} as const;
+
+	type NativeFixtureCommand = (
+		commandType: string,
+		targetAggregateType: string,
+		targetAggregateId: string,
+		payload: unknown
+	) => void;
+
+	function withNativeFixtureRecord<T>(
+		file: string,
+		owner: Principal,
+		correlationId: string,
+		record: (engine: AuthedEngineHandle, send: NativeFixtureCommand) => T,
+		at = AT
+	): T {
+		const directory = testDirectory([owner]);
+		const driver = createSqliteDriver(file);
 		try {
-			record.exec(SCHEMA_SQL);
+			const engine = createEngine({
+				ontology,
+				authenticate: directory.authenticate,
+				now: () => at,
+				store: new SqliteStorageAdapter({ driver, now: () => at })
+			}).as(directory.credentialFor(owner.actorId));
+			const send: NativeFixtureCommand = (commandType, targetAggregateType, targetAggregateId, payload) => {
+				const key = [correlationId, commandType, targetAggregateId].join('-');
+				const result = engine.dispatch({
+					commandId: key,
+					commandType,
+					commandSchemaVersion: 1,
+					targetAggregateType,
+					targetAggregateId,
+					issuedAt: at,
+					correlationId,
+					idempotencyKey: key,
+					payload
+				});
+				expect(result.status, result.error?.message ?? commandType).toBe('ACCEPTED');
+			};
+			const result = record(engine, send);
+			engine.recoverOutbox();
+			driver.exec('PRAGMA journal_mode = DELETE');
+			return result;
+		} finally {
+			driver.close();
+		}
+	}
+
+	/** Produce the stopped record through the kernel, including the objects used to identify the archive. */
+	function writeNativeRecord(final: string, variant: NativePredecessor) {
+		return withNativeFixtureRecord(join(final, RECORD_STORE), predecessorOwner, 'native-predecessor-fixture', (engine, send) => {
+			seedFloorPolicies(engine);
+			seedAdditivePolicies(engine);
+			const canonical = engine.loadObject(HISTORIAN)?.state as Record<string, unknown> | undefined;
+			if (canonical?.status !== 'ACTIVE')
+				throw new Error('The native predecessor seed did not activate the Historian policy');
+			send(
+				'CreateContextAssemblyPolicy',
+				'CONTEXT_ASSEMBLY_POLICY',
+				DEFAULT_CONTEXT,
+				DEFAULT_CONTEXT_ASSEMBLY_POLICY
+			);
+			if (variant === 'ready' || variant === 'loop ready' || variant === 'duplicate loop' || variant === 'conflicting loop')
+				send(
+					'CreateContextAssemblyPolicy',
+					'CONTEXT_ASSEMBLY_POLICY',
+					LOOP_CONTEXT,
+					variant === 'conflicting loop'
+						? {
+							...LOOP_CONTEXT_ASSEMBLY_POLICY,
+							permittedSources: LOOP_CONTEXT_ASSEMBLY_POLICY.permittedSources.slice(0, -1)
+						}
+						: LOOP_CONTEXT_ASSEMBLY_POLICY
+				);
+			if (variant === 'duplicate loop')
+				send(
+					'CreateContextAssemblyPolicy',
+					'CONTEXT_ASSEMBLY_POLICY',
+					OTHER_LOOP_CONTEXT,
+					LOOP_CONTEXT_ASSEMBLY_POLICY
+				);
+
+			authorProductRealizationPwa(engine);
+			send('CreateUndertaking', 'UNDERTAKING', UNDERTAKING_ID, {
+				undertakingId: UNDERTAKING_ID,
+				name: 'Synthetic native continuation',
+				description: 'The archived predecessor for native policy preparation',
+				pwaId: SEED_PWA,
+				pwaVersion: SEED_PWA_VERSION,
+				instantiationProfile: 'Standard Product Realization',
+				objective: 'Exercise boot from a stopped synthetic Undertaking.',
+				intendedOutputProduct: 'A native continuation fixture'
+			});
+			if (variant === 'held assessment') holdHistorianAssessment(engine, send);
+			if (variant !== 'ready' && variant !== 'historian ready') {
+				send('EditAssurancePolicy', 'ASSURANCE_POLICY', HISTORIAN, {
+					policyId: HISTORIAN,
+					applicability: NARROW_APPLICABILITY
+				});
+			}
+			send('RequestRuntimeBinding', 'RUNTIME_BINDING', EARLIER_BINDING, {
+				runtimeBindingId: EARLIER_BINDING,
+				executionStepId: 'plan_01ARZ3NDEKTSV4RRFFQ69H17B1-s1',
+				roleId: 'role-executor',
+				requestedCapabilities: [{ capability: 'file-system' }],
+				contextAssemblyPolicyId: DEFAULT_CONTEXT_ASSEMBLY_POLICY.policyId
+			});
+			return { canonicalApplicability: canonical.applicability };
+		});
+	}
+
+	function holdHistorianAssessment(engine: AuthedEngineHandle, send: NativeFixtureCommand): void {
+		const pwa = engine.loadObject(SEED_PWA)?.state as { readonly rootPwuTypeId?: string } | undefined;
+		if (!pwa?.rootPwuTypeId) throw new Error('The seeded PWA did not publish its root type');
+		const rootType = engine.loadObject(pwa.rootPwuTypeId)?.state as { readonly pwuKind?: string } | undefined;
+		if (!rootType?.pwuKind) throw new Error('The published root type has no work-unit kind');
+		send('CaptureIntent', 'INTENT', HELD_INTENT, {
+			intentId: HELD_INTENT,
+			originatingExpression: 'Exercise a continued run with a held historical assessment.',
+			ontologyId: 'product-realization-pwa',
+			ontologyVersion: SEED_PWA_VERSION
+		});
+		send('ProposePwu', 'PROFESSIONAL_WORK_UNIT', HELD_UNIT, {
+			pwuId: HELD_UNIT,
+			pwuKind: rootType.pwuKind,
+			title: 'Synthetic root with a held assessment',
+			description: 'A native subject for the predecessor’s Historian assessment',
+			intentId: HELD_INTENT,
+			undertakingId: UNDERTAKING_ID,
+			pwuTypeId: pwa.rootPwuTypeId,
+			isLocalExtension: false,
+			boundaries: {
+				inScope: ['Continue from the archived assessment'],
+				outOfScope: ['Start execution'],
+				permittedChanges: [],
+				prohibitedChanges: []
+			},
+			obligationIds: [],
+			constraintIds: [],
+			assumptionIds: [],
+			expectedOutputs: [{ outputId: 'out_held_historian_subject', kind: 'DOCUMENT' }],
+			assurancePolicyIds: [],
+			riskProfile: {
+				consequence: 'HIGH',
+				uncertainty: 'MEDIUM',
+				irreversibility: 'MEDIUM',
+				securitySensitivity: 'HIGH',
+				regulatoryExposure: 'MEDIUM'
+			}
+		});
+		const unit = engine.loadObject(HELD_UNIT);
+		const policy = engine.loadObject(HISTORIAN)?.state as { readonly version?: string } | undefined;
+		if (!unit || !policy?.version) throw new Error('The native assessment subject or policy version is absent');
+		send('RequestAssuranceAssessment', 'ASSURANCE_ASSESSMENT', HELD_ASSESSMENT, {
+			assessmentId: HELD_ASSESSMENT,
+			assurancePolicyId: HISTORIAN,
+			policyVersion: policy.version,
+			subjectObjectIds: [HELD_UNIT],
+			subjectSemanticVersions: { [HELD_UNIT]: unit.semanticVersion },
+			claimIds: []
+		});
+	}
+
+	function readNativeRecord(path: string) {
+		const db = new DatabaseSync(path, { readOnly: true });
+		try {
+			const events = db.prepare('SELECT payload FROM domain_events ORDER BY global_sequence').all()
+				.map(({ payload }) => JSON.parse(String(payload)) as DomainEvent);
+			const objects = db.prepare(
+				'SELECT id, object_type, revision, semantic_version, state FROM professional_work_objects ORDER BY id'
+			).all().map((row) => ({
+				id: String(row.id),
+				objectType: String(row.object_type),
+				revision: Number(row.revision),
+				semanticVersion: Number(row.semantic_version),
+				state: JSON.parse(String(row.state)) as Record<string, unknown>
+			}));
+			const receipts = db.prepare('SELECT * FROM command_receipts ORDER BY idempotency_key').all();
+			const outbox = db.prepare('SELECT * FROM outbox_messages ORDER BY global_sequence').all();
+			const versions = db.prepare(
+				'SELECT * FROM professional_work_object_versions ORDER BY id, revision'
+			).all();
+			return { events, objects, receipts, outbox, versions };
+		} finally {
+			db.close();
+		}
+	}
+
+	function writeSyntheticStores(final: string, eventPrefix = 'evt_fixture'): void {
+		const recordFile = join(final, RECORD_STORE);
+		// Seed a versioned store with the real policies before adding the custody markers below.
+		withNativeFixtureRecord(recordFile, predecessorOwner, eventPrefix, seedPolicyLibrary);
+		const record = createSqliteDriver(recordFile);
+		try {
 			const pwa = {
 				name: 'Synthetic published architecture',
 				version: '1',
@@ -648,6 +890,10 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 		} finally {
 			record.close();
 		}
+		writeSyntheticContentStore(final);
+	}
+
+	function writeSyntheticContentStore(final: string): void {
 		const content = createSqliteDriver(join(final, CONTENT_STORE));
 		try {
 			// Create the same content-plane schema the product uses, without any provider.
@@ -658,7 +904,7 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 		}
 	}
 
-	function setupCustody() {
+	function setupCustody(nativePredecessor?: NativePredecessor) {
 		const parent = realpathSync.native(tmpdir());
 		const root = mkdtempSync(join(parent, 'jpwb-d80-custody-'));
 		roots.push({ path: root, parent });
@@ -684,7 +930,13 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 		const current = join(root, 'current');
 		mkdirSync(final, { recursive: true });
 		mkdirSync(current);
-		writeSyntheticStores(final);
+		const pwaId = nativePredecessor === undefined ? PWA_ID : SEED_PWA;
+		let native: ReturnType<typeof writeNativeRecord> | undefined;
+		if (nativePredecessor === undefined) writeSyntheticStores(final);
+		else {
+			native = writeNativeRecord(final, nativePredecessor);
+			writeSyntheticContentStore(final);
+		}
 		for (const [name, bytes] of [
 			[WORKSPACE_FILE, 'Earlier workspace bytes\r\n'],
 			[SESSION_FILE, '{"turn":1}\n']
@@ -712,9 +964,20 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 		writeFileSync(
 			join(final, 'introspect.json'),
 			JSON.stringify({
-				pwas: [{ id: PWA_ID, state: { name: 'Synthetic published architecture' } }],
+				pwas: [
+					{
+						id: pwaId,
+						state: { name: native === undefined ? 'Synthetic published architecture' : 'Product Realization' }
+					}
+				],
 				undertakings: [
-					{ id: UNDERTAKING_ID, state: { pwaId: PWA_ID, name: 'Synthetic undertaking' } }
+					{
+						id: UNDERTAKING_ID,
+						state: {
+							pwaId,
+							name: native === undefined ? 'Synthetic undertaking' : 'Synthetic native continuation'
+						}
+					}
 				],
 				pwus: [],
 				evidence: [],
@@ -775,6 +1038,7 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 		}
 		return {
 			host,
+			native,
 			predecessor,
 			predecessorEvidence,
 			final,
@@ -810,6 +1074,575 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 			expect(sha256(join(f.inherited, entry.path)), `inherited ${entry.path}`).toBe(entry.sha256);
 			expect(sha256(f.liveMaterial[i]!), `working copy of ${entry.path}`).toBe(entry.sha256);
 		}
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('records the first continued boot’s policy preparation on the writable copy before returning the store', () => {
+		const f = setupCustody('legacy');
+		if (f.native === undefined) throw new Error('The fixture did not build a native predecessor');
+		const original = f.predecessorEvidence();
+		const predecessor = readNativeRecord(join(f.final, RECORD_STORE));
+		const historian = predecessor.objects.find(({ id }) => id === HISTORIAN);
+		if (historian === undefined) throw new Error('The native predecessor is missing the Historian policy');
+		expect(historian.state).toMatchObject({ status: 'ACTIVE', applicability: NARROW_APPLICABILITY });
+		expect(historian.state.applicability).not.toEqual(f.native.canonicalApplicability);
+		expect(predecessor.objects.some(({ state }) => state.policyId === LOOP_CONTEXT_ASSEMBLY_POLICY.policyId)).toBe(false);
+		expect(predecessor.objects.some(({ objectType }) => objectType === 'ASSURANCE_ASSESSMENT')).toBe(false);
+		const defaultContext = predecessor.objects.find(({ id }) => id === DEFAULT_CONTEXT);
+		const binding = predecessor.objects.find(({ id }) => id === EARLIER_BINDING);
+		expect(defaultContext?.state).toMatchObject(DEFAULT_CONTEXT_ASSEMBLY_POLICY);
+		expect(binding?.state.contextAssemblyPolicyId).toBe(DEFAULT_CONTEXT_ASSEMBLY_POLICY.policyId);
+
+		const nativeWork: Array<'prefix' | 'append'> = [];
+		let openedWriters = 0;
+		let writeDepth = 0;
+		const open = persistenceApi.createSqliteDriver;
+		const writer = vi.spyOn(persistenceApi, 'createSqliteDriver').mockImplementation((filename, options) => {
+			const driver = open(filename, options);
+			if (filename !== f.record || !options?.openExisting) return driver;
+			openedWriters += 1;
+			return {
+				...driver,
+				transaction: (work) => driver.transaction(() => {
+					writeDepth += 1;
+					try {
+						return work();
+					} finally {
+						writeDepth -= 1;
+					}
+				}),
+				prepare: (sql) => {
+					if (sql.includes('AS event_sequence') || sql.startsWith('INSERT INTO domain_events')) {
+						expect(writeDepth, 'native prefix reads and event appends share the writer reservation').toBeGreaterThan(0);
+						nativeWork.push(sql.includes('AS event_sequence') ? 'prefix' : 'append');
+					}
+					return driver.prepare(sql);
+				}
+			};
+		});
+		try {
+			expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		} finally {
+			writer.mockRestore();
+		}
+		expect(openedWriters).toBe(1);
+		expect(nativeWork[0]).toBe('prefix');
+		expect(nativeWork.slice(1, -1)).toContain('append');
+		expect(nativeWork.at(-1)).toBe('prefix');
+		for (const entry of f.baselineFiles())
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
+		const inherited = readNativeRecord(join(f.inherited, RECORD_STORE));
+		expect(inherited).toEqual(predecessor);
+		const writable = readNativeRecord(f.record);
+		expect(writable.events.slice(0, inherited.events.length)).toEqual(inherited.events);
+		const preparation = writable.events.slice(inherited.events.length);
+		expect(preparation.map(({ eventType }) => eventType), 'native preparation events after 00-inherited').toEqual([
+			'DecisionProposed',
+			'DecisionEffective',
+			'AssurancePolicyEdited',
+			'ContextAssemblyPolicyCreated'
+		]);
+
+		const proposed = preparation[0]!;
+		const approved = preparation[1]!;
+		const edited = preparation[2]!;
+		const created = preparation[3]!;
+		expect(approved.aggregateId).toBe(proposed.aggregateId);
+		expect(preparation.map(({ actor }) => [actor.actorType, actor.actorId])).toEqual(
+			Array.from({ length: 4 }, () => ['HUMAN', 'local-professional'])
+		);
+		expect(new Set(preparation.map(({ correlationId }) => correlationId))).toEqual(new Set([proposed.correlationId]));
+		expect(proposed.correlationId).not.toBe('');
+		const commandIds = preparation.map(({ commandId }) => commandId);
+		expect(commandIds.every((id) => id !== undefined && id.length > 0)).toBe(true);
+		expect(new Set(commandIds).size).toBe(4);
+		expect([edited.causationId, created.causationId]).toEqual([approved.commandId, approved.commandId]);
+
+		const decision = writable.objects.find(({ id }) => id === approved.aggregateId);
+		expect(decision?.state).toMatchObject({
+			decisionType: 'APPROVAL',
+			status: 'EFFECTIVE',
+			authority: { actorType: 'HUMAN', actorId: 'local-professional' },
+			subjectObjectIds: expect.arrayContaining([HISTORIAN]),
+			subjectSemanticVersions: { [HISTORIAN]: historian.semanticVersion },
+			rationale: expect.stringContaining('REG-D-166 (3)')
+		});
+		expect(edited).toMatchObject({
+			aggregateId: HISTORIAN,
+			aggregateRevision: historian.revision + 1,
+			payload: { policyId: HISTORIAN, applicability: f.native.canonicalApplicability }
+		});
+		expect(writable.objects.find(({ id }) => id === HISTORIAN)).toMatchObject({
+			revision: historian.revision + 1,
+			semanticVersion: historian.semanticVersion,
+			state: { status: 'ACTIVE', version: historian.state.version, applicability: f.native.canonicalApplicability }
+		});
+		expect(created.aggregateId).toMatch(/^ctxpol_/);
+		expect(created.payload).toEqual(LOOP_CONTEXT_ASSEMBLY_POLICY);
+		const loops = writable.objects.filter(({ state }) => state.policyId === LOOP_CONTEXT_ASSEMBLY_POLICY.policyId);
+		expect(loops.map(({ id }) => id)).toEqual([created.aggregateId]);
+		expect(loops[0]?.state).toMatchObject(LOOP_CONTEXT_ASSEMBLY_POLICY);
+		expect(writable.objects.find(({ id }) => id === DEFAULT_CONTEXT)).toEqual(defaultContext);
+		expect(writable.objects.find(({ id }) => id === EARLIER_BINDING)).toEqual(binding);
+		expect(writable.receipts).toHaveLength(predecessor.receipts.length + preparation.length);
+		for (const event of preparation)
+			expect(writable.receipts).toContainEqual(expect.objectContaining({
+				command_id: event.commandId,
+				status: 'ACCEPTED',
+				produced_event_ids: JSON.stringify([event.eventId])
+			}));
+
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+		expect(liveExecStore({ ...f.reuse, TEST_WORKER_INDEX: '0' }, f.host)).toBe(f.record);
+		expect(readNativeRecord(f.record)).toEqual(writable);
+		for (const entry of f.baselineFiles())
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('rolls back the real late N7 batch refusal, then prepares successfully on explicit reuse', () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		prepareContinuation(f.current, f.predecessor);
+		const before = readNativeRecord(f.record);
+		const seal = join(f.inherited, RECORD_STORE);
+		const sealedHash = sha256(seal);
+		const receiptHash = sha256(f.receipt);
+		expect(before.objects.find(({ id }) => id === DEFAULT_CONTEXT)?.state).toMatchObject(
+			DEFAULT_CONTEXT_ASSEMBLY_POLICY
+		);
+		expect(before.objects.some(({ state }) => state.policyId === LOOP_CONTEXT_ASSEMBLY_POLICY.policyId)).toBe(false);
+
+		const create = engineApi.createEngine;
+		let outcome: ReturnType<AuthedEngineHandle['dispatchBatchGuarded']> | undefined;
+		let sent: string[] | undefined;
+		const spy = vi.spyOn(engineApi, 'createEngine').mockImplementation((deps) => {
+			const native = create(deps);
+			return {
+				...native,
+				as(credential) {
+					const session = native.as(credential);
+					return {
+						...session,
+						dispatchBatchGuarded(commands, guards, eventCount, postconditions) {
+							sent = commands.map(({ commandType }) => commandType);
+							const occupied = commands.map((command, index) =>
+								index === 3 ? { ...command, targetAggregateId: DEFAULT_CONTEXT } : command
+							);
+							outcome = session.dispatchBatchGuarded(occupied, guards, eventCount, postconditions);
+							return outcome;
+						}
+					};
+				}
+			};
+		});
+		let refusal: string;
+		try {
+			refusal = thrownBy(f.reuse, f.host);
+		} finally {
+			spy.mockRestore();
+		}
+		expect(sent).toEqual([
+			'ProposeDecision', 'ApproveDecision', 'EditAssurancePolicy', 'CreateContextAssemblyPolicy'
+		]);
+		expect(outcome).toMatchObject({ ok: false, failedIndex: 3 });
+		expect(outcome?.guardConflict).toBeUndefined();
+		expect(outcome?.results.map(({ status }) => status)).toEqual(['ACCEPTED', 'ACCEPTED', 'ACCEPTED', 'CONFLICT']);
+		expect(outcome?.results[3]).toMatchObject({
+			status: 'CONFLICT',
+			error: { code: 'RPH_REVISION_CONFLICT', targetObjectIds: [DEFAULT_CONTEXT] }
+		});
+		const context = before.objects.find(({ id }) => id === DEFAULT_CONTEXT);
+		expect(refusal).toBe(
+			'continued boot N7 preparation refused: Revision conflict on ' +
+			DEFAULT_CONTEXT + ' (actual revision ' + context?.revision + ')'
+		);
+
+		// Reopen after the runner closes the native batch. Receipts and outbox must roll back with the record.
+		expect(readNativeRecord(f.record)).toEqual(before);
+		expect(sha256(seal)).toBe(sealedHash);
+		expect(sha256(f.receipt)).toBe(receiptHash);
+		expect(f.predecessorEvidence()).toEqual(original);
+
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+		const recovered = readNativeRecord(f.record);
+		expect(recovered.events.slice(0, before.events.length)).toEqual(before.events);
+		expect(recovered.events.slice(before.events.length).map(({ eventType }) => eventType)).toEqual([
+			'DecisionProposed', 'DecisionEffective', 'AssurancePolicyEdited', 'ContextAssemblyPolicyCreated'
+		]);
+		expect(sha256(seal)).toBe(sealedHash);
+		expect(sha256(f.receipt)).toBe(receiptHash);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses an independent authenticated append after the native N7 event-count snapshot', () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		prepareContinuation(f.current, f.predecessor);
+		const receiptHash = sha256(f.receipt);
+		const sealedFiles = f.baselineFiles();
+		const independentId = 'ctxpol_0000000000000000000000CTX4';
+		const independentPolicyId = 'ctx-independent-native-race';
+		const independentCommandId = 'native-n7-race-independent-create';
+		const before = readNativeRecord(f.record);
+		expect(before.objects.find(({ id }) => id === independentId)).toBeUndefined();
+
+		let appendOnly: ReturnType<typeof readNativeRecord> | undefined;
+		const open = persistenceApi.createSqliteDriver;
+		const spy = vi.spyOn(persistenceApi, 'createSqliteDriver').mockImplementation((filename, options) => {
+			if (filename === f.record && options?.openExisting) {
+				if (appendOnly) throw new Error('The N7 fixture opened its writer twice');
+				// An ordinary command finishes after the read-only snapshot and before N7 reserves its writer.
+				const independent = engineApi.createEngine({
+					ontology,
+					authenticate: standaloneAuthenticator(),
+					store: new SqliteStorageAdapter({ filename: f.record })
+				});
+				try {
+					const appended = independent.as(SESSION_CREDENTIAL).dispatch({
+						commandId: independentCommandId,
+						commandType: 'CreateContextAssemblyPolicy',
+						commandSchemaVersion: 1,
+						targetAggregateType: 'CONTEXT_ASSEMBLY_POLICY',
+						targetAggregateId: independentId,
+						issuedAt: new Date().toISOString(),
+						correlationId: independentCommandId,
+						idempotencyKey: independentCommandId,
+						payload: {
+							policyId: independentPolicyId,
+							permittedSources: DEFAULT_CONTEXT_ASSEMBLY_POLICY.permittedSources
+						}
+					});
+					if (appended.status !== 'ACCEPTED')
+						throw new Error(`The independent native append failed: ${appended.error?.message}`);
+				} finally {
+					independent.close();
+				}
+				appendOnly = readNativeRecord(f.record);
+			}
+			return open(filename, options);
+		});
+		let refusal: string;
+		try {
+			refusal = thrownBy(f.reuse, f.host);
+		} finally {
+			spy.mockRestore();
+		}
+		if (!appendOnly) throw new Error('The independent append did not reach durable storage');
+		const [event] = appendOnly.events.slice(before.events.length);
+		if (!event) throw new Error('The independent append produced no event');
+		expect(appendOnly.events).toEqual([...before.events, expect.objectContaining({
+			eventType: 'ContextAssemblyPolicyCreated',
+			aggregateId: independentId,
+			aggregateType: 'CONTEXT_ASSEMBLY_POLICY',
+			actor: expect.objectContaining({ actorType: 'HUMAN', actorId: 'local-professional' }),
+			commandId: independentCommandId,
+			payload: expect.objectContaining({ policyId: independentPolicyId })
+		})]);
+
+		expect(refusal).toBe(
+			`continued boot N7 preparation refused: the guard moved at @event-log ` +
+			`(expected ${before.events.length}, found ${before.events.length + 1})`
+		);
+		// Reopening after the refused launch gives exactly the snapshot made by the independent writer.
+		const reopened = readNativeRecord(f.record);
+		expect(reopened).toEqual(appendOnly);
+		expect(reopened.objects.filter(({ id }) => id !== independentId)).toEqual(before.objects);
+		expect(reopened.versions.filter(({ id }) => id !== independentId)).toEqual(before.versions);
+		expect(reopened.versions.filter(({ id }) => id === independentId)).toHaveLength(1);
+		expect(reopened.receipts.filter(({ command_id }) => command_id !== independentCommandId)).toEqual(before.receipts);
+		expect(reopened.receipts.filter(({ command_id }) => command_id === independentCommandId)).toMatchObject([
+			{ status: 'ACCEPTED', produced_event_ids: JSON.stringify([event.eventId]) }
+		]);
+		expect(reopened.outbox).toEqual([...before.outbox, expect.objectContaining({ event_id: event.eventId })]);
+		expect(sha256(f.receipt)).toBe(receiptHash);
+		for (const entry of sealedFiles)
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('admits an already ready native predecessor without appending a boot Decision or another policy', () => {
+		const f = setupCustody('ready');
+		if (f.native === undefined) throw new Error('The fixture did not build a native predecessor');
+		const original = f.predecessorEvidence();
+		const baseline = readNativeRecord(join(f.final, RECORD_STORE));
+		const historian = baseline.objects.find(({ id }) => id === HISTORIAN);
+		expect(historian?.state.applicability).toEqual(f.native.canonicalApplicability);
+		expect(baseline.objects.filter(({ state }) => state.policyId === LOOP_CONTEXT_ASSEMBLY_POLICY.policyId)).toHaveLength(1);
+
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+
+		expect(readNativeRecord(f.record)).toEqual(baseline);
+		expect(readNativeRecord(join(f.inherited, RECORD_STORE))).toEqual(baseline);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it.each([
+		{ variant: 'loop ready', command: 'EditAssurancePolicy', event: 'AssurancePolicyEdited', editHistorian: true },
+		{ variant: 'historian ready', command: 'CreateContextAssemblyPolicy', event: 'ContextAssemblyPolicyCreated', editHistorian: false }
+	] as const)('authorizes only $command for a continued predecessor with $variant', async ({ variant, command, event, editHistorian }) => {
+		const f = setupCustody(variant);
+		if (f.native === undefined) throw new Error('The fixture did not build a native predecessor');
+		const original = f.predecessorEvidence();
+		const sealed = readNativeRecord(join(f.final, RECORD_STORE));
+		const historian = sealed.objects.find(({ id }) => id === HISTORIAN)!;
+		const loopsOf = (record: ReturnType<typeof readNativeRecord>) =>
+			record.objects.filter(({ state }) => state.policyId === LOOP_CONTEXT_ASSEMBLY_POLICY.policyId);
+		const sealedLoops = loopsOf(sealed);
+		expect(sealedLoops.map(({ id }) => id)).toEqual(editHistorian ? [LOOP_CONTEXT] : []);
+		expect(historian.state.applicability).toEqual(editHistorian ? NARROW_APPLICABILITY : f.native.canonicalApplicability);
+
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const working = readNativeRecord(f.record);
+		expect(working.events.slice(0, sealed.events.length)).toEqual(sealed.events);
+		const preparation = working.events.slice(sealed.events.length);
+		expect(preparation.map(({ eventType }) => eventType)).toEqual(['DecisionProposed', 'DecisionEffective', event]);
+		const [proposed, approved, change] = preparation;
+		expect(approved!.aggregateId).toBe(proposed!.aggregateId);
+		expect(approved!.payload).toMatchObject({
+			subjectObjectIds: [HISTORIAN],
+			subjectSemanticVersions: { [HISTORIAN]: historian.semanticVersion }
+		});
+		expect(change!.causationId).toBe(approved!.commandId);
+		const sealedCommandIds = new Set(sealed.receipts.map(({ command_id }) => command_id));
+		const newReceipts = working.receipts.filter(({ command_id }) => !sealedCommandIds.has(command_id));
+		expect(newReceipts).toHaveLength(preparation.length);
+		expect(preparation.map(({ commandId }) => newReceipts.find(({ command_id }) => command_id === commandId)?.command_type))
+			.toEqual(['ProposeDecision', 'ApproveDecision', command]);
+
+		const revision = historian.revision + Number(editHistorian);
+		const currentHistorian = working.objects.find(({ id }) => id === HISTORIAN);
+		expect(currentHistorian).toMatchObject({
+			id: HISTORIAN,
+			revision,
+			semanticVersion: historian.semanticVersion,
+			state: { status: 'ACTIVE', version: historian.state.version, applicability: f.native.canonicalApplicability }
+		});
+		if (editHistorian) {
+			expect(change).toMatchObject({ aggregateId: HISTORIAN, aggregateRevision: revision });
+			expect(loopsOf(working)).toEqual(sealedLoops);
+		} else {
+			expect(currentHistorian).toEqual(historian);
+			expect(loopsOf(working)).toEqual([
+				expect.objectContaining({ id: change!.aggregateId, revision: 0, state: expect.objectContaining(LOOP_CONTEXT_ASSEMBLY_POLICY) })
+			]);
+		}
+		for (const id of [DEFAULT_CONTEXT, EARLIER_BINDING]) {
+			const originalObject = sealed.objects.find((row) => row.id === id);
+			expect(originalObject).toBeDefined();
+			expect(working.objects.find((row) => row.id === id)).toEqual(originalObject);
+		}
+
+		const boot = await bootContinuedPaidHalfB(f, 'prepare');
+		expect(boot.refusals).toEqual([]);
+		expect(boot.record.continuation).toMatchObject({
+			policyRevision: { policyId: HISTORIAN, revision },
+			inheritedEventCutoff: { eventCount: sealed.events.length, lastEventId: sealed.events.at(-1)!.eventId }
+		});
+		expect(readNativeRecord(f.record)).toEqual(working);
+		for (const entry of f.baselineFiles())
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(sha256(join(f.inherited, 'introspect.json'))).toBe(sha256(join(f.final, 'introspect.json')));
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses repeated logical loop policy ids before making a governed preparation', () => {
+		const f = setupCustody('duplicate loop');
+		const original = f.predecessorEvidence();
+		const baseline = readNativeRecord(join(f.final, RECORD_STORE));
+		const repeated = baseline.objects.filter(({ state }) => state.policyId === LOOP_CONTEXT_ASSEMBLY_POLICY.policyId);
+		expect(repeated.map(({ id }) => id)).toEqual([LOOP_CONTEXT, OTHER_LOOP_CONTEXT]);
+		for (const row of repeated) expect(row.state).toMatchObject(LOOP_CONTEXT_ASSEMBLY_POLICY);
+
+		const refusal = thrownBy(f.prepare, f.host);
+
+		expect(refusal, 'two distinct native aggregates resolved to ctx-default-loop').toMatch(/ctx-default-loop/i);
+		expect(refusal).toMatch(/duplicate|multiple|ambiguous|more than one/i);
+		expect(f.predecessorEvidence()).toEqual(original);
+		if (existsSync(f.record)) {
+			const writable = readNativeRecord(f.record);
+			expect(writable.events).toEqual(baseline.events);
+			expect(writable.objects).toEqual(baseline.objects);
+			expect(writable.receipts).toEqual(baseline.receipts);
+		}
+	});
+
+	it('refuses a native sealed loop policy with one canonical source rule missing', () => {
+		const f = setupCustody('conflicting loop');
+		const original = f.predecessorEvidence();
+		const baseline = readNativeRecord(join(f.final, RECORD_STORE));
+		const conflictingRules = LOOP_CONTEXT_ASSEMBLY_POLICY.permittedSources.slice(0, -1);
+		expect(baseline.objects.filter(({ state }) => state.policyId === LOOP_CONTEXT_ASSEMBLY_POLICY.policyId))
+			.toMatchObject([{
+				id: LOOP_CONTEXT,
+				state: { lifecycleStatus: 'ACTIVE', permittedSources: conflictingRules }
+			}]);
+		expect(baseline.events.filter(({ aggregateId }) => aggregateId === LOOP_CONTEXT)).toMatchObject([{
+			eventType: 'ContextAssemblyPolicyCreated',
+			payload: { policyId: LOOP_CONTEXT_ASSEMBLY_POLICY.policyId, permittedSources: conflictingRules }
+		}]);
+		expect(baseline.objects.some(({ objectType }) => objectType === 'ASSURANCE_ASSESSMENT')).toBe(false);
+
+		const expected = 'continued boot N7 preparation refused: the sealed record has conflicting ctx-default-loop content';
+		expect(thrownBy(f.prepare, f.host)).toBe(expected);
+		expect(() => reuseContinuation(f.current)).not.toThrow();
+		expect(thrownBy(f.reuse, f.host)).toBe(expected);
+		expect(readNativeRecord(f.record)).toEqual(baseline);
+		expect(readNativeRecord(join(f.inherited, RECORD_STORE))).toEqual(baseline);
+		for (const entry of f.baselineFiles())
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		for (const name of [RECORD_STORE, CONTENT_STORE])
+			expect(sha256(join(f.current, name)), name).toBe(original[join(f.final, name)]);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses an in-place Historian edit while an assessment of a recorded predecessor unit is held', () => {
+		const f = setupCustody('held assessment');
+		const original = f.predecessorEvidence();
+		const baseline = readNativeRecord(join(f.final, RECORD_STORE));
+		const policy = baseline.objects.find(({ id }) => id === HISTORIAN);
+		const unit = baseline.objects.find(({ id }) => id === HELD_UNIT);
+		const held = baseline.objects.find(({ id }) => id === HELD_ASSESSMENT);
+		expect(unit).toMatchObject({ objectType: 'PROFESSIONAL_WORK_UNIT', state: { undertakingId: UNDERTAKING_ID } });
+		expect(policy?.state).toMatchObject({ status: 'ACTIVE', applicability: NARROW_APPLICABILITY });
+		expect(held).toMatchObject({
+			objectType: 'ASSURANCE_ASSESSMENT',
+			state: {
+				assurancePolicyId: HISTORIAN,
+				policyVersion: policy?.state.version,
+				subjectObjectIds: [HELD_UNIT],
+				subjectSemanticVersions: { [HELD_UNIT]: unit?.semanticVersion }
+			}
+		});
+		const requested = baseline.events.findIndex(({ eventType, aggregateId }) =>
+			eventType === 'AssuranceAssessmentRequested' && aggregateId === HELD_ASSESSMENT
+		);
+		const narrowed = baseline.events.findIndex(({ eventType, aggregateId }) =>
+			eventType === 'AssurancePolicyEdited' && aggregateId === HISTORIAN
+		);
+		expect(requested).toBeGreaterThanOrEqual(0);
+		expect(narrowed).toBeGreaterThan(requested);
+
+		const refusal = thrownBy(f.prepare, f.host);
+
+		expect(refusal, 'the selector returned a store with a held Historian assessment').toContain(HELD_ASSESSMENT);
+		expect(refusal).toContain(HISTORIAN);
+		expect(refusal).toMatch(/held|holds|assessment/i);
+		expect(f.predecessorEvidence()).toEqual(original);
+		if (existsSync(f.record)) expect(readNativeRecord(f.record)).toEqual(baseline);
+		const seal = join(f.inherited, RECORD_STORE);
+		if (existsSync(seal)) expect(sha256(seal)).toBe(original[join(f.final, RECORD_STORE)]);
+	});
+
+	it('refuses native N7 reuse when the effective Decision receipt no longer binds its payload', () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const sealed = join(f.inherited, RECORD_STORE);
+		const sealedHash = sha256(sealed);
+		const prepared = readNativeRecord(f.record);
+		const approval = prepared.events.slice(readNativeRecord(sealed).events.length)
+			.find(({ eventType }) => eventType === 'DecisionEffective');
+		if (!approval?.commandId) throw new Error('The native preparation has no approval command');
+		const receipt = prepared.receipts.find(({ command_id }) => command_id === approval.commandId);
+		if (!receipt || typeof receipt.payload_hash !== 'string') throw new Error('The real approval receipt has no payload hash');
+
+		const incorrect = '0'.repeat(64);
+		expect(receipt.payload_hash).not.toBe(incorrect);
+		const db = new DatabaseSync(f.record);
+		try {
+			const changed = db.prepare('UPDATE command_receipts SET payload_hash = ? WHERE command_id = ?')
+				.run(incorrect, approval.commandId);
+			expect(changed.changes).toBe(1);
+		} finally {
+			db.close();
+		}
+		const inconsistent = readNativeRecord(f.record);
+		expect(inconsistent).toEqual({
+			...prepared,
+			receipts: prepared.receipts.map((row) => row.command_id === approval.commandId
+				? { ...row, payload_hash: incorrect }
+				: row)
+		});
+		const currentHash = sha256(f.record);
+		expect(() => reuseContinuation(f.current), 'the raw event prefix and store lineage still verify').not.toThrow();
+
+		const expected = 'the ordered preparation witness does not match DecisionEffective at ' + approval.eventId;
+		expect(thrownBy(f.reuse, f.host)).toContain(expected);
+		expect(() => readVerifiedContinuationBoot(f.current, 'prepared')).toThrow(expected);
+		expect(readNativeRecord(f.record)).toEqual(inconsistent);
+		expect(sha256(f.record)).toBe(currentHash);
+		expect(sha256(sealed)).toBe(sealedHash);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses reuse when canonical projections were written before their purported N7 approval', () => {
+		const f = setupCustody('legacy');
+		if (f.native === undefined) throw new Error('The fixture did not build a native predecessor');
+		const original = f.predecessorEvidence();
+		prepareContinuation(f.current, f.predecessor);
+		const seal = join(f.inherited, RECORD_STORE);
+		const sealedHash = sha256(seal);
+		const inherited = readNativeRecord(seal);
+		const canonicalApplicability = f.native.canonicalApplicability;
+		const operator = { ...predecessorOwner, actorId: 'local-professional' };
+		// These are legal kernel commands. The effective Decision arrives after its purported effects.
+		withNativeFixtureRecord(f.record, operator, 'out-of-order-n7-fixture', (engine, send) => {
+			const policy = engine.loadObject(HISTORIAN);
+			if (!policy) throw new Error('The copied Historian policy is absent');
+			send('EditAssurancePolicy', 'ASSURANCE_POLICY', HISTORIAN, {
+				policyId: HISTORIAN,
+				applicability: canonicalApplicability
+			});
+			send('CreateContextAssemblyPolicy', 'CONTEXT_ASSEMBLY_POLICY', LOOP_CONTEXT, LOOP_CONTEXT_ASSEMBLY_POLICY);
+			const text = {
+				selectedOption: 'Prepare the continued boot policies',
+				rationale: 'Apply the seed form under REG-D-166 (3).'
+			};
+			send('ProposeDecision', 'DECISION', LATE_DECISION, {
+				...text,
+				decisionType: 'APPROVAL',
+				subjectObjectIds: [HISTORIAN],
+				authority: { actorId: operator.actorId, actorType: operator.actorType, displayName: operator.displayName },
+				consideredObservationIds: []
+			});
+			send('ApproveDecision', 'DECISION', LATE_DECISION, {
+				...text,
+				consideredEvidenceIds: [],
+				consideredObservationIds: [],
+				subjectSemanticVersions: { [HISTORIAN]: policy.semanticVersion }
+			});
+		});
+		const misleading = readNativeRecord(f.record);
+		expect(misleading.events.slice(0, inherited.events.length)).toEqual(inherited.events);
+		const suffix = misleading.events.slice(inherited.events.length);
+		expect(suffix.map(({ eventType }) => eventType)).toEqual([
+			'AssurancePolicyEdited',
+			'ContextAssemblyPolicyCreated',
+			'DecisionProposed',
+			'DecisionEffective'
+		]);
+		expect(suffix.every(({ actor, correlationId }) =>
+			actor.actorId === operator.actorId && correlationId === 'out-of-order-n7-fixture'
+		)).toBe(true);
+		expect(misleading.objects.find(({ id }) => id === HISTORIAN)?.state.applicability).toEqual(canonicalApplicability);
+		expect(misleading.objects.find(({ id }) => id === LOOP_CONTEXT)?.state).toMatchObject(LOOP_CONTEXT_ASSEMBLY_POLICY);
+		expect(misleading.objects.find(({ id }) => id === LATE_DECISION)?.state).toMatchObject({
+			decisionType: 'APPROVAL',
+			status: 'EFFECTIVE',
+			subjectObjectIds: [HISTORIAN]
+		});
+		expect(() => reuseContinuation(f.current), 'raw custody still holds after the native appends').not.toThrow();
+
+		const refusal = thrownBy(f.reuse, f.host);
+
+		expect(refusal, 'the selector used equal projections without ordered preparation evidence').toMatch(
+			/\bN7\b|prepar|witness|approval|caus|order/i
+		);
+		expect(readNativeRecord(f.record)).toEqual(misleading);
+		expect(sha256(seal)).toBe(sealedHash);
 		expect(f.predecessorEvidence()).toEqual(original);
 	});
 
@@ -1232,6 +2065,299 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 		});
 	}
 
+	it('refuses strict worker boot on a sealed raw copy until explicit runner reuse prepares N7', async () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		prepareContinuation(f.current, f.predecessor);
+		expect(() => reuseContinuation(f.current)).not.toThrow();
+		expect(readVerifiedContinuationBoot(f.current)).toMatchObject({
+			pwaId: SEED_PWA,
+			undertakingId: UNDERTAKING_ID
+		});
+
+		const sealedRecord = join(f.inherited, RECORD_STORE);
+		const sealed = readNativeRecord(sealedRecord);
+		const historian = sealed.objects.find(({ id }) => id === HISTORIAN);
+		if (!historian) throw new Error('The inherited Historian policy is missing');
+		expect(historian.state).toMatchObject({ status: 'ACTIVE', applicability: NARROW_APPLICABILITY });
+		expect(readNativeRecord(f.record)).toEqual(sealed);
+		const laneFiles = () => readdirSync(join(f.current, 'lane'), { recursive: true }).sort();
+		const laneBefore = laneFiles();
+		const inheritedFiles = [
+			...f.baselineFiles().map(({ path }) => join(f.inherited, path)),
+			join(f.inherited, 'checks.json'),
+			join(f.inherited, 'introspect.json')
+		];
+		const custodyPaths = [f.receipt, ...inheritedFiles];
+		const custodyHashes = custodyPaths.map(sha256);
+		const rawHashes = f.liveMaterial.map(sha256);
+
+		const refused = await bootContinuedPaidHalfB(f, 'reuse');
+		expect(refused.refusals).toEqual([
+			"the continued run's inherited boundary could not be verified: " +
+			'Error: continued boot N7 preparation is missing before launch'
+		]);
+		expect(refused.record.refusals).toEqual(refused.refusals);
+		expect(refused.record.continuation).toBeUndefined();
+		expect(laneFiles()).toEqual(laneBefore);
+		expect(readNativeRecord(f.record)).toEqual(sealed);
+		expect(f.liveMaterial.map(sha256)).toEqual(rawHashes);
+		expect(custodyPaths.map(sha256)).toEqual(custodyHashes);
+		expect(f.predecessorEvidence()).toEqual(original);
+
+		expect(liveExecStore(f.reuse, f.host)).toBe(f.record);
+		const prepared = readNativeRecord(f.record);
+		expect(prepared.events.slice(0, sealed.events.length)).toEqual(sealed.events);
+		expect(prepared.events.slice(sealed.events.length).map(({ eventType }) => eventType)).toEqual([
+			'DecisionProposed', 'DecisionEffective', 'AssurancePolicyEdited', 'ContextAssemblyPolicyCreated'
+		]);
+		const preparedHashes = f.liveMaterial.map(sha256);
+		const boot = await bootContinuedPaidHalfB(f, 'reuse');
+		expect(boot.refusals).toEqual([]);
+		expect(boot.record.continuation).toMatchObject({
+			pwaId: SEED_PWA,
+			undertakingId: UNDERTAKING_ID,
+			policyRevision: { policyId: HISTORIAN, revision: historian.revision + 1 },
+			inheritedEventCutoff: { eventCount: sealed.events.length, lastEventId: sealed.events.at(-1)?.eventId }
+		});
+		expect(laneFiles()).toEqual(laneBefore);
+		expect(readNativeRecord(f.record)).toEqual(prepared);
+		expect(f.liveMaterial.map(sha256)).toEqual(preparedHashes);
+		expect(custodyPaths.map(sha256)).toEqual(custodyHashes);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('records the continued preparation’s Historian revision in the boot record and its lane file', async () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const sealedPath = join(f.inherited, RECORD_STORE);
+		const inherited = readNativeRecord(sealedPath);
+		const historian = inherited.objects.find(({ id }) => id === HISTORIAN);
+		if (!historian) throw new Error('The sealed predecessor is missing the Historian policy');
+		expect(historian.state).toMatchObject({ status: 'ACTIVE', applicability: NARROW_APPLICABILITY });
+
+		const boot = await bootContinuedPaidHalfB(f, 'prepare');
+		expect(boot.refusals).toEqual([]);
+		expect(boot.record.continuation).toMatchObject({
+			predecessorId: basename(f.predecessor),
+			pwaId: SEED_PWA,
+			undertakingId: UNDERTAKING_ID
+		});
+		const lane = openLane(f.current);
+		writeOnce(lane.boot, boot.record);
+		const persisted = JSON.parse(readFileSync(lane.boot, 'utf8')) as typeof boot.record;
+		expect(persisted).toEqual(boot.record);
+		expect(sha256(sealedPath)).toBe(original[join(f.final, RECORD_STORE)]);
+		expect(f.predecessorEvidence()).toEqual(original);
+
+		const expected = { policyId: HISTORIAN, revision: historian.revision + 1 };
+		expect(
+			[boot.record.continuation?.policyRevision, persisted.continuation?.policyRevision],
+			'preparation revision in the returned boot record and lane/boot.json'
+		).toEqual([expected, expected]);
+
+		const current = readNativeRecord(f.record);
+		expect(current.events.slice(0, inherited.events.length)).toEqual(inherited.events);
+		const edits = current.events.slice(inherited.events.length).filter(({ aggregateId, eventType }) =>
+			aggregateId === HISTORIAN && eventType === 'AssurancePolicyEdited'
+		);
+		expect(edits.map(({ aggregateRevision }) => aggregateRevision)).toEqual([expected.revision]);
+	});
+
+	it('retains the original boot witness when a later native cycle restores the same active policy', async () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const seal = join(f.inherited, RECORD_STORE);
+		const inherited = readNativeRecord(seal);
+		const prepared = readNativeRecord(f.record);
+		const originalEdit = prepared.events.slice(inherited.events.length).find(({ aggregateId, eventType }) =>
+			aggregateId === HISTORIAN && eventType === 'AssurancePolicyEdited'
+		);
+		const policyAtPreparation = prepared.objects.find(({ id }) => id === HISTORIAN);
+		const lastPreparedEvent = prepared.events.at(-1);
+		if (!originalEdit || !policyAtPreparation || !lastPreparedEvent)
+			throw new Error('The selector did not commit the native Historian preparation');
+		expect(policyAtPreparation.revision).toBe(originalEdit.aggregateRevision);
+
+		const owner = standaloneAuthenticator().authenticate(SESSION_CREDENTIAL);
+		if (!owner.ok) throw new Error('The native professional could not authenticate');
+		const later = new Date(Date.parse(lastPreparedEvent.occurredAt) + 60_000).toISOString();
+		withNativeFixtureRecord(f.record, owner.principal, 'later-native-historian-cycle', (record, send) => {
+			send('SuspendAssurancePolicy', 'ASSURANCE_POLICY', HISTORIAN, { policyId: HISTORIAN });
+			expect(record.loadObject(HISTORIAN)?.state).toMatchObject({ status: 'SUSPENDED' });
+			send('ActivateAssurancePolicy', 'ASSURANCE_POLICY', HISTORIAN, { policyId: HISTORIAN });
+		}, later);
+		const subsequent = readNativeRecord(f.record);
+		const policyNow = subsequent.objects.find(({ id }) => id === HISTORIAN);
+		expect(policyNow).toMatchObject({
+			revision: originalEdit.aggregateRevision + 2,
+			semanticVersion: policyAtPreparation.semanticVersion,
+			state: {
+				status: 'ACTIVE',
+				applicability: policyAtPreparation.state.applicability,
+				version: policyAtPreparation.state.version
+			}
+		});
+		expect(subsequent.events.slice(0, prepared.events.length)).toEqual(prepared.events);
+		expect(subsequent.events.slice(prepared.events.length)).toMatchObject([
+			{ eventType: 'AssurancePolicySuspended', aggregateId: HISTORIAN, occurredAt: later },
+			{ eventType: 'AssurancePolicyActivated', aggregateId: HISTORIAN, occurredAt: later }
+		]);
+
+		const boot = await bootContinuedPaidHalfB(f, 'reuse');
+		expect(boot.refusals).toEqual([]);
+		const lane = openLane(f.current);
+		writeOnce(lane.boot, boot.record);
+		const persisted = JSON.parse(readFileSync(lane.boot, 'utf8')) as typeof boot.record;
+		const historical = { policyId: HISTORIAN, revision: originalEdit.aggregateRevision };
+		expect(boot.record.continuation?.policyRevision).toEqual(historical);
+		expect(persisted.continuation?.policyRevision).toEqual(historical);
+		expect(readNativeRecord(f.record)).toEqual(subsequent);
+		expect(sha256(seal)).toBe(original[join(f.final, RECORD_STORE)]);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses continued launch after an authenticated later Historian suspension', () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const prepared = readNativeRecord(f.record);
+		const historian = prepared.objects.find(({ id }) => id === HISTORIAN);
+		const last = prepared.events.at(-1);
+		if (!historian || !last) throw new Error('The native preparation is missing');
+		expect(historian.state.status).toBe('ACTIVE');
+		const later = new Date(Date.parse(last.occurredAt) + 60_000).toISOString();
+		const key = 'later-native-historian-suspension';
+		const engine = createEngine({
+			ontology,
+			authenticate: standaloneAuthenticator(),
+			now: () => later,
+			store: new SqliteStorageAdapter({ filename: f.record, now: () => later })
+		});
+		try {
+			const result = engine.as(SESSION_CREDENTIAL).dispatch({
+				commandId: key,
+				commandType: 'SuspendAssurancePolicy',
+				commandSchemaVersion: 1,
+				targetAggregateType: 'ASSURANCE_POLICY',
+				targetAggregateId: HISTORIAN,
+				issuedAt: later,
+				correlationId: key,
+				idempotencyKey: key,
+				payload: { policyId: HISTORIAN }
+			});
+			expect(result.status, result.error?.message).toBe('ACCEPTED');
+		} finally {
+			engine.close();
+		}
+		const suspended = readNativeRecord(f.record);
+		expect(suspended.events).toEqual([...prepared.events, expect.objectContaining({
+			eventType: 'AssurancePolicySuspended',
+			aggregateId: HISTORIAN,
+			commandId: key,
+			occurredAt: later,
+			actor: expect.objectContaining({ actorType: 'HUMAN', actorId: 'local-professional' })
+		})]);
+		expect(suspended.objects.find(({ id }) => id === HISTORIAN)).toMatchObject({
+			revision: historian.revision + 1,
+			semanticVersion: historian.semanticVersion,
+			state: {
+				status: 'SUSPENDED',
+				applicability: historian.state.applicability,
+				version: historian.state.version
+			}
+		});
+		const working = [f.record, join(f.current, CONTENT_STORE), f.receipt].map(sha256);
+		const expected = 'continued boot N7 preparation refused: the working record must hold ACTIVE pol_historical_consistency';
+		expect(thrownBy(f.reuse, f.host)).toBe(expected);
+		expect(() => readVerifiedContinuationBoot(f.current, 'prepared')).toThrow(new Error(expected));
+		expect(readNativeRecord(f.record)).toEqual(suspended);
+		expect([f.record, join(f.current, CONTENT_STORE), f.receipt].map(sha256)).toEqual(working);
+		for (const entry of f.baselineFiles())
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
+	it('refuses current active Historian applicability drift despite the intact native boot witness', () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		expect(liveExecStore(f.prepare, f.host)).toBe(f.record);
+		const prepared = readNativeRecord(f.record);
+		const historian = prepared.objects.find(({ id }) => id === HISTORIAN);
+		const last = prepared.events.at(-1);
+		if (!historian || !last) throw new Error('The native preparation is missing');
+		expect(historian.state.status).toBe('ACTIVE');
+		expect(historian.state.applicability).not.toEqual(NARROW_APPLICABILITY);
+		expect(readVerifiedContinuationBoot(f.current, 'prepared')?.policyRevision).toEqual({
+			policyId: HISTORIAN,
+			revision: historian.revision
+		});
+
+		const later = new Date(Date.parse(last.occurredAt) + 60_000).toISOString();
+		const key = 'later-active-historian-applicability-edit';
+		const engine = createEngine({
+			ontology,
+			authenticate: standaloneAuthenticator(),
+			now: () => later,
+			store: new SqliteStorageAdapter({ filename: f.record, now: () => later })
+		});
+		try {
+			const result = engine.as(SESSION_CREDENTIAL).dispatch({
+				commandId: key,
+				commandType: 'EditAssurancePolicy',
+				commandSchemaVersion: 1,
+				targetAggregateType: 'ASSURANCE_POLICY',
+				targetAggregateId: HISTORIAN,
+				expectedRevision: historian.revision,
+				issuedAt: later,
+				correlationId: key,
+				idempotencyKey: key,
+				payload: { policyId: HISTORIAN, applicability: NARROW_APPLICABILITY }
+			});
+			expect(result.status, result.error?.message).toBe('ACCEPTED');
+		} finally {
+			engine.close();
+		}
+
+		const edited = readNativeRecord(f.record);
+		const laterRevision = historian.revision + 1;
+		expect(edited.events).toEqual([...prepared.events, expect.objectContaining({
+			eventType: 'AssurancePolicyEdited',
+			aggregateId: HISTORIAN,
+			aggregateRevision: laterRevision,
+			commandId: key,
+			occurredAt: later,
+			actor: expect.objectContaining({ actorType: 'HUMAN', actorId: 'local-professional' })
+		})]);
+		expect(edited.objects.find(({ id }) => id === HISTORIAN)).toMatchObject({
+			revision: laterRevision,
+			semanticVersion: historian.semanticVersion,
+			state: {
+				status: 'ACTIVE',
+				applicability: NARROW_APPLICABILITY,
+				version: historian.state.version
+			}
+		});
+		expect(edited.versions.filter(({ id, revision }) => id !== HISTORIAN || revision !== laterRevision))
+			.toEqual(prepared.versions);
+		expect(edited.receipts.filter(({ command_id }) => command_id !== key)).toEqual(prepared.receipts);
+		expect(edited.outbox.slice(0, prepared.outbox.length)).toEqual(prepared.outbox);
+
+		const workingPaths = [f.record, join(f.current, CONTENT_STORE), f.receipt];
+		const workingHashes = workingPaths.map(sha256);
+		const expected = 'continued boot N7 preparation refused: ' +
+			'the working pol_historical_consistency is not ready at or after its verified preparation revision';
+		expect(thrownBy(f.reuse, f.host)).toBe(expected);
+		expect(() => readVerifiedContinuationBoot(f.current, 'prepared')).toThrow(new Error(expected));
+		expect(readNativeRecord(f.record)).toEqual(edited);
+		expect(workingPaths.map(sha256)).toEqual(workingHashes);
+		for (const entry of f.baselineFiles())
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
+	});
+
 	it.each(['prepare', 'reuse'] as const)(
 		'boots continued paid half B via the %s selector without an author model or allowance',
 		async (mode) => {
@@ -1264,12 +2390,20 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 				readiness: { modelsList: { listed: true } },
 				priorReviewerCalls: 3
 			});
+			const sealed = readNativeRecord(join(f.inherited, RECORD_STORE));
+			const historian = sealed.objects.find(({ id }) => id === HISTORIAN);
+			if (!historian) throw new Error('The sealed predecessor is missing the Historian policy');
 			expect(boot.record.continuation).toEqual({
 				predecessorId: basename(f.predecessor),
 				pwaId: PWA_ID,
 				undertakingId: UNDERTAKING_ID,
 				inheritedExchangeIds: [],
-				inheritedReviewerCalls: 0
+				inheritedReviewerCalls: 0,
+				inheritedEventCutoff: {
+					eventCount: sealed.events.length,
+					lastEventId: sealed.events.at(-1)!.eventId
+				},
+				policyRevision: { policyId: HISTORIAN, revision: historian.revision }
 			});
 		}
 	);
@@ -1568,6 +2702,74 @@ describe('L17c-4a D80 — custody at the runner load before the server starts', 
 
 		expect(thrownBy(f.reuse, f.host)).toContain('the working demo.sqlite shares the inherited archive file');
 		expect(sha256(inheritedRecord)).toBe(sealedHash);
+	});
+
+	it.each([RECORD_STORE, CONTENT_STORE])(
+		'refuses to launch native preparation with a working %s hard-linked to 06-final',
+		(store) => {
+			const f = setupCustody('legacy');
+			const original = f.predecessorEvidence();
+			prepareContinuation(f.current, f.predecessor);
+			const recordBefore = readNativeRecord(f.record);
+			const baseline = f.baselineFiles();
+			const working = join(f.current, store);
+			const predecessor = join(f.final, store);
+			unlinkSync(working);
+			linkSync(predecessor, working);
+			expect(statSync(working, { bigint: true }).nlink).toBeGreaterThan(1n);
+
+			expect(() => reuseContinuation(f.current)).not.toThrow();
+			expect(thrownBy(f.reuse, f.host)).toContain(`the working ${store} has multiple hard links`);
+
+			expect(readNativeRecord(f.record)).toEqual(recordBefore);
+			expect(f.predecessorEvidence()).toEqual(original);
+			for (const entry of baseline)
+				expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		}
+	);
+
+	it('refuses a working SQLite journal hard-linked to a file outside the continuation', () => {
+		const f = setupCustody('legacy');
+		const original = f.predecessorEvidence();
+		prepareContinuation(f.current, f.predecessor);
+		const sealed = f.baselineFiles();
+		const workingPaths = [f.record, join(f.current, CONTENT_STORE), f.receipt];
+		const workingHashes = workingPaths.map(sha256);
+		const otherRoot = join(dirname(f.current), 'other-store');
+		mkdirSync(otherRoot);
+		const sentinel = join(otherRoot, 'sentinel');
+		// A zero first byte keeps this journal cold so SQLite itself supplies no competing refusal.
+		writeFileSync(sentinel, '\0Independent file outside the continuation.\n');
+		const sentinelHash = sha256(sentinel);
+		const sidecar = `${f.record}-journal`;
+		linkSync(sentinel, sidecar);
+		expect(statSync(sidecar, { bigint: true }).nlink).toBeGreaterThan(1n);
+
+		const queried = new Set<string>();
+		const prepare = DatabaseSync.prototype.prepare;
+		const spy = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (
+			this: DatabaseSync, sql
+		) {
+			const database = this.location();
+			if (database) queried.add(resolve(database));
+			return prepare.call(this, sql);
+		});
+		let refusal: string;
+		try {
+			refusal = thrownBy(f.reuse, f.host);
+		} finally {
+			spy.mockRestore();
+		}
+
+		expect(refusal).toBe(`the working ${RECORD_STORE}-journal has multiple hard links`);
+		expect([...queried]).toEqual([resolve(f.inherited, RECORD_STORE)]);
+		expect(workingPaths.map(sha256)).toEqual(workingHashes);
+		expect(sha256(sentinel)).toBe(sentinelHash);
+		expect(sha256(sidecar)).toBe(sentinelHash);
+		expect(statSync(sidecar, { bigint: true }).nlink).toBeGreaterThan(1n);
+		for (const entry of sealed)
+			expect(sha256(join(f.inherited, entry.path)), entry.path).toBe(entry.sha256);
+		expect(f.predecessorEvidence()).toEqual(original);
 	});
 
 	it('refuses a continuation selector without a named Phase 7 run folder and mints nothing', () => {

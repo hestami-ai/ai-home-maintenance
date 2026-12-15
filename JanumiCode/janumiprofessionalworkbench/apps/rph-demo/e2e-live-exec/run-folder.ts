@@ -38,7 +38,7 @@
 //     since the fix of that round's check (its F1), not those either: the executor's settings trust no project
 //     (`pi-executor.ts`) — and this rule stands as the guard behind that.
 //
-// ⚠ NOTHING OF THE SERVER'S IS IMPORTED, for `lane-config.ts`'s reason: the runner loads this. What it reads of the host
+// ⚠ The runner imports no server singleton. N7 opens only the custody-verified copy under the standalone identity. What it reads of the host
 // comes through `RunFolderHost`, so `verif/phase7-run-folder.test.ts` drives every rule with no real folder in a refused
 // place. ⚠ It names `./lane-config.js` WITH the extension: `verif/` imports this module, and its program resolves NodeNext.
 import { existsSync, mkdtempSync, readdirSync, realpathSync, statSync } from 'node:fs';
@@ -46,7 +46,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONTINUED_VARIABLE, CONTINUE_FROM_VARIABLE, LIVE_RUN_DIR_VARIABLE } from './lane-config.js';
-import { prepareContinuation, reuseContinuation } from '../../../scripts/phase7/continuation-custody.js';
+import { prepareContinuation, prepareContinuedRunForLaunch } from '../../../scripts/phase7/continuation-custody.js';
 
 /** The spec a run collects, as the config's `testMatch` (D1). */
 export const PHASE7_SPEC = '**/phase7.live.ts';
@@ -151,7 +151,7 @@ export function liveExecStore(env: Env, host: RunFolderHost = nodeRunFolderHost(
 			const problems = runFolderProblems(folder, host, continued === '1');
 			if (problems.length > 0) throw new Error(runFolderRefusal(configured, problems));
 			if (predecessor !== undefined) prepareContinuation(folder, predecessor.trim());
-			if (continued === '1') reuseContinuation(folder);
+			if (predecessor !== undefined || continued === '1') prepareContinuedRunForLaunch(folder);
 		}
 		return join(folder, STORE_FILE);
 	}

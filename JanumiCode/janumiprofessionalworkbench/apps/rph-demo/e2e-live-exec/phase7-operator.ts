@@ -70,7 +70,15 @@ import {
 } from '../../../scripts/phase7/half-b.js';
 // ⭐⭐ `JAN-EXEC` Phase 7, package L17a — design D72 (`REG-D-166` (1)) — the supersession links' resolver: the lane reads the CURRENT composition
 // through it — its tree, what each unit waits for, its upstream check, and the units a replacement proposed after the run began.
-import { effectiveDependencyIds, effectiveParentId, isCurrentUnit, successorLinkOf } from '@janumipwb/rph-projections';
+import {
+	effectiveDependencyIds,
+	effectiveParentId,
+	isCurrentUnit,
+	replacementCandidates,
+	replacementReach,
+	successorLinkOf,
+	type ReachUnit
+} from '@janumipwb/rph-projections';
 import {
 	archiveName,
 	FINAL_ARCHIVE,
@@ -136,6 +144,9 @@ import { devinFailureKindAndNames } from '../src/lib/server/tools/devin-reviewer
 // (package L17c-7): a unit whose type declares the work HUMAN, which no current unit has as its parent, is never pressed (`pressCheck`). ⚠ A pure module:
 // it loads no engine.
 import { isPersonStep } from '../src/lib/server/execution/person-step.js';
+import type { NoActionCase } from '../src/lib/server/execution/loop-rule.js';
+import { RERUN_REJECTED_WORK } from '../src/lib/server/execution/rejected-rerun.js';
+import { REPLACE_REACHED_WORK } from '../src/lib/server/execution/send-back.js';
 
 // ── THE BOUNDS THE LANE'S OWN ACTS WAIT ──────────────────────────────────────────────────────────────────────────────
 // ⛔ THIS LANE SETS NO ACTION TIMEOUT, so every wait without one runs to the test's: ~~43~~ ~~85~~ ~~103~~ ~~108.7~~ ~~116.6~~ ⭐ 424.2 hours
@@ -437,10 +448,8 @@ export interface BootRecord {
 	readonly readiness: Readiness | null;
 	readonly priorReviewerCalls: number | string;
 	readonly refusals: readonly string[];
-	/** D80: the exact inherited identities and the exchange boundary verified before startup. */
-	readonly continuation?: VerifiedContinuationBoot & {
-		readonly policyRevision?: { readonly policyId: string; readonly revision: number };
-	};
+	/** D80: the verified inherited identities, event and exchange cutoffs, and actual preparation revision. */
+	readonly continuation?: VerifiedContinuationBoot;
 }
 
 export interface Boot {
@@ -568,7 +577,7 @@ export async function bootOf(b: {
 	const continuationRefusals: string[] = [];
 	if (continued) {
 		try {
-			continuation = readVerifiedContinuationBoot(dirname(b.store));
+			continuation = readVerifiedContinuationBoot(dirname(b.store), 'prepared');
 			if (continuation === undefined) continuationRefusals.push('the continued run has no verified inherited boundary');
 		} catch (error) {
 			continuationRefusals.push(`the continued run's inherited boundary could not be verified: ${String(error)}`);
@@ -758,6 +767,10 @@ export interface RunUnit extends ArchiveUnit {
 	 */
 	recovery: RecoveryRecord[];
 	signOff: SignOffRecord | null;
+	/** Current store reading of a continued unit that this lane has not begun. */
+	recordedState?: UnitState;
+	/** The inherited active wait and the recovery choices read from its own page row. */
+	inheritedWait?: { readonly reason: string | null; readonly offers: RecoveryOffers };
 	/**
 	 * ⭐ `JAN-EXEC` Phase 7, package M (`REG-D-135` (2); design D4, D6) — WHY THE LANE NEVER PRESSED IT, in the page's own words
 	 * where the page withheld it (`not started: …`), or the run's where the run ended first; null for a unit pressed.
@@ -952,7 +965,7 @@ export const notStartedBecause = (o: StartOffer | undefined): string => {
 export function withheldUnitsOf(record: Pick<RunRecord, 'units'>): string[] {
 	return record.units.flatMap((u) => {
 		// ⭐⭐ Package L17a — D72 — a unit a replacement superseded is never waited on: its successor carries its work.
-		if (u.supersededBy !== undefined) return [];
+		if (u.supersededBy !== undefined || acceptedState(u.recordedState?.lifecycleState ?? '')) return [];
 		if (u.beginExecute === null) return [`${u.title} — ${u.notStarted ?? 'not started: never pressed'}`];
 		if ((u.signOff?.recordAssurance ?? null) !== null) return [];
 		const why =
@@ -1231,6 +1244,180 @@ export function unitStateOf(snap: EngineSnapshot, unitId: string): UnitState {
 		assuranceState: at(unit?.state.assuranceState),
 		planStepState: at(steps.at(-1)?.stepState)
 	};
+}
+
+const payloadOf = (event: Record<string, unknown>): Record<string, unknown> =>
+	(event.payload ?? {}) as Record<string, unknown>;
+
+function inheritedEventCount(
+	snapshot: EngineSnapshot,
+	cutoff: VerifiedContinuationBoot['inheritedEventCutoff']
+): number {
+	if (
+		cutoff === undefined ||
+		!Number.isSafeInteger(cutoff.eventCount) ||
+		cutoff.eventCount < 1 ||
+		!cutoff.lastEventId ||
+		snapshot.events[cutoff.eventCount - 1]?.eventId !== cutoff.lastEventId
+	)
+		throw new Error('the continued run does not show the verified inherited event boundary');
+	return cutoff.eventCount;
+}
+
+/** Match the Decision's older PWU subjects to a D72 reach that was available at approval. */
+function replacementTargetsAt(
+	rejectingId: string,
+	earlier: ReadonlySet<string>,
+	units: readonly ReachUnit[]
+): Set<string> | undefined {
+	let targets: Set<string> | undefined;
+	for (const candidate of replacementCandidates(units, rejectingId)) {
+		if (!earlier.has(candidate)) continue;
+		const reach = new Set(replacementReach(units, candidate));
+		if (
+			![...earlier].every((unit) => reach.has(unit)) ||
+			[...reach].some((unit) => unit !== rejectingId && !earlier.has(unit))
+		)
+			continue;
+		// Both matches must contain every named earlier unit. Only their inclusion
+		// of the rejecting unit could differ.
+		if (targets !== undefined && targets.size !== reach.size) return undefined;
+		targets = reach;
+	}
+	return targets;
+}
+
+/** D80: only an effective current REPLAN followed by its own current D71 or D72 effect consumes the first choice. */
+function hasCurrentWayBack(snapshot: EngineSnapshot, continuation: VerifiedContinuationBoot): boolean {
+	const inheritedCount = inheritedEventCount(snapshot, continuation.inheritedEventCutoff);
+	const pwus = new Map(snapshot.pwus.map((unit) => [unit.id, unit]));
+	const scoped = new Map(
+		snapshot.pwus.filter((unit) => unit.state.undertakingId === continuation.undertakingId).map((unit) => [unit.id, unit])
+	);
+	const reruns = new Map<string, string[]>();
+	const replacements = new Map<string, { approvedAt: number; remaining: Set<string> }>();
+	const proposedAt = new Map<string, number>();
+	const rejectedBy = new Map<string, string[]>();
+	// Ordered proposals, plans and effective links reconstruct the D72 composition
+	// at approval. The snapshot still holds the write-once shape of retired PWUs.
+	const planned = new Set<string>();
+	const successors = new Map<string, string>();
+	const successorOf = (id: string): string | undefined => successors.get(id);
+	for (const [position, event] of snapshot.events.entries()) {
+		const id = str(event.aggregateId);
+		const payload = payloadOf(event);
+		if (event.eventType === 'PwuProposed' && event.aggregateType === 'PROFESSIONAL_WORK_UNIT' && payload.pwuId === id)
+			proposedAt.set(id, position);
+		if (
+			event.eventType === 'AssuranceAssessmentCompleted' &&
+			event.aggregateType === 'ASSURANCE_ASSESSMENT' &&
+			payload.assessmentId === id &&
+			payload.disposition === 'REJECTED'
+		)
+			rejectedBy.set(id, stringsOf(payload.subjectObjectIds));
+		if (event.eventType === 'ExecutionPlanProposed' && event.aggregateType === 'EXECUTION_PLAN')
+			planned.add(str(payload.workUnitId));
+		if (event.eventType === 'PwuSuperseded' && event.aggregateType === 'PROFESSIONAL_WORK_UNIT') {
+			const successor = str(payload.supersedingWorkUnitId);
+			if (successor) successors.set(id, successor);
+		}
+		if (position < inheritedCount) continue;
+		if (event.eventType === 'DecisionEffective' && event.aggregateType === 'DECISION') {
+			const option = str(payload.selectedOption);
+			const subjects = stringsOf(payload.subjectObjectIds);
+			if (!id || id !== payload.decisionId || payload.decisionType !== 'REPLAN') continue;
+			if (option === RERUN_REJECTED_WORK && subjects.some((subject) => scoped.has(subject)))
+				reruns.set(id, subjects);
+			if (option === REPLACE_REACHED_WORK) {
+				// D72 records the rejecting PWU first as authority, then the verdicts,
+				// stage records and every other replaced PWU. Only the first may be
+				// named without a matching write. Its PWU shape is write-once.
+				const [rejectingId, ...otherSubjects] = subjects;
+				const rejecting = scoped.get(rejectingId ?? '');
+				const earlier = new Set(otherSubjects.filter((subject) => pwus.has(subject) || proposedAt.has(subject)));
+				if (
+					rejecting === undefined ||
+					!otherSubjects.some((subject) => rejectedBy.get(subject)?.includes(rejecting.id) === true) ||
+					earlier.size === 0 ||
+					!proposedAt.has(rejecting.id) ||
+					successors.has(rejecting.id) ||
+					[...earlier].some((subject) => !scoped.has(subject) || !proposedAt.has(subject) || successors.has(subject))
+				)
+					continue;
+				const units = [...scoped.values()]
+					.filter((unit) => proposedAt.has(unit.id) && !successors.has(unit.id))
+					.map((unit): ReachUnit => ({
+						id: unit.id,
+						parentId: effectiveParentId(str(unit.state.parentWorkUnitId) || undefined, successorOf),
+						dependencyIds: effectiveDependencyIds(stringsOf(unit.state.dependencyIds), successorOf),
+						started: planned.has(unit.id)
+					}));
+				const remaining = replacementTargetsAt(rejecting.id, earlier, units);
+				if (remaining !== undefined) replacements.set(id, { approvedAt: position, remaining });
+			}
+		}
+		if (event.aggregateType !== 'PROFESSIONAL_WORK_UNIT' || !scoped.has(id)) continue;
+		if (event.eventType === 'PwuSuperseded' && payload.workLifecycleState === 'SUPERSEDED') {
+			const replacement = replacements.get(str(payload.supersessionDecisionId));
+			const successor = str(payload.supersedingWorkUnitId);
+			const successorProposedAt = proposedAt.get(successor);
+			if (
+				replacement !== undefined &&
+				successorProposedAt !== undefined &&
+				successorProposedAt > replacement.approvedAt &&
+				scoped.has(successor) &&
+				replacement.remaining.delete(id) &&
+				replacement.remaining.size === 0
+			)
+				return true;
+		}
+		if (
+			event.eventType === 'PwuStateChanged' &&
+			payload.previousState === 'UNDER_ASSURANCE' &&
+			payload.newState === 'PLANNED' &&
+			payload.executionState === 'PLANNED' &&
+			payload.assuranceState === 'UNASSESSED'
+		) {
+			const support = stringsOf(payload.supportingObjectIds);
+			if (support.some((decisionId) => {
+				const subjects = reruns.get(decisionId);
+				return subjects?.includes(id) === true &&
+					support.some((verdict) => subjects.includes(verdict) && rejectedBy.get(verdict)?.includes(id) === true);
+			}))
+				return true;
+		}
+	}
+	return false;
+}
+
+/** Read the latest recorded wait reason for the step the active plan still holds in WAITING. */
+function activeWaitOf(snapshot: EngineSnapshot, unitId: string): { reason: string | null } | null {
+	const plan = snapshot.executionPlans
+		.filter((plan) => plan.state.workUnitId === unitId && plan.state.status === 'ACTIVE')
+		.at(-1);
+	if (plan === undefined) return null;
+	const steps = (plan.state.steps as { id?: string; stepState?: string }[] | undefined) ?? [];
+	const step = steps.filter((step) => step.stepState === 'WAITING').at(-1);
+	if (step === undefined) return null;
+	const waiting = snapshot.events
+		.filter((event) =>
+			event.eventType === 'ExecutionStepWaiting' &&
+			event.aggregateId === plan.id &&
+			step.id !== undefined &&
+			payloadOf(event).stepId === step.id
+		)
+		.at(-1);
+	return { reason: waiting === undefined ? null : str(payloadOf(waiting).waitReason) || null };
+}
+
+function inheritedWaitSummary({ rerunReview, rerunWork, abandon }: RecoveryOffers): string {
+	const choices = [
+		...(rerunReview ? ['re-run the review'] : []),
+		...(rerunWork ? ['re-run the work'] : []),
+		...(abandon ? ['abandon the unit'] : [])
+	];
+	return 'Inherited active execution is WAITING for the operator. ' +
+		(choices.length === 0 ? 'The unit offers no recovery.' : 'Offered recovery: ' + choices.join(', ') + '.');
 }
 
 /**
@@ -1604,8 +1791,13 @@ export async function rejectedRerunOffered(row: Locator): Promise<boolean> {
  * button pressed, waited for up to ONE PHASE'S ALLOWANCE (D4), as the rule's re-run of a stopped unit's work is (`recover`): it runs the
  * unit's work again. Each fill and click bounded by `PHASE7_UI_MS`.
  */
-export async function rerunRejectedWork(page: Page, row: Locator, decode: Decode): Promise<ActionOutcome> {
-	await row.getByTestId('rerun-rejected-work-rationale').fill(REJECTED_RERUN_RATIONALE, { timeout: PHASE7_UI_MS });
+export async function rerunRejectedWork(
+	page: Page,
+	row: Locator,
+	decode: Decode,
+	rationale = REJECTED_RERUN_RATIONALE
+): Promise<ActionOutcome> {
+	await row.getByTestId('rerun-rejected-work-rationale').fill(rationale, { timeout: PHASE7_UI_MS });
 	return pressFormAction(page, 'rerunRejectedWork', row.getByTestId('rerun-rejected-work'), PHASE7_UNIT_ALLOWANCE_MS, decode);
 }
 
@@ -1654,6 +1846,19 @@ export async function sponsorDecides(row: Locator): Promise<string | null> {
 	return (await said.textContent({ timeout: PHASE7_UI_MS })) ?? '';
 }
 
+/** The server rule's choice, with no diagnosis text. The forms remain the source of actual availability. */
+export async function wayBackKindOf(row: Locator): Promise<NoActionCase['kind'] | null> {
+	const kind = await row.getAttribute('data-way-back-kind', { timeout: PHASE7_UI_MS });
+	switch (kind) {
+		case 'RERUN_IN_PLACE':
+		case 'SEND_BACK':
+		case 'PERSON_CHOOSES':
+			return kind;
+		default:
+			return null;
+	}
+}
+
 /** ⭐⭐ L17b2 (D72) — one unit the row offers the work sent back to: its option's value, the unit's id, and its label, its title as the page shows it. */
 export interface SendBackOption {
 	readonly id: string;
@@ -1681,10 +1886,16 @@ export async function sendBackOffered(row: Locator): Promise<readonly SendBackOp
  * select; the rule's rationale typed into its own field (`SEND_BACK_RATIONALE`); its own button pressed — each bounded by `PHASE7_UI_MS` — and waited for
  * as a sign-off act is (`PHASE7_SIGN_OFF_MS`): it calls no model, its one batch recording the person's Decision, the new units and the supersessions.
  */
-export async function sendWorkBack(page: Page, row: Locator, targetId: string, decode: Decode): Promise<ActionOutcome> {
+export async function sendWorkBack(
+	page: Page,
+	row: Locator,
+	targetId: string,
+	decode: Decode,
+	rationale = SEND_BACK_RATIONALE
+): Promise<ActionOutcome> {
 	await row.waitFor({ state: 'visible', timeout: PHASE7_UI_MS });
 	await row.getByTestId('send-work-back-target').selectOption(targetId, { timeout: PHASE7_UI_MS });
-	await row.getByTestId('send-work-back-rationale').fill(SEND_BACK_RATIONALE, { timeout: PHASE7_UI_MS });
+	await row.getByTestId('send-work-back-rationale').fill(rationale, { timeout: PHASE7_UI_MS });
 	return pressFormAction(page, 'sendWorkBack', row.getByTestId('send-work-back'), PHASE7_SIGN_OFF_MS, decode);
 }
 
@@ -2905,7 +3116,7 @@ export interface LaneHands {
 	readonly rerunDeclared: (unit: RunUnit, timeoutMs: number) => Promise<ActionOutcome>;
 	/** ⭐⭐ Package L16 — D71 — the row's offer of re-running the work its declared reviews rejected, and the act (`REG-D-163` (2)). */
 	readonly rejectedRerunOffered: (unit: RunUnit) => Promise<boolean>;
-	readonly rerunRejectedWork: (unit: RunUnit) => Promise<ActionOutcome>;
+	readonly rerunRejectedWork: (unit: RunUnit, rationale?: string) => Promise<ActionOutcome>;
 	/**
 	 * ⭐⭐ `JAN-EXEC` Phase 7, package L17b2 — D82 (the lead's §15.3 (1), §16) — THE LOOP'S HANDS on the unit's row: the round's assurance stage and the
 	 * Historian asked again, each waited for up to `timeoutMs`, the bound the lane computes from the boot's settings (`phase7AssuranceStageMs`,
@@ -2917,7 +3128,8 @@ export interface LaneHands {
 	readonly rerunHistorian: (unit: RunUnit, timeoutMs: number) => Promise<ActionOutcome>;
 	readonly sponsorDecides: (unit: RunUnit) => Promise<string | null>;
 	readonly sendBackOffered: (unit: RunUnit) => Promise<readonly SendBackOption[]>;
-	readonly sendWorkBack: (unit: RunUnit, targetId: string) => Promise<ActionOutcome>;
+	readonly wayBackKind: (unit: RunUnit) => Promise<NoActionCase['kind'] | null>;
+	readonly sendWorkBack: (unit: RunUnit, targetId: string, rationale?: string) => Promise<ActionOutcome>;
 	/** Mark Satisfied on the unit's row, once Record Assurance has left it (`markSatisfied`). */
 	readonly markSatisfied: (unit: RunUnit) => Promise<ActionOutcome>;
 	/** ⭐ P7-6R R-1f — what the unit's row offers after a stop (`recoveryOffers`). */
@@ -3070,6 +3282,7 @@ export async function runTheLane(r: {
 		if (continuation !== undefined) {
 			const { pwaId, undertakingId } = continuation;
 			const { snapshot } = await hands.read();
+			inheritedEventCount(snapshot, continuation.inheritedEventCutoff);
 			if (!snapshot.pwas.some((pwa) => pwa.id === pwaId))
 				throw new Error(`the continued run's recorded PWA ${pwaId} is absent from the store`);
 			const undertaking = snapshot.undertakings.find((row) => row.id === undertakingId);
@@ -3120,6 +3333,7 @@ export async function runTheLane(r: {
 		}
 		for (const u of record.units) u.unitId = rowOf(u)!.id;
 		const root = record.units[0]!;
+		const inheritedUnitIds = new Set(continuation === undefined ? [] : record.units.map((unit) => unit.unitId));
 		const undertakingId = continuation?.undertakingId ?? str(rowOf(root)!.state.undertakingId);
 		writeRunRecord(lane, record);
 
@@ -3547,8 +3761,14 @@ export async function runTheLane(r: {
 		 * target as the page offered it (`sendBack`). Answered with success, the faulty unit is superseded, and the lane's discovery takes its replacement in
 		 * once the page offers no unit the run already holds (`follow`); refused, or with no answer, the round stops there, the refusal standing.
 		 */
-		const sendBack = async (unit: RunUnit, before: SignOffRecord, round: SignOffRound, target: SendBackOption): Promise<SignOffRecord> => {
-			const sent = await hands.sendWorkBack(unit, target.id);
+		const sendBack = async (
+			unit: RunUnit,
+			before: SignOffRecord,
+			round: SignOffRound,
+			target: SendBackOption,
+			rationale?: string
+		): Promise<SignOffRecord> => {
+			const sent = await hands.sendWorkBack(unit, target.id, rationale);
 			keepPress(lane, unit, `sendWorkBack${round.suffix}`, sent);
 			const withSent = (act: SignOffAct): SignOffRecord => ({
 				...before,
@@ -3612,8 +3832,21 @@ export async function runTheLane(r: {
 			}
 			const rerunOffered = await hands.rejectedRerunOffered(unit);
 			const candidates = await hands.sendBackOffered(unit);
-			// D71's re-run alone: the round's records name this unit. The send-back to the one unit offered: they name that one. Nothing: left as found.
-			if (candidates.length === 0) return rerunOffered ? rerunRejected(unit, rec, round) : rec;
+			if (!rerunOffered && candidates.length === 0) return rec;
+			if (continuation !== undefined && !hasCurrentWayBack((await hands.read()).snapshot, continuation)) {
+				const kind = await hands.wayBackKind(unit);
+				if (kind === 'PERSON_CHOOSES')
+					return paused(unit, rec, round, `${unit.title}: First way back: the recorded diagnosis names no eligible unit. The sponsor decides.`);
+				if (kind === 'RERUN_IN_PLACE' && rerunOffered && candidates.length === 0)
+					return rerunRejected(unit, rec, round, REJECTED_RERUN_RATIONALE +
+						'\n\nThe recorded diagnosis names the rejected unit. REG-D-166.');
+				if (kind === 'SEND_BACK' && !rerunOffered && candidates.length === 1)
+					return sendBack(unit, rec, round, candidates[0]!, SEND_BACK_RATIONALE +
+						'\n\nThe recorded diagnosis names the earlier unit selected for replacement. REG-D-166.');
+				throw new Error('the first continued way back has no matching recorded choice and form');
+			}
+			// D82's ordinary choices apply on a fresh lane and after a committed continued way back.
+			if (candidates.length === 0) return rerunRejected(unit, rec, round);
 			if (!rerunOffered && candidates.length === 1) return sendBack(unit, rec, round, candidates[0]!);
 			// ── THE PERSON'S CHOICE (ruling 15): the one candidate of the workhorse's TYPE, read from the store — the rejected unit itself, by D71's re-run, among
 			// them where the page offers that re-run.
@@ -3638,7 +3871,12 @@ export async function runTheLane(r: {
 		 * ⛔ A press with no answer sets the run's end (D4), and nothing more is pressed. ⭐⭐ L17b2 — a re-run answered with success leaves the round's
 		 * refusal standing (~~`refused: null`~~): the round's sign-off is unfinished, and the round after it says what followed (`afterRerun`).
 		 */
-		const rerunRejected = async (unit: RunUnit, asRefused: SignOffRecord, round: SignOffRound): Promise<SignOffRecord> => {
+		const rerunRejected = async (
+			unit: RunUnit,
+			asRefused: SignOffRecord,
+			round: SignOffRound,
+			rationale?: string
+		): Promise<SignOffRecord> => {
 			const { snapshot } = await hands.read();
 			const check = limitCheck(
 				boot.prior as number,
@@ -3652,7 +3890,7 @@ export async function runTheLane(r: {
 					rejectedRerunLimitCheck: check,
 					notPressed: `the limit: ${check.total} of ${check.limit} reviewer calls, the re-run's whole press counted (D8; REG-D-135 (4); REG-D-163 (2))`
 				};
-			const again = await hands.rerunRejectedWork(unit);
+			const again = await hands.rerunRejectedWork(unit, rationale);
 			keepPress(lane, unit, `rerunRejectedWork${round.suffix}`, again);
 			const pressedRecord = (act: SignOffAct): SignOffRecord => ({
 				...asRefused,
@@ -3696,18 +3934,20 @@ export async function runTheLane(r: {
 		// abandoned producer now leaves its consumers unstarted, the root among them (D4), so no root is signed off over one.
 		record.order = { dependencies: dependenciesBySlug((await hands.read()).snapshot, record.units), pressed: [] };
 		writeRunRecord(lane, record);
-		/** What the page offers now: loaded afresh, so no row shows a state from before the last act. */
-		const offersNow = async (): Promise<ReadonlyMap<string, StartOffer>> => {
-			await hands.showOverview();
-			return hands.startOffers(record.units);
-		};
+		let currentUnits: readonly RunUnit[] = record.units;
+		const currentRoot = (): RunUnit => currentUnits[0] ?? root;
 		/** ⭐ D4, D6 — every unit the lane did not press, recorded not started, with what the page last showed of it. */
 		const notStartedFrom = (offers: ReadonlyMap<string, StartOffer>): void => {
-			for (const u of record.units)
-				if (u.beginExecute === null && u.notStarted === null) {
-					const offer = offers.get(u.unitId!);
+			for (const u of currentUnits) {
+				if (u.beginExecute !== null || u.notStarted !== null || acceptedState(u.recordedState?.lifecycleState ?? '')) continue;
+				const offer = offers.get(u.unitId!);
+				if (u.recordedState?.executionState === 'WAITING' && u.inheritedWait !== undefined)
+					u.notStarted = inheritedWaitSummary(u.inheritedWait.offers);
+				else if (u.recordedState?.assuranceState === 'REJECTED')
+					u.notStarted = 'the inherited rejected sign-off remains unresolved';
+				else
 					u.notStarted = dry && offer?.offered === true ? DRY_PRESS_NOT_REACHED : notStartedBecause(offer);
-				}
+			}
 			writeRunRecord(lane, record);
 		};
 		/**
@@ -3730,10 +3970,47 @@ export async function runTheLane(r: {
 			writeRunRecord(lane, record);
 			return true;
 		};
+		/** D80: refresh successor IDs and tree order, keeping retired entries in the historical lane record. */
+		const refreshContinued = (snapshot: EngineSnapshot): void => {
+			if (continuation === undefined) return;
+			follow(snapshot);
+			const byId = new Map(record.units.map((unit) => [unit.unitId, unit]));
+			const { units } = runUnitsForUndertaking(snapshot, continuation.pwaId, undertakingId);
+			currentUnits = units.map(({ unitId }) => byId.get(unitId)!);
+			for (const unit of currentUnits) {
+				if (unit.beginExecute !== null || !inheritedUnitIds.has(unit.unitId)) continue;
+				unit.recordedState = unitStateOf(snapshot, unit.unitId!);
+				if (acceptedState(unit.recordedState.lifecycleState ?? '')) unit.notStarted = null;
+			}
+		};
+		/** Read the actual current rows. A continued execution wait belongs to the active operator. */
+		const offersNow = async (): Promise<ReadonlyMap<string, StartOffer>> => {
+			await hands.showOverview();
+			if (continuation !== undefined) {
+				const { snapshot } = await hands.read();
+				refreshContinued(snapshot);
+				if (!dry) {
+					for (const unit of currentUnits) {
+						if (
+							unit.signOff !== null ||
+							unit.recordedState?.lifecycleState !== 'EXECUTING' ||
+							unit.recordedState.executionState !== 'WAITING' ||
+							unit.inheritedWait !== undefined
+						)
+							continue;
+						const waiting = activeWaitOf(snapshot, unit.unitId!);
+						if (waiting !== null)
+							unit.inheritedWait = { ...waiting, offers: await hands.recoveryOffers(unit) };
+					}
+					writeRunRecord(lane, record);
+				}
+			}
+			return hands.startOffers(currentUnits);
+		};
 		let offers = await offersNow();
 		// ⛔ D5 — A LOOP ENDS THE RUN BEFORE ANY PRESS: no unit of it can ever start, and the page names it. ⛔ NEVER A FALLBACK
 		// TO THE TREE'S ORDER, which would start a unit whose producers the loop holds unaccepted forever.
-		const looped = record.units.filter((u) => offers.get(u.unitId!)?.kinds.includes('loop') === true);
+		const looped = currentUnits.filter((u) => offers.get(u.unitId!)?.kinds.includes('loop') === true);
 		if (looped.length > 0) {
 			notStartedFrom(offers);
 			const loopedReasons = looped
@@ -3763,7 +4040,7 @@ export async function runTheLane(r: {
 						detail: `${unit.title}: a person’s step, its type declaring the work HUMAN: not pressed by the lane (D79)`
 					}
 				};
-			if (unit !== root)
+			if (unit !== currentRoot())
 				return limitCheck(
 					boot.prior as number,
 					recordedReviewerCalls(snapshot),
@@ -3771,7 +4048,7 @@ export async function runTheLane(r: {
 					COUNTED_AHEAD.wholePress
 				);
 			if (half !== 'B' && continuation === undefined) return null;
-			const unreadable = typeUnreadableOf(snapshot, root.unitId!);
+			const unreadable = typeUnreadableOf(snapshot, unit.unitId!);
 			if (unreadable !== null)
 				return {
 					reason: 'root-type-unreadable',
@@ -3779,14 +4056,48 @@ export async function runTheLane(r: {
 						`the root’s type cannot be read (${unreadable}): whether its press runs a model, and so what the limit must ` +
 						'count before it, cannot be decided, so it is not pressed (D8; REG-D-112, finding 2)'
 				};
-			return rootLimitCheck(boot.prior as number, snapshot, root.unitId!);
+			return rootLimitCheck(boot.prior as number, snapshot, unit.unitId!);
+		};
+		/** Enter the existing sign-off loop at the page's current offer, with no replay of its inherited presses. */
+		const resumeRejection = async (): Promise<RunUnit | undefined> => {
+			const inheritedSignOff: SignOffRecord = { ...none, offered: false };
+			for (const unit of currentUnits) {
+				const state = unit.recordedState;
+				if (
+					unit.signOff !== null ||
+					state?.lifecycleState !== 'UNDER_ASSURANCE' ||
+					state.executionState !== 'SUCCEEDED' ||
+					state.assuranceState !== 'REJECTED'
+				)
+					continue;
+				const resumed = await loopRound(unit, inheritedSignOff, FIRST_SIGN_OFF);
+				if (resumed === inheritedSignOff && reached.end === null) continue;
+				unit.signOff = resumed;
+				writeRunRecord(lane, record);
+				return unit;
+			}
+			return undefined;
 		};
 		for (;;) {
 			// ⛔ DRY, NOTHING IS PRESSED (D1): every unit the page offers first is a model's, and the root waits for them (D7).
 			if (dry) break;
+			const resumed = continuation === undefined ? undefined : await resumeRejection();
+			if (resumed !== undefined) {
+				if (reached.end !== null) break;
+				if (limitStopped(resumed.signOff ?? undefined)) {
+					reason = 'paid-limit';
+					break;
+				}
+				offers = await offersNow();
+				continue;
+			}
 			// ⭐ D6 — THE NEXT PRESS: of the units the page offers and the lane has not pressed, the first in the tree's order.
-			const next = record.units.find(
-				(u) => u.beginExecute === null && u.notStarted === null && offers.get(u.unitId!)?.offered === true
+			const next = currentUnits.find(
+				(u) =>
+					u.beginExecute === null &&
+					u.notStarted === null &&
+					!acceptedState(u.recordedState?.lifecycleState ?? '') &&
+					offers.get(u.unitId!)?.offered === true
 			);
 			if (next === undefined) {
 				// ⭐⭐ `JAN-EXEC` Phase 7, package L17a — design D72 (`REG-D-166` (1)) — BEFORE THE PRESSES END, A REPLACEMENT MADE ON THE PAGE IS
@@ -3813,7 +4124,7 @@ export async function runTheLane(r: {
 			if (checked !== null && !checked.allowed) {
 				// ⛔ Round 4's check, F2 — for the root, the end's words say what the check counted (`counted`), and cite the
 				// ruling the count is, `REG-D-135` (4).
-				if (next === root) {
+				if (next === currentRoot()) {
 					notStartedFrom(offers);
 					return end(
 						'paid-limit',
@@ -3864,9 +4175,14 @@ export async function runTheLane(r: {
 			}
 			offers = await offersNow();
 		}
-		notStartedFrom(offers);
+		if (continuation === undefined) notStartedFrom(offers);
 		note(await hands.screenshot(FINAL_ARCHIVE));
-		await archive(FINAL_ARCHIVE, null, null, await hands.read());
+		const final = await hands.read();
+		if (continuation !== undefined) {
+			refreshContinued(final.snapshot);
+			notStartedFrom(offers);
+		}
+		await archive(FINAL_ARCHIVE, null, null, final);
 		// D1, D80: read after the final archive. Exclude the IDs in the immutable capture, including when
 		// a new exchange was already present at the lane's first read.
 		if (dry) {
@@ -3919,7 +4235,13 @@ function dryOrderShortfalls(record: RunRecord): string[] {
 		return [
 			...shortfalls,
 			...record.units
-				.filter((unit) => unit.beginExecute === null && unit.notStarted === null)
+				.filter(
+					(unit) =>
+						unit.supersededBy === undefined &&
+						!acceptedState(unit.recordedState?.lifecycleState ?? '') &&
+						unit.beginExecute === null &&
+						unit.notStarted === null
+				)
 				.map((unit) => `the continued dry run recorded no start observation for ${unit.title} (${unit.unitId})`)
 		];
 	const root = record.units[0];

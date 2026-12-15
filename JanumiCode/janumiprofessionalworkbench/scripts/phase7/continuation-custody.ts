@@ -13,6 +13,13 @@ import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { workspaceTreeSha256 } from './node-tests.js';
 import {
+	inspectNativePreparation,
+	writeNativePreparation,
+	type InheritedEventBoundary,
+	type NativePreparationReader,
+	type NativePreparationWitness
+} from './continuation-preparation.js';
+import {
 	archivedCopyProblem,
 	FINAL_ARCHIVE,
 	HASHED_FOLDERS,
@@ -53,13 +60,15 @@ interface ArchiveIdentity {
 	readonly modelExchanges: readonly SnapshotRow[];
 }
 
-export interface VerifiedContinuationBoot {
+export interface VerifiedContinuationBoot extends Partial<NativePreparationWitness> {
 	readonly predecessorId: string;
 	readonly pwaId: string;
 	readonly undertakingId: string;
 	readonly inheritedExchangeIds: readonly string[];
 	readonly inheritedReviewerCalls: number;
 }
+
+export type PreparedContinuationBoot = VerifiedContinuationBoot & NativePreparationWitness;
 
 function hasEntry(path: string): boolean {
 	return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
@@ -381,30 +390,63 @@ function verifyIdentity(inherited: string, receipt: ContinuationReceipt): Archiv
 	return identity;
 }
 
-function verifyEventPrefix(inherited: string, working: string): void {
-	readStore(inherited, (before) =>
-		readStore(working, (after) => {
-			const earlierEvents = before.prepare(ORDERED_RECORD_EVENTS);
-			const workingEvents = after.prepare(ORDERED_RECORD_EVENTS);
-			earlierEvents.setReadBigInts(true);
-			workingEvents.setReadBigInts(true);
-			const current = workingEvents.iterate();
-			let seen = false;
-			for (const event of earlierEvents.iterate()) {
-				seen = true;
-				const row = current.next().value;
-				if (
-					!row ||
-					Object.keys(row).length !== Object.keys(event).length ||
-					Object.entries(event).some(([key, value]) => row[key] !== value)
-				)
-					throw new Error(
-						'the working record lineage differs from the inherited domain_events prefix'
-					);
-			}
-			if (!seen) throw new Error('the inherited record has no domain_events lineage to verify');
-		})
-	);
+function verifyEventPrefix(before: DatabaseSync, after: DatabaseSync): InheritedEventBoundary {
+	const earlierEvents = before.prepare(ORDERED_RECORD_EVENTS);
+	const workingEvents = after.prepare(ORDERED_RECORD_EVENTS);
+	earlierEvents.setReadBigInts(true);
+	workingEvents.setReadBigInts(true);
+	const current = workingEvents.iterate();
+	let eventCount = 0;
+	let lastEventId: string | undefined;
+	let sequence = 0n;
+	try {
+		for (const event of earlierEvents.iterate()) {
+			const row = current.next().value;
+			if (
+				!row ||
+				Object.keys(row).length !== Object.keys(event).length ||
+				Object.entries(event).some(([key, value]) => row[key] !== value)
+			)
+				throw new Error(
+					'the working record lineage differs from the inherited domain_events prefix'
+				);
+			eventCount += 1;
+			lastEventId = String(event.event_id);
+			sequence = BigInt(String(event.global_sequence));
+		}
+	} finally {
+		current.return?.();
+	}
+	if (!lastEventId) throw new Error('the inherited record has no domain_events lineage to verify');
+	return { eventCount, lastEventId, sequence };
+}
+
+function verifyIndependentStore(
+	baseline: string,
+	working: string,
+	name: string,
+	requireExclusive = false
+): void {
+	// NTFS file identities can round to the same number. Compare both fields at full precision.
+	const archivedStat = regularFile(baseline, `the inherited ${name}`, { bigint: true });
+	const workingStat = regularFile(working, `the working ${name}`, { bigint: true });
+	if (
+		archivedStat.ino !== 0n &&
+		archivedStat.dev === workingStat.dev &&
+		archivedStat.ino === workingStat.ino
+	)
+		throw new Error(`the working ${name} shares the inherited archive file`);
+	// The verified 00-inherited file is only one possible alias. The writable launch must also
+	// leave 06-final and any other external hard link untouched, without reopening a predecessor.
+	if (requireExclusive && workingStat.nlink > 1n)
+		throw new Error(`the working ${name} has multiple hard links`);
+	for (const suffix of ['-wal', '-shm', '-journal']) {
+		const sidecar = working + suffix;
+		if (!hasEntry(sidecar)) continue;
+		const stat = regularFile(sidecar, `the working ${name}${suffix}`, { bigint: true });
+		if (requireExclusive && stat.nlink > 1n)
+			throw new Error(`the working ${name}${suffix} has multiple hard links`);
+	}
 }
 
 /** Content names and addresses survive ordinary additions, purges and restoration of purged bytes. */
@@ -446,6 +488,13 @@ function verifyContentLineage(inherited: string, working: string): void {
 }
 
 export function reuseContinuation(runFolder: string): void {
+	verifyReusableContinuation(runFolder);
+}
+
+function verifyReusableContinuation(runFolder: string, requireExclusive = false): {
+	readonly receipt: ContinuationReceipt;
+	readonly inherited: string;
+} {
 	ordinaryDirectory(runFolder, 'the continuation run folder');
 	if (hasEntry(join(runFolder, 'lane', 'boot.json')))
 		throw new Error('the current lane already has boot.json');
@@ -455,19 +504,7 @@ export function reuseContinuation(runFolder: string): void {
 		const baseline = join(inherited, name);
 		const working = join(runFolder, name);
 		checkArchivedStore(baseline);
-		// NTFS file identities can round to the same number. Compare both fields at full precision.
-		const archivedStat = regularFile(baseline, `the inherited ${name}`, { bigint: true });
-		const workingStat = regularFile(working, `the working ${name}`, { bigint: true });
-		if (
-			archivedStat.ino !== 0n &&
-			archivedStat.dev === workingStat.dev &&
-			archivedStat.ino === workingStat.ino
-		)
-			throw new Error(`the working ${name} shares the inherited archive file`);
-		for (const suffix of ['-wal', '-shm', '-journal']) {
-			const sidecar = working + suffix;
-			if (hasEntry(sidecar)) regularFile(sidecar, `the working ${name}${suffix}`);
-		}
+		verifyIndependentStore(baseline, working, name, requireExclusive);
 	}
 	for (const name of CONTINUATION_TREES) {
 		const working = liveMaterial(runFolder, receipt.undertakingId, name);
@@ -487,19 +524,106 @@ export function reuseContinuation(runFolder: string): void {
 		regularFile(working, `the working purge record ${name}`);
 	}
 	verifyIdentity(inherited, receipt);
-	verifyEventPrefix(
-		join(inherited, CONTINUATION_STORES[0]),
-		join(runFolder, CONTINUATION_STORES[0])
+	readStore(join(inherited, CONTINUATION_STORES[0]), (before) =>
+		readStore(join(runFolder, CONTINUATION_STORES[0]), (after) => verifyEventPrefix(before, after))
 	);
 	verifyContentLineage(
 		join(inherited, CONTINUATION_STORES[1]),
 		join(runFolder, CONTINUATION_STORES[1])
 	);
+	return { receipt, inherited };
 }
 
-/** The browser worker reads only the already verified, immutable boundary. */
+function verifyExclusiveLaunchStores(runFolder: string, inherited: string): void {
+	ordinaryDirectory(runFolder, 'the continuation run folder');
+	for (const name of CONTINUATION_STORES)
+		verifyIndependentStore(join(inherited, name), join(runFolder, name), name, true);
+}
+
+// SQLite renders both integer columns exactly as text, independent of the driver.
+const WRITABLE_PREFIX = `SELECT CAST(global_sequence AS TEXT) AS event_sequence,
+	event_id, event_type, aggregate_type, aggregate_id, CAST(aggregate_revision AS TEXT) AS event_revision,
+	correlation_id, causation_id, command_id, occurred_at, recorded_at, payload
+	FROM domain_events ORDER BY global_sequence`;
+
+export function verifyWritableEventPrefix(
+	sealed: DatabaseSync,
+	working: NativePreparationReader
+): InheritedEventBoundary {
+	const actual = working.prepare(WRITABLE_PREFIX).iterate();
+	let eventCount = 0;
+	let last: Record<string, unknown> | undefined;
+	try {
+		for (const expected of sealed.prepare(WRITABLE_PREFIX).iterate()) {
+			const current = actual.next();
+			if (current.done || Object.entries(expected).some(([key, value]) => current.value[key] !== value))
+				throw new Error('the working record lineage differs from the inherited domain_events prefix');
+			eventCount += 1;
+			last = expected;
+		}
+	} finally {
+		// Finish the SQLite statement before the caller reads policy rows or appends events on this driver.
+		actual.return?.();
+	}
+	if (last === undefined) throw new Error('the inherited record has no domain_events lineage to verify');
+	return { eventCount, lastEventId: String(last.event_id), sequence: BigInt(String(last.event_sequence)) };
+}
+
+function nativePreparationScope(runFolder: string, receipt: ContinuationReceipt): string {
+	const recordName = CONTINUATION_STORES[0];
+	const sealedHash = receipt.files.find(({ path }) => path === recordName)?.sha256;
+	const folder = realpathSync.native(runFolder);
+	const physicalFolder = process.platform === 'win32' ? folder.toLowerCase() : folder;
+	return createHash('sha256')
+		.update(JSON.stringify([physicalFolder, receipt.pwaId, receipt.undertakingId, sealedHash]))
+		.digest('hex');
+}
+
+function nativePreparation(runFolder: string, inherited: string, receipt: ContinuationReceipt) {
+	verifyExclusiveLaunchStores(runFolder, inherited);
+	const runScope = nativePreparationScope(runFolder, receipt);
+	const record = join(inherited, CONTINUATION_STORES[0]);
+	const working = join(runFolder, CONTINUATION_STORES[0]);
+	return readStore(record, (before) => readStore(working, (after) => {
+		// The prefix, candidate event batch, launched policy projection and receipts must agree in one read snapshot.
+		after.exec('BEGIN');
+		return inspectNativePreparation(before, after, verifyEventPrefix(before, after), runScope);
+	}));
+}
+
+/** D80 N7. Validate the completed custody copy before an explicit operator session may write or reuse it. */
+export function prepareContinuedRunForLaunch(runFolder: string): NativePreparationWitness {
+	const { receipt, inherited } = verifyReusableContinuation(runFolder, true);
+	const preparation = nativePreparation(runFolder, inherited, receipt);
+	if ('ready' in preparation) return preparation.ready;
+	verifyExclusiveLaunchStores(runFolder, inherited);
+	const runScope = nativePreparationScope(runFolder, receipt);
+	const committed = readStore(join(inherited, CONTINUATION_STORES[0]), (before) => {
+		before.exec('BEGIN');
+		return writeNativePreparation(
+			join(runFolder, CONTINUATION_STORES[0]),
+			preparation.pending.eventCount,
+			(working) =>
+				inspectNativePreparation(before, working, verifyWritableEventPrefix(before, working), runScope)
+		);
+	});
+	// Reopen the path before launching the worker, and require the same transaction witness.
+	const current = nativePreparation(runFolder, inherited, receipt);
+	if (
+		'ready' in current &&
+		current.ready.policyRevision.revision === committed.policyRevision.revision &&
+		current.ready.inheritedEventCutoff.eventCount === committed.inheritedEventCutoff.eventCount &&
+		current.ready.inheritedEventCutoff.lastEventId === committed.inheritedEventCutoff.lastEventId
+	) return current.ready;
+	throw new Error('continued boot N7 preparation has no committed witness');
+}
+
+/** Raw custody readers use the immutable boundary. The live worker also verifies N7 on the exact working record. */
+export function readVerifiedContinuationBoot(runFolder: string): VerifiedContinuationBoot | undefined;
+export function readVerifiedContinuationBoot(runFolder: string, mode: 'prepared'): PreparedContinuationBoot | undefined;
 export function readVerifiedContinuationBoot(
-	runFolder: string
+	runFolder: string,
+	mode?: 'prepared'
 ): VerifiedContinuationBoot | undefined {
 	const receipt = readContinuationReceipt(runFolder);
 	if (receipt === undefined) return undefined;
@@ -508,7 +632,7 @@ export function readVerifiedContinuationBoot(
 	checkArchivedStore(record);
 	requireRecordLineage(record, 'the inherited record');
 	const { pwaId, undertakingId, modelExchanges } = verifyIdentity(inherited, receipt);
-	return {
+	const boundary = {
 		predecessorId: basename(receipt.predecessor.runFolder),
 		pwaId,
 		undertakingId,
@@ -516,4 +640,8 @@ export function readVerifiedContinuationBoot(
 		inheritedReviewerCalls: reviewerCalls({ modelExchanges, artifacts: [], evidence: [] }, null)
 			.recorded.calls
 	};
+	if (mode === undefined) return boundary;
+	const preparation = nativePreparation(runFolder, inherited, receipt);
+	if ('pending' in preparation) throw new Error('continued boot N7 preparation is missing before launch');
+	return { ...boundary, ...preparation.ready };
 }

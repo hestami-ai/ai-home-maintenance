@@ -41,18 +41,18 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 525,
+		"files": 527,
 		"byRoot": {
-			"apps": 223,
+			"apps": 224,
 			"packages": 141,
-			"scripts": 125,
+			"scripts": 126,
 			"verif": 36
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 504
+			".ts": 506
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
@@ -251,6 +251,7 @@
 		"apps/rph-demo/src/lib/server/measurement/d84-roles.ts",
 		"apps/rph-demo/src/lib/server/measurement/d84-steps.ts",
 		"apps/rph-demo/src/lib/server/measurement/d84.drive.ts",
+		"apps/rph-demo/src/lib/server/measurement/policy-form.ts",
 		"apps/rph-demo/src/lib/server/open-drafts.ts",
 		"apps/rph-demo/src/lib/server/optimistic-concurrency.ts",
 		"apps/rph-demo/src/lib/server/replay/recording.ts",
@@ -469,6 +470,7 @@
 		"scripts/phase7/candidate-checks.ts",
 		"scripts/phase7/cli.ts",
 		"scripts/phase7/continuation-custody.ts",
+		"scripts/phase7/continuation-preparation.ts",
 		"scripts/phase7/continuation-receipt.ts",
 		"scripts/phase7/entry.ts",
 		"scripts/phase7/faithful-wordfreq.js",

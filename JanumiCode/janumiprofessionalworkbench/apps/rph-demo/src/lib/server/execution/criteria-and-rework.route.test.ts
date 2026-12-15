@@ -37,6 +37,8 @@ const seam = vi.hoisted(() => ({
 	review: undefined as undefined | ((prompt: string) => string | undefined),
 	/** Every turn a producer was sent, in order. */
 	turns: [] as string[],
+	/** Optional fixture failure raised during a producer turn, after the route's start batch. */
+	producerFailure: undefined as undefined | (() => Error),
 	/** One in-memory sandbox per Undertaking, held across requests. */
 	workspaces: new Map<string, unknown>(),
 	/** How many producer sessions the route opened. */
@@ -115,6 +117,7 @@ vi.mock('./model.js', async (importOriginal) => {
 				turn: async (text: string) => {
 					const scripted = await (async () => {
 						seam.turns.push(text);
+						if (seam.producerFailure !== undefined) throw seam.producerFailure();
 						return JSON.stringify({
 							workProduct: { document: `ATTEMPT ${session}: ${text.split('\n')[0]}` },
 							rationale: { rationale: 'An account.', assumptions: [], limitations: [], residualUncertainty: [] }
@@ -735,6 +738,7 @@ beforeEach(() => {
 	seam.prompts.length = 0;
 	seam.review = undefined;
 	seam.turns.length = 0;
+	seam.producerFailure = undefined;
 	seam.workspaces.clear();
 	seam.opens = 0;
 	seam.declared.length = 0;
@@ -1004,6 +1008,65 @@ describe('⭐⭐ L16 (D71) — a unit its declared reviews reject can have its w
 		expect((superseded?.payload as { supersedingExecutionPlanId?: string } | undefined)?.supersedingExecutionPlanId).toBe(planB?.id);
 		expect(axesOf(r.spec.id), 'the unit did not run its work again').toEqual(['EXECUTING', 'SUCCEEDED', 'UNASSESSED']);
 		expect(rejectedOffers(r.u)?.[r.spec.id], 'the act is offered while the re-run’s sign-off is owed').toBeUndefined();
+	});
+
+	it('⭑ CONTROL (L17c-4b row 21) — a pre-stage refusal adds no way back, and a later producer failure leaves the committed way back', async () => {
+		const r = await specRejected();
+		const fields = { pwuId: r.spec.id, rationale: TYPED };
+		const beforeRefusal = eventCount();
+		const opens = seam.opens;
+		const refused = await press(r.u, 'rerunRejectedWork', fields);
+		expect(refused.error).toContain('no way back is offered until the round');
+		expect([eventCount(), seam.opens]).toEqual([beforeRefusal, opens]);
+
+		await stageFirst(r.u, r.spec.id);
+		const inherited = getEngine().readAllEvents().slice();
+		const originalPlan = plansOf(r.spec.id)[0]?.id;
+		const failure = 'fixture producer failed after the way-back batch';
+		let producerEntry = -1;
+		seam.producerFailure = () => {
+			producerEntry = eventCount() - inherited.length;
+			return new Error(failure);
+		};
+		const stopped = await press(r.u, 'rerunRejectedWork', fields);
+
+		expect(stopped.advanced).toBeUndefined();
+		expect(stopped.error).toContain('The model call failed: ' + failure);
+		const [decision] = decisionsOf(r.spec.id);
+		expect(decision?.state.status).toBe('EFFECTIVE');
+		const recorded = getEngine().readAllEvents();
+		expect(recorded.slice(0, inherited.length)).toEqual(inherited);
+		const events = recorded.slice(inherited.length);
+		const approval = events.findIndex((e) => e.eventType === 'DecisionEffective' && e.aggregateId === decision?.id);
+		const reset = events.findIndex(
+			(e) => e.eventType === 'PwuStateChanged' && e.aggregateId === r.spec.id && (e.payload as { newState?: string }).newState === 'PLANNED'
+		);
+		const newPlan = plansOf(r.spec.id).find((p) => p.id !== originalPlan);
+		const started = events.findIndex((e) => e.eventType === 'ExecutionStepStarted' && e.aggregateId === newPlan?.id);
+		const failed = events.findIndex((e) => e.eventType === 'ExecutionStepFailed' && e.aggregateId === newPlan?.id);
+		expect(approval).toBeGreaterThanOrEqual(0);
+		expect(reset).toBeGreaterThan(approval);
+		expect(started).toBeGreaterThan(reset);
+		expect(started).toBeLessThan(producerEntry);
+		expect(failed).toBeGreaterThanOrEqual(producerEntry);
+		expect(events[approval]?.payload).toMatchObject({
+			decisionId: decision?.id,
+			decisionType: 'REPLAN',
+			selectedOption: 'RERUN_REJECTED_WORK',
+			subjectObjectIds: [r.spec.id, originalPlan, r.first.id, ...r.verdicts.map((v) => v.assessmentId)]
+		});
+		expect(events[reset]?.payload).toMatchObject({
+			previousState: 'UNDER_ASSURANCE',
+			newState: 'PLANNED',
+			executionState: 'PLANNED',
+			assuranceState: 'UNASSESSED',
+			supportingObjectIds: [decision?.id, ...r.verdicts.map((v) => v.assessmentId)]
+		});
+		expect(events[failed]?.payload).toMatchObject({
+			stepId: (events[started]?.payload as { stepId: string }).stepId,
+			stepState: 'FAILED',
+			failureReason: 'The model call failed: ' + failure
+		});
 	});
 
 	it('⛔ RED FIRST — its first turn, in a fresh session, is the instruction and then the findings: each failed criterion of each rejecting verdict, coded by its id, the recorded rationale its statement, policy by policy in order — none MET, none NOT_APPLICABLE', async () => {

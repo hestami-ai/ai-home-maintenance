@@ -709,6 +709,7 @@ function halfBLane(script: HalfBScript) {
 			throw new Error('no assurance stage runs here');
 		},
 		sponsorDecides: async () => null,
+		wayBackKind: async () => null,
 		historianAgainOffered: async () => false,
 		rerunHistorian: async () => {
 			throw new Error('no Historian is asked again here');

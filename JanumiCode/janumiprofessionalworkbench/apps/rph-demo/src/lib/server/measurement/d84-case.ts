@@ -18,6 +18,9 @@ import { governingDeclaredPolicies } from '../assurance/declared-policy-signoff.
 import { RERUN_REJECTED_WORK } from '../execution/rejected-rerun.js';
 import { actingActor } from '../identity.js';
 import { openWorkbench, uiSession } from '../workbench.js';
+import { comparedPolicyOf, policyFieldDifferences } from './policy-form.js';
+
+export { COMPARED_POLICY_FIELDS } from './policy-form.js';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -114,52 +117,13 @@ export function caseCheck(engine: EngineHandle, unitId: string): { readonly ok: 
 	};
 }
 
-/** The content fields of a stored assurance policy, as `CreateAssurancePolicy` sets them: what is compared with the seed's (the envelope left out). */
-export const COMPARED_POLICY_FIELDS = [
-	'version',
-	'name',
-	'purpose',
-	'rationale',
-	'applicableObjectTypes',
-	'applicability',
-	'evaluatedClaimTypes',
-	'defaultClaimTemplates',
-	'requiredEvidence',
-	'optionalEvidence',
-	'criteria',
-	'evaluatorRole',
-	'independenceRequirement',
-	'findingDefinitions',
-	'dispositionRules',
-	'remediationRules',
-	'escalationRules',
-	'waiverRules',
-	'permittedControlActions',
-	'status'
-] as const;
-
-/** A value as JSON with every object's keys in code-unit order: two values are the same content where these are equal. */
-function canonical(v: unknown): string {
-	if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
-	if (typeof v === 'object' && v !== null)
-		return `{${Object.keys(v)
-			.sort((a, b) => Number(a > b) - Number(a < b))
-			.map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
-			.join(',')}}`;
-	return JSON.stringify(v) ?? 'undefined';
-}
-
-/** ⭐ D84 — the compared fields of a policy's state, each as stored. */
-const comparedOf = (state: Record<string, unknown>): Record<string, unknown> =>
-	Object.fromEntries(COMPARED_POLICY_FIELDS.map((f) => [f, state[f]] as const));
-
 /**
  * ⭐ D84 (`REG-F-680`) — THE SEED'S FORM OF THE HISTORIAN'S POLICY: the state a fresh store holds of it, seeded as the server seeds one (`openWorkbench`,
  * in memory), its compared fields; `undefined` where the seed holds none.
  */
 export function seedPolicyForm(open: () => EngineHandle = () => openWorkbench()): Record<string, unknown> | undefined {
 	const state = open().loadObject(HISTORIAN_POLICY_ID)?.state as Record<string, unknown> | undefined;
-	return state === undefined ? undefined : comparedOf(state);
+	return state === undefined ? undefined : comparedPolicyOf(state);
 }
 
 /** ⭐ D84 — the selected option of the policy preparation's Decision. */
@@ -198,8 +162,8 @@ export function preparePolicy(deps: PolicyDeps, seed: Record<string, unknown> | 
 	const state = stored?.state as Record<string, unknown> | undefined;
 	if (state === undefined) return { refusedBecause: `the copy holds no ${HISTORIAN_POLICY_ID}: there is no stored policy to prepare` };
 	if (seed === undefined) return { refusedBecause: `the seed holds no ${HISTORIAN_POLICY_ID}: there is no form to bring it to` };
-	const before = comparedOf(state);
-	const differs = COMPARED_POLICY_FIELDS.filter((f) => canonical(before[f]) !== canonical(seed[f]));
+	const before = comparedPolicyOf(state);
+	const differs = policyFieldDifferences(before, seed);
 	if (differs.length === 0) return { prepared: { before, seed, differs, prepared: false } };
 	const beyond = differs.filter((f) => f !== 'applicability');
 	if (beyond.length > 0)
@@ -244,8 +208,8 @@ export function preparePolicy(deps: PolicyDeps, seed: Record<string, unknown> | 
 		['EditAssurancePolicy', 'ASSURANCE_POLICY', HISTORIAN_POLICY_ID, { policyId: HISTORIAN_POLICY_ID, applicability: seed.applicability as Record<string, unknown> }]
 	]);
 	if (refused !== null) return { refusedBecause: `the policy's preparation was refused, and nothing of it is recorded: ${refused}` };
-	const after = comparedOf((engine.loadObject(HISTORIAN_POLICY_ID)?.state ?? {}) as Record<string, unknown>);
-	const still = COMPARED_POLICY_FIELDS.filter((f) => canonical(after[f]) !== canonical(seed[f]));
+	const after = comparedPolicyOf((engine.loadObject(HISTORIAN_POLICY_ID)?.state ?? {}) as Record<string, unknown>);
+	const still = policyFieldDifferences(after, seed);
 	if (still.length > 0) return { refusedBecause: `the policy's edit was recorded, and its ${still.join(', ')} still differ from the seed's` };
 	return { prepared: { before, seed, differs, prepared: true, decisionId, after } };
 }

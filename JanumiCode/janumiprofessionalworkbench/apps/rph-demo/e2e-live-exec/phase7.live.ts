@@ -54,6 +54,7 @@ import {
 	turnRunning,
 	typesAsTyped,
 	unitsOf,
+	wayBackKindOf,
 	withFreshRequest
 } from './phase7-operator';
 import { STORE_FILE } from './run-folder';
@@ -256,7 +257,7 @@ test.describe('LIVE — JAN-EXEC Phase 7: §3.2’s PWA, published, run as an Un
 				// ⭐⭐ Package L16 — D71 (`REG-D-163` (2)) — the rule's re-run of the work a unit's declared reviews rejected: the row's offer, and
 				// the act.
 				rejectedRerunOffered: (unit) => rejectedRerunOffered(unitRowById(page, unit.unitId!)),
-				rerunRejectedWork: (unit) => rerunRejectedWork(page, unitRowById(page, unit.unitId!), actionFields),
+				rerunRejectedWork: (unit, rationale) => rerunRejectedWork(page, unitRowById(page, unit.unitId!), actionFields, rationale),
 				// ⭐⭐ L17b2 — D82 (the lead's §15.3 (1), §16) — the loop's hands: the round's stage and the Historian asked again, each waited for the bound the
 				// lane hands it; the sponsor's case; D72's send-back, its candidates and the act — each on the unit's own row, by its id.
 				stageOffered: (unit) => stageOffered(unitRowById(page, unit.unitId!)),
@@ -265,7 +266,8 @@ test.describe('LIVE — JAN-EXEC Phase 7: §3.2’s PWA, published, run as an Un
 				rerunHistorian: (unit, timeoutMs) => rerunHistorian(page, unitRowById(page, unit.unitId!), actionFields, timeoutMs),
 				sponsorDecides: (unit) => sponsorDecides(unitRowById(page, unit.unitId!)),
 				sendBackOffered: (unit) => sendBackOffered(unitRowById(page, unit.unitId!)),
-				sendWorkBack: (unit, targetId) => sendWorkBack(page, unitRowById(page, unit.unitId!), targetId, actionFields),
+				wayBackKind: (unit) => wayBackKindOf(unitRowById(page, unit.unitId!)),
+				sendWorkBack: (unit, targetId, rationale) => sendWorkBack(page, unitRowById(page, unit.unitId!), targetId, actionFields, rationale),
 				// ⭐ P7-6R R-1f — the run plan's rule's two hands: the row's offers, and one act on the row (`REG-D-105` (4)).
 				recoveryOffers: (unit) => recoveryOffers(unitRowById(page, unit.unitId!)),
 				recover: (unit, act) => recover(page, unitRowById(page, unit.unitId!), act, actionFields),
