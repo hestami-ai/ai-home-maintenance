@@ -57,7 +57,7 @@ which together settle how the 11 open findLast findings are fixed.
 ## 1. Basis and authority
 
 **Terms used once and kept.** A *finding* is one issue a Sonar rule reports at one place. A *rule key* is Sonar's id
-for a rule, such as `S3776`. The *engine of record* is SonarQube for IDE ~~6.3.0 (SonarJS 14.4.0.46458)~~ at the version the matrix's `sonarlint` row pins (~~6.4.0, SonarJS 14.5.0.46527, since 2026-12-03, `JAN-SONARCM` S1b; 6.3.0 before~~ 6.5.0, SonarJS 14.6.0.46571, since 2026-12-11, `JAN-SONARCM` S1c; 6.4.0 from 2026-12-03, S1b; 6.3.0 before), driven
+for a rule, such as `S3776`. The *engine of record* is SonarQube for IDE ~~6.3.0 (SonarJS 14.4.0.46458)~~ at the version the matrix's `sonarlint` row pins (~~6.4.0, SonarJS 14.5.0.46527, since 2026-12-03, `JAN-SONARCM` S1b; 6.3.0 before~~ 6.5.0, SonarJS 14.6.0.46571, since 2026-12-11, `JAN-SONARCM` S1c; 6.4.0 from 2026-12-03, S1b; 6.3.0 before; since `JAN-SONARCM` S1d a copy in a folder of its own, not the IDE's, whose SonarLint may be newer and whose findings do not count), driven
 headless by the runner; its results are the ones that count. The *lint channel* is `bun run lint` carrying Sonar's
 rules. The *scope* is the set of files Sonar judges. An *exception* is a finding left in place on purpose, recorded
 with JAN-ENGC-001 §7.4's fields. A *marker* is the comment at the finding that names its rule and its exception. A
@@ -149,7 +149,7 @@ These inform the design and bind nothing:
   warned on 2026-08-20 that the tooling's "hardcoded machine paths ROT".
 - Only a per-user editor setting holds the engine at 6.3.0: Devin's `extensions.json` marks it `"pinned": true`, which
   VS Code-based editors use to stop auto-update (inference from VS Code's meaning of the flag; critic C4). The 6.3.0
-  folder was created on 2026-11-12, the day cycle 6 began (history reviewer). *(The inference failed: on 2026-12-02 the IDE's own extension auto-update installed 6.4.0 beside the 6.3.0 marked pinned and marked 6.3.0 for removal; `docs/operations/sonar-engine/6.4.0/README.md`, `JAN-SONARCM` S1b, 2026-12-03.)* *(It failed again on 2026-12-11, when the auto-update installed 6.5.0 beside the 6.4.0 marked pinned: `docs/operations/sonar-engine/6.5.0/README.md`, `JAN-SONARCM` S1c.)*
+  folder was created on 2026-11-12, the day cycle 6 began (history reviewer). *(The inference failed: on 2026-12-02 the IDE's own extension auto-update installed 6.4.0 beside the 6.3.0 marked pinned and marked 6.3.0 for removal; `docs/operations/sonar-engine/6.4.0/README.md`, `JAN-SONARCM` S1b, 2026-12-03.)* *(It failed again on 2026-12-11, when the auto-update installed 6.5.0 beside the 6.4.0 marked pinned: `docs/operations/sonar-engine/6.5.0/README.md`, `JAN-SONARCM` S1c.)* *(And on 2026-12-31 it installed 6.6.0, which no longer bundles SonarJS. Since `JAN-SONARCM` S1d the engine of record is a copy in `~/.jpwb/sonar-engine`, which the IDE neither updates nor deletes: `docs/_working/DESIGN-toolchain-currency.md`, Appendix B3.)*
 - Only 2 of the 29 Sonar commits record the analyzer version (`e31c2f8a`, `a318be36`; history reviewer).
 - Cycle 6's tooling is 40 scripts in a session scratch folder (CM-16). Cycle 1's scratch folders survive as 10 empty
   directories (CM-17).
@@ -400,10 +400,10 @@ it in JPWB, with machine paths from committed configuration. (c) Drop the IDE en
   (`C:/Users/...`, `C:/Program Files/...`) is written in code. **(proposal)** The configuration holds the pinned
   versions and a location relative to the user's profile; the engine's rows (extension 6.3.0, language server
   6.3.0.79979, SonarJS 14.4.0.46458, bundled JRE 21.0.12.1) belong to the matrix's "Sonar runner" coupling group, and
-  the runner uses the Node the matrix records, not a fixed path. *(The engine's rows moved to 6.4.0, 6.4.0.80007, 14.5.0.46527 and 21.0.13 on 2026-12-03: `JAN-SONARCM` S1b.)* *(And to 6.5.0, 6.5.0.80029, 14.6.0.46571 and 21.0.13.1 on 2026-12-11: `JAN-SONARCM` S1c.)*
+  the runner uses the Node the matrix records, not a fixed path. *(The engine's rows moved to 6.4.0, 6.4.0.80007, 14.5.0.46527 and 21.0.13 on 2026-12-03: `JAN-SONARCM` S1b.)* *(And to 6.5.0, 6.5.0.80029, 14.6.0.46571 and 21.0.13.1 on 2026-12-11: `JAN-SONARCM` S1c.)* *(With `JAN-SONARCM` S1d, 2026-12-31, the rows stay, and the location becomes the engine's own folder, `~/.jpwb/sonar-engine`.)*
 - The engine version is pinned and checked at every run. The runner refuses a different version unless it is
   re-baselining (D-4). Between runs, `JAN-TOOLCUR`'s `toolchain:check` (its first `gate:fast` step) also fails when
-  the installed SonarLint version drifts from the matrix. **(proposal)** The version recorded with a result is read
+  ~~the installed SonarLint version drifts from the matrix~~ the pinned SonarLint is not in the engine's own folder, or its files are not the listed ones (since `JAN-SONARCM` S1d: TOOLCUR's Appendix B3). **(proposal)** The version recorded with a result is read
   from the extension's `jarDependencies` and the server's "Plugin version" log line, never from the runner's own
   `productVersion`, which says 5.5.0.78541 (F-2).
 - A committed rule set lists the active rule keys and their parameters. **(proposal)** The runner hands it to the
@@ -846,7 +846,7 @@ to the committed tree: editing in place "edits the very thing it measures, and a
    keeps markers to files the Sonar block covers; V-9 confirms it with a run.
 6. **The runner drives an editor engine Sonar does not support headless.** "This isn't something that we (Sonar)
    support" (2025-02-24, https://community.sonarsource.com/t/sonarlint-commandline-to-check-code-quality-during-development/135622).
-   Pinning plus V-1 turns a silent break into a refusal; it does not make the next version work.
+   Pinning plus V-1 turns a silent break into a refusal; it does not make the next version work. *(So it came with 6.6.0 on 2026-12-31, whose bundle holds no JavaScript/TypeScript analyzer: `JAN-SONARCM` S1d keeps 6.5.0 in a folder of its own, and the next engine move needs a design.)*
 7. **ESLint 9 is end of life** (since 2026-08-06; `JAN-TOOLCUR` T2). Parity with the engine pulls the other way:
    SonarJS 14.4 bundles eslint 9.39.5, typescript-eslint 8.72.1 and unicorn 65.0.1 (CM-18). unicorn 65.0.1's peer
    range admits ESLint 10, so T2 need not move it (D-2).
