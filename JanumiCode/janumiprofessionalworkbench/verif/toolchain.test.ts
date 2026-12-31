@@ -6,8 +6,9 @@
 // whole verdict line by line: its condition FAILED, the others ok.
 //
 // ⚠ THE CONTROL COMES FIRST. The unmodified tree must pass every condition; without it a red could be the check failing
-// on everything. It reads this machine (the Node on PATH, the running Bun, the Edge major, the SonarLint version, and,
-// since JAN-SONARCM S4, git's version against its floor), so a machine that drifted reddens it — and `toolchain:check`,
+// on everything. It reads this machine (the Node on PATH, the running Bun, the Edge major, the Sonar engine in its own
+// folder (JAN-SONARCM S1d; `bun run scripts/sonar/engine.ts --from <folder>` puts it there on a new machine), and, since
+// JAN-SONARCM S4, git's version against its floor), so a machine that drifted reddens it — and `toolchain:check`,
 // the gate's first step, has already failed for the same cause.
 // ⭐ (package T1a) In the gate's own mode: in the floor lane (`JPWB_TOOLCHAIN_FLOOR_LANE=1`, the floor Node first on
 // PATH) every check here runs in floor-lane mode, as the gate's first step does. T0 forced normal mode, so T1a's first
@@ -16,13 +17,16 @@
 // Spawned under bun, as the gate runs them: the check reads peer ranges with Bun.semver and compares the running Bun.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GIT_FLOOR } from '../scripts/sonar/baseline-history.js';
+import { ideSonarLint, parseMachinePaths } from '../scripts/toolchain/machine.js';
 import { parseMatrix } from '../scripts/toolchain/matrix.js';
+import { machineNow } from '../scripts/toolchain/review.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TOOLCHAIN = join(ROOT, 'scripts', 'toolchain');
@@ -79,14 +83,17 @@ function run(script: string, args: readonly string[], env: NodeJS.ProcessEnv = {
 	return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-function check(overrides: Record<string, string>): { status: number | null; out: string } {
+function check(overrides: Record<string, string>, env: NodeJS.ProcessEnv = {}): { status: number | null; out: string } {
 	return run(
 		'check.ts',
 		Object.entries(overrides).map(([rel, file]) => `--override=${rel}=${file}`),
 		// The gate's own mode, read as `check.ts` reads it (only '1' is floor-lane mode): never forced to normal mode.
-		{ JPWB_TOOLCHAIN_FLOOR_LANE: process.env.JPWB_TOOLCHAIN_FLOOR_LANE === '1' ? '1' : '' }
+		{ JPWB_TOOLCHAIN_FLOOR_LANE: process.env.JPWB_TOOLCHAIN_FLOOR_LANE === '1' ? '1' : '', ...env }
 	);
 }
+
+/** (JAN-SONARCM S1d) What condition 7 tells a reader whose Sonar engine is not in its folder. */
+const HOW_TO_PLACE = '`bun run scripts/sonar/engine.ts --from <folder>` places the engine, or says what stands in the way (docs/operations/toolchain.md, "SonarLint is the exception")';
 
 /** Each condition's verdict, from lines like `  2 installed tree and lock: ok (39 installed copies)`. */
 function verdicts(out: string): string[] {
@@ -186,13 +193,22 @@ describe('JAN-TOOLCUR T0 — toolchain:check, one condition per red', () => {
 		expect(r.status).toBe(1);
 	});
 
-	it('7 — the matrix records a SonarLint other than the installed one', { timeout: TIMEOUT }, () => {
+	// (JAN-SONARCM S1d) Restated: the check asks for the pinned version in the engine's own folder, where it had compared the
+	// highest version in the IDE's. The folder is this machine's and may hold other versions beside the pinned one, so the
+	// refusal's list is asked for the pinned one alone; and no SonarLint is of version 0.0.0, so none can stand in for it.
+	it('7 — the matrix pins a SonarLint that is not in the engine folder', { timeout: TIMEOUT }, () => {
 		const dir = scratch();
 		const m = matrix();
-		machineRow(m, 'sonarlint').observed = '6.2.0';
+		const here = String(machineRow(m, 'sonarlint').observed);
+		machineRow(m, 'sonarlint').observed = '0.0.0';
 		const r = check({ 'scripts/toolchain/matrix.json': put(dir, 'matrix.json', JSON.stringify(m)) });
 		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
-		expect(r.out).toMatch(/SonarLint: the machine has \S+ \(under ~\/\.devin\/extensions\); the matrix records 6\.2\.0/);
+		const said = failuresOf(r.out, '7');
+		expect(said).toHaveLength(1);
+		const [before, after] = ["SonarLint 0.0.0, the matrix's pin, is not installed under ~/.jpwb/sonar-engine: found ", `; ${HOW_TO_PLACE}`];
+		expect([said[0]?.startsWith(before), said[0]?.endsWith(after)], said[0]).toEqual([true, true]);
+		const found = String(said[0]).slice(before.length, -after.length).split(', ');
+		expect(found.filter((f) => f.startsWith(`${here} (sonarsource.sonarlint-vscode-${here}`)), 'the pinned engine of this machine, once').toHaveLength(1);
 		expect(r.status).toBe(1);
 	});
 
@@ -571,6 +587,169 @@ describe("JAN-SONARCM S4 — the git floor, one value for the matrix and the Son
 	it("GIT FLOOR TIE — the matrix's git row is checked by its floor, GIT_FLOOR, through the git probe", () => {
 		const git = parseMatrix(real('scripts/toolchain/matrix.json')).machine.find((t) => t.component === 'git');
 		expect({ check: git?.check, floor: git?.floor, probe: git?.probe }).toEqual({ check: 'floor', floor: GIT_FLOOR, probe: 'git' });
+	});
+});
+
+// ⭐ (JAN-SONARCM S1d; docs/_working/DESIGN-toolchain-currency.md, Appendix B3) The Sonar engine has a folder of its own,
+// and condition 7 asks for it there: the pinned version, once, whatever stands beside it; then its files, by name and
+// size, against the committed list. Each test that runs the check reads the engine on this machine, as the CONTROL does,
+// unless it names a folder of its own. A list with one line changed stands for an engine with that one file changed: the
+// two differ in the same way, and no test alters the engine.
+describe('JAN-SONARCM S1d — condition 7 asks for the pinned engine in a folder of its own', () => {
+	const PATHS = 'scripts/toolchain/machine-paths.json';
+	const pinned = String(machineRow(matrix(), 'sonarlint').observed);
+	const LIST = `docs/operations/sonar-engine/${pinned}/files.sha256.tsv`;
+	const ENGINES = 'JAN_S1D_ENGINES';
+
+	/** The committed machine paths with fields of the SonarLint block replaced, as a file. */
+	function pathsWith(fields: Json): string {
+		const paths = JSON.parse(real(PATHS)) as Json;
+		Object.assign(paths.sonarlint as Json, fields);
+		return put(scratch(), 'machine-paths.json', JSON.stringify(paths));
+	}
+
+	/** A folder that holds one SonarLint extension for each version, each of them its package.json alone. */
+	function extensions(...versions: string[]): string {
+		const dir = scratch();
+		for (const version of versions) put(dir, `sonarsource.sonarlint-vscode-${version}-win32-x64/package.json`, JSON.stringify({ version }));
+		return dir;
+	}
+
+	it('CONTROL — a newer SonarLint beside the pinned one changes nothing', { timeout: TIMEOUT }, () => {
+		const roots = [...((JSON.parse(real(PATHS)) as { sonarlint: { roots: string[] } }).sonarlint.roots), `%${ENGINES}%`];
+		const r = check({ [PATHS]: pathsWith({ roots }) }, { [ENGINES]: extensions('99.0.0') });
+		expect(verdicts(r.out)).toEqual(onlyFailed('none'));
+		expect(r.status).toBe(0);
+	});
+
+	it("CONTROL — a newer SonarLint in the IDE's folder changes nothing", { timeout: TIMEOUT }, () => {
+		const r = check({ [PATHS]: pathsWith({ ide: [`%${ENGINES}%`] }) }, { [ENGINES]: extensions('99.0.0') });
+		expect(verdicts(r.out)).toEqual(onlyFailed('none'));
+		expect(r.status).toBe(0);
+	});
+
+	it('7 — a newer SonarLint where the pinned one is not fails, naming both', { timeout: TIMEOUT }, () => {
+		const r = check({ [PATHS]: pathsWith({ roots: [`%${ENGINES}%`] }) }, { [ENGINES]: extensions('99.0.0') });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual([
+			`SonarLint ${pinned}, the matrix's pin, is not installed under %${ENGINES}%: found 99.0.0 (sonarsource.sonarlint-vscode-99.0.0-win32-x64); ${HOW_TO_PLACE}`
+		]);
+		expect(r.status).toBe(1);
+	});
+
+	it.each([
+		['a file the list does not name', () => '', '1 not listed (analyzers/sonarjs.jar)'],
+		['a listed file that is not there', (line: string) => `${line}\nanalyzers/sonarjs2.jar\t1\t0`, '1 missing (analyzers/sonarjs2.jar)'],
+		['a file of another size', (line: string) => line.replace(/\t\d+\t/, '\t1\t'), '1 of another size (analyzers/sonarjs.jar)']
+	])('7 — an engine with %s fails, naming the file', { timeout: TIMEOUT }, (_what, edited, difference) => {
+		const text = real(LIST);
+		const line = text.split('\n').find((l) => l.startsWith('analyzers/sonarjs.jar\t')) ?? '';
+		const r = check({ [LIST]: put(scratch(), 'files.sha256.tsv', once(text, line, edited(line))) });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		const ofAnyName = (said: string): string => said.replace(/^the files in sonarsource\.sonarlint-vscode-\S+ are/, 'the files in its folder are');
+		expect(failuresOf(r.out, '7').map(ofAnyName)).toEqual([`the files in its folder are not the ones ${LIST} lists: ${difference}; ${HOW_TO_PLACE}`]);
+		expect(r.status).toBe(1);
+	});
+
+	it.each([
+		['sonarlint-language-server', 'language server'],
+		['sonarjs', 'SonarJS'],
+		['sonarlint-jre', 'JRE']
+	])('7 — an engine whose %s is not the one its row pins fails, naming both', { timeout: TIMEOUT }, (component, part) => {
+		const m = matrix();
+		const bundled = String(machineRow(m, component).observed);
+		machineRow(m, component).observed = '0.0.0.0';
+		const r = check({ 'scripts/toolchain/matrix.json': put(scratch(), 'matrix.json', JSON.stringify(m)) });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		const said = failuresOf(r.out, '7').map((f) => f.replace(/ extension at .+ bundles /, ' extension bundles '));
+		expect(said).toEqual([`the SonarLint ${pinned} extension bundles ${part} ${bundled}; the matrix pins 0.0.0.0; ${HOW_TO_PLACE}`]);
+		expect(r.status).toBe(1);
+	});
+
+	it('CONTROL — a file of other content and the same size is not told here: the check asks for names and sizes, at every gate', { timeout: TIMEOUT }, () => {
+		const text = real(LIST);
+		const line = text.split('\n').find((l) => l.startsWith('analyzers/sonarjs.jar\t')) ?? '';
+		const r = check({ [LIST]: put(scratch(), 'files.sha256.tsv', once(text, line, line.replace(/[0-9a-f]{64}$/, '0'.repeat(64)))) });
+		expect(verdicts(r.out)).toEqual(onlyFailed('none'));
+		expect(r.status).toBe(0);
+	});
+
+	it('7 — a pinned engine whose version has no committed list fails', { timeout: TIMEOUT }, () => {
+		const r = check({ [LIST]: join(scratch(), 'no list') });
+		expect(verdicts(r.out)).toEqual(onlyFailed('7'));
+		expect(failuresOf(r.out, '7')).toEqual([`${LIST} is missing, so nothing says which files SonarLint ${pinned}'s engine has; ${HOW_TO_PLACE}`]);
+		expect(r.status).toBe(1);
+	});
+
+	it("the pinned version's list is the one whose sha256 its record gives: an adopted engine's list never changes", () => {
+		const record = real(`docs/operations/sonar-engine/${pinned}/README.md`).replaceAll(/\s+/g, ' ');
+		expect(record).toContain(`the list's own sha256 is \`${createHash('sha256').update(real(LIST)).digest('hex')}\``);
+	});
+
+	it('the engine of record on this machine is the listed one byte for byte, which the check, by names and sizes, does not ask', { timeout: TIMEOUT }, () => {
+		const r = run('../sonar/engine.ts', ['--check']);
+		expect(r.out).toMatch(/^sonar engine: SonarLint \S+ \(SonarJS \S+\) is in .+: \d+ files, each as docs\/operations\/sonar-engine\/\S+\/files\.sha256\.tsv lists it\n$/);
+		expect(r.status).toBe(0);
+	});
+
+	it.each([
+		['with no IDE folder', { ide: undefined }, "sonarlint: no ide folder (the IDE's extensions, for toolchain:review)"],
+		['whose IDE folder names a user', { ide: ['C:/Users/someone/.devin/extensions'] }, 'root "C:/Users/someone/.devin/extensions" names a user'],
+		['with one folder named as both', { ide: ['~/.jpwb/sonar-engine'] }, 'sonarlint: ~/.jpwb/sonar-engine is named both for the engine (roots) and for the IDE (ide)']
+	])('8 — machine paths %s are refused', { timeout: TIMEOUT }, (_what, fields, problem) => {
+		const r = check({ [PATHS]: pathsWith(fields) });
+		expect(verdicts(r.out)).toEqual(['8: FAILED']);
+		expect(r.out).toContain(problem);
+		expect(r.status).toBe(1);
+	});
+
+	it("the IDE's SonarLint is the highest version in the IDE's folder, whatever the engine's folder holds", () => {
+		const paths = parseMachinePaths(readFileSync(pathsWith({ roots: ['%A%'], ide: ['%B%'] }), 'utf8'));
+		const env = { A: extensions('99.0.0'), B: extensions('6.9.0', '6.10.0', '6.6.0') };
+		expect(ideSonarLint(paths, env)).toEqual({ version: '6.10.0', where: '%B%', all: ['6.6.0', '6.9.0', '6.10.0'] });
+		expect(ideSonarLint(paths, { A: env.A })).toBeUndefined();
+	});
+
+	/** The review's flags of the machine's tools, and its row of each by name (the last table's: git has one among the ends of life too), where the machine has `seen`. */
+	function reviewed(seen: Readonly<Record<string, string>>): { flags: string[]; row: (tool: string) => string | undefined } {
+		const dir = scratch();
+		const out = join(dir, 'review.md');
+		put(dir, 'saved/machine.json', JSON.stringify(seen));
+		const r = run('review.ts', [`--offline=${join(dir, 'saved')}`, '--today=2026-12-31', `--out=${out}`]);
+		expect(r.status).toBe(0);
+		const lines = readFileSync(out, 'utf8').split('\n');
+		return { flags: lines.filter((l) => /^- (?:MACHINE DRIFT|NEWER SONARLINT)/.test(l)), row: (tool) => lines.filter((l) => l.startsWith(`| ${tool} |`)).at(-1) };
+	}
+
+	it("the review flags a SonarLint in the IDE newer than the engine of record, in words of its own, never as drift", { timeout: TIMEOUT }, () => {
+		const { flags, row } = reviewed({ sonarlint: '99.0.0' });
+		expect(flags).toEqual([
+			`- NEWER SONARLINT IN THE IDE: 99.0.0; the engine of record is ${pinned}. Nobody records it: an engine move is the sponsor's ruling and a package of its own (docs/operations/toolchain.md, "SonarLint is the exception")`
+		]);
+		expect(row('sonarlint')).toMatch(/\| 99\.0\.0 \(in the IDE\) \|$/);
+	});
+
+	it("the review flags another tool's other version as drift, and says of a tool it could not read only that", { timeout: TIMEOUT }, () => {
+		const git = machineRow(matrix(), 'git');
+		const { flags, row } = reviewed({ git: '1.0.0' });
+		expect(flags).toEqual([`- MACHINE DRIFT: git is 1.0.0; the matrix records ${String(git.observed)} (${String(git.date)})`]);
+		expect(row('git')).toMatch(/\| 1\.0\.0 \|$/);
+		expect(row('sonarlint'), 'not read, so not said to be in the IDE').toMatch(/\| not read \|$/);
+	});
+
+	it("a live review reads the IDE's SonarLint, whatever the engine's folder holds", () => {
+		const paths = parseMachinePaths(readFileSync(pathsWith({ roots: ['%JPWB_A%'], ide: ['%JPWB_B%'] }), 'utf8'));
+		vi.stubEnv('JPWB_A', extensions('99.0.0'));
+		vi.stubEnv('JPWB_B', extensions('6.9.0', '6.10.0'));
+		try {
+			expect(machineNow(undefined, [], paths).sonarlint).toBe('6.10.0');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it.each([['the same version', pinned], ['an older one', '1.0.0']])('CONTROL — the review flags nothing where the IDE holds %s', { timeout: TIMEOUT }, (_what, ide) => {
+		expect(reviewed({ sonarlint: ide }).flags).toEqual([]);
 	});
 });
 

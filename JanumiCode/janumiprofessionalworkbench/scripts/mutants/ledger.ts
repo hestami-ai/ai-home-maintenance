@@ -52100,6 +52100,520 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 		why: "PROMISE (a null among a step-back's questions or facts is read as one with no words, never a throw (§90 ruling 2)). WHO RELIES: the stage, which records a helper that answered with its answer, its exchange and its commands, all three lost where the helper's parse throws (it is then recorded as the helper's failure); and the faulty unit's successor, whose turn reads by the same definition. WHAT THE MUTATION DOES: it is read as an object, which throws. PREDICTED RED: '⛔ RED FIRST — L17b7b (the lead’s §90 ruling 2): a null among a step-back’s facts is read as a fact with no words and no source, the others as they are', at 'a null among the facts is not read as an empty one'. OBSERVED 2026-11-29 (JAN-EXEC Phase 7, package L17b7b round 3 — `bun run mutants -- <the lane's 15 ids>`, through l17b4/build/lanes/lane_run.sh, by their full ids, in lane b7br3a, a worktree at the snapshot 1f38756f (its tree e2c24d44) of the package worktree's index, the package's changes and this round's tests and ledger staged, each mutant applied and restored by the runner; 'Running 15 declared mutant(s) under SOURCE resolution.' 'KILLED 15', 'SURVIVED 0', 'UNANCHORED 0', 'NO_COMPILE 0', 'INCONCLUSIVE 0'): KILLED in lane b7br3a, the runner's verdict verbatim: 'KILLED         P6X-L17B7B-M18-a-null-question-or-fact-read-as-an-object ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯'. THE TITLE PASS (l17b4/build/lanes/titles.ts, in lane b7br3a at the snapshot 1f38756f (its tree e2c24d44), before the runner): 1 of 7 run red, every named test among them; the first named one at 'AssertionError: a null among the facts is not read as an empty one: expected { Object (threw) } to deeply equal { ok: true, stepBack: { …(2) } }'.",
 		source: "JAN-EXEC Phase 7, package L17b7b round 3 — design D99 (docs/_working/DESIGN-data-flow-order-and-deliverable-review.md §12.53; REG-D-209 (1); REG-F-704) and REG-F-706 (the sponsor's ruling of 13:07:58Z, l17b4-facts.md §84), with the lead's rulings in l17b4-facts.md §86 and §90: a stage helper's answer, the Hypothesizer's diagnosis and the Unsticking Agent's step-back, read from inside the executor's envelope by one definition, at the stage and in a successor's turn; each field by one definition (diagnosisOf, stepBackOf); the earlier rounds shown whole; and the shape guards both readers stand on, tested by REG-F-691's rule"
 	},
+	// ── JAN-SONARCM S1d — the Sonar engine of record in a folder of its own (2026-12-31) ──────────────────────
+	{
+		id: "SONARCM-S1D-01-engine-is-the-parts-the-runner-loads",
+		file: "scripts/sonar/engine.ts",
+		find: "if (parts.some((part) => path.startsWith(`${part}/`))) out.set(path, { size: Number(size), sha256 });",
+		replace: "if (parts.length > 0) out.set(path, { size: Number(size), sha256 });",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the engine is the files in the folders the runner loads from; the extension's other files are the IDE's and are not asked for. WHAT THE MUTATION DOES: every file the list names is taken for the engine's, so a folder that holds exactly the engine lacks the rest. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from places the files in the folders the runner loads from and the package.json, nothing else, and --check then finds the engine there', '--from takes a folder of any name, and only that folder', '--from takes a folder typed in another case, as Windows opens it', '--from places the engine in the home folder where the machine paths begin with ~, as the committed ones do', '--from takes a folder by its relative path, and names it in full where it refuses it', '--from copies nothing where the engine is there already, and says so', 'CONTROL — an engine is placed and found where the IDE's folder is not on this machine', 'CONTROL — an engine is placed and found where the IDE's folder is another, with whose name the engine's begins', 'PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last', 'PREDICTED RED: of two copies at once only the first is made, and the second does not touch it', 'PREDICTED RED: an engine that another run finished meanwhile is told as it is, there and whole, never named for removal', 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal', 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', 'PREDICTED RED: a pinned version with no committed list is refused', 'PREDICTED RED: machine paths whose engine folder is nowhere on this machine are refused, and nothing is written', 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: eslint-bridge', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: server', 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', 'PREDICTED RED: nothing is copied where the engine's folder is the IDE's by a link', 'PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', 'PREDICTED RED: a copy that fails is taken back, in the words of its failure', 'PREDICTED RED: where a copy fails and cannot be taken back, both reasons are told', 'PREDICTED RED: where the folder cannot be made and none is there, the reason is told, and no folder is named for removal' and 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 25 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-02-a-part-is-a-folder-not-a-prefix",
+		file: "scripts/sonar/engine.ts",
+		find: "path.startsWith(`${part}/`)",
+		replace: "path.startsWith(part)",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a part is a folder, and not every path that begins with its name. WHAT THE MUTATION DOES: analyzers.txt, a file of the IDE's beside the folder analyzers, is taken for a file of the engine. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from places the files in the folders the runner loads from and the package.json, nothing else, and --check then finds the engine there', '--from takes a folder of any name, and only that folder', '--from takes a folder typed in another case, as Windows opens it', '--from places the engine in the home folder where the machine paths begin with ~, as the committed ones do', '--from takes a folder by its relative path, and names it in full where it refuses it', '--from copies nothing where the engine is there already, and says so', 'CONTROL — an engine is placed and found where the IDE's folder is not on this machine', 'CONTROL — an engine is placed and found where the IDE's folder is another, with whose name the engine's begins', 'PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last', 'PREDICTED RED: of two copies at once only the first is made, and the second does not touch it', 'PREDICTED RED: an engine that another run finished meanwhile is told as it is, there and whole, never named for removal', 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal', 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', 'PREDICTED RED: a pinned version with no committed list is refused', 'PREDICTED RED: machine paths whose engine folder is nowhere on this machine are refused, and nothing is written', 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: eslint-bridge', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: server', 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', 'PREDICTED RED: nothing is copied where the engine's folder is the IDE's by a link', 'PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', 'PREDICTED RED: a copy that fails is taken back, in the words of its failure', 'PREDICTED RED: where a copy fails and cannot be taken back, both reasons are told', 'PREDICTED RED: where the folder cannot be made and none is there, the reason is told, and no folder is named for removal' and 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 25 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-03-a-link-is-never-followed",
+		file: "scripts/sonar/engine.ts",
+		find: "if (at.isDirectory()) return",
+		replace: "if (at.isDirectory() || at.isSymbolicLink()) return",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a link among the files is refused and never read through, so what is judged is what the folder itself holds. WHAT THE MUTATION DOES: a linked folder is read as a folder, so files that lie elsewhere are taken for the engine’s. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: eslint-bridge' and 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: server', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-04-a-part-that-is-gone-is-files-missing",
+		file: "scripts/sonar/engine.ts",
+		find: "{ throwIfNoEntry: false }",
+		replace: "{ throwIfNoEntry: true }",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a part of the engine that is not there at all is told as its files missing, by name. WHAT THE MUTATION DOES: the first part that is not there ends the reading with the error of the file system. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-05-a-missing-file-is-told",
+		file: "scripts/sonar/engine.ts",
+		find: "[...new Set([...listed.keys(), ...here.keys()])]",
+		replace: "[...new Set([...here.keys()])]",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a listed file that is not there is a difference. WHAT THE MUTATION DOES: only the files that are there are judged, so an engine that lacks some of its files is taken. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: eslint-bridge' and 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: server', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 3 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-06-an-added-file-is-told",
+		file: "scripts/sonar/engine.ts",
+		find: "[...new Set([...listed.keys(), ...here.keys()])]",
+		replace: "[...new Set([...listed.keys()])]",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a file under the engine’s parts that the list does not name is a difference. WHAT THE MUTATION DOES: only the listed files are judged, so an analyzer added beside them is taken with the engine. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: eslint-bridge' and 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: server', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 3 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-07-the-content-is-compared",
+		file: "scripts/sonar/engine.ts",
+		find: "core.sha256(readFileSync(join(dir, path))) !== file.sha256",
+		replace: "core.sha256(readFileSync(join(dir, path))) === ''",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: by bytes, a file whose content is not the listed one is a difference even where its size is. WHAT THE MUTATION DOES: a content is never found to differ. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it' and 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 4 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-08-by-sizes-no-content-is-read",
+		file: "scripts/sonar/engine.ts",
+		find: "by === 'bytes' && core.sha256",
+		replace: "(by === 'bytes' || by === 'sizes') && core.sha256",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: by sizes, no content is read: the question every gate asks first stays quick, and what it does not see is written down. WHAT THE MUTATION DOES: both questions compare every byte. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-09-the-source-is-judged-by-its-bytes",
+		file: "scripts/sonar/engine.ts",
+		find: "return heldToList(engine, paths, readText, 'bytes');",
+		replace: "return heldToList(engine, paths, readText, 'sizes');",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the folder an engine is taken from is judged by its bytes before anything is copied. WHAT THE MUTATION DOES: it is judged by names and sizes, so an altered file is copied first and found only afterwards. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: an engine that another run finished meanwhile is told as it is, there and whole, never named for removal' and 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 3 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-10-the-copy-is-judged-by-its-bytes",
+		file: "scripts/sonar/engine.ts",
+		find: "recorded(readText).paths, readText, 'bytes');",
+		replace: "recorded(readText).paths, readText, 'sizes');",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the copy is compared with the list byte for byte before it becomes an engine. WHAT THE MUTATION DOES: the copy is compared by names and sizes, so bytes that did not arrive go unseen. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 18 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-11-package-json-comes-last",
+		file: "scripts/sonar/engine.ts",
+		find: "\t\tfor (const path of source.listed.keys()) {\n",
+		replace: "\t\tcopy(join(from, PACKAGE), join(target, PACKAGE));\n\t\tfor (const path of source.listed.keys()) {\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: package.json, without which no folder is an engine, is written once and after everything else, so a stopped copy is never used. WHAT THE MUTATION DOES: it is written first as well, so a copy stopped halfway already looks like an engine to the runner. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 18 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-12-the-placed-engine-is-found-as-the-runner-finds-it",
+		file: "scripts/sonar/engine.ts",
+		find: "\t\treturn engineOfRecord(readText, 'sizes');\n",
+		replace: "\t\treturn arrived;\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: after the copy the engine is asked for as the runner asks for it, so a second folder with the pinned version is found at once. WHAT THE MUTATION DOES: the copy is reported as placed though the runner would refuse to choose between two. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 18 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-13-a-refused-copy-is-taken-back-whole",
+		file: "scripts/sonar/engine.ts",
+		find: "\t\trmSync(target, { recursive: true });\n",
+		replace: "\t\trmSync(join(target, PACKAGE), { recursive: true, force: true });\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a copy that is refused leaves nothing behind. WHAT THE MUTATION DOES: only its package.json is removed, and its other files stay. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', 'PREDICTED RED: a copy that fails is taken back, in the words of its failure', 'PREDICTED RED: where a copy fails and cannot be taken back, both reasons are told' and 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 4 tests that reach the statement it changes), 4 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-14-a-folder-that-is-there-is-never-written-into",
+		file: "scripts/sonar/engine.ts",
+		find: "\t\t\tmkdirSync(target); // the claim",
+		replace: "\t\t\tmkdirSync(target, { recursive: true }); // the claim",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a folder that is there and is no engine of record is never written into, and of two copies begun at once only one is made. WHAT THE MUTATION DOES: the folder is taken as it is, and the engine is copied over what stands there. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', 'PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last', 'PREDICTED RED: of two copies at once only the first is made, and the second does not touch it', 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal' and 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 5 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-15-check-compares-the-bytes",
+		file: "scripts/sonar/engine.ts",
+		find: "\tconst here = engineOfRecord(readText, 'bytes');\n",
+		replace: "\tconst here = engineOfRecord(readText, 'sizes');\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: --check compares every byte. WHAT THE MUTATION DOES: --check compares names and sizes, and says \"each as the list lists it\" of a file whose content changed. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it' and 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 27 tests that reach the statement it changes), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-16-an-engine-that-is-there-is-not-copied-again",
+		file: "scripts/sonar/engine.ts",
+		find: "const placing = folder !== undefined && 'problem' in here;",
+		replace: "const placing = folder !== undefined;",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: where the engine of record is there already, --from says so and copies nothing. WHAT THE MUTATION DOES: the folder given is judged all the same, and refused though the engine is there. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from copies nothing where the engine is there already, and says so', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 27 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-17-a-refusal-exits-1",
+		file: "scripts/sonar/engine.ts",
+		find: "\t\tout(`sonar engine: ${found.problem}\\n`);\n\t\treturn 1;\n",
+		replace: "\t\tout(`sonar engine: ${found.problem}\\n`);\n\t\treturn 0;\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: every refusal exits 1. WHAT THE MUTATION DOES: a refusal is printed and exits 0, as a success does. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from places the files in the folders the runner loads from and the package.json, nothing else, and --check then finds the engine there', 'PREDICTED RED: machine paths whose engine folder is nowhere on this machine are refused, and nothing is written', 'PREDICTED RED: machine paths or a matrix that cannot be read are refused, naming the file', 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: eslint-bridge', 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: server', 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', 'PREDICTED RED: nothing is copied where the engine's folder is the IDE's by a link', 'PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', 'PREDICTED RED: a copy that fails is taken back, in the words of its failure', 'PREDICTED RED: where a copy fails and cannot be taken back, both reasons are told', 'PREDICTED RED: where the folder cannot be made and none is there, the reason is told, and no folder is named for removal', 'PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last', 'PREDICTED RED: of two copies at once only the first is made, and the second does not touch it', 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal', 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', 'PREDICTED RED: a pinned version with no committed list is refused' and 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 27 tests that reach the statement it changes), 18 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-18-the-command-line-is-counted",
+		file: "scripts/sonar/engine.ts",
+		find: "(flag !== '--check' && flag !== '--from') || argv.length !== wanted",
+		replace: "flag !== '--check' && flag !== '--from'",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a command line with a word missing or a word too many is refused before anything is read. WHAT THE MUTATION DOES: --from without a folder is taken for --check, and further words are ignored. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'a wrong command line is refused with the usage, and nothing is read or written', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 27 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-19-a-folder-is-named-not-described",
+		file: "scripts/sonar/engine.ts",
+		find: ".replaceAll(/[$()*+.?[\\\\\\]^{|}]/g, (c) => `\\\\${c}`)",
+		replace: "",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the folder given is that folder, whatever signs its name holds. WHAT THE MUTATION DOES: its name is read as a pattern, which the given folder may not match and another beside it may. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from takes a folder of any name, and only that folder', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-20-only-the-folder-given",
+		file: "scripts/sonar/engine.ts",
+		find: "`^${name}$`",
+		replace: "name",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: only the folder given is judged, not those beside it whose names hold its own. WHAT THE MUTATION DOES: every folder beside it whose name holds the given one is found too, and the version is there more than once. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from takes a folder of any name, and only that folder', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-21-no-list-no-engine",
+		file: "scripts/sonar/engine.ts",
+		find: "\tif (text === undefined) return { problem: `${list} is missing, so nothing says which files SonarLint ${version}'s engine has` };\n",
+		replace: "\tif (text === undefined) return { engine, listed: new Map() };\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a pinned version whose files no committed list names is refused. WHAT THE MUTATION DOES: an engine that nothing can be compared with is taken. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: a pinned version with no committed list is refused', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-22-a-difference-refuses",
+		file: "scripts/sonar/engine.ts",
+		find: "\tif (differences.length > 0) return",
+		replace: "\tif (differences.length > 1) return",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: one kind of difference is enough to refuse an engine. WHAT THE MUTATION DOES: an engine is refused only where its files differ in two ways at once. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', 'PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it' and 'PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 4 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-23-the-eslint-bridge-is-a-part-of-the-engine",
+		file: "scripts/sonar/engine.ts",
+		find: "return [layout.languageServer, layout.jre, layout.analyzers, layout.eslintBridge].map(",
+		replace: "return [layout.languageServer, layout.jre, layout.analyzers].map(",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the engine is all four folders that the runner loads from, the ESLint bridge among them. WHAT THE MUTATION DOES: the ESLint bridge is neither asked for nor copied. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from places the files in the folders the runner loads from and the package.json, nothing else, and --check then finds the engine there', '--from takes a folder of any name, and only that folder', '--from takes a folder typed in another case, as Windows opens it', '--from places the engine in the home folder where the machine paths begin with ~, as the committed ones do', '--from takes a folder by its relative path, and names it in full where it refuses it', '--from copies nothing where the engine is there already, and says so', 'CONTROL — an engine is placed and found where the IDE's folder is not on this machine', 'CONTROL — an engine is placed and found where the IDE's folder is another, with whose name the engine's begins', 'PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last', 'PREDICTED RED: of two copies at once only the first is made, and the second does not touch it', 'PREDICTED RED: an engine that another run finished meanwhile is told as it is, there and whole, never named for removal', 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal', 'PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', 'PREDICTED RED: a pinned version with no committed list is refused' and 'PREDICTED RED: a linked folder is refused, by the link itself, never read through: eslint-bridge', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 15 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-24-a-recorded-sweep-holds-the-engine-to-its-bytes",
+		file: "scripts/sonar/sweep.ts",
+		find: "engineOfRecord(gitPort(root).readWorkTree, 'bytes')",
+		replace: "engineOfRecord(gitPort(root).readWorkTree, 'sizes')",
+		expectRed: ["verif/sonar-records.test.ts"],
+		why: "PROMISE: a sweep that writes a record compares every byte of the engine before it scans, so the record is tied to the listed engine. WHAT THE MUTATION DOES: it compares names and sizes, so an engine altered at the same size scans and is recorded. PREDICTED (written before the run that began 2026-12-31T21:31:22Z): RED, 'PREDICTED RED (F-34, FB-5) — --write refuses before its scan, from the tree it stands on: another rule set, engine or scope than the approved record's, the engine as the runner would find it here (engineHere, the engine seam's own), and an engine not here; and with none of them it goes on to the build, the sweep's own hash of the committed census the one the runner recorded (the sweep's half of the census hash)', and no other test of the file named FB-5. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the 4 tests of the file named FB-5), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-25-the-ide-s-sonarlint-is-read-in-the-ide-s-folder",
+		file: "scripts/toolchain/machine.ts",
+		find: "\tfor (const root of paths.sonarlint.ide) {\n",
+		replace: "\tfor (const root of paths.sonarlint.roots) {\n",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: the monthly review reads the IDE's SonarLint in the IDE's folder. WHAT THE MUTATION DOES: it reads the engine's own folder, compares the engine of record with itself, and never tells that a newer version is out. PREDICTED (written before the run that began 2026-12-31T21:55:49Z): RED, 'the IDE's SonarLint is the highest version in the IDE's folder, whatever the engine's folder holds' and 'a live review reads the IDE's SonarLint, whatever the engine's folder holds', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-26-the-ide-s-folder-must-be-named",
+		file: "scripts/toolchain/machine.ts",
+		find: "const none = ide.length === 0 ?",
+		replace: "const none = ide.length < 0 ?",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: machine paths that do not name the IDE's folder are refused, so the review cannot lose it unseen. WHAT THE MUTATION DOES: they are taken, and the review says it did not read SonarLint. PREDICTED (written before the run that began 2026-12-31T21:55:49Z): RED, '8 — machine paths with no IDE folder are refused', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-27-one-folder-is-never-both",
+		file: "scripts/toolchain/machine.ts",
+		find: "ide.filter((x) => own.includes(x))",
+		replace: "ide.filter((x) => own.length === 0 && own.includes(x))",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: machine paths that name one folder for the engine and for the IDE are refused: the IDE's next update would take the engine away. WHAT THE MUTATION DOES: they are taken. PREDICTED (written before the run that began 2026-12-31T21:55:49Z): RED, '8 — machine paths with one folder named as both are refused', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-28-the-ide-s-folder-names-no-user",
+		file: "scripts/toolchain/machine.ts",
+		find: "\troots.push(...ide.named);\n",
+		replace: "",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: the IDE's folder keeps the rules of every other root: relative to the profile or to a variable, and naming no user. WHAT THE MUTATION DOES: a path that names a user is taken there. PREDICTED (written before the run that began 2026-12-31T21:55:49Z): RED, '8 — machine paths whose IDE folder names a user are refused', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-29-condition-7-holds-the-files-to-the-list",
+		file: "scripts/toolchain/check.ts",
+		find: "return 'problem' in found ?",
+		replace: "return 'problem' in found && found.problem.includes('not installed') ?",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: condition 7 fails on an engine whose files are not the listed ones, and where no list is committed for it. WHAT THE MUTATION DOES: it fails only where the pinned version is not there at all. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, '7 — an engine with a file the list does not name fails, naming the file', '7 — an engine with a listed file that is not there fails, naming the file', '7 — an engine with a file of another size fails, naming the file', '7 — a pinned engine whose version has no committed list fails', '7 — an engine whose sonarlint-language-server is not the one its row pins fails, naming both', '7 — an engine whose sonarjs is not the one its row pins fails, naming both' and '7 — an engine whose sonarlint-jre is not the one its row pins fails, naming both', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 7 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-30-condition-7-asks-for-the-pinned-version",
+		file: "scripts/toolchain/check.ts",
+		find: "return 'problem' in found ?",
+		replace: "return 'problem' in found && !found.problem.includes('not installed') ?",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: condition 7 fails where the pinned version is not in the engine folder, whatever other version is. WHAT THE MUTATION DOES: it fails only where the files of an engine that is there are wrong. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, '7 — the matrix pins a SonarLint that is not in the engine folder' and '7 — a newer SonarLint where the pinned one is not fails, naming both', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-31-condition-7-says-how-to-get-the-engine-back",
+		file: "scripts/toolchain/check.ts",
+		find: "; \\`${PLACE_COMMAND}\\` places the engine, or says what stands in the way (docs/operations/toolchain.md, \"SonarLint is the exception\")`",
+		replace: "`",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: condition 7 names the command that places the engine or says what stands in the way, and the page that says where to take it from. WHAT THE MUTATION DOES: the message says only what is wrong. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, '7 — the matrix pins a SonarLint that is not in the engine folder', '7 — a newer SonarLint where the pinned one is not fails, naming both', '7 — an engine with a file the list does not name fails, naming the file', '7 — an engine with a listed file that is not there fails, naming the file', '7 — an engine with a file of another size fails, naming the file', '7 — a pinned engine whose version has no committed list fails', '7 — an engine whose sonarlint-language-server is not the one its row pins fails, naming both', '7 — an engine whose sonarjs is not the one its row pins fails, naming both' and '7 — an engine whose sonarlint-jre is not the one its row pins fails, naming both', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 9 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-32-condition-7-reads-no-content",
+		file: "scripts/toolchain/check.ts",
+		find: "engineOfRecord(x.reader.read, 'sizes')",
+		replace: "engineOfRecord(x.reader.read, 'bytes')",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: condition 7 compares names and sizes, which takes well under a second at the start of every gate; the bytes are for --check and the sweep. WHAT THE MUTATION DOES: it hashes every file of the engine each time. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'CONTROL — a file of other content and the same size is not told here: the check asks for names and sizes, at every gate', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-33-only-a-newer-sonarlint-is-news",
+		file: "scripts/toolchain/review.ts",
+		find: "\tif (compareVersions(seen, t.observed) <= 0) return undefined;\n",
+		replace: "\tif (compareVersions(seen, t.observed) < 0) return undefined;\n",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: the review flags the IDE's SonarLint only where it is newer than the engine of record. WHAT THE MUTATION DOES: the same version is flagged as newer. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'CONTROL — the review flags nothing where the IDE holds the same version', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-34-an-older-sonarlint-is-no-news",
+		file: "scripts/toolchain/review.ts",
+		find: "\tif (compareVersions(seen, t.observed) <= 0) return undefined;\n",
+		replace: "\tif (seen === t.observed) return undefined;\n",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: an IDE that still holds an older SonarLint than the engine of record is not flagged. WHAT THE MUTATION DOES: an older version is flagged as newer. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'CONTROL — the review flags nothing where the IDE holds an older one', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-35-a-newer-sonarlint-is-not-drift",
+		file: "scripts/toolchain/review.ts",
+		find: "\tif (t.component !== 'sonarlint') return",
+		replace: "\tif (t.component !== '') return",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: a newer SonarLint in the IDE is told in words of its own, never as MACHINE DRIFT, whose new value a reader records. WHAT THE MUTATION DOES: it is told as drift, and a reader who follows the page would record it as the engine. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'the review flags a SonarLint in the IDE newer than the engine of record, in words of its own, never as drift' and 'CONTROL — the review flags nothing where the IDE holds an older one', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-36-the-review-says-whose-sonarlint-it-read",
+		file: "scripts/toolchain/review.ts",
+		find: "' (in the IDE)'",
+		replace: "''",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: the review's row says that the SonarLint it read is the IDE's. WHAT THE MUTATION DOES: the row gives a version beside the engine of record’s without saying where it stands. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'the review flags a SonarLint in the IDE newer than the engine of record, in words of its own, never as drift', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-37-the-engine-has-a-folder-of-its-own",
+		file: "scripts/toolchain/machine-paths.json",
+		find: "\"roots\": [\"~/.jpwb/sonar-engine\"],\n\t\t\"ide\": [\"~/.devin/extensions\"],",
+		replace: "\"roots\": [\"~/.devin/extensions\"],\n\t\t\"ide\": [\"~/.jpwb/sonar-engine\"],",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: the committed machine paths look for the engine in its own folder, not in the IDE's. WHAT THE MUTATION DOES: the two folders change places: the engine is looked for where the IDE updates and deletes extensions. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, '7 — the matrix pins a SonarLint that is not in the engine folder' and '8 — machine paths with one folder named as both are refused', and no other test of the file. Where the IDE's folder does not hold the pinned version, every other test that runs the whole check reddens with them. An earlier prediction, tried in the run that began 2026-12-31T20:56:50Z and in the one that began 2026-12-31T21:33:33Z, missed. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-38-an-engine-in-the-ide-s-folder-is-refused",
+		file: "scripts/sonar/engine.ts",
+		find: "\t\trefuseInIde(engine.dir, ide);\n",
+		replace: "",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: an engine whose folder lies in the IDE's, by a link or another spelling, is refused, though its files are the listed ones: the IDE's next start would delete it. WHAT THE MUTATION DOES: it is taken, and every gate passes until the IDE deletes it. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 16 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-39-nothing-is-copied-into-the-ide-s-folder",
+		file: "scripts/sonar/engine.ts",
+		find: "\t\t\trefuseInIde(home, ide);\n",
+		replace: "",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: nothing is copied where the engine's folder is the IDE's by a link or another spelling. WHAT THE MUTATION DOES: the engine is copied into the IDE's folder first, and only then refused and taken back. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: nothing is copied where the engine's folder is the IDE's by a link', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-40-a-folder-is-taken-as-the-disk-has-it",
+		file: "scripts/sonar/engine.ts",
+		find: "const real = `${realpathSync.native(folder)}${sep}`;",
+		replace: "const real = `${folder}${sep}`;",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: whether a folder lies in the IDE's is asked of the disk, whatever link leads to it. WHAT THE MUTATION DOES: its name is compared as it is written, and a link hides where it lies. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones' and 'PREDICTED RED: nothing is copied where the engine's folder is the IDE's by a link', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 20 tests that reach the statement it changes), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-41-a-name-that-begins-alike-is-another-folder",
+		file: "scripts/sonar/engine.ts",
+		find: "real.startsWith(`${realpathSync.native(at)}${sep}`)",
+		replace: "real.startsWith(realpathSync.native(at))",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a folder beside the IDE's, whose name begins with the name of the IDE's, is another folder. WHAT THE MUTATION DOES: it is taken for a part of the IDE's, and the engine in it is refused. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'CONTROL — an engine is placed and found where the IDE's folder is another, with whose name the engine's begins', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 20 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-42-a-machine-without-the-ide",
+		file: "scripts/sonar/engine.ts",
+		find: "at !== undefined && existsSync(at) && real",
+		replace: "at !== undefined && real",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the engine is found on a machine where the IDE's folder is not there. WHAT THE MUTATION DOES: the folder that is not there ends the question with the error of the file system. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'CONTROL — an engine is placed and found where the IDE's folder is not on this machine', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 20 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-43-a-folder-typed-in-another-case",
+		file: "scripts/sonar/engine.ts",
+		find: "const dir = realpathSync.native(from);",
+		replace: "const dir = from;",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a folder given in another case is the folder Windows opens by it. WHAT THE MUTATION DOES: its name is compared letter for letter with the one on the disk, and the reader is told that nothing is there. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from takes a folder typed in another case, as Windows opens it' and 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-44-the-folder-in-the-way-is-judged-alone",
+		file: "scripts/sonar/engine.ts",
+		find: "const there = engineIn(target, readText);",
+		replace: "const there = engineOfRecord(readText, 'bytes');",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the folder in the way is judged by itself, so a good engine is never named for removal because of what stands beside it. WHAT THE MUTATION DOES: it is judged with everything beside it, and a reader who follows the advice deletes a good engine. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', 'PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last' and 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 8 tests that reach the statement it changes), 3 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-45-an-engine-finished-meanwhile-is-there",
+		file: "scripts/sonar/engine.ts",
+		find: "\tif (!('problem' in there)) return engineOfRecord(readText, 'bytes');\n",
+		replace: "\tif (!('problem' in there)) return { problem: cannot };\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: an engine that another run finished in the meantime is told as there, and anything that keeps a whole one from being used is told by its own name. WHAT THE MUTATION DOES: the reader learns only that the folder cannot be made. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', 'PREDICTED RED: an engine that another run finished meanwhile is told as it is, there and whole, never named for removal' and 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 8 tests that reach the statement it changes), 3 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-46-where-no-folder-is-there-none-is-named",
+		file: "scripts/sonar/engine.ts",
+		find: "\tif (!existsSync(target)) return { problem: `${cannot}. No file was written` };\n",
+		replace: "",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: where the folder cannot be made and none is there, the reason is told and no folder is named for removal. WHAT THE MUTATION DOES: the reader is told to remove a folder that is not there. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: nothing is copied where the engine's folder is the IDE's by a link' and 'PREDICTED RED: where the folder cannot be made and none is there, the reason is told, and no folder is named for removal', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 8 tests that reach the statement it changes), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-47-both-reasons-are-told",
+		file: "scripts/sonar/engine.ts",
+		find: "return `the copy failed: ${why}. What it had copied is still in",
+		replace: "return `What it had copied is still in",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: where a copy fails and cannot be taken back, the reader is told why it failed as well as what is left. WHAT THE MUTATION DOES: only the failed removal is told, and the reason of the copy, a full disk for one, is lost. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: where a copy fails and cannot be taken back, both reasons are told', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 4 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-48-a-package-json-that-does-not-parse-names-its-folder",
+		file: "scripts/sonar/engine.ts",
+		find: "if (e instanceof SyntaxError) throw",
+		replace: "if (e instanceof RangeError) throw",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a package.json that does not parse is told with the folder it was looked for in. WHAT THE MUTATION DOES: the parser's own words are all the reader gets, and they name no file. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 24 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-49-the-engine-s-place-is-the-home-folder",
+		file: "scripts/sonar/engine.ts",
+		find: "const home = core.expandRoot(root, process.env, homedir());",
+		replace: "const home = core.expandRoot(root, process.env, join(homedir(), 'elsewhere'));",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a root that begins with ~ is in the home folder, where the runner and condition 7 look for it. WHAT THE MUTATION DOES: the engine is copied to another place, where nothing looks for it. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from places the engine in the home folder where the machine paths begin with ~, as the committed ones do', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-50-the-ide-s-place-is-the-home-folder",
+		file: "scripts/sonar/engine.ts",
+		find: "const at = core.expandRoot(named, process.env, homedir());",
+		replace: "const at = core.expandRoot(named, process.env, join(homedir(), 'elsewhere'));",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: the IDE's folder, which the committed machine paths begin with ~, is looked for in the home folder. WHAT THE MUTATION DOES: it is looked for elsewhere, so an engine that lies in the IDE's folder is never found there. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 20 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-51-another-tool-s-drift-is-still-told",
+		file: "scripts/toolchain/review.ts",
+		find: "return seen === t.observed ? undefined : `MACHINE DRIFT:",
+		replace: "return seen !== '' ? undefined : `MACHINE DRIFT:",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: another tool's version that is not the recorded one is told as drift, as before. WHAT THE MUTATION DOES: no tool drifts in the eyes of the review. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'the review flags another tool's other version as drift, and says of a tool it could not read only that', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-52-a-live-review-reads-the-ide",
+		file: "scripts/toolchain/review.ts",
+		find: "sonarlint: ideSonarLint(paths)?.version",
+		replace: "sonarlint: undefined",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: a live review reads the IDE's SonarLint, the only thing that still reports a newer one. WHAT THE MUTATION DOES: it says \"not read\" each month, and no test that reads saved answers sees it. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'a live review reads the IDE's SonarLint, whatever the engine's folder holds', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-53-a-sonarlint-not-read-is-not-said-to-be-in-the-ide",
+		file: "scripts/toolchain/review.ts",
+		find: "t.component === 'sonarlint' && seen !== undefined ?",
+		replace: "t.component === 'sonarlint' ?",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: a SonarLint the review did not read is told as not read, and nothing more. WHAT THE MUTATION DOES: the row says \"not read (in the IDE)\". PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, 'the review flags another tool's other version as drift, and says of a tool it could not read only that', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-54-a-file-cut-short-is-of-another-size",
+		file: "scripts/sonar/engine.ts",
+		find: "\tif (size !== file.size) return 'of another size';\n",
+		replace: "\tif (size > file.size) return 'of another size';\n",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a file smaller than the listed one is found by its size, as a larger one is: a copy cut short is what the question every gate asks is there to find. WHAT THE MUTATION DOES: a jar cut short, even to nothing, passes the check by names and sizes. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, 'PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 25 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-55-a-relative-folder-is-named-in-full",
+		file: "scripts/sonar/engine.ts",
+		find: "place(resolve(folder), readText, copy)",
+		replace: "place(folder, readText, copy)",
+		expectRed: ["verif/sonar-runner.test.ts"],
+		why: "PROMISE: a folder given by a relative path is told in full, so the reader sees which one was refused. WHAT THE MUTATION DOES: the refusal names \".\" and leaves the reader to guess. PREDICTED (written before the run that began 2026-12-31T22:05:58Z): RED, '--from takes a folder by its relative path, and names it in full where it refuses it', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; in one process, the file on disk as it was: of the 27 tests that reach the statement it changes), 1 failed, by title the one named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-56-the-ide-s-sonarlint-is-not-asked-about",
+		file: "scripts/toolchain/check.ts",
+		find: "\tconst found = engineOfRecord(x.reader.read, 'sizes');\n",
+		replace: "\tconst ide = (require('./machine.js') as typeof import('./machine.js')).ideSonarLint(x.paths)?.version;\n\tif (ide !== undefined && ide !== x.matrix.machine.find((t) => t.component === 'sonarlint')?.observed) return `SonarLint: the IDE has ${ide}`;\n\tconst found = engineOfRecord(x.reader.read, 'sizes');\n",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: a SonarLint that the IDE updated fails nothing: condition 7 does not ask about it. WHAT THE MUTATION DOES: condition 7 compares the version in the IDE's folder with the pin first, as it did before S1d, so the IDE's next update would stop every gate again. PREDICTED (written before the run that began 2026-12-31T21:55:49Z): RED, 'CONTROL — a newer SonarLint in the IDE's folder changes nothing' and '7 — the matrix pins a SonarLint that is not in the engine folder', and no other test of the file. The second reddens because the IDE's folder of the trial held the pinned version and the test pins another; where the IDE holds another version than the pinned one, every other test that runs the whole check reddens too, and where there is no IDE folder, the first alone. An earlier prediction, tried in the run that began 2026-12-31T21:38:14Z, missed. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 2 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
+	{
+		id: "SONARCM-S1D-57-the-engine-s-other-three-versions-are-the-matrix-s",
+		file: "scripts/sonar/engine.ts",
+		find: "\tconst pins = core.pinsFromMatrix(parsed(readText, 'scripts/toolchain/matrix.json'));\n",
+		replace: "\tconst pins = { ...core.pinsFromMatrix(parsed(readText, 'scripts/toolchain/matrix.json')), languageServer: '6.5.0.80029', sonarjs: '14.6.0.46571', jre: '21.0.13.1' };\n",
+		expectRed: ["verif/toolchain.test.ts"],
+		why: "PROMISE: condition 7 holds the language server, SonarJS and the JRE that the extension bundles to the matrix's own rows. WHAT THE MUTATION DOES: the three versions stand in the code, so a row that names another one is not told. PREDICTED (written before the run that began 2026-12-31T21:38:14Z): RED, '7 — an engine whose sonarlint-language-server is not the one its row pins fails, naming both', '7 — an engine whose sonarjs is not the one its row pins fails, naming both' and '7 — an engine whose sonarlint-jre is not the one its row pins fails, naming both', and no other test of the file. TRIED BY HAND (2026-12-31, before this entry was written; the file changed on disk and put back: of the whole test file, 71 tests), 3 failed, by title the ones named.",
+		source: "JAN-SONARCM S1d (2026-12-31); docs/_working/DESIGN-toolchain-currency.md, Appendix B3; docs/_working/ROADMAP-toolchain-and-sonar.md §4, S1d"
+	},
 	// ── JAN-SONARCM S1b — V-9's case tie and its record's checks; V-1's version checks (2026-12-04) ──────────
 	// Written after S1b's two independent reviews: the first found no CONTROL told a tie by case from a tie by record
 	// (F1), V-1's fixture folders keeping the 6.3.0 names (F2, F3), and the tie's first six mutants in scratch on a

@@ -21,7 +21,8 @@ export type StepRuntime = 'node' | 'bun' | 'node+bun' | 'none';
 /**
  * What judges a machine row: `toolchain:check` ('major', 'version', and 'floor': the version the row's probe reads, at
  * or above the row's floor, JAN-SONARCM Design F §6 for git); nothing ('none', recorded only); or the Sonar runner at
- * each run ('runner': the engine the SonarLint extension bundles, JAN-SONARCM S1), not `toolchain:check`.
+ * each run ('runner': the engine the SonarLint extension bundles, JAN-SONARCM S1), which since JAN-SONARCM S1d
+ * `toolchain:check` judges too, with the sonarlint row and by the runner's own function.
  */
 export type MachineCheck = 'major' | 'version' | 'floor' | 'none' | 'runner';
 

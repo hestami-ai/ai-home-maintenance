@@ -421,7 +421,7 @@ export function blobsAt(root: string, head: string, paths: readonly string[]): R
 	return out;
 }
 
-/** Why the engine is not here, or undefined where the runner would find it: the matrix's pins and the installed extension (runner-core's `findEngine`, through baseline.ts's one bridge). */
+/** Why the engine is not here, or undefined where the runner would find it: the matrix's pins and the engine's own folder (runner-core's `findEngine`, through baseline.ts's one bridge; the sweep it starts asks for the files' bytes too). */
 function engineProblem(root: string): string | undefined {
 	try {
 		const matrix = JSON.parse(readFileSync(join(root, 'scripts/toolchain/matrix.json'), 'utf8')) as unknown;

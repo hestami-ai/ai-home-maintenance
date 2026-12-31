@@ -122,6 +122,7 @@ import {
 	type Redaction
 } from './baseline-history.js';
 import { answeringOnce, freshCensus, gitPort, JPWB_ROOT, type GitPort } from './census.js';
+import { engineOfRecord } from './engine.js';
 import { parseRegister, pinnedJoinOf, REGISTER_FILE, scanScope, type Marker, type Register } from './exceptions.js';
 import { CENSUS_FILE, censusDrift, PROPERTIES_FILE, type Census } from './scope.js';
 
@@ -235,7 +236,8 @@ const RULES_FILE = 'scripts/sonar/rules.json';
 /**
  * The JSON file `rel` (its path from the JPWB root `root`), parsed: one that does not parse is an error that names the
  * file before the parser's words, so that a crash text says which file (Design F 8.4, R3-4), for every caller: the
- * census, the runner's run.json and results.json, and the toolchain's matrix and machine paths.
+ * census, and the runner's run.json and results.json. (The toolchain's matrix and machine paths are read by engine.ts,
+ * which names them the same way.)
  */
 function readJson<T>(root: string, rel: string): T {
 	const text = readFileSync(join(root, rel), 'utf8');
@@ -247,18 +249,15 @@ function readJson<T>(root: string, rel: string): T {
 }
 
 /**
- * The engine the runner would find here: the matrix's pins and the installed extension (runner-core's `findEngine`,
- * through baseline.ts's one bridge). The `engine` seam's own: `--write` checks it against the approved record's
- * before its scan (Design F §5.1; S4's build plan, Step 8).
+ * The engine the runner would find here: the matrix's pins and the engine's own folder (runner-core's `findEngine`,
+ * through baseline.ts's one bridge), and, since JAN-SONARCM S1d, each of its files held to the committed list by its
+ * bytes (`engine.ts`), so that a recorded sweep is tied to the engine its record names. The `engine` seam's own:
+ * `--write` checks it against the approved record's before its scan (Design F §5.1; S4's build plan, Step 8).
  */
 export function engineHere(root: string): Engine {
-	try {
-		const matrix = readJson<unknown>(root, 'scripts/toolchain/matrix.json');
-		const machine = readJson<unknown>(root, 'scripts/toolchain/machine-paths.json');
-		return core.findEngine(core.sonarLintPaths(machine), core.pinsFromMatrix(matrix)).versions;
-	} catch (e) {
-		throw new SweepRefusal(`the engine is not here (${e instanceof Error ? e.message : String(e)})`);
-	}
+	const found = engineOfRecord(gitPort(root).readWorkTree, 'bytes');
+	if ('problem' in found) throw new SweepRefusal(`the engine is not here (${found.problem})`);
+	return found.engine.versions;
 }
 
 function bunIn(root: string): Spawn {

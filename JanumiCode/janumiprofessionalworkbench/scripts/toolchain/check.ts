@@ -18,13 +18,16 @@
  *                     package resolves as `bun.lock` records it (I5). A peer resolved elsewhere is not judged here.
  *   5 cross-row     — the VS Code floor's Node, and the day-to-day Node, not below the Node floor.
  *   6 browser floor — Vite's `build.target` and the matrix's browser floor agree (both absent until T1c sets them).
- *   7 machine tools — the SonarLint version, found through `machine-paths.json`; and (JAN-SONARCM S4) a row checked
+ *   7 machine tools — the pinned SonarLint, the Sonar engine of record, in the folder of its own that
+ *                     `machine-paths.json` names, with the files its committed list names, by name and size
+ *                     (JAN-SONARCM S1d; `scripts/sonar/engine.ts`): another version beside it, or in the IDE's
+ *                     folder, fails nothing; and (JAN-SONARCM S4) a row checked
  *                     by its floor (check 'floor'): git's, the oldest git measured to answer every command the Sonar
  *                     records' check asks (Design F §6; the lead's answer to (m), which extends D-9), the version the
  *                     row's probe reads through `machine-paths.json`'s executables compared with the floor part by
- *                     part. Edge's row is recorded only since T6: no lane runs it. The engine the extension bundles
- *                     (its language server, SonarJS and JRE; check 'runner', JAN-SONARCM S1) is judged by the Sonar
- *                     runner at each run, not here: the extension's version, judged here, fixes all three.
+ *                     part. Edge's row is recorded only since T6: no lane runs it. The rows of what the extension
+ *                     bundles (its language server, SonarJS and JRE; check 'runner', JAN-SONARCM S1) are judged with
+ *                     it, by the question the Sonar runner asks at each run (`findEngine`), and are not counted here.
  *   8 population    — an unreadable or empty matrix or lock, or a lock holding no matrix package, fails (I6).
  *   9 e2e browser   — (T6) the app's Playwright configs on disk are exactly the e2eBrowser row's, none names a
  *                     `channel` or an `executablePath` (so each runs Playwright's own Chromium), and the row's
@@ -46,8 +49,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { e2eBrowserFacts } from './e2e-browser.js';
+import { engineOfRecord, PLACE_COMMAND } from '../sonar/engine.js';
 import { copiesOf, installedDir, parseLockfile, resolveFrom, type LockPackage, type Lockfile } from './lockfile.js';
-import { edgeInstalled, executableVersion, nodeOnPath, parseMachinePaths, runningBun, sonarLintInstalled, type MachinePaths } from './machine.js';
+import { edgeInstalled, executableVersion, nodeOnPath, parseMachinePaths, runningBun, type MachinePaths } from './machine.js';
 import { compareVersions, parseMatrix, versionParts, type MachineRow, type Matrix, type PackageRow, type StepRuntime } from './matrix.js';
 import { externalDeclarations, makeReader, parseOverrides, readManifest, workspaceDirs, type Manifest, type TreeReader } from './tree.js';
 
@@ -336,11 +340,14 @@ function edgeFailure(x: Inputs, observed: string): string | undefined {
 	return undefined;
 }
 
-function sonarLintFailure(x: Inputs, observed: string): string | undefined {
-	const sl = sonarLintInstalled(x.paths);
-	if (sl === undefined) return `SonarLint: no extension under ${x.paths.sonarlint.roots.join(', ')}`;
-	if (sl.version !== observed) return `SonarLint: the machine has ${sl.version} (under ${sl.where}); the matrix records ${observed}`;
-	return undefined;
+/**
+ * (JAN-SONARCM S1d) The Sonar engine of record is in its own folder: the version the row pins, as the Sonar runner finds
+ * it, outside the IDE's folder, and its files as the committed list has them, by name and size. A SonarLint of another
+ * version, there or in the IDE's folder, is not asked about: the IDE updates its own, and the monthly review reports that.
+ */
+function sonarEngineFailure(x: Inputs): string | undefined {
+	const found = engineOfRecord(x.reader.read, 'sizes');
+	return 'problem' in found ? `${found.problem}; \`${PLACE_COMMAND}\` places the engine, or says what stands in the way (docs/operations/toolchain.md, "SonarLint is the exception")` : undefined;
 }
 
 /** Whether `compareVersions` reads the text as a version (by `versionParts`, its one reading), so it never throws here. */
@@ -378,7 +385,7 @@ function floorFailure(x: Inputs, row: MachineRow): string | undefined {
 	return undefined;
 }
 
-/** The machine rows this check judges: not the recorded-only ones, nor the engine rows the Sonar runner judges. */
+/** The machine rows this check judges each on its own: not the recorded-only ones, nor the engine's three, which `findEngine` judges with the sonarlint row, here and in the Sonar runner. */
 function judgedHere(row: MachineRow): boolean {
 	return row.check !== 'none' && row.check !== 'runner';
 }
@@ -390,7 +397,7 @@ function machineTools(x: Inputs, t: Tally): string[] {
 		t.judged++;
 		let failure: string | undefined;
 		if (row.component === 'edge' && row.check === 'major') failure = edgeFailure(x, row.observed);
-		else if (row.component === 'sonarlint' && row.check === 'version') failure = sonarLintFailure(x, row.observed);
+		else if (row.component === 'sonarlint' && row.check === 'version') failure = sonarEngineFailure(x);
 		else if (row.check === 'floor') failure = floorFailure(x, row);
 		else failure = `machine ${row.component}: the check "${row.check}" has no probe here, so it cannot be compared`;
 		if (failure !== undefined) f.push(failure);

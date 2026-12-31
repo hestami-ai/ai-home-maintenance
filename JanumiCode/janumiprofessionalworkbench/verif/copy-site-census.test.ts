@@ -22,7 +22,7 @@
 //   there in source order: a name an edit elsewhere in the file does not move. ⭑ Two copies none of these readings finds are listed by name: the
 //   Historian's port copy (`historianWorkspaceFiles`, which calls no copy primitive) and the final copy's `copy(` in `copyWhole` — the parameter `main`
 //   hands the primitive in as, at the value site `main › cpSync (value)`, whose rule is read at that call (its listing's `ruleAt`).
-// · EACH SITE LISTED, with its kind — a unit's workspace, or not, and then an archive, a measurement, a build step or a run's results — its role as
+// · EACH SITE LISTED, with its kind — a unit's workspace, or not, and then an archive, a measurement, a build step, a run's results or a machine tool — its role as
 //   read from the code, its rule for links as this package leaves it, and THE FACTS OF ITS SOURCE THAT MAKE THE RULE, read and compared:
 //   - `filter`: the call's `filter` option — none; one that tests links (it calls `lstat` and `isSymbolicLink()`, itself or through this file's
 //     functions); or one that tests none;
@@ -267,7 +267,7 @@ function sitesIn(path: string, text: string, byName: ReadonlySet<string> = new S
 	return out;
 }
 
-type Kind = 'a unit’s workspace' | 'an archive' | 'a measurement' | 'a build step' | 'a run’s results';
+type Kind = 'a unit’s workspace' | 'an archive' | 'a measurement' | 'a build step' | 'a run’s results' | 'a machine tool';
 
 /** A listed copy site: its name, its kind, its role as read from the code, its rule for links, and the facts of its source that make the rule. */
 interface ListedSite {
@@ -373,6 +373,13 @@ const LISTED: readonly ListedSite[] = [
 		role: 'the unit’s purge records, each beside its workspace or its process output, copied into its archive',
 		rule: 'as today: the bytes at the purge record’s path, a link there followed and none tested for first',
 		facts: { sourceTestedForLinksFirst: false }
+	},
+	{
+		site: 'scripts/sonar/engine.ts › copyOne › copyFileSync #1',
+		kind: 'a machine tool',
+		role: 'the Sonar engine of record, copied file by file from an extension’s folder into the engine’s own (place, JAN-SONARCM S1d)',
+		rule: 'copies only files the committed list names, after the source is held to that list: an entry lstat does not call a plain file, a link among them, refuses the whole copy before its first file (faultOf’s "no plain file"; held by sonar-runner.test.ts). The package.json, copied last, is judged by the versions `findEngine` reads in it and not by the list, so a link there would be followed. The call itself tests nothing',
+		facts: { sourceTestedForLinksFirst: false, functionMakesLinks: false }
 	}
 ];
 

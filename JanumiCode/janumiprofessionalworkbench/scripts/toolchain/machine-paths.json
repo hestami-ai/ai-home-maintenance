@@ -1,11 +1,12 @@
 {
-	"$comment": "Where toolchain:check finds the machine tools (JAN-TOOLCUR D-9 condition 7, D-13; roadmap T0). Roots start with ~ (the profile) or %VAR% (an environment variable), never a path that names a user. JAN-SONARCM S1 extends this file.",
+	"$comment": "Where toolchain:check finds the machine tools (JAN-TOOLCUR D-9 condition 7, D-13; roadmap T0). Roots start with ~ (the profile) or %VAR% (an environment variable), never a path that names a user. JAN-SONARCM S1 extends this file. Since JAN-SONARCM S1d sonarlint.roots is the folder of the Sonar engine of record, its own and not the IDE's (scripts/sonar/engine.ts places it), and sonarlint.ide is the IDE's extension folder, where toolchain:review reads the IDE's version and no engine of record may lie.",
 	"edge": {
 		"roots": ["%ProgramFiles(x86)%/Microsoft/Edge/Application", "%ProgramFiles%/Microsoft/Edge/Application"],
 		"versionDir": "^\\d+\\.\\d+\\.\\d+\\.\\d+$"
 	},
 	"sonarlint": {
-		"roots": ["~/.devin/extensions"],
+		"roots": ["~/.jpwb/sonar-engine"],
+		"ide": ["~/.devin/extensions"],
 		"extensionDir": "^sonarsource\\.sonarlint-vscode-\\d+\\.\\d+\\.\\d+(?:-[a-z0-9-]+)?$",
 		"layout": {
 			"$comment": "Inside the extension folder, for the Sonar runner (JAN-SONARCM S1): the language server jar; the folder holding the bundled JRE (one subfolder, whose release file names its version) and its bin folder; the analyzers folder and the analyzers the runner loads from it (janumicode_v2's runner's list, each loaded when present); and the bridge.",

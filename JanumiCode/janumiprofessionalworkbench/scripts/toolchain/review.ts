@@ -9,7 +9,8 @@
  * now, against the ones the matrix records.
  *
  * WHAT IT FLAGS (the triggers of D-10): a locked version npm marks deprecated; an end of life within 90 days, or
- * past; a machine tool that drifted from its recorded value; `bun audit` reporting vulnerabilities. `bun audit` feeds
+ * past; a machine tool that drifted from its recorded value; a SonarLint in the IDE newer than the Sonar engine of
+ * record (JAN-SONARCM S1d: news, which nobody records); `bun audit` reporting vulnerabilities. `bun audit` feeds
  * this report only, never a gate step: dependency scanning stays deferred as a gate family (REG-Q-049).
  *
  * A SOURCE THAT COULD NOT BE READ IS REPORTED AS NOT READ, with its reason (roadmap §1 rule 8) — never skipped in
@@ -25,8 +26,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { edgeInstalled, executableVersion, parseMachinePaths, sonarLintInstalled, type MachinePaths } from './machine.js';
-import { compareVersions, parseMatrix, versionParts, type Matrix } from './matrix.js';
+import { edgeInstalled, executableVersion, ideSonarLint, parseMachinePaths, type MachinePaths } from './machine.js';
+import { compareVersions, parseMatrix, versionParts, type MachineRow, type Matrix } from './matrix.js';
 import { makeReader, parseOverrides } from './tree.js';
 
 const USER_AGENT = 'jpwb-toolchain-review';
@@ -212,34 +213,45 @@ async function reviewVsCode(src: Sources, m: Matrix): Promise<string[]> {
 	return lines;
 }
 
-/** The machine tools' versions now: probed live, or read from the saved `machine.json` offline. */
-function machineNow(src: Sources, m: Matrix, paths: MachinePaths): Record<string, string | undefined> {
-	if (src.offline !== undefined) {
-		const file = join(src.offline, OFFLINE.machine);
+/** The machine tools' versions now: probed live, or read from the saved `machine.json` in the folder `offline`. */
+export function machineNow(offline: string | undefined, tools: readonly MachineRow[], paths: MachinePaths): Record<string, string | undefined> {
+	if (offline !== undefined) {
+		const file = join(offline, OFFLINE.machine);
 		return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {};
 	}
 	const edge = edgeInstalled(paths);
 	const now: Record<string, string | undefined> = {
 		edge: edge === undefined ? undefined : String(versionParts(edge.version)[0]),
-		sonarlint: sonarLintInstalled(paths)?.version
+		sonarlint: ideSonarLint(paths)?.version
 	};
-	for (const t of m.machine) {
+	for (const t of tools) {
 		const exe = t.probe === undefined ? undefined : paths.executables[t.probe];
 		if (exe !== undefined) now[t.component] = executableVersion(exe);
 	}
 	return now;
 }
 
+/**
+ * What a tool's version now means beside its recorded one, or undefined where it is no news. SonarLint's is the IDE's
+ * (JAN-SONARCM S1d): the engine of record has a folder of its own, which `toolchain:check` holds to its pin, so only a
+ * newer SonarLint is news, and it is told apart from drift, whose new value a reader records.
+ */
+function machineFlag(t: MachineRow, seen: string): string | undefined {
+	if (t.component !== 'sonarlint') return seen === t.observed ? undefined : `MACHINE DRIFT: ${t.component} is ${seen}; the matrix records ${t.observed} (${t.date})`;
+	if (compareVersions(seen, t.observed) <= 0) return undefined;
+	return `NEWER SONARLINT IN THE IDE: ${seen}; the engine of record is ${t.observed}. Nobody records it: an engine move is the sponsor's ruling and a package of its own (docs/operations/toolchain.md, "SonarLint is the exception")`;
+}
+
 function reviewMachine(src: Sources, m: Matrix, paths: MachinePaths): { lines: string[]; flags: string[] } {
-	const now = machineNow(src, m, paths);
+	const now = machineNow(src.offline, m.machine, paths);
 	const lines: string[] = [];
 	const flags: string[] = [];
 	for (const t of m.machine) {
 		const seen = now[t.component];
-		lines.push(`| ${t.component} | ${t.observed} (${t.date}) | ${seen ?? 'not read'} |`);
-		if (seen !== undefined && seen !== t.observed) {
-			flags.push(`MACHINE DRIFT: ${t.component} is ${seen}; the matrix records ${t.observed} (${t.date})`);
-		}
+		const where = t.component === 'sonarlint' && seen !== undefined ? ' (in the IDE)' : '';
+		lines.push(`| ${t.component} | ${t.observed} (${t.date}) | ${seen ?? 'not read'}${where} |`);
+		const flag = seen === undefined ? undefined : machineFlag(t, seen);
+		if (flag !== undefined) flags.push(flag);
 	}
 	return { lines, flags };
 }

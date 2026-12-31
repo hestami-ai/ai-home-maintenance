@@ -646,7 +646,7 @@
 			"check": "version",
 			"observed": "6.5.0",
 			"date": "2026-12-11",
-			"detail": "The SonarLint extension the Sonar runner drives (~/.devin/extensions), bundling SonarJS 14.6.0.46571 and its JRE 21.0.13.1. It decides no gate:fast step's result, but condition 7 checks its version, so a new one stops gate:fast on every branch (D-9). Its version fixes the Sonar engine, so its move is governed (JAN-SONARCM D-4), never an ordinary re-baseline: S1b moved it from 6.3.0 under the sponsor's ruling of 2026-12-03, and S1c from 6.4.0 under the sponsor's ruling of 2026-12-11. JAN-SONARCM's runner checks it again at run time."
+			"detail": "The SonarLint extension the Sonar runner drives, bundling SonarJS 14.6.0.46571 and its JRE 21.0.13.1: since JAN-SONARCM S1d a copy in a folder of its own (~/.jpwb/sonar-engine), outside the IDE's. What it finds decides no gate:fast step's result, but the gate asks for it in that folder: condition 7 for the files its committed list names, and one test for their bytes; a SonarLint the IDE updates stops nothing, and toolchain:review reports it (TOOLCUR Appendix B3). Its version fixes the Sonar engine, so its move is governed (JAN-SONARCM D-4), never an ordinary re-baseline: S1b moved it from 6.3.0 under the sponsor's ruling of 2026-12-03, and S1c from 6.4.0 under the sponsor's ruling of 2026-12-11. JAN-SONARCM's runner checks it again at run time."
 		},
 		{
 			"component": "sonarlint-language-server",

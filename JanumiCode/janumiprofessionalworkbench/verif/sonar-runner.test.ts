@@ -7,10 +7,11 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join, posix as posixPath, sep } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, posix as posixPath, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -25,6 +26,7 @@ import {
 	type RedactionContext
 } from '../scripts/sonar/baseline.js';
 import { trackedFiles } from '../scripts/sonar/census.js';
+import { engineOfRecord, main as engineMain } from '../scripts/sonar/engine.js';
 import { CENSUS_FILE, censusDrift, censusOf, PROPERTIES_FILE, sonarPattern, type Census } from '../scripts/sonar/scope.js';
 
 type Core = typeof import('../scripts/sonar/runner-core.cjs');
@@ -272,6 +274,452 @@ describe('the pinned engine (V-1)', () => {
 		const same = { ...process.versions, node: pins.node };
 		delete (same as { bun?: string }).bun;
 		expect(core.nodeProblem(pins, same)).toBeUndefined();
+	});
+});
+
+/**
+ * The engine of record in a folder of its own (JAN-SONARCM S1d; docs/_working/DESIGN-toolchain-currency.md, Appendix B3):
+ * its files against the committed list, and the command that places it. A small extension built in scratch stands in for
+ * the real one, and a scratch root holds what the command reads: the committed matrix, the committed machine paths with the engine's
+ * folder named by a variable, and the list of the small extension's files, made here and not by the code under test.
+ */
+describe('the engine of record in its own folder (JAN-SONARCM S1d)', () => {
+	const LIST = `docs/operations/sonar-engine/${pins.extension}/files.sha256.tsv`;
+	const PLACED = `sonarsource.sonarlint-vscode-${pins.extension}`;
+	const JRE = `jre/${pins.jre}-win32-x86_64.tar`;
+	/** The small extension's engine files: what the committed layout names, each with a text of its own. */
+	const ENGINE_FILES: Readonly<Record<string, string>> = {
+		'server/sonarlint-ls.jar': 'the language server',
+		[`${JRE}/release`]: `JAVA_VERSION="${pins.jre}"\n`,
+		[`${JRE}/bin/java.exe`]: 'java for Windows',
+		[`${JRE}/bin/java`]: 'java elsewhere',
+		'analyzers/sonarjs.jar': 'SonarJS',
+		'analyzers/sonartext.jar': 'the text analyzer',
+		'eslint-bridge/package/bin/server.cjs': 'the bridge'
+	};
+
+	function write(dir: string, files: Readonly<Record<string, string>>): void {
+		for (const [rel, text] of Object.entries(files)) {
+			mkdirSync(join(dir, rel, '..'), { recursive: true });
+			writeFileSync(join(dir, rel), text);
+		}
+	}
+
+	/** Every file under `dir`, with `/`, in one order. */
+	function filesIn(dir: string): string[] {
+		if (!existsSync(dir)) return [];
+		return readdirSync(dir, { recursive: true, withFileTypes: true })
+			.filter((e) => !e.isDirectory())
+			.map((e) => join(e.parentPath, e.name).slice(dir.length + 1).replaceAll(sep, '/'))
+			.sort((a, b) => (a < b ? -1 : 1));
+	}
+
+	/** An extension folder of the pinned version, by default named as an unpacked package names one: its engine and the rest, which is the IDE's. */
+	function source(extension: string = pins.extension, name = 'extension'): string {
+		const dir = join(tempDir('source'), name);
+		write(dir, {
+			...ENGINE_FILES,
+			'extension.js': "the IDE's part",
+			'analyzers.txt': "the IDE's part, whatever its name begins with",
+			'webview/page.html': "the IDE's part too",
+			'package.json': JSON.stringify({
+				version: extension,
+				jarDependencies: [
+					{ artifactId: 'sonarlint-language-server', version: pins.languageServer },
+					{ artifactId: 'sonar-javascript-plugin', version: pins.sonarjs }
+				]
+			})
+		});
+		return dir;
+	}
+
+	/** A root the command reads, and the folder its machine paths name for the engine, which is not made yet. The IDE's folder is a variable's that nothing sets: a machine without the IDE. */
+	function repository(roots: readonly string[] = ['%JPWB_ENGINE_HOME%'], ide = '%JPWB_IDE_HOME%'): { root: string; home: string } {
+		const root = tempDir('engine-root');
+		const home = join(tempDir('engine-home'), 'sonar-engine');
+		const listed = source();
+		write(root, {
+			'scripts/toolchain/matrix.json': read('scripts/toolchain/matrix.json'),
+			'scripts/toolchain/machine-paths.json': JSON.stringify({ sonarlint: { ...machinePaths.sonarlint, roots, ide: [ide] } }),
+			[LIST]: filesIn(listed)
+				.map((rel) => {
+					const bytes = readFileSync(join(listed, rel));
+					return `${rel}\t${bytes.length}\t${createHash('sha256').update(bytes).digest('hex')}\n`;
+				})
+				.join('')
+		});
+		vi.stubEnv('JPWB_ENGINE_HOME', home);
+		return { root, home };
+	}
+
+	/** How a refusal begins where the engine's folder is there and is no engine of record. */
+	function notMade(home: string): string {
+		return `the engine's folder cannot be made (EEXIST: file already exists, mkdir '${join(home, PLACED)}'), and what is there is not the engine of record`;
+	}
+
+	/** The command's exit code and what it printed. */
+	function command(root: string, args: readonly string[], copy?: (from: string, to: string) => void): { code: number; said: string } {
+		let said = '';
+		const code = engineMain(args, (s) => (said += s), root, copy);
+		return { code, said };
+	}
+
+	afterEach(() => vi.unstubAllEnvs());
+
+	it('--from places the files in the folders the runner loads from and the package.json, nothing else, and --check then finds the engine there', () => {
+		const { root, home } = repository();
+		const before = command(root, ['--check']);
+		expect([before.code, before.said], 'before: no engine there').toEqual([
+			1,
+			`sonar engine: SonarLint ${pins.extension}, the matrix's pin, is not installed under %JPWB_ENGINE_HOME%: found none\n`
+		]);
+		const from = source();
+		const placed = command(root, ['--from', from]);
+		expect([placed.code, placed.said]).toEqual([0, `sonar engine: SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) placed in ${join(home, PLACED)}: 7 files, each as ${LIST} lists it\n`]);
+		expect(readdirSync(home), 'one folder, named for its version').toEqual([PLACED]);
+		expect(filesIn(join(home, PLACED))).toEqual([...Object.keys(ENGINE_FILES), 'package.json'].sort((a, b) => (a < b ? -1 : 1)));
+		for (const rel of filesIn(join(home, PLACED))) expect(readFileSync(join(home, PLACED, rel)), rel).toEqual(readFileSync(join(from, rel)));
+		const after = command(root, ['--check']);
+		expect([after.code, after.said]).toEqual([0, `sonar engine: SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) is in ${join(home, PLACED)}: 7 files, each as ${LIST} lists it\n`]);
+	});
+
+	it('--from takes a folder of any name, and only that folder', () => {
+		const { root, home } = repository();
+		const from = source(pins.extension, 'SonarLint (copy) [1]');
+		for (const beside of ['SonarLint copy 1', 'SonarLint (copy) [1].old', 'old SonarLint (copy) [1]']) {
+			write(join(from, '..', beside), { 'package.json': JSON.stringify({ version: pins.extension }) });
+		}
+		expect(command(root, ['--from', from])).toMatchObject({ code: 0 });
+		expect(readdirSync(home)).toEqual([PLACED]);
+	});
+
+	it.runIf(process.platform === 'win32')('--from takes a folder typed in another case, as Windows opens it', () => {
+		const { root, home } = repository();
+		expect(command(root, ['--from', source(pins.extension, 'extension').toUpperCase()])).toMatchObject({ code: 0 });
+		expect(readdirSync(home)).toEqual([PLACED]);
+	});
+
+	it('--from places the engine in the home folder where the machine paths begin with ~, as the committed ones do', () => {
+		expect(machinePaths.sonarlint.roots, 'the committed form').toEqual([expect.stringMatching(/^~\//)]);
+		const { root, home } = repository(['~/sonar-engine']);
+		const profile = tempDir('profile');
+		for (const name of ['USERPROFILE', 'HOME']) vi.stubEnv(name, profile);
+		expect(homedir(), 'the home folder of this test, before anything is placed there').toBe(profile);
+		expect(command(root, ['--from', source()]).code).toBe(0);
+		expect(readdirSync(join(profile, 'sonar-engine'))).toEqual([PLACED]);
+		expect(existsSync(home)).toBe(false);
+	});
+
+	it('--from takes a folder by its relative path, and names it in full where it refuses it', () => {
+		const { root } = repository();
+		const [good, other] = [source(), source('9.9.9')];
+		const here = process.cwd();
+		try {
+			process.chdir(other);
+			expect(command(root, ['--from', '.']).said.startsWith(`sonar engine: ${process.cwd()} is not the engine of record: `)).toBe(true);
+			process.chdir(join(good, 'jre'));
+			expect(command(root, ['--from', '..'])).toMatchObject({ code: 0 });
+		} finally {
+			process.chdir(here);
+		}
+	});
+
+	it('PREDICTED RED: machine paths whose engine folder is nowhere on this machine are refused, and nothing is written', () => {
+		const { root, home } = repository();
+		vi.stubEnv('JPWB_ENGINE_HOME', '');
+		expect(command(root, ['--from', source()])).toEqual({
+			code: 1,
+			said: "sonar engine: %JPWB_ENGINE_HOME%, the engine's folder in the machine paths, names no folder on this machine\n"
+		});
+		expect(existsSync(home)).toBe(false);
+	});
+
+	it('PREDICTED RED: machine paths or a matrix that cannot be read are refused, naming the file', () => {
+		const { root } = repository();
+		writeFileSync(join(root, 'scripts/toolchain/machine-paths.json'), '{');
+		for (const args of [['--check'], ['--from', source()]]) {
+			const r = command(root, args);
+			expect([r.code, r.said.startsWith('sonar engine: scripts/toolchain/machine-paths.json: ')], args[0]).toEqual([1, true]);
+		}
+		rmSync(join(root, 'scripts/toolchain/matrix.json'));
+		expect(command(root, ['--check'])).toEqual({ code: 1, said: 'sonar engine: scripts/toolchain/matrix.json is missing\n' });
+	});
+
+	it('--from copies nothing where the engine is there already, and says so', () => {
+		const { root, home } = repository();
+		expect(command(root, ['--from', source()]).code).toBe(0);
+		const again = command(root, ['--from', join(home, 'no such folder')], () => {
+			throw new Error('nothing is to be copied');
+		});
+		expect([again.code, again.said]).toEqual([0, `sonar engine: SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) is in ${join(home, PLACED)}: 7 files, each as ${LIST} lists it\n`]);
+	});
+
+	it('PREDICTED RED: --from refuses a folder that is not the pinned engine, file for file, and leaves nothing behind', () => {
+		const { root, home } = repository();
+		const altered = (edit: (dir: string) => void): string => {
+			const dir = source();
+			edit(dir);
+			return dir;
+		};
+		const other = source('9.9.9');
+		const nowhere = join(tempDir('source'), 'extension');
+		const bare = altered((d) => rmSync(join(d, 'package.json')));
+		const cases: readonly (readonly [string, string, string])[] = [
+			['another version', other, `SonarLint ${pins.extension}, the matrix's pin, is not installed under ${dirname(other)}: found 9.9.9 (extension)`],
+			['no such folder', nowhere, `ENOENT: no such file or directory, realpath '${nowhere}'`],
+			['a folder with no package.json', bare, `SonarLint ${pins.extension}, the matrix's pin, is not installed under ${dirname(bare)}: found none`],
+			['a file missing', altered((d) => rmSync(join(d, 'analyzers/sonartext.jar'))), `the files in extension are not the ones ${LIST} lists: 1 missing (analyzers/sonartext.jar)`],
+			['a whole folder missing', altered((d) => rmSync(join(d, 'analyzers'), { recursive: true })), `the files in extension are not the ones ${LIST} lists: 2 missing (analyzers/sonarjs.jar, analyzers/sonartext.jar)`],
+			[
+				'three files added, each of them named',
+				altered((d) => write(d, { 'analyzers/a.jar': '', 'analyzers/b.jar': '', 'analyzers/c.jar': '' })),
+				`the files in extension are not the ones ${LIST} lists: 3 not listed (analyzers/a.jar, analyzers/b.jar, analyzers/c.jar)`
+			],
+			[
+				'four files added, three of them named',
+				altered((d) => write(d, { 'analyzers/a.jar': '', 'analyzers/b.jar': '', 'analyzers/c.jar': '', 'analyzers/d.jar': '' })),
+				`the files in extension are not the ones ${LIST} lists: 4 not listed (analyzers/a.jar, analyzers/b.jar, analyzers/c.jar, ...)`
+			],
+			['a file added', altered((d) => write(d, { 'analyzers/sonarphp.jar': 'x' })), `the files in extension are not the ones ${LIST} lists: 1 not listed (analyzers/sonarphp.jar)`],
+			['a file cut short', altered((d) => write(d, { 'analyzers/sonarjs.jar': '' })), `the files in extension are not the ones ${LIST} lists: 1 of another size (analyzers/sonarjs.jar)`],
+			['a file of another size', altered((d) => write(d, { 'analyzers/sonarjs.jar': 'SonarJS!' })), `the files in extension are not the ones ${LIST} lists: 1 of another size (analyzers/sonarjs.jar)`],
+			['a file of the same size and other content', altered((d) => write(d, { 'analyzers/sonarjs.jar': 'sonarJS' })), `the files in extension are not the ones ${LIST} lists: 1 of other content (analyzers/sonarjs.jar)`]
+		];
+		for (const [what, from, why] of cases) {
+			const r = command(root, ['--from', from]);
+			expect([r.code, r.said], what).toEqual([1, `sonar engine: ${from} is not the engine of record: ${why}\n`]);
+			expect(filesIn(home), `${what}: nothing left behind`).toEqual([]);
+		}
+	});
+
+	it.each([
+		['eslint-bridge', 'eslint-bridge/package/bin/server.cjs'],
+		['server', 'server/sonarlint-ls.jar']
+	])('PREDICTED RED: a linked folder is refused, by the link itself, never read through: %s', (folder, file) => {
+		const { root, home } = repository();
+		const from = source();
+		const elsewhere = join(tempDir('linked'), folder);
+		renameSync(join(from, folder), elsewhere);
+		symlinkSync(elsewhere, join(from, folder), 'junction');
+		const r = command(root, ['--from', from]);
+		expect([r.code, r.said]).toEqual([1, `sonar engine: ${from} is not the engine of record: the files in extension are not the ones ${LIST} lists: 1 missing (${file}); 1 no plain file (${folder})\n`]);
+		expect(filesIn(home)).toEqual([]);
+	});
+
+	/** Why an engine's folder that lies in the IDE's is refused. */
+	function inIde(folder: string, ide: string): string {
+		return `${folder} lies in the IDE's folder ${ide}, where the IDE updates and deletes engines: this one needs a folder of its own`;
+	}
+
+	it("PREDICTED RED: an engine's folder that is a link into the IDE's folder is refused, though its files are the listed ones", () => {
+		const committed = '~/.devin/extensions';
+		expect(machinePaths.sonarlint.ide, 'the committed form').toEqual([committed]);
+		const { root, home } = repository(undefined, committed);
+		const profile = tempDir('profile');
+		const installed = join(profile, '.devin/extensions', `${PLACED}-win32-x64`);
+		mkdirSync(dirname(installed), { recursive: true });
+		renameSync(source(), installed);
+		mkdirSync(home, { recursive: true });
+		symlinkSync(installed, join(home, PLACED), 'junction');
+		const another = tempDir('another-profile');
+		mkdirSync(join(another, '.devin/extensions'), { recursive: true });
+		for (const name of ['USERPROFILE', 'HOME']) vi.stubEnv(name, another);
+		expect(command(root, ['--check']).code, 'CONTROL: the same link, where the IDE has another folder').toBe(0);
+		for (const name of ['USERPROFILE', 'HOME']) vi.stubEnv(name, profile);
+		const refused = { code: 1, said: `sonar engine: ${inIde(join(home, PLACED), committed)}\n` };
+		expect(command(root, ['--check'])).toEqual(refused);
+		expect(command(root, ['--from', installed]), 'nor is it named for removal: it is no copy of ours').toEqual(refused);
+		expect(filesIn(installed), 'the IDE keeps its own').toHaveLength(11);
+	});
+
+	it("PREDICTED RED: nothing is copied where the engine's folder is the IDE's by a link", () => {
+		const { root, home } = repository();
+		const ide = tempDir('ide');
+		vi.stubEnv('JPWB_IDE_HOME', ide);
+		symlinkSync(ide, home, 'junction');
+		const r = command(root, ['--from', source()], () => {
+			throw new Error('nothing is to be copied');
+		});
+		expect(r).toEqual({ code: 1, said: `sonar engine: the engine's folder cannot be made (${inIde(home, '%JPWB_IDE_HOME%')}). No file was written\n` });
+		expect(readdirSync(ide)).toEqual([]);
+	});
+
+	it.each([
+		['is not on this machine', (home: string) => join(home, '..', 'no such folder')],
+		["is another, with whose name the engine's begins", (home: string) => home.replace(/-engine$/, '')]
+	])("CONTROL — an engine is placed and found where the IDE's folder %s", (_what, ideOf) => {
+		const { root, home } = repository();
+		const ide = ideOf(home);
+		expect(ide).not.toBe(home);
+		if (home.startsWith(ide)) mkdirSync(ide);
+		vi.stubEnv('JPWB_IDE_HOME', ide);
+		expect(command(root, ['--from', source()]).code).toBe(0);
+		expect(command(root, ['--check']).code).toBe(0);
+	});
+
+	it('PREDICTED RED: a copy whose bytes did not arrive is taken back, and refused', () => {
+		const { root, home } = repository();
+		const r = command(root, ['--from', source()], (from, to) => {
+			copyFileSync(from, to);
+			if (to.endsWith('sonarjs.jar')) writeFileSync(to, 'sonarJS');
+		});
+		expect([r.code, r.said]).toEqual([
+			1,
+			`sonar engine: the copy was taken back, and nothing is left of it: the files in ${PLACED} are not the ones ${LIST} lists: 1 of other content (analyzers/sonarjs.jar)\n`
+		]);
+		expect(readdirSync(home)).toEqual([]);
+	});
+
+	it('PREDICTED RED: a copy that fails is taken back, in the words of its failure', () => {
+		const { root, home } = repository();
+		const r = command(root, ['--from', source()], (from, to) => {
+			if (to.endsWith('sonarjs.jar')) throw new Error('no space left');
+			copyFileSync(from, to);
+		});
+		expect([r.code, r.said]).toEqual([1, 'sonar engine: the copy was taken back, and nothing is left of it: no space left\n']);
+		expect(readdirSync(home)).toEqual([]);
+	});
+
+	it.runIf(process.platform === 'win32')('PREDICTED RED: where a copy fails and cannot be taken back, both reasons are told', () => {
+		const { root, home } = repository();
+		const target = join(home, PLACED);
+		const here = process.cwd();
+		try {
+			const r = command(root, ['--from', source()], () => {
+				process.chdir(target); // Windows removes no folder that a program stands in
+				throw new Error('no space left');
+			});
+			expect(r.code).toBe(1);
+			const [before, after] = [`sonar engine: the copy failed: no space left. What it had copied is still in ${target}, and could not be removed (`, '): remove that folder and run this again\n'];
+			expect([r.said.startsWith(before), r.said.endsWith(after)], r.said).toEqual([true, true]);
+			expect(r.said.slice(before.length, -after.length)).toMatch(/^E[A-Z]+\b/);
+		} finally {
+			process.chdir(here);
+		}
+	});
+
+	it('PREDICTED RED: where the folder cannot be made and none is there, the reason is told, and no folder is named for removal', () => {
+		const { root, home } = repository();
+		writeFileSync(home, 'a file in the place of the folder');
+		expect(command(root, ['--from', source()])).toEqual({ code: 1, said: `sonar engine: the engine's folder cannot be made (EEXIST: file already exists, mkdir '${home}'). No file was written\n` });
+	});
+
+	it('PREDICTED RED: a copy that was stopped is no engine, and no later run writes into it: package.json comes last', () => {
+		const { root, home } = repository();
+		const written: string[] = [];
+		expect(
+			command(root, ['--from', source()], (from, to) => {
+				written.push(to);
+				copyFileSync(from, to);
+			}).code
+		).toBe(0);
+		expect(written.at(-1), 'the last file written').toBe(join(home, PLACED, 'package.json'));
+		expect(written.filter((p) => p.endsWith('package.json'))).toHaveLength(1);
+		rmSync(join(home, PLACED, 'package.json'));
+		const left = filesIn(home);
+		const noneIn = (where: string): string => `SonarLint ${pins.extension}, the matrix's pin, is not installed under ${where}: found none`;
+		expect(command(root, ['--check'])).toEqual({ code: 1, said: `sonar engine: ${noneIn('%JPWB_ENGINE_HOME%')}\n` });
+		expect(command(root, ['--from', source()])).toEqual({
+			code: 1,
+			said: `sonar engine: ${notMade(home)} (${noneIn(home)}): a copy that was stopped, one still being made, or files changed since. No file was written; where no copy is being made and nothing in that folder is needed, remove it and run this again\n`
+		});
+		expect(filesIn(home), 'as it was').toEqual(left);
+	});
+
+	it('PREDICTED RED: of two copies at once only the first is made, and the second does not touch it', () => {
+		const { root, home } = repository();
+		const from = source();
+		const second: { code: number; said: string }[] = [];
+		const first = command(root, ['--from', from], (a, b) => {
+			if (second.length === 0) second.push(command(root, ['--from', from]));
+			copyFileSync(a, b);
+		});
+		expect(second.map((r) => [r.code, r.said.startsWith(`sonar engine: ${notMade(home)} (`)])).toEqual([[1, true]]);
+		expect(first.code).toBe(0);
+		expect(command(root, ['--check']).code).toBe(0);
+	});
+
+	it('PREDICTED RED: an engine that another run finished meanwhile is told as it is, there and whole, never named for removal', () => {
+		const { root, home } = repository();
+		const from = source();
+		const sha256 = core.sha256;
+		const first: number[] = [];
+		const hashing = vi.spyOn(core, 'sha256').mockImplementation((bytes) => {
+			if (first.length === 0) {
+				first.push(-1);
+				first.push(command(root, ['--from', from]).code);
+			}
+			return sha256(bytes);
+		});
+		try {
+			expect(command(root, ['--from', from])).toEqual({
+				code: 0,
+				said: `sonar engine: SonarLint ${pins.extension} (SonarJS ${pins.sonarjs}) placed in ${join(home, PLACED)}: 7 files, each as ${LIST} lists it\n`
+			});
+		} finally {
+			hashing.mockRestore();
+		}
+		expect(first, 'the other run, whole within this one').toEqual([-1, 0]);
+	});
+
+	it("PREDICTED RED: another version's package.json that does not parse is told with its folder, and the good engine beside it is not named for removal", () => {
+		const { root, home } = repository(['%JPWB_ENGINE_HOME%', '%JPWB_NO_SUCH_HOME%']);
+		expect(command(root, ['--from', source()]).code).toBe(0);
+		write(join(home, 'sonarsource.sonarlint-vscode-99.0.0'), { 'package.json': '{' });
+		let words = '';
+		try {
+			JSON.parse('{');
+		} catch (e) {
+			words = (e as Error).message;
+		}
+		expect(words).not.toBe('');
+		for (const args of [['--check'], ['--from', source()]]) {
+			expect(command(root, args), args[0]).toEqual({ code: 1, said: `sonar engine: the package.json of a SonarLint folder under %JPWB_ENGINE_HOME%, %JPWB_NO_SUCH_HOME% does not parse: ${words}\n` });
+		}
+		expect(filesIn(join(home, PLACED))).toHaveLength(8);
+	});
+
+	it('PREDICTED RED: a byte altered since is found by --check and never repaired, and names and sizes alone do not show it', () => {
+		const { root, home } = repository();
+		expect(command(root, ['--from', source()]).code).toBe(0);
+		writeFileSync(join(home, PLACED, 'analyzers/sonarjs.jar'), 'sonarJS');
+		const why = `the files in ${PLACED} are not the ones ${LIST} lists: 1 of other content (analyzers/sonarjs.jar)`;
+		expect(command(root, ['--check'])).toEqual({ code: 1, said: `sonar engine: ${why}\n` });
+		const again = command(root, ['--from', source()]);
+		expect([again.code, again.said.startsWith(`sonar engine: ${notMade(home)} (${why})`)]).toEqual([1, true]);
+		expect(readFileSync(join(home, PLACED, 'analyzers/sonarjs.jar'), 'utf8')).toBe('sonarJS');
+		const readText = (rel: string): string => readFileSync(join(root, rel), 'utf8');
+		expect(engineOfRecord(readText, 'bytes')).toEqual({ problem: why });
+		expect(engineOfRecord(readText, 'sizes')).toMatchObject({ engine: { dir: join(home, PLACED), versions: { extension: pins.extension } } });
+	});
+
+	it('PREDICTED RED: a pinned version with no committed list is refused', () => {
+		const { root, home } = repository();
+		expect(command(root, ['--from', source()]).code).toBe(0);
+		rmSync(join(root, LIST));
+		expect(command(root, ['--check'])).toEqual({
+			code: 1,
+			said: `sonar engine: ${LIST} is missing, so nothing says which files SonarLint ${pins.extension}'s engine has\n`
+		});
+		expect(filesIn(home)).toHaveLength(8);
+	});
+
+	it("PREDICTED RED: the pinned version there twice is refused, and --from takes its own copy back", () => {
+		const { root, home } = repository();
+		write(join(home, `${PLACED}-win32-x64`), { ...ENGINE_FILES, 'analyzers/sonarjs.jar': 'another', 'package.json': readFileSync(join(source(), 'package.json'), 'utf8') });
+		const r = command(root, ['--from', source()]);
+		expect([r.code, r.said]).toEqual([
+			1,
+			`sonar engine: the copy was taken back, and nothing is left of it: SonarLint ${pins.extension}, the matrix's pin, is installed 2 times under %JPWB_ENGINE_HOME%: found ${pins.extension} (${PLACED}), ${pins.extension} (${PLACED}-win32-x64)\n`
+		]);
+		expect(readdirSync(home)).toEqual([`${PLACED}-win32-x64`]);
+	});
+
+	it('a wrong command line is refused with the usage, and nothing is read or written', () => {
+		const usage = 'usage: bun run scripts/sonar/engine.ts --check | --from <folder>\n';
+		for (const args of [[], ['--from'], ['--check', 'more'], ['--from', 'a', 'b'], ['--place', 'a']]) {
+			expect(command(join(tempDir('empty'), 'no repository'), args), args.join(' ')).toEqual({ code: 2, said: usage });
+		}
 	});
 });
 

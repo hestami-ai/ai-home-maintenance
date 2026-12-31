@@ -1217,8 +1217,8 @@ installed folder, and `.vsixmanifest`, which the package holds beside the extens
   6.5.0.
 - The list is of the Windows x64 package. Another platform's engine needs a list of its own.
 - The engine's files are its own, but its server and the IDE's still share `~/.sonarlint`, where SonarLint keeps its
-  storage, and 6.6.0's database schema is one step newer than 6.5.0's. On 2026-12-31 all thirteen runs of 6.5.0
-  completed while the IDE's 6.6.0 server was running. One run is known to have been refused, S1b's first 6.3.0 run
+  storage, and 6.6.0's database schema is one step newer than 6.5.0's. On 2026-12-31 S1d's thirteen runs of 6.5.0
+  all completed while the IDE's 6.6.0 server was running. One run is known to have been refused, S1b's first 6.3.0 run
   after a 6.4.0 run (*"the server refused to list its rules"*: the server was reloading plugins it had downloaded
   there), and its retry passed. The gate runs the engine only at its end, when the monthly sweep is due (`monthly:due`,
   next on 2027-01-14), and that step passes whatever the sweep did. So a clash could stop a scan, and stop it again at

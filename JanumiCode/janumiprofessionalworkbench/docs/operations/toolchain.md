@@ -12,7 +12,8 @@ design governs.
 | `bun.lock` | The configuration item for every installed package: the exact version of each copy, nested copies included. `bun install --frozen-lockfile` reproduces it. |
 | `scripts/toolchain/matrix.json` | The compatibility matrix: one row per runtime, declared package and machine tool, with its coupling group, pin style, blockers, the instruments it moves and the reason for each. |
 | `.node-version` | The day-to-day Node, exact. The floor is `engines.node` in `package.json`. |
-| `scripts/toolchain/machine-paths.json` | Where the check finds Edge and SonarLint, and how it asks the host tools their versions. Paths are profile- or environment-relative, never a path that names a user. JAN-SONARCM S1 extends this file. |
+| `scripts/toolchain/machine-paths.json` | Where the check finds Edge and SonarLint, and how it asks the host tools their versions. Paths are profile- or environment-relative, never a path that names a user. JAN-SONARCM S1 extends this file. Since JAN-SONARCM S1d its SonarLint folder is the Sonar engine's own, `~/.jpwb/sonar-engine`, and a second field, `ide`, names the IDE's, where the monthly review reads the IDE's version and no engine of record may lie. |
+| `docs/operations/sonar-engine/<version>/files.sha256.tsv` | The files of one version of the SonarLint extension. The check and `scripts/sonar/engine.ts` hold the engine of record to its lines for the four folders the runner loads from (`server`, `jre`, `analyzers`, `eslint-bridge`). |
 | `docs/operations/toolchain-reviews/YYYY-MM.md` | The monthly currency reviews. |
 
 ### Three kinds of field in the matrix
@@ -32,7 +33,9 @@ design governs.
   `runner` (JAN-SONARCM S1): the Sonar runner refuses any other version at each run (`docs/operations/sonarqube.md`
   §7), and its move is a governed re-baseline (JAN-SONARCM D-4), not an ordinary one. The SonarLint version fixes
   that engine, so its move is the engine's, governed the same way (corrected 2026-12-03 by JAN-SONARCM S1b, at the
-  sponsor's answer of that day; this page had called it ordinary here and under "When it fails", below).
+  sponsor's answer of that day; this page had called it ordinary here and under "When it fails", below). A newer
+  SonarLint in the IDE's own folder is news and nobody records it: the review reports it in words of its own, `NEWER
+  SONARLINT IN THE IDE`, never as `MACHINE DRIFT` (JAN-SONARCM S1d).
 - **Hand-written** judgments: coupling group, floor, pin style, blockers, the instruments a component moves, the runtime
   each gate step runs on, and the reason for each. `toolchain:check` enforces them, so they are gate configuration.
   Weakening, rewriting or removing one (lowering a floor, loosening a pin style, deleting a blocker whose condition has
@@ -83,7 +86,7 @@ design governs.
 | ulid | standalone | caret | apps/rph-demo: `^2.3.0`, packages/rph-authoring: `^2.3.0`, packages/rph-contracts: `^2.3.0` → 2.4.0 | — | — |
 | fast-check | standalone (tests) | exact | packages/rph-domain: `4.9.0` → 4.9.0 | — | — |
 | edge | e2e (machine) | observed | 157 (2026-11-16) | — | The system Edge, which updates itself. Since T6 no lane runs it: the three Playwright configs run Playwright's own Chromium (the e2eBrowser row, condition 9), so its major is recorded and no longer judged (D-13: "T6 takes Edge out of this"). |
-| sonarlint | Sonar runner (machine) | observed, version checked | 6.5.0 (2026-12-11) | — | The SonarLint extension the Sonar runner drives (~/.devin/extensions), bundling SonarJS 14.6.0.46571 and its JRE 21.0.13.1. It decides no gate:fast step's result, but condition 7 checks its version, so a new one stops gate:fast on every branch (D-9). Its version fixes the Sonar engine, so its move is governed (JAN-SONARCM D-4), never an ordinary re-baseline: S1b moved it from 6.3.0 under the sponsor's ruling of 2026-12-03, and S1c from 6.4.0 under the sponsor's ruling of 2026-12-11. JAN-SONARCM's runner checks it again at run time. |
+| sonarlint | Sonar runner (machine) | observed, version checked | 6.5.0 (2026-12-11) | — | The SonarLint extension the Sonar runner drives, bundling SonarJS 14.6.0.46571 and its JRE 21.0.13.1: since JAN-SONARCM S1d a copy in a folder of its own (~/.jpwb/sonar-engine), outside the IDE's. What it finds decides no gate:fast step's result, but the gate asks for it in that folder: condition 7 for the files its committed list names, and one test for their bytes; a SonarLint the IDE updates stops nothing, and toolchain:review reports it (TOOLCUR Appendix B3). Its version fixes the Sonar engine, so its move is governed (JAN-SONARCM D-4), never an ordinary re-baseline: S1b moved it from 6.3.0 under the sponsor's ruling of 2026-12-03, and S1c from 6.4.0 under the sponsor's ruling of 2026-12-11. JAN-SONARCM's runner checks it again at run time. |
 | sonarlint-language-server | Sonar runner (machine) | observed, checked by the Sonar runner | 6.5.0.80029 (2026-12-11) | — | The language server the SonarLint extension bundles (its package.json jarDependencies, sonarlint-language-server). scripts/sonar/batch-runner.cjs refuses any other at each run (JAN-SONARCM D-1, S1); toolchain:check judges the extension's version, which fixes it. |
 | sonarjs | Sonar runner (machine) | observed, checked by the Sonar runner | 14.6.0.46571 (2026-12-11) | — | SonarJS, the JavaScript and TypeScript analyzer the extension bundles (jarDependencies, sonar-javascript-plugin): the engine version a Sonar result is recorded and compared under (J2, J3). The runner refuses any other at each run, read from jarDependencies and again from the server's own "Plugin version" line. |
 | sonarlint-jre | Sonar runner (machine) | observed, checked by the Sonar runner | 21.0.13.1 (2026-12-11) | — | The JRE the extension bundles (its release file's JAVA_VERSION), which runs the language server; not the Java on PATH (the java row). The runner refuses any other at each run. |
@@ -114,10 +117,13 @@ measures on it and before any cached step (`turbo.json` hashes the matrix and `.
    `bun.lock` records it) does not satisfy.
 5. **Cross-row rules.** The VS Code floor's Node, or the day-to-day Node, is below the Node floor.
 6. **Browser floor.** Vite's `build.target` and the matrix's browser floor disagree. Both are absent until T1c sets them.
-7. **Machine tools.** The SonarLint version differs from the one recorded. ~~The Edge major installed (a staged update
-   counts)~~: since T6 no lane runs Edge, so its row records the major and the check does not judge it. The three
-   rows of the engine the extension bundles (check `runner`) are judged by the Sonar runner at each run, not here: the
-   extension's version, judged here, fixes them. Git is older than its floor (check `floor`, JAN-SONARCM S4): the
+7. **Machine tools.** ~~The SonarLint version differs from the one recorded.~~ The pinned SonarLint, the Sonar engine of
+   record, is not in its own folder, or its files are not the ones its committed list names, by name and size (since
+   JAN-SONARCM S1d; another version beside it, or in the IDE's folder, fails nothing). ~~The Edge major installed (a
+   staged update counts)~~: since T6 no lane runs Edge, so its row records the major and the check does not judge it.
+   The three rows of the engine the extension bundles (check `runner`) are judged ~~by the Sonar runner at each run, not
+   here: the extension's version, judged here, fixes them~~ with it, by the question the Sonar runner asks at each run.
+   Git is older than its floor (check `floor`, JAN-SONARCM S4): the
    version `git --version` reads (the git row's probe in `machine-paths.json`), compared part by part, is below the git
    row's floor, 2.39, the oldest git measured to answer every command the Sonar records' check asks (JAN-SONARCM
    Design F §6, which extends D-9). The check also fails when that probe is missing or prints no version.
@@ -143,9 +149,14 @@ lane runs from T1a on, which raised the floor from `>=22` (which the code alread
   re-baseline), run `bun run scripts/toolchain/generate.ts`, and commit both.~~ since T6 ~~the one~~ a machine row
   condition 7 judges is SonarLint (since JAN-SONARCM S4 git is the other, judged by its floor, below; restated
   2026-12-05), and its version fixes the Sonar engine, so it is never recorded by hand: "SonarLint is the exception",
-  below, gives the two ways back to green (corrected 2026-12-03, JAN-SONARCM S1b). A recorded row whose drift the
+  below, ~~gives the two ways back to green~~ says what to do (corrected 2026-12-03, JAN-SONARCM S1b; and by S1d, since
+  which an update of the IDE's SonarLint fails nothing). A recorded row whose drift the
   monthly review reports is recorded as before: its new observed value and date in the matrix, an ordinary
   re-baseline, then `bun run scripts/toolchain/generate.ts`, and both committed.
+- The Sonar engine is not in its folder, or its files are not the listed ones: `bun run scripts/sonar/engine.ts
+  --from <folder>` places a missing engine, and says what stands in the way of it. "SonarLint is the exception",
+  below, says where such a folder comes from. Never record another version, and never write the committed list again
+  from a folder: it is the record of the engine that the sweeps ran on (JAN-SONARCM S1d).
 - Git older than its floor: install git 2.39 or newer. Recording another observed value does not pass the check, and
   the floor is not lowered as a re-baseline: a lower floor needs its own measurement (JAN-SONARCM Design F §6).
 
@@ -154,15 +165,18 @@ convenience, valuable and never the guarantee. It is filed in the register as an
 
 ## Machine tools that update themselves, and the main line
 
-Every worktree on this machine shares one Node, one Edge and one SonarLint, ~~so a self-updated tool fails
+Every worktree on this machine shares one Node, one Edge and ~~one SonarLint~~ one folder of Sonar engines, which can
+hold two versions side by side (JAN-SONARCM S1d), ~~so a self-updated tool fails
 `toolchain:check` on every branch that carries the check until its new value is recorded (D-13).~~ and since T6
 `toolchain:check` judges ~~one machine row, the SonarLint version~~ two machine rows (condition 7): the SonarLint
 version and, since JAN-SONARCM S4, git against its floor, 2.39 *(restated 2026-12-05, JAN-SONARCM S4's code commit)*.
-A SonarLint that updated itself fails the check on every branch that carries it (D-13), and it is never recorded by
-hand (below); a git that updated itself passes while it is not below its floor, and its new value is recorded as any
+~~A SonarLint that updated itself fails the check on every branch that carries it (D-13), and it is never recorded by
+hand (below);~~ A SonarLint that the IDE updated fails nothing (JAN-SONARCM S1d), and it is never recorded by hand
+(below); a git that updated itself passes while it is not below its floor, and its new value is recorded as any
 other observed value. The other machine rows are recorded: the engine's three (check `runner`) are checked by the
-Sonar runner at each run, and the rest are judged by no check, the monthly review reporting their drift. *(Corrected
-2026-12-03, JAN-SONARCM S1b, and after its second review.)*
+Sonar runner at each run and, since JAN-SONARCM S1d, by condition 7 with the SonarLint row, and the rest are judged by
+no check, the monthly review reporting their drift. *(Corrected 2026-12-03, JAN-SONARCM S1b, and after its second
+review.)*
 
 - **Who records it on the main line.** For a recorded row (SonarLint's move is the package below), the session that
   first meets ~~the red~~ its drift records the new observed value and its date in `matrix.json` on a branch from the
@@ -173,15 +187,39 @@ Sonar runner at each run, and the rest are judged by no check, the monthly revie
   when the main line has moved past the branch's base, the JAN-EXEC lead merges the branch onto it at landing.
 - **How live branches take it.** Each live branch merges the main line (or takes the one-line change) before its next
   gate run. An engine move is taken only by the merge: S1b's four rows alone turned 8 tests red, the ones its package
-  restates (2026-12-03, JAN-SONARCM S1b).
+  restates (2026-12-03, JAN-SONARCM S1b). A branch without JAN-SONARCM S1d fails condition 7 on this machine until it
+  merges S1d.
 - **SonarLint is the exception** (corrected 2026-12-03, JAN-SONARCM S1b, at the sponsor's answer of that day). Its
-  version fixes the Sonar engine the extension bundles (its language server, SonarJS and JRE), so a SonarLint that
+  version fixes the Sonar engine the extension bundles (its language server, SonarJS and JRE), so ~~a SonarLint that
   updated itself is an engine move (JAN-SONARCM D-4), not a value to record. There are two ways back to green, and
   each waits for the sponsor's go-ahead between paid runs: the package, as every toolchain landing does (`REG-D-180`),
-  and a put-back, which changes machine software every worktree shares:
-  - **The sponsor rules on the new version**, and it lands as a package of its own, with V-9 run again and a full
-    sweep under the new engine, as S1b moved 6.3.0 to 6.4.0 (`docs/operations/sonarqube.md` §6).
-  - **The pinned version goes back through the IDE.** The sponsor ruled on 2026-12-04 that the IDE's extension
+  and a put-back, which changes machine software every worktree shares:~~ another version is another engine
+  (JAN-SONARCM D-4), never a value to record. **Since JAN-SONARCM S1d the engine of record is a copy in a folder of its
+  own, `~/.jpwb/sonar-engine`**, and condition 7 asks for the pinned version there. The IDE updates its own SonarLint,
+  which fails nothing, and the monthly review reports it.
+  - **The engine is missing.** Run `bun run scripts/sonar/engine.ts --from <folder>` with the pinned version's own
+    folder: the one among the IDE's extensions, while it is still there
+    (`~/.devin/extensions/sonarsource.sonarlint-vscode-<version>-win32-x64`), or the folder `extension` in the
+    package from the public gallery Open VSX, unpacked (`SonarSource.sonarlint-vscode`, Windows x64; a `.vsix` file
+    is a zip archive). The command holds the files of that folder's `server`, `jre`, `analyzers` and `eslint-bridge`
+    to `docs/operations/sonar-engine/<version>/files.sha256.tsv`, refuses it where one is missing, added or
+    different, and copies those files and `package.json`, nothing else. A new machine or profile needs this once,
+    before its first gate.
+  - **The engine is there, and its files are not the listed ones.** Remove its folder in `~/.jpwb/sonar-engine`, unless
+    a copy is being made at that moment, and place it again as above: the command never writes into a folder that is
+    there. This needs no go-ahead, since no branch can use such an engine. With `--check` the command compares every byte
+    of the engine that is there and says which files differ.
+  - The IDE's extension folders stay the IDE's: never delete one by hand, and never copy into one.
+  - **A new version is wanted.** The sponsor rules on ~~the new version~~ it, and it lands as a package of its own,
+    with V-9 run again and a full sweep under the new engine, as S1b moved 6.3.0 to 6.4.0
+    (`docs/operations/sonarqube.md` §6). The package commits the new version's file list and moves the matrix's pins.
+    The list has one line for each file of the extension's folder: its path with `/`, a tab, its size in bytes, a
+    tab, and its sha256 in lower case; the version's record gives the list's own sha256. Then the same command, run
+    on its branch, places the new engine beside the old one. A whole engine is removed only when no live branch pins
+    it, with the sponsor's go-ahead. SonarLint 6.6.0, which the IDE installed on 2026-12-31, bundles no
+    JavaScript/TypeScript analyzer, so a move to it needs a design first
+    (`docs/_working/DESIGN-toolchain-currency.md`, Appendix B3).
+  - ~~**The pinned version goes back through the IDE.** The sponsor ruled on 2026-12-04 that the IDE's extension
     auto-update stays on, so the package above is the way back: how long a put-back would hold is not known. The pin
     held through 29 of the IDE's update checks that named SonarLint, over nine days, and the 30th installed 6.4.0,
     for a reason its logs do not show. If that setting changes: the put-back is untested on Devin; turn the
@@ -190,13 +228,14 @@ Sonar runner at each run, and the rest are judged by no check, the monthly revie
     folders it has marked obsolete at its next start (its log of 2026-12-02), so deleting the newer folder by hand
     leaves the older one marked, and the next start leaves no SonarLint at all. `toolchain:check` reads the highest
     extension folder, marked obsolete or not, so after a put-back it stays red until the IDE's next start removes the
-    newer folder.
+    newer folder.~~ *(So it stood until JAN-SONARCM S1d. Since then nothing goes back in the IDE.)*
 
-  Until one of the two is done, `toolchain:check` fails on every branch that carries it. The IDE's extension
-  auto-update is the sponsor's machine setting, and the sponsor ruled on 2026-12-04 that it stays on, so each SonarLint
-  release the IDE installs stops `gate:fast` on every such branch until its package lands. The sponsor expects the version
-  moves of SonarLint, SonarQube and the like to be regular and mostly wanted, part of the regular updates (2026-12-04):
-  each SonarLint move is an upgrade package for the "Sonar runner (machine)" group, by the procedure below.
+  ~~Until one of the two is done, `toolchain:check` fails on every branch that carries it.~~ The IDE's extension
+  auto-update is the sponsor's machine setting, and the sponsor ruled on 2026-12-04 that it stays on~~, so each
+  SonarLint release the IDE installs stops `gate:fast` on every such branch until its package lands~~. The sponsor
+  expects the version moves of SonarLint, SonarQube and the like to be regular and mostly wanted, part of the regular
+  updates (2026-12-04): each ~~SonarLint move~~ move of the engine of record is an upgrade package for the "Sonar
+  runner (machine)" group, by the procedure below. (Since S1d the IDE's own update is no such move.)
 - ~~**Edge until T6.** Edge's majors arrive about every two weeks. T6 moves the e2e suite to Playwright's bundled
   Chromium, which the lock pins, and takes Edge out of this.~~ **Edge since T6.** No lane runs Edge: the three
   Playwright configs run Playwright's own Chromium, which the lock pins (the `e2eBrowser` row). Edge's row records its
@@ -260,7 +299,8 @@ committed lock still passed. A security fix released this week is installed by n
 `bun run toolchain:review` writes `docs/operations/toolchain-reviews/YYYY-MM.md`. It reads the npm registry (newest
 versions, deprecations), Node's release schedule, endoflife.date for the products it tracks, Electron's releases (for
 the VS Code chain), `bun outdated` and `bun audit`, and the host tools' versions. It flags deprecated versions, an end of
-life within 90 days, and machine tools that drifted from their recorded value. `bun audit` feeds the report and the
+life within 90 days, machine tools that drifted from their recorded value and, in words of its own, a SonarLint in the
+IDE that is newer than the Sonar engine of record, which nobody records (JAN-SONARCM S1d). `bun audit` feeds the report and the
 security trigger only, never a gate step: dependency scanning stays deferred as a gate family (REG-Q-049).
 
 Act between reviews on: a security advisory on a used component (within days); an end of life within 90 days; a blocked

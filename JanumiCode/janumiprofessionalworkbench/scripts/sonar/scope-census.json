@@ -41,18 +41,18 @@
 		".tsx"
 	],
 	"counts": {
-		"files": 528,
+		"files": 529,
 		"byRoot": {
 			"apps": 225,
 			"packages": 141,
-			"scripts": 126,
+			"scripts": 127,
 			"verif": 36
 		},
 		"bySuffix": {
 			".cjs": 2,
 			".js": 17,
 			".mjs": 2,
-			".ts": 507
+			".ts": 508
 		},
 		"leftOut": {
 			".svelte (no analyzer)": 11,
@@ -546,6 +546,7 @@
 		"scripts/sonar/batch-runner.cjs",
 		"scripts/sonar/census.ts",
 		"scripts/sonar/compare.ts",
+		"scripts/sonar/engine.ts",
 		"scripts/sonar/exceptions.ts",
 		"scripts/sonar/runner-core.cjs",
 		"scripts/sonar/scope.ts",

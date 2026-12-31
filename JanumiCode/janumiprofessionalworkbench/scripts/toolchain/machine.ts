@@ -1,6 +1,6 @@
 /**
- * What this machine runs: the Node on PATH, the running Bun, the Edge major and the SonarLint version
- * (JAN-TOOLCUR D-9 conditions 1 and 7; roadmap T0).
+ * What this machine runs: the Node on PATH, the running Bun and the Edge major (JAN-TOOLCUR D-9 conditions 1 and 7;
+ * roadmap T0), and the IDE's SonarLint version, for the monthly review.
  *
  * ⚠ THE NODE ON PATH IS ASKED, NEVER ASSUMED. `toolchain:check` runs under Bun, and Bun's `process.version` reads
  * `v24.3.0` whatever Node is installed (F-3). The tool bins start `#!/usr/bin/env node`, so the Node they run is the
@@ -10,6 +10,12 @@
  * config is where `toolchain:check` finds Edge and SonarLint, with no hard-coded `C:/Users` paths. If T0 lands first,
  * T0 defines that config"). Its paths start with `~` (the profile) or `%VAR%` (an environment variable); a path that
  * names a user is refused by `machinePathProblems`, so the file stays usable on every operator's machine.
+ *
+ * SONARLINT HAS TWO FOLDERS THERE (JAN-SONARCM S1d; TOOLCUR Appendix B3). `roots` is the Sonar engine's own, which
+ * condition 7 and the Sonar runner read (`scripts/sonar/engine.ts`), and `ide` is the IDE's, which updates itself and where
+ * the monthly review reads the IDE's version, through `ideSonarLint` here. One folder named as both is refused, since the
+ * IDE's next update would take the engine away again. That compares the two texts; whether the engine lies in the IDE's
+ * folder by a link or another spelling is asked of the disk, by `engine.ts`.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -27,8 +33,17 @@ export interface Executable {
 
 export interface MachinePaths {
 	readonly edge: { readonly roots: readonly string[]; readonly versionDir: string };
-	readonly sonarlint: { readonly roots: readonly string[]; readonly extensionDir: string };
+	readonly sonarlint: { readonly roots: readonly string[]; readonly ide: readonly string[]; readonly extensionDir: string };
 	readonly executables: Readonly<Record<string, Executable>>;
+}
+
+/** SonarLint's `ide` field: the folders it names, which keep the rules of every root, and what is wrong with it where it names none or one of the engine's. */
+function ideFolders(sonarlint: Record<string, unknown> | undefined): { readonly named: readonly string[]; readonly problems: readonly string[] } {
+	const ide: unknown[] = Array.isArray(sonarlint?.ide) ? sonarlint.ide : [];
+	const own: unknown[] = Array.isArray(sonarlint?.roots) ? sonarlint.roots : [];
+	const none = ide.length === 0 ? ["sonarlint: no ide folder (the IDE's extensions, for toolchain:review)"] : [];
+	const both = ide.filter((x) => own.includes(x)).map((x) => `sonarlint: ${String(x)} is named both for the engine (roots) and for the IDE (ide)`);
+	return { named: ide.filter((x): x is string => typeof x === 'string'), problems: [...none, ...both] };
 }
 
 /** Every reason the parsed value is not a usable machine-path config; empty when it is one. */
@@ -47,6 +62,9 @@ export function machinePathProblems(raw: unknown): string[] {
 		const pattern = tool === 'edge' ? t.versionDir : t.extensionDir;
 		if (typeof pattern !== 'string' || pattern === '') problems.push(`${tool}: no directory pattern`);
 	}
+	const ide = ideFolders(r.sonarlint as Record<string, unknown> | undefined);
+	problems.push(...ide.problems);
+	roots.push(...ide.named);
 	if (r.executables === null || typeof r.executables !== 'object') problems.push('no executables');
 	for (const root of roots) {
 		if (!root.startsWith('~') && !root.startsWith('%')) {
@@ -141,10 +159,14 @@ function sonarLintVersionsIn(dir: string, pattern: RegExp): string[] {
 	return found.sort(compareVersions);
 }
 
-/** The highest SonarLint extension under the first configured root that holds one. */
-export function sonarLintInstalled(paths: MachinePaths, env: NodeJS.ProcessEnv = process.env): FoundTool | undefined {
+/**
+ * The IDE's SonarLint: the highest version under the first of the IDE's folders that holds one. It is news for the
+ * monthly review and never the engine of record (JAN-SONARCM S1d renamed it from `sonarLintInstalled`, which read the
+ * engine's folder, so that a caller of the old name fails its type check).
+ */
+export function ideSonarLint(paths: MachinePaths, env: NodeJS.ProcessEnv = process.env): FoundTool | undefined {
 	const pattern = new RegExp(paths.sonarlint.extensionDir);
-	for (const root of paths.sonarlint.roots) {
+	for (const root of paths.sonarlint.ide) {
 		const dir = expandRoot(root, env);
 		if (dir === undefined || !existsSync(dir)) continue;
 		const found = sonarLintVersionsIn(dir, pattern);

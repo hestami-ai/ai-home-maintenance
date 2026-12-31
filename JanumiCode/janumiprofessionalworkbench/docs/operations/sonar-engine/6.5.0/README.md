@@ -40,7 +40,11 @@ fingerprints the engine measured here, so that a re-installed 6.5.0 can be compa
 publisher's: the IDE installed the extension from its gallery, and no hash the gallery publishes was checked. The
 bundle's own SBOM (`sonarlint-vscode-6.5.0.sbom-cyclonedx.json`, CycloneDX 1.7) lists 603 npm library components (495
 at its top level, 108 nested in them), each with the SHA-512 of its package; it names no jar and no JRE, so it covers
-none of the four parts the runner checks.
+none of the four parts the runner checks. *(Since JAN-SONARCM S1d, 2026-12-31, the engine of record is held to this
+list: `scripts/sonar/engine.ts` copies the 1,367 of these files that stand in the folders the runner loads from into the
+engine's own folder, and `toolchain:check` asks for them there. The package that the public gallery Open VSX served that
+day holds the same 1,367, byte for byte, and 85 of the other 87: its `package.json` lacks the IDE's install stamp, and
+its manifest, the same bytes as `.vsixmanifest` here, stands beside the extension's folder under another name.)*
 
 The 6.4.0 folder, marked removed but still on disk (the IDE deletes such a folder at its next start, and it had not
 restarted), was read the same way, at the same three times: its list equals S1b's

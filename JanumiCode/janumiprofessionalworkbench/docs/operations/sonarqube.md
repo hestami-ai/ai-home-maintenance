@@ -46,7 +46,7 @@ a stale ledger can no longer skip files in silence: a listed file with no fresh 
 Machine paths come from `scripts/toolchain/machine-paths.json` (profile-relative) and the engine's
 versions from the matrix's Sonar rows, which `toolchain:check` and the runner check; so the 2026-08-20
 warning that the tooling's "hardcoded machine paths ROT" is answered, and the engine moves only by a
-governed re-baseline (JAN-SONARCM D-4).
+governed re-baseline (JAN-SONARCM D-4). Since JAN-SONARCM S1d the engine stands in a folder of its own, `~/.jpwb/sonar-engine`, where the IDE does not reach it (§7).
 
 ## 3. The JPWB gate per remediation batch
 
@@ -143,6 +143,12 @@ as register precedent. In practice:
   V-9's cases hold under the new engine. Its full sweep of S1c's tree: 511 files listed, 508 analysed (the server did
   not analyse `scripts/mutants/ledger.ts`, above its 5 MiB limit, or the two `.d.ts` files), 342 findings in 119
   files. The record: [`sonar-engine/6.5.0/`](sonar-engine/6.5.0/README.md).
+- **2026-12-31** (JAN-SONARCM S1d): the engine does not move; its folder does. That day the IDE replaced SonarLint
+  6.5.0 by 6.6.0, which bundles no JavaScript/TypeScript analyzer. With this package the engine of record is a copy
+  of 6.5.0's 1,367 engine files in `~/.jpwb/sonar-engine`, each as the committed list has it (of the extension's
+  other 87 files, which the list also names, only `package.json` is copied). The rule set, the scope's settings, the
+  baseline and V-9's record are unchanged; the scope gains the command's own file. The findings the IDE shows are its
+  own SonarLint's, and do not count.
 
 ## 7. The runner (JAN-SONARCM S1)
 
@@ -153,7 +159,11 @@ the rule set and the census by their hashes):
   The runner takes the extension whose own `package.json` names the pinned version, never the highest
   installed, and refuses a bundle that differs, naming both versions; it reads SonarJS's version again
   from the server's own "Plugin version" line. The extension's folder and layout come from
-  `scripts/toolchain/machine-paths.json`. The bridge runs on the Node that runs the runner, which must be
+  `scripts/toolchain/machine-paths.json`: since JAN-SONARCM S1d a folder of the engine's own.
+  `bun run scripts/sonar/engine.ts --from <folder>` places the engine there, and `--check` compares its every
+  byte with the committed list (`docs/operations/sonar-engine/<version>/files.sha256.tsv`), as `sonar:sweep
+  --write` does before it scans; `docs/operations/toolchain.md`, "SonarLint is the exception", says
+  when. The bridge runs on the Node that runs the runner, which must be
   the matrix's day-to-day Node: run the runner with node, never Bun.
 - *The rule set.* `scripts/sonar/rules.json`: the rules the engine runs, in the repositories it governs
   (TypeScript, JavaScript and Secrets: the ones that report on the scope's files), and any parameters.
@@ -356,7 +366,8 @@ a scope file with the assume-unchanged or skip-worktree bit; any uncommitted pat
 <it>`" (the baseline and this page count only when their text, read as LF, differs from `HEAD`'s); a stale census; a
 rule set the runner would refuse (`rules.json`'s text, judged by the runner's own judge, in its words); the check
 (below) red, any clause; a folder of today's record name already in the work tree; a census path or scope setting that
-is not a repository path; an ignore rule that would leave a file of the record out of its commit; an engine, rule set or
+is not a repository path; an ignore rule that would leave a file of the record out of its commit; for `--write`, an engine
+that is not in its folder or whose files are not the listed ones (§7), and an engine, rule set or
 scope settings that are not the approved record's (a re-baseline, which needs its own ruling and its own package, D-4);
 no account name the redaction can use; a record of today's name; `--first` or `--write` where the records forbid it
 (above); and this page without its two markers.

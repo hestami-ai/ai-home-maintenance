@@ -20,10 +20,11 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -361,6 +362,16 @@ function extensionAt(pins: { readonly extension: string; readonly languageServer
 	writeFileSync(join(jre, 'release'), `JAVA_VERSION="${pins.jre}"\nMODULES="java.base"\n`);
 	for (const f of [join(jre, 'bin', 'java.exe'), join(jre, 'bin', 'java'), join(dir, 'server', 'sonarlint-ls.jar'), join(dir, 'analyzers', 'sonarjs.jar')]) writeFileSync(f, '');
 	return root;
+}
+
+/** The list of the files of the one extension under `root`, as `docs/operations/sonar-engine/<version>/files.sha256.tsv` holds one. */
+function listOfExtension(root: string): string {
+	const dir = join(root, readdirSync(root)[0] ?? '');
+	return readdirSync(dir, { recursive: true, withFileTypes: true })
+		.filter((e) => e.isFile())
+		.map((e) => join(e.parentPath, e.name))
+		.map((file) => `${file.slice(dir.length + 1).replaceAll(sep, '/')}\t${readFileSync(file).length}\t${createHash('sha256').update(readFileSync(file)).digest('hex')}\n`)
+		.join('');
 }
 
 /** `f`, run with `%JPWB_SONAR_FIXTURE%` naming `root` (or unset), the variable put back after. */
@@ -1608,13 +1619,15 @@ describe("S4's second review: the wiring F-34 found untested (FB-5, F-43)", () =
 		const matrixText = read('scripts/toolchain/matrix.json');
 		const matrix = JSON.parse(matrixText) as { machine: { component: string; observed: string }[] };
 		const machine = JSON.parse(read('scripts/toolchain/machine-paths.json')) as { sonarlint: Record<string, unknown> };
+		const pins = core.pinsFromMatrix(matrix);
+		const here = extensionAt(pins);
 		const { R, folder } = started('writefb5', {
 			'src/a.ts': LINE_X,
 			'scripts/toolchain/matrix.json': matrixText,
-			'scripts/toolchain/machine-paths.json': `${JSON.stringify({ ...machine, sonarlint: { ...machine.sonarlint, roots: ['%JPWB_SONAR_FIXTURE%'] } }, null, '\t')}\n`
+			'scripts/toolchain/machine-paths.json': `${JSON.stringify({ ...machine, sonarlint: { ...machine.sonarlint, roots: ['%JPWB_SONAR_FIXTURE%'] } }, null, '\t')}\n`,
+			// (JAN-SONARCM S1d) the sweep holds the engine's files to the committed list of its version
+			[`docs/operations/sonar-engine/${pins.extension}/files.sha256.tsv`]: listOfExtension(here)
 		});
-		const pins = core.pinsFromMatrix(matrix);
-		const here = extensionAt(pins);
 		const attempt = (what: string, extensions: string | undefined): SweepReport | undefined => {
 			const asked: string[] = [];
 			const spawn: Spawn = (args) => {
@@ -1635,6 +1648,12 @@ describe("S4's second review: the wiring F-34 found untested (FB-5, F-43)", () =
 		});
 		const gone = attempt('the engine not here', undefined);
 		expect([gone?.outcome, gone?.reasons[0]?.startsWith(`the engine is not here (SonarLint ${pins.extension}, the matrix's pin, is not installed`)], `the engine not here: ${gone?.reasons[0]}`).toEqual(['refused', true]);
+		const altered = extensionAt(pins);
+		const release = join(altered, `sonarsource.sonarlint-vscode-${pins.extension}-win32-x64`, 'jre', `${pins.jre}-win32-x86_64.tar`, 'release');
+		writeFileSync(release, readFileSync(release, 'utf8').replace('java.base', 'java.basf'));
+		expect(attempt('one byte of the engine altered', altered)?.reasons, "one byte of the engine altered (JAN-SONARCM S1d)").toEqual([
+			`the engine is not here (the files in sonarsource.sonarlint-vscode-${pins.extension}-win32-x64 are not the ones docs/operations/sonar-engine/${pins.extension}/files.sha256.tsv lists: 1 of other content (jre/${pins.jre}-win32-x86_64.tar/release))`
+		]);
 		const other = { ...pins, sonarjs: '14.5.0.1' };
 		R.write('scripts/toolchain/matrix.json', `${JSON.stringify({ ...matrix, machine: matrix.machine.map((m) => (m.component === 'sonarjs' ? { ...m, observed: other.sonarjs } : m)) }, null, '\t')}\n`);
 		R.commit('another SonarJS pinned, as the extension here bundles it', ['scripts/toolchain/matrix.json']);
