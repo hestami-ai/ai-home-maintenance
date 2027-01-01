@@ -143,7 +143,7 @@ as register precedent. In practice:
   V-9's cases hold under the new engine. Its full sweep of S1c's tree: 511 files listed, 508 analysed (the server did
   not analyse `scripts/mutants/ledger.ts`, above its 5 MiB limit, or the two `.d.ts` files), 342 findings in 119
   files. The record: [`sonar-engine/6.5.0/`](sonar-engine/6.5.0/README.md).
-- **2026-12-31** (JAN-SONARCM S1d): the engine does not move; its folder does. That day the IDE replaced SonarLint
+- **2026-12-31** (JAN-SONARCM S1d, under the sponsor's ruling of 2027-01-01, *"You may give Sonar runner its own copy of SolarLint 6.5.0 as per your recommendation."*): the engine does not move; its folder does. On 2026-12-31 the IDE replaced SonarLint
   6.5.0 by 6.6.0, which bundles no JavaScript/TypeScript analyzer. With this package the engine of record is a copy
   of 6.5.0's 1,367 engine files in `~/.jpwb/sonar-engine`, each as the committed list has it (of the extension's
   other 87 files, which the list also names, only `package.json` is copied). The rule set, the scope's settings, the

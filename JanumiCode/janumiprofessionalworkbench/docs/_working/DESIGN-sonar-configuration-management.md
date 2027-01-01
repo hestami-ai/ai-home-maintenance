@@ -400,7 +400,7 @@ it in JPWB, with machine paths from committed configuration. (c) Drop the IDE en
   (`C:/Users/...`, `C:/Program Files/...`) is written in code. **(proposal)** The configuration holds the pinned
   versions and a location relative to the user's profile; the engine's rows (extension 6.3.0, language server
   6.3.0.79979, SonarJS 14.4.0.46458, bundled JRE 21.0.12.1) belong to the matrix's "Sonar runner" coupling group, and
-  the runner uses the Node the matrix records, not a fixed path. *(The engine's rows moved to 6.4.0, 6.4.0.80007, 14.5.0.46527 and 21.0.13 on 2026-12-03: `JAN-SONARCM` S1b.)* *(And to 6.5.0, 6.5.0.80029, 14.6.0.46571 and 21.0.13.1 on 2026-12-11: `JAN-SONARCM` S1c.)* *(With `JAN-SONARCM` S1d, 2026-12-31, the rows stay, and the location becomes the engine's own folder, `~/.jpwb/sonar-engine`.)*
+  the runner uses the Node the matrix records, not a fixed path. *(The engine's rows moved to 6.4.0, 6.4.0.80007, 14.5.0.46527 and 21.0.13 on 2026-12-03: `JAN-SONARCM` S1b.)* *(And to 6.5.0, 6.5.0.80029, 14.6.0.46571 and 21.0.13.1 on 2026-12-11: `JAN-SONARCM` S1c.)* *(With `JAN-SONARCM` S1d, 2026-12-31, under the sponsor's ruling of 2027-01-01, the rows stay, and the location becomes the engine's own folder, `~/.jpwb/sonar-engine`.)*
 - The engine version is pinned and checked at every run. The runner refuses a different version unless it is
   re-baselining (D-4). Between runs, `JAN-TOOLCUR`'s `toolchain:check` (its first `gate:fast` step) also fails when
   ~~the installed SonarLint version drifts from the matrix~~ the pinned SonarLint is not in the engine's own folder, or its files are not the listed ones (since `JAN-SONARCM` S1d: TOOLCUR's Appendix B3). **(proposal)** The version recorded with a result is read

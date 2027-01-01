@@ -1126,7 +1126,7 @@ SonarLint, SonarQube and the like are regular updates. Today the matrix pins one
 D-11's package for the "Sonar runner (machine)" coupling group, as S1b ran it~~, with `gate:fast` red on every branch~~
 ~~carrying T0 from the IDE's update until the package lands~~; no SonarQube server is used (`JAN-SONARCM` D-8). Each engine
 move stays governed (`JAN-SONARCM` D-4) until the sponsor says otherwise: "for the most part" leaves room for a move
-the sponsor does not want. *(Condition 7 stood as it was until S1d, for which the sponsor was asked again on 2026-12-31: B3.)*
+the sponsor does not want. *(Condition 7 stood as it was until S1d, for which the sponsor was asked again on 2026-12-31 and said yes: B3.)*
 
 ### B2. Condition 7 judges a second machine row: git, against its floor (2026-12-05)
 
@@ -1151,7 +1151,7 @@ matrix's hand-written `sonarlint` note, so it needs the sponsor's ruling (I7). T
 instead of the IDE's?" That names the rule and not the note, so it was put again the same evening: "May I give the
 Sonar runner its own copy of SonarLint 6.5.0, in a new folder `.jpwb/sonar-engine` in your home folder on drive C: (341
 MB), and change our rule, with the note in the version matrix that states it, so that the gate checks that copy instead
-of the IDE's?" It was not answered when this was written, and nothing here lands before it is.
+of the IDE's?" ~~It was not answered when this was written, and nothing here lands before it is.~~ The sponsor answered that on 2027-01-01 at 00:11Z: "You may give Sonar runner its own copy of SolarLint 6.5.0 as per your recommendation."
 
 **What happened.** On 2026-12-31 at 16:03Z the IDE's extension auto-update installed SonarLint 6.6.0 and marked 6.5.0
 for deletion at its next start. It is the third such update; S1b and S1c moved the engine for the first two. No package
