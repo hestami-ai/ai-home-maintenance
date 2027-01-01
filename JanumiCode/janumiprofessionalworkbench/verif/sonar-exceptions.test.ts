@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { BASELINE_FILE } from '../scripts/sonar/baseline.js';
 import {
 	baselineItemProblems,
@@ -66,6 +66,14 @@ import {
 } from './unicode-folds.js';
 
 type Core = typeof import('../scripts/sonar/runner-core.cjs');
+
+/** What each test and hook here may take, as the records tests' fixture gives theirs and for its reasons (`verif/sonar-records-fixture.ts`): many of these run a Bun of their own. */
+vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
+/**
+ * What each of the two tests that run every check on this checkout may take. Most of their time reads the decision
+ * register, which every ruling lengthens: under coverage, on a machine at full load, the first took 107 s on 2026-12-24.
+ */
+const THIS_CHECKOUT_MS = 480_000;
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const core = createRequire(import.meta.url)('../scripts/sonar/runner-core.cjs') as Core;
@@ -607,14 +615,14 @@ function foldsOfBoth(): { readonly node: FoldData; readonly bun: FoldData } {
 describe('the real tree', () => {
 	it('CONTROL — passes every check: the register, the rulings, the pins, the scan of the Sonar scope, the join and the page', () => {
 		expect(checkTree(ROOT, readInputs(ROOT), new Date().toISOString().slice(0, 10))).toEqual([]);
-	});
+	}, THIS_CHECKOUT_MS);
 
 	it('the command, run as an operator runs it, says every check holds', () => {
 		const r = spawnSync('bun', ['run', 'scripts/sonar/exceptions.ts', '--check'], { cwd: ROOT, encoding: 'utf8' });
 		expect(r.stderr).toBe('');
 		expect(r.stdout).toMatch(/^sonar:exceptions --check — every check holds \(\d+ exception\(s\)\)\.\n$/m);
 		expect(r.status).toBe(0);
-	});
+	}, THIS_CHECKOUT_MS);
 
 	it('the paths the checks read are the ones the module names', () => {
 		expect([REGISTER_FILE, PAGE_FILE, RULE_SET_FILE, RULINGS_FILE]).toEqual([
@@ -3909,90 +3917,106 @@ describe("S4, part H: the time a line takes (Design F 8.6, C2 and Appendix N: re
 	};
 	/** The bound on one approval check of a fixture holding one long line: far above the time a reading linear in the line takes, far below the time a quadratic one took at the lengths these tests write. */
 	const BOUND_MS = 5_000;
-	/** `f` checked under Node, then under Bun (problemsUnderBun): on each, the check says `red`, in under BOUND_MS. */
-	const inTime = (f: Fixture, red: readonly string[]): void => {
-		const [p, ms] = timed(f);
-		expect(p, 'under Node').toEqual(red);
-		expect(ms, 'the approval check under Node, in ms').toBeLessThan(BOUND_MS);
-		const [q, bunMs] = problemsUnderBun([f])[0]!;
-		expect(q, 'under Bun').toEqual(red);
-		expect(bunMs, 'the approval check under Bun, in ms').toBeLessThan(BOUND_MS);
+	/**
+	 * How many times as long as the same check of a quarter of its line a check over BOUND_MS may take. Other work on the
+	 * machine can take a linear reading past the bound (a check of 2.3 s under coverage took 6.8 s on 2026-12-14 and 5.0 s
+	 * on 2026-12-19), but it slows the quarter too: a linear reading takes about four times as long as its quarter, a
+	 * quadratic one about sixteen.
+	 */
+	const GROWTH = 8;
+	/** A fixture holding one long line, and what the check says of it. */
+	type Case = readonly [f: Fixture, red: readonly string[]];
+	/** `make(n)`, whose line repeats its piece n times, checked under Node, then under Bun (problemsUnderBun): on each, the check says its red, in under BOUND_MS, or in under GROWTH times what a quarter of the line takes. */
+	const inTime = (n: number, make: (n: number) => Case): void => {
+		const runtimes = [['Node', timed], ['Bun', (f: Fixture) => problemsUnderBun([f])[0]!]] as const;
+		for (const [runtime, check] of runtimes) {
+			const msFor = (repeats: number): number => {
+				const [f, red] = make(repeats);
+				const [p, ms] = check(f);
+				expect(p, `under ${runtime}`).toEqual(red);
+				return ms;
+			};
+			const ms = msFor(n);
+			if (ms < BOUND_MS) continue;
+			const quarter = msFor(Math.floor(n / 4));
+			expect(ms / quarter, `the approval check under ${runtime}: ${Math.round(ms)} ms, not under ${BOUND_MS}, as many times the ${Math.round(quarter)} ms a quarter of the line takes`).toBeLessThan(GROWTH);
+		}
 	};
-	/** `line` as a later ruling's text, checked as inTime checks it: red as mistyped for EXC-001. */
-	const mistypedInTime = (line: string): void => {
+	/** `line` as a later ruling's text: red as mistyped for EXC-001. */
+	const mistyped = (line: string): Case => {
 		const f = laterRuling(line);
-		inTime(f, [SAYS.mistyped('EXC-001', 'REG-D-999', linesOf(f, line)[0]!, S1)]);
+		return [f, [SAYS.mistyped('EXC-001', 'REG-D-999', linesOf(f, line)[0]!, S1)]];
+	};
+	/** `line` in the cited ruling, REG-D-990: names nothing. */
+	const inCited = (line: string): Case => {
+		const f = fixture();
+		appendToRuling(f, 'REG-D-990', [line]);
+		return [f, []];
 	};
 
-	it('8.6 CODE SPANS IN THE CITED RULING — a line of 100 KB of code spans in the cited ruling, which C3 reads (its strikes and its Status, code spans blanked), names nothing and is read in under 5 s, under Node and under Bun: each backtick run is paired with the next of its length once, and the blanked line is built once (Design F 8.6, Appendix N)', () => {
-		const f = fixture();
-		appendToRuling(f, 'REG-D-990', ['`a` '.repeat(25_000)]);
-		inTime(f, []);
+	it('8.6 CODE SPANS IN THE CITED RULING — a line of 100 KB of code spans in the cited ruling, which C3 reads (its strikes and its Status, code spans blanked), names nothing and is read in under 5 s, or in time linear in the line, under Node and under Bun: each backtick run is paired with the next of its length once, and the blanked line is built once (Design F 8.6, Appendix N)', () => {
+		inTime(25_000, (n) => inCited('`a` '.repeat(n)));
 	});
 
-	it("8.6 STRIKES IN CODE SPANS — a later ruling's withdrawal of EXC-001 after 50,000 tildes each in a code span (200 KB), which the page shows, is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: the struck line's check and the net's ~ read the code spans in time linear in the line (Design F 8.6, C2 and Appendix N)", () => {
-		mistypedInTime(`${'`~` '.repeat(50_000)}Withdraws: EXC-001.`);
+	it("8.6 STRIKES IN CODE SPANS — a later ruling's withdrawal of EXC-001 after 50,000 tildes each in a code span (200 KB), which the page shows, is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: the struck line's check and the net's ~ read the code spans in time linear in the line (Design F 8.6, C2 and Appendix N)", () => {
+		inTime(50_000, (n) => mistyped(`${'`~` '.repeat(n)}Withdraws: EXC-001.`));
 	});
 
-	it("RB-0 AN UNCLOSED ATTRIBUTE VALUE — a later ruling's withdrawal of EXC-001, then an open tag whose quoted attribute value never closes (100,000 characters, then U+2014), is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: an attribute value is read in time linear in the line (review 2's RB-0: under Bun, such a value took time quadratic in the line; Design F 8.6, Appendix N)", () => {
-		mistypedInTime(`- Withdraws: EXC-001. See <a href="${'x'.repeat(100_000)}${cp(0x2014)}`);
+	it("RB-0 AN UNCLOSED ATTRIBUTE VALUE — a later ruling's withdrawal of EXC-001, then an open tag whose quoted attribute value never closes (100,000 characters, then U+2014), is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: an attribute value is read in time linear in the line (review 2's RB-0: under Bun, such a value took time quadratic in the line; Design F 8.6, Appendix N)", () => {
+		inTime(100_000, (n) => mistyped(`- Withdraws: EXC-001. See <a href="${'x'.repeat(n)}${cp(0x2014)}`));
 	});
 
-	it("RB-1 MANY UNCLOSED COMMENTS — a later ruling's line of 50,000 comment openers that nothing closes (200 KB) names nothing and is read in under 5 s, under Node and under Bun: a comment is tried only where its end stands after the opener (review 2's RB-1; Design F 8.6, C2 and Appendix N)", () => {
-		inTime(laterRuling('<!--'.repeat(50_000)), []);
+	it("RB-1 MANY UNCLOSED COMMENTS — a later ruling's line of 50,000 comment openers that nothing closes (200 KB) names nothing and is read in under 5 s, or in time linear in the line, under Node and under Bun: a comment is tried only where its end stands after the opener (review 2's RB-1; Design F 8.6, C2 and Appendix N)", () => {
+		inTime(50_000, (n) => [laterRuling('<!--'.repeat(n)), []]);
 	});
 
-	it("RB-2 A LONG RUN OF BULLETS — a later ruling's withdrawal of EXC-001 after 655,359 dashes is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: the run of bullets is read one bullet at a time, never by one pattern over the run (review 2's RB-2: under Bun, that pattern matched nothing from 655,359 dashes on, so such a line was neither counted nor red; Design F 8.6, Appendix N)", () => {
-		mistypedInTime(`${'-'.repeat(655_359)}Withdraws: EXC-001.`);
+	it("RB-2 A LONG RUN OF BULLETS — a later ruling's withdrawal of EXC-001 after 655,359 dashes is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: the run of bullets is read one bullet at a time, never by one pattern over the run (review 2's RB-2: under Bun, that pattern matched nothing from 655,359 dashes on, so such a line was neither counted nor red; Design F 8.6, Appendix N)", () => {
+		inTime(655_359, (n) => mistyped(`${'-'.repeat(n)}Withdraws: EXC-001.`));
 	});
 
-	it("8.6 MANY SIGNS — a later ruling's withdrawal of EXC-001 after 50,000 < each with a space after it (100 KB), which the page shows, is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: where a reading's HTML can end is read once for the reading, not once for each sign (Design F 8.6, C2)", () => {
-		mistypedInTime(`${'< '.repeat(50_000)}Withdraws: EXC-001.`);
+	it("8.6 MANY SIGNS — a later ruling's withdrawal of EXC-001 after 50,000 < each with a space after it (100 KB), which the page shows, is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: where a reading's HTML can end is read once for the reading, not once for each sign (Design F 8.6, C2)", () => {
+		inTime(50_000, (n) => mistyped(`${'< '.repeat(n)}Withdraws: EXC-001.`));
 	});
 
-	it("8.7 MANY JOINS — a later ruling's withdrawal of EXC-001 after 20,000 tags each before a dash (100 KB) is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: the walk from each piece a reading drops is made once for the line (Design F 8.7, C2's THE JOINS)", () => {
-		mistypedInTime(`${'<b>- '.repeat(20_000)}Withdraws: EXC-001.`);
+	it("8.7 MANY JOINS — a later ruling's withdrawal of EXC-001 after 20,000 tags each before a dash (100 KB) is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: the walk from each piece a reading drops is made once for the line (Design F 8.7, C2's THE JOINS)", () => {
+		inTime(20_000, (n) => mistyped(`${'<b>- '.repeat(n)}Withdraws: EXC-001.`));
 	});
 
-	it("8.7 MANY BREAKS — a later ruling's withdrawal of EXC-001 after 20,000 breaks each after a letter (100 KB) is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun (Design F 8.7, C2's THE JOINS)", () => {
-		mistypedInTime(`${'x<br>'.repeat(20_000)}- Withdraws: EXC-001.`);
+	it("8.7 MANY BREAKS — a later ruling's withdrawal of EXC-001 after 20,000 breaks each after a letter (100 KB) is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun (Design F 8.7, C2's THE JOINS)", () => {
+		inTime(20_000, (n) => mistyped(`${'x<br>'.repeat(n)}- Withdraws: EXC-001.`));
 	});
 
-	it("8.7 MANY STRIKES — a later ruling's line of 50,000 runs of * and ~ (100 KB) names nothing and is read in under 5 s, under Node and under Bun: GitHub's strikes are read once for each model, in time linear in the line (Design F 8.7, C2's GITHUB'S STRIKES)", () => {
-		inTime(laterRuling('*~'.repeat(50_000)), []);
+	it("8.7 MANY STRIKES — a later ruling's line of 50,000 runs of * and ~ (100 KB) names nothing and is read in under 5 s, or in time linear in the line, under Node and under Bun: GitHub's strikes are read once for each model, in time linear in the line (Design F 8.7, C2's GITHUB'S STRIKES)", () => {
+		inTime(50_000, (n) => [laterRuling('*~'.repeat(n)), []]);
 	});
 
-	it("8.7 STRIKES IN THE CITED RULING — a line of 100 KB of * and ~ runs in the cited ruling, which C3 reads under each model and as the page shows it, names nothing and is read in under 5 s, under Node and under Bun (Design F 8.7, C3)", () => {
-		const f = fixture();
-		appendToRuling(f, 'REG-D-990', ['*~'.repeat(50_000)]);
-		inTime(f, []);
+	it("8.7 STRIKES IN THE CITED RULING — a line of 100 KB of * and ~ runs in the cited ruling, which C3 reads under each model and as the page shows it, names nothing and is read in under 5 s, or in time linear in the line, under Node and under Bun (Design F 8.7, C3)", () => {
+		inTime(50_000, (n) => inCited('*~'.repeat(n)));
 	});
 
-	it("8.7 MANY HIDDEN ELEMENTS — a later ruling's withdrawal of EXC-001 after 20,000 script tags that no closing tag ends (160 KB) is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: each tag is read once, and in readings (7) and (8) the first script element, which no closing tag ends, hides the rest of the line (Design F 8.7, C2's READINGS (5) TO (8))", () => {
-		mistypedInTime(`${'<script>'.repeat(20_000)}- Withdraws: EXC-001.`);
+	it("8.7 MANY HIDDEN ELEMENTS — a later ruling's withdrawal of EXC-001 after 20,000 script tags that no closing tag ends (160 KB) is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: each tag is read once, and in readings (7) and (8) the first script element, which no closing tag ends, hides the rest of the line (Design F 8.7, C2's READINGS (5) TO (8))", () => {
+		inTime(20_000, (n) => mistyped(`${'<script>'.repeat(n)}- Withdraws: EXC-001.`));
 	});
 
-	it("8.7 MANY BRACKETS — a later ruling's withdrawal of EXC-001 between spaced tildes, with 50,000 [ and a link's ]( after it (50 KB), is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: link text is read in time linear in the line (Design F 8.7, C2's GITHUB'S STRIKES)", () => {
-		mistypedInTime(`~ - Withdraws: EXC-001. ${'['.repeat(50_000)}](a ~`);
+	it("8.7 MANY BRACKETS — a later ruling's withdrawal of EXC-001 between spaced tildes, with 50,000 [ and a link's ]( after it (50 KB), is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: link text is read in time linear in the line (Design F 8.7, C2's GITHUB'S STRIKES)", () => {
+		inTime(50_000, (n) => mistyped(`~ - Withdraws: EXC-001. ${'['.repeat(n)}](a ~`));
 	});
 
-	it("8.7 A LONG AUTOLINK — a later ruling's withdrawal of EXC-001 after a ~ that a literal autolink's tilde does not close, the autolink's path holding 100,000 ! (100 KB), is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: where an autolink's trailing punctuation starts is read once for the line (Design F 8.7, C2's GITHUB'S STRIKES)", () => {
-		mistypedInTime(`- ~Withdraws: EXC-001. http://a.b/x~y${'!'.repeat(100_000)}x`);
+	it("8.7 A LONG AUTOLINK — a later ruling's withdrawal of EXC-001 after a ~ that a literal autolink's tilde does not close, the autolink's path holding 100,000 ! (100 KB), is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: where an autolink's trailing punctuation starts is read once for the line (Design F 8.7, C2's GITHUB'S STRIKES)", () => {
+		inTime(100_000, (n) => mistyped(`- ~Withdraws: EXC-001. http://a.b/x~y${'!'.repeat(n)}x`));
 	});
 
-	it("8.7 MANY STATUS LABELS — the cited ruling holding a line of 20,000 Status labels in a plain form (200 KB) cannot approve, its Statuses counted in any form, and is read in under 5 s, under Node and under Bun (Design F 8.7, C3)", () => {
-		const f = fixture();
-		const line = 'Status: x '.repeat(20_000);
-		appendToRuling(f, 'REG-D-990', [line]);
-		const n = linesOf(f, line)[0]!;
-		inTime(
-			f,
-			['EXC-001', 'EXC-002'].map((id) => SAYS.cannot(id, 'REG-D-990', `${CANNOT.status(20_001)}, ${READ87.label}`, n))
-		);
+	it("8.7 MANY STATUS LABELS — the cited ruling holding a line of 20,000 Status labels in a plain form (200 KB) cannot approve, its Statuses counted in any form, and is read in under 5 s, or in time linear in the line, under Node and under Bun (Design F 8.7, C3)", () => {
+		inTime(20_000, (n) => {
+			const line = 'Status: x '.repeat(n);
+			const [f] = inCited(line);
+			const at = linesOf(f, line)[0]!;
+			return [f, ['EXC-001', 'EXC-002'].map((id) => SAYS.cannot(id, 'REG-D-990', `${CANNOT.status(n + 1)}, ${READ87.label}`, at))];
+		});
 	});
 
-	it("8.8 MANY DIGITS — a later ruling's withdrawal of EXC-001 after a dash and 100,000 digits is red as mistyped, printing its form, and is read in under 5 s, under Node and under Bun: a number takes with it at most nine digits that a ) closes, so each step of the walk reads at most eleven characters, in time linear in the line (Design F 8.8, Appendix P: what stands before the label; lead-note-35, 2)", () => {
-		mistypedInTime(`- ${'1'.repeat(100_000)} Withdraws: EXC-001.`);
+	it("8.8 MANY DIGITS — a later ruling's withdrawal of EXC-001 after a dash and 100,000 digits is red as mistyped, printing its form, and is read in under 5 s, or in time linear in the line, under Node and under Bun: a number takes with it at most nine digits that a ) closes, so each step of the walk reads at most eleven characters, in time linear in the line (Design F 8.8, Appendix P: what stands before the label; lead-note-35, 2)", () => {
+		inTime(100_000, (n) => mistyped(`- ${'1'.repeat(n)} Withdraws: EXC-001.`));
 	});
 });
 

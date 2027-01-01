@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, expect } from 'vitest';
+import { afterAll, expect, vi } from 'vitest';
 import { readReport } from '../scripts/monthly-due.js';
 import {
 	BASELINE_FILE,
@@ -66,6 +66,16 @@ export const FIXTURE_ENV: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(
 
 /** A commit's first 8 hex digits, as a red names it. */
 export const short = (c: string): string => c.slice(0, 8);
+
+/**
+ * What each test and hook of a file that imports this module may take: 240 s, where the configs' watchdog is 60 s. These
+ * tests build git repositories and run the check on them, and on a machine that other sessions fill they take several
+ * times what they take alone: on 2026-12-24 two of the Sonar tests ran past 60 s there, one in each of two runs of the
+ * gate, and stopped it. The budget is written here, where their time is spent, so that a file split off from them later
+ * has it too; the configs' 60 s stays for every other file (REG-F-169, REG-F-556). It stops a test that hangs: no test
+ * here relies on it for speed.
+ */
+vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
 
 /** Short roots for the real-layout fixtures, so that a record's deepest path stays well inside Windows' path limit. */
 export const layoutScratch = mkdtempSync(join(tmpdir(), 'jsr-'));

@@ -66,7 +66,8 @@ interface Ran {
  */
 function underBun(body: string): unknown {
 	const driver = `(async () => {\n${body}\n})().catch((e) => { process.stderr.write(String(e && e.stack ? e.stack : e)); process.exitCode = 3; });`;
-	const r = spawnSync('bun', ['--eval', driver], { cwd: ROOT, encoding: 'utf8', timeout: 50_000, windowsHide: true });
+	// 200 s: a Bun that hangs ends before its test's own budget (240 s, from the fixture), and is named here.
+	const r = spawnSync('bun', ['--eval', driver], { cwd: ROOT, encoding: 'utf8', timeout: 200_000, windowsHide: true });
 	expect([r.status, r.error?.message, r.stderr], 'arrangement: the Bun driver ran').toEqual([0, undefined, '']);
 	return JSON.parse(r.stdout) as unknown;
 }

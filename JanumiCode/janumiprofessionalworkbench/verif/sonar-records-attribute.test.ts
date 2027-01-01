@@ -192,6 +192,9 @@ function putBack(R: JpwbRepo, from: string, path: string): void {
 	R.commitIndex(`${path} put back as ${from.slice(0, 8)} holds it`);
 }
 
+/** cycle-6's README, which pins each custody file's SHA-256 in a table. */
+const README = `${CYCLE6}/README.md`;
+
 /** cycle-6's README's text without the row of the custody file `name` (its name in backticks). */
 function withoutRow(text: string, name: string): string {
 	return text
@@ -284,8 +287,7 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		]);
 	});
 
-	it("§6.8 CUSTODY BYTES — HEAD's custody blobs are the CR LF bytes cycle-6/README.md pins, each by its SHA-256, read from HEAD alone: a custody file's LF bytes staged and not committed are green, and committed are red; a custody file edited with its CR LF kept and committed is red too (the pin, never any CR LF); a custody file HEAD no longer holds, one HEAD's README pins no SHA-256 for, the two at once, every one where a formatter padded the README's table, and one whose row pins another SHA-256 are red; each red names its file and what is wrong, with a way out that clears it, each followed here to green: where the README pins none for it, its row put back as the commit that holds it has it, then the README committed, whether or not HEAD holds the file, since no attribute line and no commit of bytes gives it a pin (V13B-2); where HEAD holds no file there, the files that can hold a line that changes the bytes and F's way out, then the bytes committed again; where both are there and differ, the same, or, where its row changed, the row put back (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
-		const README = `${CYCLE6}/README.md`;
+	it("§6.8 CUSTODY BYTES, STORED LF — HEAD's custody blobs are the CR LF bytes cycle-6/README.md pins, each by its SHA-256, read from HEAD alone: a custody file's LF bytes staged and not committed are green, and committed are red; the red names the file and what is wrong, with a way out that clears it, followed here to green: the files that can hold a line that changes the bytes and F's way out, then the bytes committed again (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
 		const R = jpwbRepo('bytesstored');
 		const stored = R.head();
 		R.write(custody('triage-final.json'), lfOf('triage-final.json'));
@@ -295,7 +297,9 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(control(R), 'its LF bytes committed').toEqual([ATTR_SAYS.changed(custody('triage-final.json'), sha256(lfOf('triage-final.json')), pinOf('triage-final.json'), [ATTRIBUTES_FILE])]);
 		putBack(R, stored, custody('triage-final.json'));
 		expect(control(R), 'the bytes it pins committed again: green').toEqual([]);
+	});
 
+	it("§6.8 CUSTODY BYTES, EDITED — a custody file edited with its CR LF kept and committed is red too (the pin, never any CR LF); the red names the file and what is wrong, with a way out that clears it, followed here to green: the bytes committed again (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
 		const E = jpwbRepo('bytesedited');
 		const unedited = E.head();
 		const edited = 'The classification of the open findings\r\none in this copy\r\n';
@@ -304,7 +308,9 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(control(E), 'edited, its CR LF kept, committed').toEqual([ATTR_SAYS.changed(custody('classify-final.txt'), sha256(edited), pinOf('classify-final.txt'), [ATTRIBUTES_FILE])]);
 		putBack(E, unedited, custody('classify-final.txt'));
 		expect(control(E), 'the bytes it pins committed again: green').toEqual([]);
+	});
 
+	it("§6.8 CUSTODY BYTES, GONE — a custody file HEAD no longer holds is red; the red names the file and what is wrong, with a way out that clears it, followed here to green: where HEAD holds no file there, the files that can hold a line that changes the bytes and F's way out, then the bytes committed again (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
 		const G = jpwbRepo('bytesgone');
 		const held = G.head();
 		G.git('rm', '-q', '--', custody('refute-summary.txt'));
@@ -312,7 +318,9 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(control(G), 'a custody file HEAD no longer holds').toEqual([ATTR_SAYS.gone(custody('refute-summary.txt'), [ATTRIBUTES_FILE])]);
 		putBack(G, held, custody('refute-summary.txt'));
 		expect(control(G), 'the bytes it pins committed again: green').toEqual([]);
+	});
 
+	it("§6.8 CUSTODY BYTES, UNPINNED — a custody file HEAD's README pins no SHA-256 for is red; the red names the file and what is wrong, with a way out that clears it, followed here to green: its row put back as the commit that holds it has it, then the README committed, since no attribute line and no commit of bytes gives it a pin (V13B-2) (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
 		const P = jpwbRepo('bytespin');
 		const pinned = P.head();
 		P.write(README, withoutRow(P.read(README) ?? '', 'triage-main.json'));
@@ -320,7 +328,9 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(control(P), "a custody file HEAD's README pins no SHA-256 for: its row put back, no attribute file named").toEqual([ATTR_SAYS.unpinned(custody('triage-main.json'))]);
 		putBack(P, pinned, README);
 		expect(control(P), 'its row put back as the commit that holds it has it, the README committed: green').toEqual([]);
+	});
 
+	it("§6.8 CUSTODY BYTES, TABLE PADDED — every custody file is red where a formatter padded the README's table; the red names the file and what is wrong, with a way out that clears it, followed here to green: the rows put back as the commit that holds them has them, then the README committed (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
 		const D = jpwbRepo('bytestable');
 		const table = D.head();
 		D.write(README, (D.read(README) ?? '').replaceAll('| `', '|  `'));
@@ -328,7 +338,9 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(control(D), 'a table whose rows no longer read as pins: each custody file red, each its row put back').toEqual(CUSTODY_PATHS.map((p) => ATTR_SAYS.unpinned(p)));
 		putBack(D, table, README);
 		expect(control(D), 'the rows put back as the commit that holds them has them: green').toEqual([]);
+	});
 
+	it("§6.8 CUSTODY BYTES, GONE AND UNPINNED — a custody file HEAD no longer holds and its README pins no SHA-256 for is red for its row first, whether or not HEAD holds the file, since no attribute line and no commit of bytes gives it a pin (V13B-2), then for the file; each red's way out is followed here to green (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
 		const B = jpwbRepo('bytesboth');
 		const both = B.head();
 		B.git('rm', '-q', '--', custody('refute-summary.txt'));
@@ -339,7 +351,9 @@ describe("Clause 8 in the CONTROL: the attribute by its behaviour over the basel
 		expect(control(B), 'its row put back: then the file').toEqual([ATTR_SAYS.gone(custody('refute-summary.txt'), [ATTRIBUTES_FILE])]);
 		putBack(B, both, custody('refute-summary.txt'));
 		expect(control(B), 'the bytes it pins committed again: green').toEqual([]);
+	});
 
+	it("§6.8 CUSTODY BYTES, ROW CHANGED — a custody file whose row pins another SHA-256 is red; the red names the file and what is wrong, with a way out that clears it, followed here to green: where both are there and differ and its row changed, the row put back (Design F §6.8, F:L730-731, L736-739, L750, L755-756)", () => {
 		const W = jpwbRepo('bytesrow');
 		const rowed = W.head();
 		W.write(README, (W.read(README) ?? '').replace(pinOf('triage-main.json'), hash('f')));
