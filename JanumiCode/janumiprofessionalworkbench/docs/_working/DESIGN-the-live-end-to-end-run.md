@@ -331,8 +331,8 @@ This design's own steps for the roadmap's Phase 7.
   - **Its effect on assurance:** each design states which check it adds, removes or narrows.
   - **The controls:** the P7-4 controls are frozen and re-run after every fix. A fix that lets a control pass is a regression to register, not progress.
   - **Re-reviewing:** a fix that reviews something again first builds `REG-F-433`'s join key (the `REG-D-070` Q2 order), or mints a new subject.
-  - **Paid re-runs:** each one comes back to the sponsor.
-    - ⭑ 2026-11-16 (`REG-D-166` (9); design D80): a run that continues a stopped one is a paid run, launched by the sponsor as every paid run is.
+  - **Paid re-runs:** ~~each one comes back to the sponsor~~ ⭐ the lead starts each one at its own judgment while development lasts, and its report says what it used (2026-12-25, `REG-D-244` (7)).
+    - ⭑ 2026-11-16 (`REG-D-166` (9); design D80): a run that continues a stopped one is a paid run, ~~launched by the sponsor as every paid run is~~ ⭐ started by the lead as every paid run is while development lasts (2026-12-25, `REG-D-244` (7)).
   - ⭑ **2026-10-10 — what P7-6 became** (`REG-D-103`, `REG-D-104`, `REG-D-105`):
     - **The reviewer fix:** `DESIGN-the-reviewer-isolated.md`, I1 to I6.
     - **The recovery of a stopped unit, P7-6R:** `DESIGN-the-stopped-unit-recovery.md`.
