@@ -7,11 +7,54 @@
 	// assurance stage or of the re-ask (`reloadAfterRefusal`, below).
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
-	import { getContext } from 'svelte';
+	import { getContext, untrack } from 'svelte';
 	import { toFlow } from '$lib/toFlow';
 	import { THEME_CONTEXT, type ThemeContext } from '$lib/theme';
 	import { RISK_DIMENSIONS, riskFieldName } from '$lib/authoring/riskProfile';
 	import type { PageData } from './$types';
+
+	interface PersonWorkProduct {
+		readonly artifactId: string;
+		readonly semanticVersion: number;
+		readonly contentHash: string;
+		readonly producingPwuId: string;
+		readonly unreadable?: string;
+	}
+
+	interface PersonSupportingChoice extends PersonWorkProduct {
+		readonly acceptedDelivery: boolean;
+	}
+
+	interface PersonEvidenceChoice {
+		readonly evidenceId: string;
+		readonly semanticVersion: number;
+		readonly evidenceType: string;
+		readonly producingPwuId: string;
+		/** There where no one has admitted it: the sponsor's Decision does, if it considers it. */
+		readonly admission?: object;
+		readonly run?: { readonly command: string; readonly ended: string };
+	}
+
+	interface BaselineChoice {
+		readonly id: string;
+		readonly semanticVersion: number;
+	}
+
+	interface PersonWorkReview {
+		readonly pwuId: string;
+		readonly product: PersonWorkProduct & { readonly bytes: string };
+	}
+
+	interface PersonDeliveryReview extends PersonWorkReview {
+		readonly availableEvidence: readonly PersonEvidenceChoice[];
+		readonly selectedEvidence: readonly PersonEvidenceChoice[];
+		readonly availableSupportingProducts: readonly PersonSupportingChoice[];
+		readonly selectedSupportingProducts: readonly PersonSupportingChoice[];
+		readonly releaseCandidates?: readonly BaselineChoice[];
+		readonly confirmed?: BaselineChoice & { readonly eventId: string };
+		/** What the sponsor had chosen and typed for their Decision, as they sent it. */
+		readonly typed: { readonly decisionType: string; readonly rationale: string; readonly residualRisks: string };
+	}
 
 	let {
 		data,
@@ -22,6 +65,16 @@
 			error?: string;
 			proposed?: string;
 			advanced?: string;
+			sponsorStop?: { readonly pwuId: string; readonly decisionId: string };
+			personDecision?: {
+				readonly pwuId: string;
+				readonly deliveryProducts?: readonly PersonWorkProduct[];
+				readonly otherSupportingWorkProducts?: readonly PersonWorkProduct[];
+				readonly supportingEvidence?: readonly PersonEvidenceChoice[];
+			};
+			personDeliveryReview?: PersonDeliveryReview;
+			recordedPersonDecision?: { readonly pwuId: string; readonly decisionId: string };
+			personSupportingWorkReview?: PersonWorkReview;
 			acceptedWorkNotWritten?: string;
 			supersededWorkNotNoticed?: string;
 			// ⭐⭐ Package L17b1 — D74 to D76 — what one press of the assurance stage recorded, part by part.
@@ -37,12 +90,43 @@
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2b — design D106 (1) (`REG-D-231` (1); `REG-F-540`'s first remedy, for these two forms alone) — THE STAGE'S AND
 	// THE RE-ASK'S FORMS RELOAD THE PAGE AFTER A REFUSAL: what the default `use:enhance` does (`update()`), and then, after a failure, `invalidateAll()`,
 	// since the default reloads the page's data after a success alone. A press refused because its ask of the Historian was not counted once has recorded
-	// its parts, so the page's offers move with it. ⭑ The reload is an invalidation, which keeps the answer shown (`form`); the page's other forms stay as
-	// `REG-F-540` says.
+	// its parts, so the page's offers move with it. ⭑ The reload is an invalidation, which keeps the answer shown (`form`); ~~the page's other forms stay as
+	// `REG-F-540` says~~ ⭐ L17c-7 (design D79, amended 2026-12-25): so do the sponsor's three on a rejected round, and every form in the row of a person's
+	// step (`reread`, below). The forms in other rows and on the other tabs stay as `REG-F-540` says.
 	const reloadAfterRefusal: SubmitFunction = () => async ({ result, update }) => {
 		await update();
 		if (result.type === 'failure') await invalidateAll();
 	};
+	// ⭐ L17c-7 (design D79, amended 2026-12-25) — THE SPONSOR'S FORM IS NOT EMPTIED when its press was taken, as the default would empty it. It too reads the
+	// record again after a refusal.
+	const keepWhatWasTyped: SubmitFunction = () => async ({ result, update }) => {
+		await update({ reset: false });
+		if (result.type === 'failure') await invalidateAll();
+	};
+	const evidenceValue = ({ evidenceId, semanticVersion }: PersonEvidenceChoice) => JSON.stringify([evidenceId, semanticVersion]);
+	const workValue = ({ artifactId, semanticVersion, contentHash }: PersonWorkProduct) => JSON.stringify([artifactId, semanticVersion, contentHash]);
+	// ⭐ L17c-7 (design D79, amended 2026-12-25) — WHAT THE SPONSOR TICKS AND TYPES OF A DELIVERY IS THE PAGE'S, a draft for each delivery of a step from the
+	// first time it is opened until the page is left. The form leaves the page while another tab, another act's answer or another delivery is shown, and then
+	// shows its draft again; no answer writes over it. An answer fills it only where the page has none: in a page drawn from a press that no script sent.
+	interface PersonDraft {
+		evidence: string[];
+		work: string[];
+		decision: string;
+		rationale: string;
+		risks: string;
+	}
+	const drafts = new Map<string, PersonDraft>();
+	function draftOf({ pwuId, product, selectedEvidence, selectedSupportingProducts, typed }: PersonDeliveryReview): PersonDraft {
+		const key = JSON.stringify([pwuId, workValue(product)]);
+		const held = drafts.get(key);
+		if (held) return held;
+		const draft: PersonDraft = $state({
+			evidence: selectedEvidence.map(evidenceValue), work: selectedSupportingProducts.map(workValue),
+			decision: typed.decisionType, rationale: typed.rationale, risks: typed.residualRisks
+		});
+		drafts.set(key, draft);
+		return draft;
+	}
 	// Derive the graph from `data` and sync it into the bindable node/edge state (so it tracks server updates and
 	// doesn't just capture the initial prop value).
 	const flow = $derived(toFlow(data.graph));
@@ -54,7 +138,8 @@
 	});
 	let tab = $state<
 		'graph' | 'overview' | 'execution' | 'assurance' | 'decisions' | 'baselines' | 'traceability'
-	>('graph');
+	>(untrack(() => (form?.sponsorStop || form?.personDecision || form?.personDeliveryReview || form?.personSupportingWorkReview || form?.recordedPersonDecision
+		? 'overview' : 'graph')));
 	const tabs = [
 		'graph',
 		'overview',
@@ -68,6 +153,7 @@
 	// Execution plane (JAN-EXECPLAN DWP-02): group the undertaking-scoped Execution Plans by the PWU Instance they
 	// perform, and title each group from the PWU list. The plans are already scoped + shaped server-side (F-6 fix).
 	const pwuTitleById = $derived(new Map(data.pwuList.map((p) => [p.id, p.title])));
+	const pwuStateById = $derived(new Map(data.pwuList.map((p) => [p.id, p.workLifecycleState])));
 	const plansByPwu = $derived.by(() => {
 		const groups = new Map<string, typeof data.plans>();
 		for (const pl of data.plans) {
@@ -129,6 +215,146 @@
 	// DWP-04: which instances a hand-off advisory flags (display-only highlight; the advisory gates nothing).
 	const advisoryConsumerIds = $derived(new Set(data.sequence.advisories.map((a) => a.consumerInstanceId)));
 </script>
+
+{#snippet personWorkPin(product: PersonWorkProduct, pwuId: string)}
+	<input type="hidden" name="pwuId" value={pwuId} />
+	<input type="hidden" name="artifactId" value={product.artifactId} />
+	<input type="hidden" name="semanticVersion" value={product.semanticVersion} />
+	<input type="hidden" name="contentHash" value={product.contentHash} />
+{/snippet}
+
+{#snippet evidenceRun({ run }: PersonEvidenceChoice)}
+	{#if run}<code>{run.command}</code> {run.ended}{:else}This record states no command.{/if}
+{/snippet}
+
+{#snippet admissionOf({ admission }: PersonEvidenceChoice)}
+	{admission ? 'Not admitted yet: your Decision admits it if it considers it.' : 'Admitted.'}
+{/snippet}
+
+<!-- ⭐ L17c-7 (design D79, amended 2026-12-25) — ONE FORM FOR THE WHOLE JUDGMENT OF A DELIVERY: each button takes what is ticked and typed when it is
+     pressed, so the Decision considers what its reader sees ticked. The first button is the one the Enter key presses: it only reads. -->
+{#snippet personDeliveryForm(review: PersonDeliveryReview)}
+	{@const draft = draftOf(review)}
+	{@const selectedCount = review.selectedEvidence.length + review.selectedSupportingProducts.length}
+	{#key review.product.artifactId}
+		<form method="POST" action="?/reviewPersonDelivery" use:enhance={keepWhatWasTyped} data-testid="person-delivery-form">
+			{@render personWorkPin(review.product, review.pwuId)}
+			{#if review.availableEvidence.length > 0}
+				<fieldset>
+					<legend>Command evidence behind the accepted deliveries of this step’s inputs</legend>
+					<ul>
+						{#each review.availableEvidence as evidence (evidence.evidenceId)}
+							<li>
+								<label>
+									<input type="checkbox" name="supportingEvidence" value={evidenceValue(evidence)} bind:group={draft.evidence} />
+									{pwuTitleById.get(evidence.producingPwuId) ?? evidence.producingPwuId}
+									{evidence.evidenceType.toLowerCase().replaceAll('_', ' ')}
+									<code>{evidence.evidenceId}</code> (version {evidence.semanticVersion})
+									{@render evidenceRun(evidence)}
+									{@render admissionOf(evidence)}
+								</label>
+							</li>
+						{/each}
+					</ul>
+				</fieldset>
+			{/if}
+			{#if review.availableSupportingProducts.length > 0}
+				<fieldset>
+					<legend>Other supporting work products</legend>
+					<ul>
+						{#each review.availableSupportingProducts as product (product.artifactId)}
+							<li>
+								<label>
+									<!-- Work that cannot be chosen is not sent, so it is not shown ticked, though it may have been ticked before its text was lost. -->
+									{#if product.unreadable}<input type="checkbox" disabled />{:else}
+										<input type="checkbox" name="supportingWorkProduct" value={workValue(product)} bind:group={draft.work} />{/if}
+									{pwuTitleById.get(product.producingPwuId) ?? product.producingPwuId}
+									<code>{product.artifactId}</code> (version {product.semanticVersion})
+									<code>{product.contentHash}</code>
+									{#if product.acceptedDelivery}Accepted delivery of this step’s inputs{:else}Other recorded work, not an accepted delivery of this
+										step’s inputs; its unit is {pwuStateById.get(product.producingPwuId)}{/if}
+									{#if product.unreadable}<span class="hint">It cannot be chosen. {product.unreadable}</span>{/if}
+								</label>
+							</li>
+						{/each}
+					</ul>
+				</fieldset>
+			{/if}
+			{#if review.availableEvidence.length > 0 || review.availableSupportingProducts.length > 0}
+				<button class="mini" type="submit" formnovalidate>Check selected materials</button>
+				{#if selectedCount > 0}
+					<p class="hint" role="status">{selectedCount} selected for this delivery when last checked against the record.</p>
+				{/if}
+			{/if}
+			{#if review.releaseCandidates}
+				<h5>Release candidate</h5>
+				{#if review.releaseCandidates.length === 0}
+					<button class="mini" type="submit" formaction="?/createPersonReleaseCandidate" formnovalidate>Create release candidate</button>
+				{:else}
+					<ul>
+						{#each review.releaseCandidates as candidate (candidate.id)}
+							<li>
+								<code>{candidate.id}</code> · version {candidate.semanticVersion}
+								<button class="mini" type="submit" formaction="?/confirmPersonReleaseCandidate" formnovalidate name="baselineCandidate"
+									value={JSON.stringify([candidate.id, candidate.semanticVersion])}>Confirm candidate</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if review.confirmed}
+					<p role="status" data-testid="confirmed-release-candidate">
+						Confirmed <code>{review.confirmed.id}</code> · version {review.confirmed.semanticVersion}
+					</p>
+				{/if}
+				<!-- The words can be written before a candidate is confirmed, and outlast that confirmation: another delivery's may have been confirmed since. -->
+				<div data-testid="record-person-decision">
+					{#if review.confirmed}<input type="hidden" name="confirmationEventId" value={review.confirmed.eventId} />{/if}
+					<label>
+						Decision
+						<select name="decisionType" required bind:value={draft.decision}>
+							<option value="">Choose a decision</option>
+							<option value="APPROVAL">Accept</option>
+							<option value="REJECTION">Reject</option>
+						</select>
+					</label>
+					<label>Rationale <textarea name="rationale" required rows="3" bind:value={draft.rationale}></textarea></label>
+					<label>Residual risks <textarea name="residualRisks" required rows="3" bind:value={draft.risks}></textarea></label>
+					<p class="hint">At Baseline Acceptance the sign-off’s reviewers are shown your residual risks, not your rationale.</p>
+					{#if review.confirmed}
+						<button class="mini" type="submit" formaction="?/recordPersonDecision">Record your decision</button>
+					{:else}
+						<p class="hint">To record this decision, confirm a release candidate of this delivery.</p>
+					{/if}
+				</div>
+			{/if}
+		</form>
+	{/key}
+{/snippet}
+
+{#snippet personWorkProducts(products: readonly PersonWorkProduct[], reviewPwuId?: string,
+	reviewAction: 'reviewPersonDelivery' | 'reviewPersonSupportingWork' = 'reviewPersonDelivery')}
+	<ul>
+		{#each products as product (product.artifactId)}
+			<li>
+				{pwuTitleById.get(product.producingPwuId) ?? product.producingPwuId}
+				<dl>
+					<dt>Work product</dt><dd><code>{product.artifactId}</code></dd>
+					<dt>Version</dt><dd>{product.semanticVersion}</dd>
+					<dt>Content hash</dt><dd><code>{product.contentHash}</code></dd>
+					<dt>Its unit is</dt><dd>{pwuStateById.get(product.producingPwuId)}</dd>
+				</dl>
+				{#if product.unreadable}
+					<p class="hint">It cannot be reviewed. {product.unreadable}</p>
+				{:else if reviewPwuId !== undefined}
+					<form method="POST" action={`?/${reviewAction}`} use:enhance={reloadAfterRefusal}>
+						{@render personWorkPin(product, reviewPwuId)}
+						<button class="mini" type="submit">Review work product</button>
+					</form>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
 <svelte:head><title>{data.undertaking.name} — Workbench</title></svelte:head>
 
@@ -253,6 +479,9 @@
 					</thead>
 					<tbody>
 						{#each data.pwuList as p (p.id)}
+							<!-- ⭐ L17c-7 (D79, amended 2026-12-25) — an act on a person's step can be recorded and still be answered as a refusal, or be refused because
+							     of what was done in another window: the page then shows what is open now. Every form of the row takes this. -->
+							{@const reread = p.personStep ? reloadAfterRefusal : undefined}
 							<!-- ⭐ JAN-EXEC Phase 7 completion programme, REG-D-112 (E3's review, finding 5): the row names its unit's ID. A
 							     unit's title is its type's name, so a type more than one parent permits gives its title to a unit under
 							     each: the Phase 7 lane finds a row by this id, never by the title it shows (`unitRowById`). -->
@@ -267,14 +496,66 @@
 								</td>
 								<td>
 									<div class="acts">
+										{#if form?.recordedPersonDecision?.pwuId === p.id}
+											<p role="status">Decision recorded <code>{form.recordedPersonDecision.decisionId}</code></p>
+										{/if}
 										{#if p.workLifecycleState === 'PROPOSED' && p.start?.offered}
+											{@const review = form?.personDeliveryReview ?? form?.personSupportingWorkReview}
+											{#if data.sponsorCanReviewPersonStep && review?.pwuId === p.id}
+												<div class="person-delivery" data-testid="person-delivery-review">
+													<h4>{form?.personSupportingWorkReview ? 'Supporting work product' : 'Delivery work product'}</h4>
+													{@render personWorkProducts([review.product])}
+													<pre class="person-delivery-content"><code>{review.product.bytes}</code></pre>
+													{#if form?.personDeliveryReview}{@render personDeliveryForm(form.personDeliveryReview)}{/if}
+												</div>
+											{/if}
+											{#if form?.personDecision?.pwuId === p.id}
+												{@const products = data.sponsorCanReviewPersonStep ? form.personDecision.deliveryProducts : undefined}
+												<div class="person-delivery" data-testid="person-delivery">
+													{#if products === undefined}
+														<p class="hint" role="status">This work unit needs a sponsor decision.</p>
+													{:else}
+														<h4>Delivery work products</h4>
+														{#if products.length === 0}
+															<p class="hint" role="status">No accepted delivery work products are available for this step.</p>
+														{:else}
+															{@render personWorkProducts(products, p.id)}
+														{/if}
+														{#if form.personDecision.otherSupportingWorkProducts?.length}
+															<h4>Other recorded work products</h4>
+															{@render personWorkProducts(form.personDecision.otherSupportingWorkProducts, p.id, 'reviewPersonSupportingWork')}
+														{/if}
+														{#if form.personDecision.supportingEvidence}
+															<h4>Command evidence</h4>
+															{#if form.personDecision.supportingEvidence.length === 0}
+																<p class="hint">No command evidence that a Decision may consider is linked to these delivery products.</p>
+															{:else}
+																<ul>
+																	{#each form.personDecision.supportingEvidence as evidence (evidence.evidenceId)}
+																		<li>
+																			{pwuTitleById.get(evidence.producingPwuId) ?? evidence.producingPwuId}
+																			<dl>
+																				<dt>Evidence</dt><dd><code>{evidence.evidenceId}</code></dd>
+																				<dt>Type</dt><dd>{evidence.evidenceType.toLowerCase().replaceAll('_', ' ')}</dd>
+																				<dt>Version</dt><dd>{evidence.semanticVersion}</dd>
+																				<dt>Command</dt><dd>{@render evidenceRun(evidence)}</dd>
+																				<dt>Admission</dt><dd>{@render admissionOf(evidence)}</dd>
+																			</dl>
+																		</li>
+																	{/each}
+																</ul>
+															{/if}
+														{/if}
+													{/if}
+												</div>
+											{/if}
 											<!-- ⭐ JAN-EXEC Phase 7, package M (REG-D-135 (2); design D3; SPEC-001 :3244) — OFFERED ONLY WHERE THE ENGINE
 											     WOULD ADMIT IT: every unit this one waits for accepted~~, nothing it requires unproduced~~ (⛔ struck
 											     2026-10-26, package O, D21: an input no unit produces is expected from outside, and withholds nothing). The
 											     load reads the same rule the engine's refusal reads (`startOfferOf`, `startReadiness`). ⛔ It was offered on
 											     every PROPOSED row, so run-12's root could be started before the children whose work it was to reconcile
 											     (REG-F-578). -->
-											<form method="POST" action="?/beginExecute" use:enhance>
+											<form method="POST" action="?/beginExecute" use:enhance={reread}>
 												<input type="hidden" name="pwuId" value={p.id} />
 												<button class="mini" type="submit">Begin &amp; Execute</button>
 											</form>
@@ -316,7 +597,7 @@
 													>
 												{/if}
 												{#if r.offers.rerunReview}
-													<form method="POST" action="?/rerunReview" use:enhance class="findingform">
+													<form method="POST" action="?/rerunReview" use:enhance={reread} class="findingform">
 														<input type="hidden" name="pwuId" value={p.id} />
 														<input
 															name="rationale"
@@ -330,7 +611,7 @@
 													</form>
 												{/if}
 												{#if r.offers.rerunWork}
-													<form method="POST" action="?/rerunWork" use:enhance class="findingform">
+													<form method="POST" action="?/rerunWork" use:enhance={reread} class="findingform">
 														<input type="hidden" name="pwuId" value={p.id} />
 														<input
 															name="rationale"
@@ -350,43 +631,61 @@
 												{/if}
 											</div>
 										{:else if p.workLifecycleState === 'EXECUTING'}
-											<form method="POST" action="?/recordAssurance" use:enhance>
-												<input type="hidden" name="pwuId" value={p.id} />
-												<button class="mini" type="submit">Record Assurance</button>
-											</form>
+											{#if !p.requiresSponsorSignoff || data.sponsorApprovalByPwu?.[p.id]}
+												<!-- ⭐ L17c-7 (D79, amended 2026-12-25) — not where its reviews could not be asked: the page says why in its place. -->
+												{#if data.reviewHoldByPwu[p.id]}
+													<span class="hint" data-testid="review-hold">{data.reviewHoldByPwu[p.id]}</span>
+												{:else}
+													<form method="POST" action="?/recordAssurance" use:enhance={reread}>
+														<input type="hidden" name="pwuId" value={p.id} />
+														<button class="mini" type="submit">Record Assurance</button>
+													</form>
+												{/if}
+											{:else if data.signoffHoldByPwu?.[p.id]}
+												<!-- ⭐ L17c-7 (D79, amended 2026-12-31) — approved, and yet it cannot be signed off now: why, in the place of its acts, here and under assurance. -->
+												<span class="hint" data-testid="signoff-hold">{data.signoffHoldByPwu[p.id]}</span>
+											{/if}
 											<!-- ⚠ THE ADVERSE ARM SITS BESIDE THE SIGN-OFF, NOT BEHIND IT (S-1b / B-2). Until now this
 											     surface could sign work off and could not fault it — `RecordAssuranceObservation` was
 											     dispatched ZERO times in the whole app — which is why RejectPwu was unreachable. The two
 											     assurance outcomes are siblings because they are the same kind of act: a professional
 											     judgement about the work. The operator supplies the STATEMENT; §10.3's Gate C supplies
 											     the disposition, by refusing every other one while the finding is open. -->
-											<form method="POST" action="?/recordBlockingFinding" use:enhance class="findingform">
-												<input type="hidden" name="pwuId" value={p.id} />
-												<input
-													name="statement"
-													placeholder="What is wrong?"
-													required
-													data-testid="finding-statement"
-												/>
-												<button class="mini" type="submit" data-testid="record-finding"
-													>Record Blocking Finding</button
-												>
-											</form>
-											<form method="POST" action="?/markSatisfied" use:enhance>
-												<input type="hidden" name="pwuId" value={p.id} />
-												<button class="mini" type="submit">Mark Satisfied</button>
-											</form>
+											{#if !p.requiresSponsorSignoff}
+												<form method="POST" action="?/recordBlockingFinding" use:enhance={reread} class="findingform">
+													<input type="hidden" name="pwuId" value={p.id} />
+													<input
+														name="statement"
+														placeholder="What is wrong?"
+														required
+														data-testid="finding-statement"
+													/>
+													<button class="mini" type="submit" data-testid="record-finding"
+														>Record Blocking Finding</button
+													>
+												</form>
+											{/if}
+											{#if !p.requiresSponsorSignoff}
+												<form method="POST" action="?/markSatisfied" use:enhance={reread}>
+													<input type="hidden" name="pwuId" value={p.id} />
+													<button class="mini" type="submit">Mark Satisfied</button>
+												</form>
+											{/if}
 										{:else if p.workLifecycleState === 'UNDER_ASSURANCE'}
-											<form method="POST" action="?/markSatisfied" use:enhance>
-												<input type="hidden" name="pwuId" value={p.id} />
-												<button class="mini primary" type="submit">Mark Satisfied</button>
-											</form>
+											{#if !p.requiresSponsorSignoff || (data.sponsorApprovalByPwu?.[p.id] && p.assuranceState === 'SATISFIED')}
+												<form method="POST" action="?/markSatisfied" use:enhance={reread}>
+													<input type="hidden" name="pwuId" value={p.id} />
+													<button class="mini primary" type="submit">Mark Satisfied</button>
+												</form>
+											{/if}
 											<!-- ⭐⭐ E12F F3 (REG-D-112 (a)) — A UNIT LEFT UNDER ASSESSMENT BY A DECLARED REVIEW THAT DID NOT CONCLUDE.
 											     Offered ONLY the re-run of the declared reviews whose latest verdict is INCONCLUSIVE (the server's own
 											     reading, `declaredRerunOffer`): one that concluded is never re-reviewed, a REJECTED least of all
-											     (REG-D-105 (3)). The choice is the person's Decision, so it asks for their rationale. -->
-											{#if data.declaredRerunByPwu[p.id]}
-												<form method="POST" action="?/rerunDeclaredReviews" use:enhance class="findingform">
+											     (REG-D-105 (3)). The choice is the person's Decision, so it asks for their rationale.
+											     ⭐ L17c-7 (D79, amended 2026-12-24) — on Baseline Acceptance it is the sponsor's, as its sign-off is. -->
+											{#if (!p.requiresSponsorSignoff || data.sponsorApprovalByPwu?.[p.id]) && data.declaredRerunByPwu[p.id]}
+												<form method="POST" action="?/rerunDeclaredReviews" use:enhance={reread}
+													class="findingform">
 													<span class="hint" data-testid="rerun-declared-policies"
 														>Declared reviews that did not conclude: {data.declaredRerunByPwu[p.id].policies.join(', ')}.</span
 													>
@@ -401,13 +700,17 @@
 														>Re-run the declared reviews</button
 													>
 												</form>
+											{:else if data.signoffHoldByPwu?.[p.id]}
+												<span class="hint" data-testid="signoff-hold">{data.signoffHoldByPwu[p.id]}</span>
+											{:else if data.reviewHoldByPwu[p.id]}
+												<span class="hint" data-testid="review-hold">{data.reviewHoldByPwu[p.id]}</span>
 											{/if}
 											<!-- ⭐⭐ JAN-EXEC Phase 7, package L16 — D71 (REG-D-163 (2); REG-F-640) — A UNIT ITS DECLARED REVIEWS REJECTED AT ITS
 											     SIGN-OFF. Offered ONLY in that state, as the server reads it (`rejectedRerunOffer`): its work re-run, in place, with each
 											     rejecting verdict's failed criteria — canon's one way back, whose guard the kernel enforces. The choice is the
 											     person's Decision, so it asks for their rationale. -->
-											{#if data.rejectedRerunByPwu[p.id]}
-												<form method="POST" action="?/rerunRejectedWork" use:enhance class="findingform">
+											{#if data.rejectedRerunByPwu[p.id] && !data.sponsorEscalationByPwu?.[p.id]}
+												<form method="POST" action="?/rerunRejectedWork" use:enhance={reread} class="findingform">
 													<span class="hint" data-testid="rerun-rejected-work-policies"
 														>Rejected by its declared reviews: {data.rejectedRerunByPwu[p.id].policies.join(', ')}; findings a re-run
 														carries: {data.rejectedRerunByPwu[p.id].findings}.</span
@@ -429,8 +732,8 @@
 											     the server reads it (`sendBackOffer`): the person chooses the unit among those, and that unit and every started unit its
 											     work reached are replaced by new units of their types, each old one superseded. The choice is the person's Decision, so
 											     it asks for their rationale. -->
-											{#if data.sendBackByPwu[p.id]}
-												<form method="POST" action="?/sendWorkBack" use:enhance class="findingform">
+											{#if data.sendBackByPwu[p.id] && !data.sponsorEscalationByPwu?.[p.id]}
+												<form method="POST" action="?/sendWorkBack" use:enhance={reread} class="findingform">
 													<input type="hidden" name="pwuId" value={p.id} />
 													<label class="hint" for={`send-work-back-target-${p.id}`}>Send the work back to</label>
 													<select
@@ -479,6 +782,97 @@
 											{#if data.sponsorDecidesByPwu[p.id]}
 												<span class="hint" data-testid="sponsor-decides">{data.sponsorDecidesByPwu[p.id].said}</span>
 											{/if}
+											<!-- ⭐⭐ JAN-EXEC Phase 7, package L17c-7 — design D79, amended 2026-12-19 (REG-D-240 (5); REG-F-754; the lead's rulings 183 and 194) — THE
+											     ESCALATION PACKAGE, for the admitted sponsor alone, in the sponsor's three cases and on the person's choice alike, as the server reads them
+											     (`personDecides`): no longer inside the sponsor's case's statement above, which the person's choice does not have. ⭐ Amended
+											     2026-12-24 — the page's two ordinary ways back, above, are not shown beside it: the sponsor's own forms name the round. -->
+											{@const escalation = data.sponsorEscalationByPwu?.[p.id]}
+											{#if escalation}
+												<details open data-testid="sponsor-escalation">
+													<summary>Decide how to proceed</summary>
+													<p><strong>Objective</strong> {escalation.objective}</p>
+													<p><strong>Current work</strong></p>
+													<ul>
+														{#each escalation.currentUnits as unit (unit.id)}
+															<li>{unit.title} <code>{unit.id}</code> — {unit.workLifecycleState}, {unit.executionState}, {unit.assuranceState}</li>
+														{/each}
+													</ul>
+													<p><strong>Rejecting criteria</strong></p>
+													<ul>
+														{#each escalation.blockers as blocker (`${blocker.assessmentId}/${blocker.criterionId}`)}
+															<li><strong>{blocker.criterionId}</strong> {blocker.rationale} ({blocker.assessmentId})</li>
+														{/each}
+													</ul>
+													<p><strong>Narrative and tactics</strong></p>
+													{#each escalation.narrative as chapter (chapter.artifactId)}
+														{#if chapter.leftOut}
+															<p>Chapter {chapter.artifactId} {chapter.leftOut}.</p>
+														{:else}
+															<ul aria-label={`Chapter ${chapter.artifactId}`}>
+																{#each chapter.statements as statement}
+																	<li>{statement.text} [{statement.cites.join(', ')}]</li>
+																{/each}
+															</ul>
+														{/if}
+													{/each}
+													{#each escalation.priorRecoveries as recovery (recovery.decisionId)}
+														<p>{recovery.selectedOption === 'RERUN_REJECTED_WORK' ? 'Reset for re-run' : 'Replacement recorded'} on round {recovery.roundId} ({recovery.decisionId})</p>
+													{/each}
+													{#each escalation.tactics as tactic (tactic.artifactId)}
+														{#if tactic.record}
+															<dl>
+																<dt>Prior tactic</dt><dd>{tactic.record.priorTactic}</dd>
+																<dt>Result</dt><dd>{tactic.record.whatItProduced}</dd>
+																<dt>Reason for change</dt><dd>{tactic.record.whyChange}</dd>
+																<dt>New tactic</dt><dd>{tactic.record.newTactic}</dd>
+																<dt>Expected improvement</dt><dd>{tactic.record.expectedImprovement}</dd>
+																{#if tactic.record.faultElsewhere}
+																	{@const { unit, why } = tactic.record.faultElsewhere}
+																	<dt>Fault seen in another unit’s work</dt><dd>{[unit, why].filter(Boolean).join(': ')}</dd>
+																{/if}
+															</dl>
+														{:else}
+															<p>Tactic record {tactic.artifactId} could not be read.</p>
+														{/if}
+													{/each}
+													<p><strong>Cited records</strong> {escalation.evidence.map((record) => record.id).join(', ') || 'None'}</p>
+													{#if escalation.stoppedDecisionId}
+														<p>The sponsor recorded Stop ({escalation.stoppedDecisionId}).</p>
+													{/if}
+													{#if form?.sponsorStop?.pwuId !== p.id && escalation.options.rerunInPlace}
+														<form method="POST" action="?/rerunRejectedWork" use:enhance={reloadAfterRefusal}>
+															<input type="hidden" name="pwuId" value={p.id} />
+															<input type="hidden" name="roundId" value={escalation.roundId} />
+															<label>Reason for re-running this unit <textarea name="rationale" required></textarea></label>
+															<button class="mini" type="submit">Re-run in place</button>
+														</form>
+													{/if}
+													{#if form?.sponsorStop?.pwuId !== p.id && escalation.options.candidates.length > 0}
+														<form method="POST" action="?/sendWorkBack" use:enhance={reloadAfterRefusal}>
+															<input type="hidden" name="pwuId" value={p.id} />
+															<input type="hidden" name="roundId" value={escalation.roundId} />
+															<label>Earlier unit
+																<select name="targetId" required>
+																	<option value="">Choose a unit</option>
+																	{#each escalation.options.candidates as candidate (candidate.id)}
+																		<option value={candidate.id}>{candidate.title} ({candidate.id})</option>
+																	{/each}
+																</select>
+															</label>
+															<label>Reason for sending the work back <textarea name="rationale" required></textarea></label>
+															<button class="mini" type="submit">Send work back</button>
+														</form>
+													{/if}
+													{#if form?.sponsorStop?.pwuId !== p.id && escalation.options.stop}
+														<form method="POST" action="?/stopSponsorRecovery" use:enhance={reloadAfterRefusal}>
+															<input type="hidden" name="pwuId" value={p.id} />
+															<input type="hidden" name="roundId" value={escalation.roundId} />
+															<label>Reason for stopping <textarea name="rationale" required></textarea></label>
+															<button class="mini" type="submit">Stop</button>
+														</form>
+													{/if}
+												</details>
+											{/if}
 											<!-- ⭐⭐ JAN-EXEC Phase 7, package L17c-2 — row 2 (REG-F-677; design D73 amended; the lead's §8.3 ruling 3, §8.4 rulings 11 and 13) — A HISTORIAN'S
 											     ASSESSMENT OF THE ROUND THAT NO STAGE RECORD NAMES, named in an element of its own beside the round's offers, as the server words it
 											     (`historianRecordMissingByPwu`): one sentence for each such assessment, in the asks' order — the round's rule counts each as an ask that did
@@ -490,9 +884,10 @@
 											     The predicate is the SAME question the engine's `hasBlockingObservationFor` asks —
 											     a BLOCKING/CRITICAL observation whose subjectObjectIds include this PWU — so the
 											     affordance and the gate cannot disagree about whether the act is available. The
-											     form CITES the finding; it does not create one. -->
-											{#each data.observations.filter((o) => (o.severity === 'BLOCKING' || o.severity === 'CRITICAL') && o.subjectObjectIds.includes(p.id)) as o (o.id)}
-												<form method="POST" action="?/rejectPwu" use:enhance>
+											     form CITES the finding; it does not create one.
+											     ⭐ L17c-7 (D79, amended 2026-12-24) — never on a person's step, which only the sponsor can decide or abandon. -->
+											{#each p.personStep ? [] : data.observations.filter((o) => (o.severity === 'BLOCKING' || o.severity === 'CRITICAL') && o.subjectObjectIds.includes(p.id)) as o (o.id)}
+												<form method="POST" action="?/rejectPwu" use:enhance={reread}>
 													<input type="hidden" name="pwuId" value={p.id} />
 													<input type="hidden" name="observationId" value={o.id} />
 													<input type="hidden" name="reason" value={o.statement} />
@@ -513,12 +908,14 @@
 										     commands atomically: it AUTHORIZES (a governance Decision naming this
 										     PWU) and then abandons. Two buttons would be wrong here, unlike
 										     promotion: an abandonment authority that outlived a cancelled click
-										     would be a standing permission to discard someone's work. -->
-										{#if !['SATISFIED', 'ABANDONED', 'REJECTED', 'SUPERSEDED', 'INVALIDATED'].includes(p.workLifecycleState)}
-											<form method="POST" action="?/abandonPwu" use:enhance>
+										     would be a standing permission to discard someone's work.
+										     ⭐ L17c-7 (D79, amended 2026-12-24) — a person's step is abandoned by the sponsor alone, so it is offered to no other session;
+										     amended 2027-01-01: and not once it is accepted. -->
+										{#if !['SATISFIED', 'ABANDONED', 'REJECTED', 'SUPERSEDED', 'INVALIDATED'].includes(p.workLifecycleState) && (!p.personStep || (data.sponsorCanReviewPersonStep && !p.personStepOver))}
+											<form method="POST" action="?/abandonPwu" use:enhance={reread}>
 												<input type="hidden" name="pwuId" value={p.id} />
-												<!-- ⭐ P7-6R R-1c — abandoning a WAITING unit is the person's Decision too, so it asks why. -->
-												{#if data.recoveryByPwu[p.id]}
+												<!-- ⭐ P7-6R R-1c — abandoning a WAITING unit is the person's Decision too, so it asks why; as the sponsor's Abandon is. -->
+												{#if data.recoveryByPwu[p.id] || p.personStep}
 													<input
 														name="reason"
 														placeholder="Why abandon?"
@@ -868,7 +1265,7 @@
 			{#if form?.error}<p class="err" role="alert" data-testid="evidence-error">{form.error}</p>{/if}
 			<form method="POST" action="?/proposeEvidence" use:enhance class="evidence-form">
 				<select name="pwuId" aria-label="Work unit this evidence is about" required>
-					{#each data.pwuList as p (p.id)}
+					{#each data.pwuList.filter((p) => p.takesEvidence) as p (p.id)}
 						<option value={p.id}>{p.title}</option>
 					{/each}
 				</select>
@@ -1015,9 +1412,12 @@
 					<thead><tr><th>Policy</th><th>Applies via</th><th>Assessment</th></tr></thead>
 					<tbody>
 						{#each ap.rows as r (r.policyId)}
+							<!-- ⭐ L17c-7 (D79, amended 2026-12-31) — a declared policy that the kernel leaves out is not called required: the kernel's reason stands there instead. -->
 							<tr
 								><td class="mono">{r.policyId}</td><td><span class="tag">{r.source}</span></td><td
-									>{#if r.assessed}{r.disposition || 'ASSESSING'}{:else}<span class="req"
+									>{#if r.assessed}{r.disposition || 'ASSESSING'}
+									{:else if r.applicabilityOutcome && r.applicabilityOutcome !== 'REQUIRED'}DOES NOT GOVERN: {r.applicabilityOutcome}
+									{:else}<span class="req"
 											>REQUIRED — UNASSESSED</span
 										>{/if}</td
 								></tr
@@ -1525,6 +1925,29 @@
 	}
 	.acts form {
 		margin: 0;
+	}
+	.person-delivery {
+		flex-basis: 100%;
+		overflow-wrap: anywhere;
+	}
+	.person-delivery h4,
+	.person-delivery ul,
+	.person-delivery dl {
+		margin: 0;
+	}
+	.person-delivery ul {
+		padding-inline-start: 1.25em;
+	}
+	.person-delivery dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0 0.5em;
+	}
+	.person-delivery dd {
+		margin: 0;
+	}
+	.person-delivery-content {
+		white-space: pre-wrap;
 	}
 	/* The adverse arm carries a required statement, so it needs a row rather than a bare button. */
 	.findingform {

@@ -164,6 +164,15 @@
 			],
 			"unattributedMutants": 14
 		},
+		"packages/rph-application/src/handlers/baseline-acceptance-candidate.ts": {
+			"consumedExports": [
+				"confirmBaselineAcceptanceCandidate"
+			],
+			"guardedExports": [
+				"confirmBaselineAcceptanceCandidate"
+			],
+			"unattributedMutants": 31
+		},
 		"packages/rph-application/src/handlers/command-precondition.ts": {
 			"consumedExports": [
 				"allOf",
@@ -1366,6 +1375,16 @@
 			],
 			"unattributedMutants": 1
 		},
+		"packages/rph-projections/src/baseline-acceptance-confirmation.ts": {
+			"consumedExports": [
+				"baselineAcceptanceCandidateDescriptor",
+				"readRecordedBaselineAcceptanceConfirmation"
+			],
+			"guardedExports": [
+				"readRecordedBaselineAcceptanceConfirmation"
+			],
+			"unattributedMutants": 23
+		},
 		"packages/rph-projections/src/composition-plan.ts": {
 			"consumedExports": [
 				"planComposition"
@@ -1374,6 +1393,15 @@
 				"planComposition"
 			],
 			"unattributedMutants": 2
+		},
+		"packages/rph-projections/src/delivery-product-lineage.ts": {
+			"consumedExports": [
+				"resolveDeliveryProductLineage"
+			],
+			"guardedExports": [
+				"resolveDeliveryProductLineage"
+			],
+			"unattributedMutants": 30
 		},
 		"packages/rph-projections/src/execution-attempts.ts": {
 			"consumedExports": [
@@ -1433,6 +1461,16 @@
 				"leafKindLabel"
 			],
 			"unattributedMutants": 0
+		},
+		"packages/rph-projections/src/policy-supersession.ts": {
+			"consumedExports": [
+				"isBaselinePromotionPolicy",
+				"supersededByTag"
+			],
+			"guardedExports": [
+				"isBaselinePromotionPolicy"
+			],
+			"unattributedMutants": 4
 		},
 		"packages/rph-projections/src/projector.ts": {
 			"consumedExports": [
@@ -1513,7 +1551,9 @@
 		"packages/rph-projections/src/unit-dependencies.ts": {
 			"consumedExports": [
 				"ACCEPTED_UNIT_STATES",
+				"deliveryProducerIsEligible",
 				"expectedFromOutside",
+				"isPersonStep",
 				"OUTSIDE_INPUT",
 				"readinessUnitOf",
 				"startReadiness",
@@ -1522,13 +1562,15 @@
 			],
 			"guardedExports": [
 				"ACCEPTED_UNIT_STATES",
+				"deliveryProducerIsEligible",
 				"expectedFromOutside",
+				"isPersonStep",
 				"OUTSIDE_INPUT",
 				"readinessUnitOf",
 				"startReadiness",
 				"unitDependencies"
 			],
-			"unattributedMutants": 3
+			"unattributedMutants": 4
 		},
 		"packages/rph-projections/src/unit-supersession.ts": {
 			"consumedExports": [
@@ -1538,6 +1580,7 @@
 				"liveEndOf",
 				"replacementCandidates",
 				"replacementReach",
+				"replacementTargetsAt",
 				"successorLinkOf"
 			],
 			"guardedExports": [
@@ -1547,6 +1590,7 @@
 				"liveEndOf",
 				"replacementCandidates",
 				"replacementReach",
+				"replacementTargetsAt",
 				"successorLinkOf"
 			],
 			"unattributedMutants": 0

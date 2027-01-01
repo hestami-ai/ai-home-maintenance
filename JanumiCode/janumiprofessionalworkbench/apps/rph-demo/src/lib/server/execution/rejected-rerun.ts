@@ -29,7 +29,7 @@ export interface RejectedRerunOffer {
 	readonly rejected: readonly LatestDeclaredVerdict[];
 	/**
 	 * Each rejecting verdict's carried criteria (`CARRIED_RESULTS`), policy by policy in the selection's order and each policy's criteria in
-	 * its own order: coded by the criterion's id, its statement the verdict's recorded rationale for it (the lead's).
+	 * its own order, then those it lists no longer: coded by the criterion's id, its statement the verdict's recorded rationale for it (the lead's).
 	 */
 	readonly findings: readonly { readonly code: string; readonly statement: string }[];
 	/** The rejecting verdicts' observations — what the person's Decision considered (RD4). */
@@ -42,6 +42,8 @@ export interface RejectedRerunOffer {
  * ⭐ D71 — each rejecting verdict's carried criteria (`CARRIED_RESULTS`), policy by policy in the selection's order and each policy's criteria in its own
  * order: coded by the criterion's id, its statement the verdict's recorded rationale for it (the lead's). ⭐ Package L17b1 — moved here, whole, so the
  * re-run, the assurance stage and a successor's turn read one statement of them (`rejectingVerdictFindings`).
+ * ⭐ Package L17c-7 (D79, amended 2026-12-31) — and after them each criterion that the verdict answered and the policy, edited in place since, lists no longer:
+ * the unit is still rejected for it.
  */
 function carriedFindingsOf(
 	engine: EngineHandle,
@@ -50,14 +52,14 @@ function carriedFindingsOf(
 ): { readonly code: string; readonly statement: string }[] {
 	return rejecting.flatMap((p) => {
 		const recorded = recordedResultsOf(engine, latest.get(p.policyId)!.assessmentId);
-		return p.criteria.flatMap((c) => {
-			const r = recorded.get(c.id);
+		return [...new Set([...p.criteria.map(({ id }) => id), ...recorded.keys()])].flatMap((code) => {
+			const r = recorded.get(code);
 			if (r === undefined || !CARRIED_RESULTS.has(r.result)) return [];
 			return [
 				{
-					code: c.id,
+					code,
 					// ⚠ The builder's reading, named: a criterion recorded with no rationale is carried with its result instead.
-					statement: r.rationale.trim() === '' ? `Criterion ${c.id} was answered ${r.result}, with no rationale recorded.` : r.rationale
+					statement: r.rationale.trim() === '' ? `Criterion ${code} was answered ${r.result}, with no rationale recorded.` : r.rationale
 				}
 			];
 		});
@@ -73,14 +75,31 @@ export function rejectingVerdictFindings(
 	engine: EngineHandle,
 	pwuId: string
 ): { readonly rejected: readonly LatestDeclaredVerdict[]; readonly findings: readonly { readonly code: string; readonly statement: string }[] } {
+	const { rejecting, latest } = rejectingPoliciesOf(engine, pwuId);
+	return { rejected: rejecting.map((p) => latest.get(p.policyId)!), findings: carriedFindingsOf(engine, rejecting, latest) };
+}
+
+/** The governing declared policies whose latest verdict over the unit is REJECTED, in the selection's order, and each policy's latest verdict. */
+function rejectingPoliciesOf(engine: EngineHandle, pwuId: string) {
 	const { policies } = governingDeclaredPolicies(engine, pwuId);
 	const latest = latestDeclaredVerdicts(
 		engine,
 		pwuId,
 		policies.map((p) => p.policyId)
 	);
-	const rejecting = policies.filter((p) => latest.get(p.policyId)?.state === 'REJECTED');
-	return { rejected: rejecting.map((p) => latest.get(p.policyId)!), findings: carriedFindingsOf(engine, rejecting, latest) };
+	return { rejecting: policies.filter((p) => latest.get(p.policyId)?.state === 'REJECTED'), latest };
+}
+
+/** ⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D79 — what blocks the unit: those findings, each with the assessment that recorded it. */
+export function rejectingCriteriaOf(engine: EngineHandle, pwuId: string) {
+	const { rejecting, latest } = rejectingPoliciesOf(engine, pwuId);
+	return rejecting.flatMap((policy) =>
+		carriedFindingsOf(engine, [policy], latest).map(({ code, statement }) => ({
+			assessmentId: latest.get(policy.policyId)!.assessmentId,
+			criterionId: code,
+			rationale: statement
+		}))
+	);
 }
 
 /** One criterion's last recorded result on `assessmentId` (`AssuranceCriterionEvaluated`), by its id: its result and its rationale. */

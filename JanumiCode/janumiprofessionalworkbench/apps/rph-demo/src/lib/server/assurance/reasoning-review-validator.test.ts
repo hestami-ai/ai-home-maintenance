@@ -2625,6 +2625,13 @@ describe('⭐⭐ JAN-PRQUAL PQ-1 — every cut, in every framing, is declared BE
 	});
 });
 
+describe('L17c-7 (D79) — how an acceptance record reads is said of a declared review alone', () => {
+	it.each(['WORK_PRODUCT', 'PROCESS_RESULT'] as const)('L17c-7: a %s review says nothing of it, whatever its input names', async (framing) => {
+		const input = ctx({ framing }).reasoningReview!;
+		expect(await promptOf({ ...input, declaredAcceptanceOf: 'Delivery' })).toBe(await promptOf(input));
+	});
+});
+
 describe('⭐⭐ JAN-PRQUAL PQ-1 (REG-F-484) — the observation block says only what the host knows, in every arm', () => {
 	/** The block the host writes: everything from its heading to the account's section. */
 	const blockOf = async (observedToolCalls?: ObservedToolCallReport): Promise<string> => {

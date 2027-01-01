@@ -24,6 +24,7 @@ import {
 	policyApplicability,
 	TraceGraph
 } from '@janumipwb/rph-domain';
+import { supersededByTag } from '@janumipwb/rph-projections';
 import type {
 	ActorReference,
 	AdmitEvidencePayload,
@@ -420,7 +421,7 @@ export const editAssurancePolicy: CommandHandler = (ctx, command, payload) => {
  *  refuses on state before the floor-lock arm — the floor-lock refusal for a floor policy in a legal source is
  *  unchanged (SPEC-001 §5.2 note). */
 export const supersedeAssurancePolicy: CommandHandler = (ctx, command, payload) => {
-	const p = payload as SupersedeAssurancePolicyPayload;
+	const { supersededByPolicyId } = payload as SupersedeAssurancePolicyPayload;
 	return advanceStatus(ctx, command, {
 		objectType: POLICY,
 		statusField: 'status',
@@ -429,12 +430,12 @@ export const supersedeAssurancePolicy: CommandHandler = (ctx, command, payload) 
 		eventType: 'AssurancePolicySuperseded',
 		precondition: fromStates('ACTIVE', 'SUSPENDED'),
 		guard: rejectIfFloorLocked(command),
-		mutate: p.supersededByPolicyId
+		mutate: supersededByPolicyId
 			? (base) => ({
 					...base,
 					tags: [
 						...(Array.isArray(base.tags) ? (base.tags as unknown[]) : []),
-						`superseded-by:${p.supersededByPolicyId}`
+						supersededByTag(supersededByPolicyId)
 					]
 				})
 			: undefined

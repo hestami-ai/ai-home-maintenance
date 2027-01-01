@@ -4,6 +4,7 @@
 // (or delegated) authority makes a decision EFFECTIVE. Baseline promotion runs the full canPromoteBaseline gate
 // (effective promotion decision + required assessments satisfied/waived + no open blocking + version pinning —
 // "no green without assurance", INV-20 / P7 immutability afterwards).
+import { BaselineAcceptanceCandidateConfirmedPayloadSchema } from '@janumipwb/rph-contracts';
 import type {
 	ApproveBaselinePayload,
 	ApproveDecisionPayload,
@@ -998,6 +999,29 @@ export const promoteBaseline: CommandHandler = (ctx, command, payload) => {
 				return null;
 			})();
 			if (unsupportedItem) return unsupportedItem;
+			const events = hctx.store.readAllEvents();
+			// D79 confirmation classifies the Baseline identity. A later semantic version still
+			// requires a dedicated decision, whose current subject versions are checked below.
+			if (
+				promotionDecision?.decisionType === 'APPROVAL' &&
+				events.some((event) => {
+					if (
+						event.eventType !== 'BaselineAcceptanceCandidateConfirmed' ||
+						event.aggregateType !== 'PROFESSIONAL_WORK_UNIT' ||
+						event.actor.actorType !== 'HUMAN'
+					) return false;
+					const confirmation = BaselineAcceptanceCandidateConfirmedPayloadSchema.safeParse(event.payload);
+					return confirmation.success &&
+						confirmation.data.pwuId === event.aggregateId &&
+						confirmation.data.baselineId === command.targetAggregateId;
+				})
+			) {
+				return reject(
+					command,
+					'RPH_INVARIANT_VIOLATION',
+					`Cannot promote baseline ${command.targetAggregateId}: a D79 confirmed Baseline requires a dedicated PROMOTE_BASELINE Decision.`
+				);
+			}
 			const result = canPromoteBaseline({
 				baselineStatus: String(state.status),
 				// REG-F-073: the kernel now requires the decision to NAME this baseline. Without it, any effective

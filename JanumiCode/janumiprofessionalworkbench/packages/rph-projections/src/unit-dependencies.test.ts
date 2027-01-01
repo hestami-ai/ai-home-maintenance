@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	dependencyLayers,
+	deliveryProducerIsEligible,
 	expectedFromOutside,
 	OUTSIDE_INPUT,
 	readinessUnitOf,
@@ -450,5 +451,37 @@ describe('⭐⭐ L17a (D72) — start readiness follows the supersession links t
 		expect(readinessUnitOf('p', { ...pwuState('P', 'SATISFIED'), supersedingWorkUnitId: '' })).not.toHaveProperty('supersedingWorkUnitId');
 		const r = startReadiness('c', lookupOf({ p: pwuState('P', 'EXECUTING'), c: pwuState('C', 'PROPOSED', ['p']) }));
 		expect([r.startable, r.waitingFor]).toEqual([false, [{ id: 'p', title: 'P', state: 'EXECUTING' }]]);
+	});
+});
+
+describe('delivery producer eligibility', () => {
+	it('holds accepted work outside the effective inputs, including when old work has no recorded dependencies', () => {
+		const accepted = { id: 'accepted-delivery', state: { workLifecycleState: 'SATISFIED' } };
+		const other = { id: 'other-delivery', state: { workLifecycleState: 'SATISFIED' } };
+		const current = { id: 'person-review', state: { dependencyIds: [other.id] } };
+		const legacy = { id: 'person-review', state: {} };
+		const units = [accepted, other];
+
+		expect(deliveryProducerIsEligible(units, current, accepted.id)).toBe(false);
+		expect(deliveryProducerIsEligible(units, legacy, accepted.id)).toBe(false);
+		expect(deliveryProducerIsEligible(units, current, other.id)).toBe(true);
+	});
+
+	type Row = { readonly id: string; readonly state: Readonly<Record<string, unknown>> };
+	const row = (id: string, workLifecycleState: string, more: Readonly<Record<string, unknown>> = {}): Row => ({ id, state: { workLifecycleState, ...more } });
+	const consumer: Row = { id: 'person-review', state: { dependencyIds: ['input'] } };
+	it.each<[string, readonly Row[], boolean]>([
+		['an input whose work was accepted', [row('made', 'SATISFIED', { parentWorkUnitId: 'input' }), row('input', 'RECOMPOSED')], true],
+		['an input whose work is not accepted', [row('made', 'SATISFIED', { parentWorkUnitId: 'input' }), row('input', 'EXECUTING')], false],
+		['an accepted input, by a child whose own work is not', [row('made', 'EXECUTING', { parentWorkUnitId: 'input' }), row('input', 'RECOMPOSED')], false],
+		['an input that replaced the unit its child names', [row('made', 'SATISFIED', { parentWorkUnitId: 'old' }),
+			row('old', 'SUPERSEDED', { supersedingWorkUnitId: 'input' }), row('input', 'RECOMPOSED')], true],
+		['the unit that replaced an input', [row('made', 'SATISFIED', { parentWorkUnitId: 'new' }),
+			row('input', 'SUPERSEDED', { supersedingWorkUnitId: 'new' }), row('new', 'RECOMPOSED')], true],
+		['no input: its last parent is not one', [row('made', 'SATISFIED', { parentWorkUnitId: 'top' }), row('top', 'RECOMPOSED')], false],
+		['no input: its parents name each other', [row('made', 'SATISFIED', { parentWorkUnitId: 'top' }), row('top', 'RECOMPOSED', { parentWorkUnitId: 'made' })], false],
+		['no known unit', [row('input', 'SATISFIED')], false]
+	])('reads a product under %s', (_fact, units, eligible) => {
+		expect(deliveryProducerIsEligible(units, consumer, 'made')).toBe(eligible);
 	});
 });

@@ -40,6 +40,7 @@ import {
 	evidenceRefusals,
 	foldAfterRerun,
 	governingDeclaredPolicies,
+	independenceRefusal,
 	NEVER_ASSESSED,
 	noCriterionDeclared,
 	planDeclaredSignoff,
@@ -767,6 +768,31 @@ describe('⭐ planDeclaredSignoff — one assessment per governing DECLARED poli
 });
 
 // ── ⭐ `E12F` F3 (`REG-D-112` (a)) — THE UNIT'S FOLD AFTER A RE-RUN OF ITS DECLARED REVIEWS THAT DID NOT CONCLUDE ────────────────
+describe('L17c-7 (D79, amended 2026-12-31) — which declared policies no reviewer could satisfy, by who did the work', () => {
+	const PERSON: Identity = { actorType: 'HUMAN', agentId: 'standalone-sponsor', invocationId: 'session-1' };
+	const MODEL: Identity = { actorType: 'AGENT', agentId: 'model:producer-model', invocationId: 'attempt-1', modelId: 'producer-model', providerId: 'pi' };
+	const asking = (independenceRequirement: string, policyId = 'pol_' + independenceRequirement) =>
+		({ policyId, version: '1.0.0', name: policyId, purpose: '', criteria: [], independenceRequirement, evidenceCeiling: 'SATISFIED' }) as const;
+	const why = (named: string) => `No review of this unit is asked, because its verdict could not be recorded: ${named}, and the record of who did the work names nothing that could show it. ` +
+		'The policy can be edited on the PWA page.';
+
+	it.each([
+		['a person', PERSON, ['DIFFERENT_CONTEXT_INSTANCE', 'DIFFERENT_MODEL', 'DIFFERENT_PROVIDER', 'ORGANIZATIONALLY_INDEPENDENT']],
+		['a named model', MODEL, ['DIFFERENT_CONTEXT_INSTANCE', 'ORGANIZATIONALLY_INDEPENDENT']],
+		['an actor the record says nothing of', {}, ['DIFFERENT_INVOCATION', 'DIFFERENT_CONTEXT_INSTANCE', 'DIFFERENT_AGENT', 'DIFFERENT_MODEL', 'DIFFERENT_PROVIDER', 'ORGANIZATIONALLY_INDEPENDENT']]
+	] as const)('L17c-7: of the work of %s it refuses each requirement that the kernel could never find met, and no other', (_who, producer, beyond) => {
+		const all = ['NONE', 'DIFFERENT_INVOCATION', 'DIFFERENT_CONTEXT_INSTANCE', 'DIFFERENT_AGENT', 'DIFFERENT_MODEL', 'DIFFERENT_PROVIDER', 'HUMAN', 'ORGANIZATIONALLY_INDEPENDENT'];
+		const refused = all.filter((requirement) => independenceRefusal([asking(requirement)], producer) !== undefined);
+		expect([...refused].sort()).toEqual([...beyond].sort());
+	});
+
+	it('L17c-7: it names each such policy and what it asks for, and no other', () => {
+		expect(independenceRefusal([asking('HUMAN'), asking('DIFFERENT_MODEL', 'pol_a'), asking('DIFFERENT_AGENT'), asking('DIFFERENT_PROVIDER', 'pol_b')], PERSON))
+			.toBe(why('pol_a asks for the independence DIFFERENT_MODEL, pol_b asks for the independence DIFFERENT_PROVIDER'));
+		expect(independenceRefusal([], PERSON)).toBeUndefined();
+	});
+});
+
 describe('⭐ E12F F3 — the unit’s fold after a re-run reads every governing policy’s latest verdict, never the re-run’s alone', () => {
 	const rerun = (dispositions: DeclaredSignoff['dispositions']): DeclaredSignoff => ({
 		policyIds: dispositions.map((_, i) => `pol_rerun_${i}`),

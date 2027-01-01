@@ -200,6 +200,7 @@ describe('validate', () => {
 		// fields, no new command or event). ⭑ AND +1 RATHER THAN +2 OR +3 IS THE CHECK THAT MATTERS: form D adds a
 		// field BESIDE `result` and leaves ASR-9's five-valued `CriterionResultOutcome` untouched; had a sixth
 		// outcome been minted (form A, the canon amendment), `CriterionResultOutcome` would have changed instead.
-		expect(buildContractRegistry().ids()).toHaveLength(389);
+		// L17c-7 adds one Baseline Acceptance confirmation command and its recorded event.
+		expect(buildContractRegistry().ids()).toHaveLength(391);
 	});
 });

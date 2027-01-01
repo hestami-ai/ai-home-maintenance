@@ -75,6 +75,7 @@ import { createSqliteDriver, SCHEMA_SQL, SqliteArtifactStore } from '@janumipwb/
 import { afterAll, describe, expect, it } from 'vitest';
 import { main as finalize, RESULTS_NAME } from '../scripts/phase7/finalize-run.js';
 import { manifestProblems } from '../scripts/phase7/rerun-commands.js';
+import { putEvents, putObjects } from './phase7-archived-rows.js';
 // ⭐ P7-6 I5 (`p76-fix-c` C1) — the marker the validator OPENS every I5 record's detail with, which the report restates;
 // and the validator, its sink and the floor's recorder, which write the I5 records these cases read (`i5Chain`).
 // ⭐⭐ Package X — D34 (`REG-F-590`) — and the bound the product's devin branch holds a thrown call to, which the D34 cases'
@@ -135,9 +136,12 @@ import {
 	REDACTED,
 	relativeToWorkspace,
 	renderMarkdown,
+	REPLACE_REACHED_WORK_OPTION,
 	REPLAYED_DECLARED_REVIEW_VALIDATOR,
 	ROOT_COMPLETION_DETAIL,
+	STAGE_HELPER_SCOPE_PREFIX,
 	stepSuccessShape,
+	STOP_RUN_OPTION,
 	type ArchiveFacts,
 	type DeclaredWorkShown,
 	type LaneRows,
@@ -747,6 +751,18 @@ describe('JAN-EXEC P7-2 D9 — what the report restates of the product is the pr
 		expect(source('apps/rph-demo/src/lib/server/tools/process-run-observer.ts')).toContain(
 			`export const OBSERVED_PROCESS_RUN_LIMIT = ${RECORDED_RUN_LIMIT};`
 		);
+	});
+
+	it.each([
+		['a send-back', 'send-back.ts', 'REPLACE_REACHED_WORK', REPLACE_REACHED_WORK_OPTION],
+		['a sponsor’s Stop', 'sponsor-escalation.ts', 'STOP_RUN', STOP_RUN_OPTION]
+	])('L17c-7: the option the report reads for %s is the one the page records', (_title, file, name, option) => {
+		expect(source(`apps/rph-demo/src/lib/server/execution/${file}`)).toContain(`export const ${name} = '${option}';`);
+	});
+
+	it('L17c-7: the scope the report knows a stage helper’s commands by is the one they are recorded under', () => {
+		const helper = source('apps/rph-demo/src/lib/server/assurance/stage-helper-run.ts');
+		expect(helper.split('scope: `' + STAGE_HELPER_SCOPE_PREFIX + '${run.role} of round ${run.roundId}`')).toHaveLength(2);
 	});
 
 	it('⭐ the floor’s policies, in the plan’s order, are the package’s own', () => {
@@ -1488,10 +1504,10 @@ describe('⭐⭐ JAN-EXEC Phase 7 completion E2 — stage 5b read from the recor
 		expect(md).toContain(
 			'## The declared verdicts (P7-4g) — 14 of 14, each read from its recorded criterion results; 1 verdict superseded, each listed as history beside the one that superseded it (REG-D-112 (a))'
 		);
-		// ⭑ Beside it: the history row directly under the verdict that superseded it.
+		// ⭑ Beside it: the history row directly under the verdict that superseded it, and why it was not as intended.
 		const lines = md.split('\n');
 		expect(lines[lines.findIndex((l) => l.startsWith('| asm_pwu_design_0 |')) + 1]).toBe(
-			`| asm_design_first | design | ${policyId} | INCONCLUSIVE | 0 of 6 | yes | broke; history: superseded by asm_pwu_design_0 |`
+			`| asm_design_first | design | ${policyId} | INCONCLUSIVE | 0 of 6 | yes | broke: 6 of 6 criteria not answered (AD-01, AD-02, AD-03, AD-04, AD-05, AD-06); history: superseded by asm_pwu_design_0 |`
 		);
 	});
 
@@ -1509,6 +1525,20 @@ describe('⭐⭐ JAN-EXEC Phase 7 completion E2 — stage 5b read from the recor
 		const r = reportOf(aRun({ 'end-to-end': { declared: 'legacy' } })).report;
 		expect(shown(cellOf(r, '5b', 'end-to-end'))).toEqual(['vacuous by construction', ['REG-F-406', 'REG-F-523']]);
 		expect(cellOf(r, '5b', 'design').value).toBe('as intended');
+	});
+
+	// red first: the table said of each such verdict that 0 of 0 criteria were answered.
+	it('L17c-7 (red first): the table says how many criteria the policy of such a verdict has, where the archive holds the policy', () => {
+		const run = aRun({ 'end-to-end': { declared: 'legacy' } });
+		const olderWith = (policies: StoreRows['objects']) => reportOf({ ...run, store: { ...run.store,
+			objects: [...run.store.objects.filter(({ objectType }) => objectType !== 'ASSURANCE_POLICY'), ...policies] } }).report.declaredVerdicts.rows
+			.filter(({ unit }) => unit === 'end-to-end').map(({ policyId, criteria }) => ({ policyId, criteria }));
+		const withNone = olderWith([]);
+		const ofNone = { recorded: 0, answered: 0, undetermined: 0, stipulatedRows: 0 };
+		expect(withNone.length, 'arrangement').toBeGreaterThan(0);
+		expect(withNone).toEqual(withNone.map(({ policyId }) => ({ policyId, criteria: { ...ofNone, declared: null } })));
+		const all = [...POLICY_CRITERIA].map(([id, criteria]) => ({ id, objectType: 'ASSURANCE_POLICY', state: { criteria }, firstSequence: 1 }));
+		expect(olderWith(all)).toEqual(withNone.map(({ policyId }) => ({ policyId, criteria: { ...ofNone, declared: POLICY_CRITERIA.get(policyId)!.length } })));
 	});
 });
 
@@ -3419,6 +3449,19 @@ describe('JAN-EXEC P7-2 D9 — the stage matrix (§1)', () => {
 		expect(c.basis).toContain('1 command has no review');
 	});
 
+	// red first (REG-F-757): it read `as intended`, on `0 reviews, each answered SATISFIED`.
+	it('⛔ L17c-7: a work product with no review broke stage 4, unregistered', () => {
+		const run = aRun();
+		const store = {
+			...run.store,
+			objects: run.store.objects.filter((x) => x.id !== 'asmt_art_design_2' && !x.id.startsWith('mex_art_design'))
+		};
+		expect(run.store.objects.length - store.objects.length, 'arrangement: the review and its one call').toBe(2);
+		const c = cellOf(buildRunReport(store, run.lane, { accountNames: NAMES }).report, '4', 'design');
+		expect([c.value, c.unregistered]).toEqual(['broke', true]);
+		expect(c.basis).toContain('1 work product has no review');
+	});
+
 	it('⛔ stage 2 broke when a type has no unit; stage 1 broke when the PWA is not PUBLISHED', () => {
 		const run = aRun();
 		const noDesign = { ...run.store, objects: run.store.objects.filter((x) => x.id !== 'pwu_design') };
@@ -4230,26 +4273,8 @@ function writeStore(file: string, rows: StoreRows): void {
 	try {
 		db.exec(SCHEMA_SQL);
 		const now = '2026-10-09T12:00:00.000Z';
-		const putObject = db.prepare(
-			'INSERT INTO professional_work_objects(id, object_type, aggregate_type, revision, semantic_version, state, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)'
-		);
-		for (const o of rows.objects) putObject.run(o.id, o.objectType, o.objectType, 1, 1, JSON.stringify(o.state), now, now);
-		const putEvent = db.prepare(
-			'INSERT INTO domain_events(event_id, event_type, aggregate_type, aggregate_id, aggregate_revision, correlation_id, command_id, occurred_at, recorded_at, payload) VALUES (?,?,?,?,?,?,?,?,?,?)'
-		);
-		for (const e of rows.events)
-			putEvent.run(
-				`evt_${e.sequence}`,
-				e.eventType,
-				e.aggregateType || 'X',
-				e.aggregateId,
-				e.sequence,
-				'ui',
-				e.commandId,
-				now,
-				now,
-				JSON.stringify({ eventId: `evt_${e.sequence}`, eventType: e.eventType, aggregateType: e.aggregateType, aggregateId: e.aggregateId, commandId: e.commandId, payload: e.payload })
-			);
+		putObjects(db, rows.objects, now);
+		putEvents(db, rows.events, now);
 		db.exec('PRAGMA journal_mode = DELETE');
 	} finally {
 		db.close();
@@ -4337,7 +4362,7 @@ describe('L17c-5 row 27 — reports of a replacement’s recorded reads', () => 
 		}, { rootSignedOff: false, extraEvents: [
 			{
 				eventType: 'ModelExchangeRecorded', aggregateType: 'MODEL_EXCHANGE', aggregateId: priorExchangeId, commandId: 'prior-execution',
-				payload: { modelExchangeId: priorExchangeId, subjectObjectId: priorUnitId, plane: 'EXECUTION' }
+				payload: { exchangeId: priorExchangeId, subjectObjectId: priorUnitId, plane: 'EXECUTION' }
 			},
 			{
 				eventType: 'PwuStateChanged', aggregateType: 'PROFESSIONAL_WORK_UNIT', aggregateId: rejectedUnitId, commandId: 'record-rejection',
@@ -4347,7 +4372,7 @@ describe('L17c-5 row 27 — reports of a replacement’s recorded reads', () => 
 				eventType: 'DecisionProposed', aggregateType: 'DECISION', aggregateId: decisionId, commandId: 'replace-reached-work',
 				payload: {
 					decisionType: replacement.decisionType, subjectObjectIds, rationale: replacement.rationale,
-					selectedOption: 'REPLACE_REACHED_WORK', authority: 'fixture-professional', status: 'PROPOSED'
+					selectedOption: 'REPLACE_REACHED_WORK', authority: { actorId: 'fixture-professional', actorType: 'HUMAN', displayName: 'Fixture professional' }, status: 'PROPOSED'
 				}
 			},
 			{
@@ -4649,6 +4674,25 @@ describe('JAN-EXEC P7-2 D9 — the command line', () => {
 			const report = JSON.parse(readFileSync(join(run, 'lane', 'report', 'report.json'), 'utf8')) as RunReport;
 			expect(report.units.find((u) => u.slug === 'end-to-end')?.runs).toMatchObject({ captured: 33, unrecorded: 1 });
 			expect(shown(cellOf(report, '4', 'end-to-end'))).toEqual(['broke', ['REG-F-517', 'REG-F-521']]);
+		},
+		120_000
+	);
+
+	// red first: the reader took any value for the text of a cause, and the report stopped at it.
+	it(
+		'L17c-7 (red first): a K5 check that gives a cause it left possible no text is read, and the report says that it does not name it',
+		() => {
+			const run = runFolder(aRun({ 'end-to-end': { commands: 32, captures: 33 } }).store);
+			const archive = (name: string) => join(run, 'lane', 'archive', name);
+			mkdirSync(archive('04-implementation'));
+			writeFileSync(join(archive('04-implementation'), 'checks.json'), JSON.stringify({ archived: { processOutput: { present: false } } }));
+			for (let i = 1; i <= 33; i++) mkdirSync(join(archive('05-end-to-end'), 'process-output', 'captures', `end-to-end-${i}`), { recursive: true });
+			writeFileSync(join(archive('05-end-to-end'), 'checks.json'), JSON.stringify({ k5: { causes: [null, { cause: 7, possible: true }, ...causes('cap')] } }));
+			const r = cli([run]);
+			expect(r.code, r.out).toBe(0);
+			const report = JSON.parse(readFileSync(join(run, 'lane', 'report', 'report.json'), 'utf8')) as RunReport;
+			expect(cellOf(report, '4', 'end-to-end').basis).toContainEqual(expect.stringContaining(
+				`the archive’s K5 check leaves possible a cause it does not name; or ${K5.cap}`));
 		},
 		120_000
 	);
@@ -5303,7 +5347,7 @@ describe('⭐⭐ P5 package B — the report reads a run as P5 went', () => {
 		expect(caveat.join(' '), 'the caveat still says every unit below the root').not.toContain('every unit below it produced');
 		expect(caveat).toEqual([
 			'UNIT_PURPOSE framing: the declared reviews of a unit composed of others (root: 2) were made in it — the unit’s own ' +
-				'purpose, given the work of the units below it that hold a completion (REG-D-111 (2); root: the work of ' +
+				'purpose, given the work that the units below it had completed (REG-D-111 (2); root: the work of ' +
 				'Requirements, Design, Implementation and unit tests; End-to-end verification contributed none, holding no completion ' +
 				'(lifecycle ABANDONED, assurance UNASSESSED)) — and no reviewer-qualification case measures it: every declared case is ' +
 				'in the PRODUCING_PROMPT framing.'
@@ -5501,6 +5545,12 @@ describe('⭐⭐ P5 package B’s check (finding 2) — what the root’s review
 		expect(shown, 'the quoted instruction was read as the host’s').toEqual(everyEntry(TITLES));
 	});
 
+	// red first: the whole report stopped at it, for it reads every text that the archive holds, and any work product may quote a prompt.
+	it('L17c-7 (red first): a text that quotes such a prompt, and a title in it wrongly, is read, and that one entry left out', async () => {
+		const quoted = (await promptOf(rootReview(TITLES, 100))).replace(`{"workUnit":"${TITLES[0]}"`, String.raw`{"workUnit":"\q"`);
+		expect(declaredWorkShown(quoted)).toEqual({ ...everyEntry(TITLES), workProducts: TITLES.slice(1) });
+	});
+
 	it('⭑ a prompt that is not a declared review’s reads null', async () => {
 		const prompt = await promptOf({
 			criteria: SEEDED_REASONING_REVIEW_CRITERIA,
@@ -5589,7 +5639,7 @@ describe('⭐⭐ P5 package B’s check (finding 2) — what the root’s review
 			`pol_fitness_for_purpose (1 call): ${shown(21711)}`;
 		expect(rootLineOf(run), 'the root’s line does not say what its prompts showed').toBe(`root: as intended — ${seen}`);
 		expect(caveatOf(run), 'the caveat does not say what the prompts showed').toContain(
-			`given the work of the units below it that hold a completion (REG-D-111 (2); root: ${seen.slice('its declared reviews were given '.length)})`
+			`given the work that the units below it had completed (REG-D-111 (2); root: ${seen.slice('its declared reviews were given '.length)})`
 		);
 	});
 
@@ -6655,7 +6705,6 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 					holdsAnswerUnlisted: bytes.includes(ANSWER_UNLISTED_SENTENCE)
 				});
 				const artifact = {
-					artifactId,
 					artifactType: part,
 					mediaType: 'application/json',
 					storageProvider: 'sqlite',
@@ -6664,12 +6713,11 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 					retentionClass: 'retained-by-participation',
 					status
 				};
-				recorded(artifactId, 'ARTIFACT', artifact, ['ArtifactRecorded', artifact]);
+				recorded(artifactId, 'ARTIFACT', { artifactId, ...artifact }, ['ArtifactRecorded', artifact]);
 				// ⭐ L17c-2's code round — ~~`round: ROUND`~~ and ~~`round ${ROUND}`~~ (the scope's): the round the writer has open, the first until a later one is.
 				// ⭐ L17c-2's round 2d — ~~`unitId: 'pwu_design'`~~ and ~~`work unit pwu_design`~~ (the scope's): the unit of the round the writer has open.
 				const stage = { part, round: current, undertakingId: 'und_1', unitId: `pwu_${currentUnit}`, status, ...(assessmentId === undefined ? {} : { assessment: assessmentId }), ...(named === undefined ? {} : { named }) };
 				const evidence = {
-					evidenceId: `evd_stage_${k}`,
 					evidenceType: 'SOURCE',
 					contentReference: { stage, artifactId, ...ref },
 					producedBy: { actorId: 'assurance-stage', actorType: 'AGENT' },
@@ -6679,7 +6727,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 					limitations: [...limitations],
 					capturedAt: '2026-12-09T12:00:00.000Z'
 				};
-				recorded(`evd_stage_${k}`, 'EVIDENCE', { ...evidence, status: 'PROPOSED' }, ['EvidenceProposed', evidence]);
+				recorded(`evd_stage_${k}`, 'EVIDENCE', { evidenceId: `evd_stage_${k}`, ...evidence, status: 'PROPOSED' }, ['EvidenceProposed', evidence]);
 				return artifactId;
 			},
 			// ⭐ L17c-2's round 2d — ~~`historian: (id, state, recommended) => assessment(id, HISTORIAN_POLICY_ID, state, HISTORIAN_VALIDATOR_ID, recommended === undefined ? [] : [recommended])`~~:
@@ -6756,7 +6804,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 			expect(json.unlinkedLoopStageAttempts).toBeUndefined();
 			expect(md).toContain('opening assessment ' + ROUND);
 			expect(md).toContain('no verified stage artifact is recorded');
-			expect(md).toContain(kind === 'limit-denied' ? 'its recorded check denied 232 of 230 reviewer calls' : 'the assurance-stage press was unanswered');
+			expect(md).toContain(kind === 'limit-denied' ? 'with it the reviewer calls could have come to 232, and the limit is 230' : 'the assurance-stage press was unanswered');
 			expect(JSON.stringify(json) + md).not.toContain('Synthetic transport detail retained only by the lane');
 		});
 
@@ -6831,7 +6879,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 				timedOutAfterMs: null, requestFailureRecorded: true }
 		}]);
 		expect(md).toContain('## Unlinked loop stage stops (D81)');
-		expect(md).toContain('the native opening assessment is not uniquely recorded');
+		expect(md).toContain('the record does not show which rejected round it belongs to');
 		expect(md).not.toContain('opening assessment ' + ROUND);
 		expect(JSON.stringify(json) + md).not.toContain('Synthetic transport detail retained only by the lane');
 	});
@@ -7083,7 +7131,8 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 				const state = { pwuId: successor, pwuKind: kind, pwuTypeId: typeId, parentWorkUnitId: 'pwu_root', undertakingId: 'und_1',
 					title: PHASE7_UNITS.find((unit) => prior === 'pwu_' + unit.slug)?.type.name ?? prior,
 					intentId: 'intent_realize_wordfreq', isLocalExtension: true, workLifecycleState: 'PROPOSED',
-					executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED', dependencyIds };
+					executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED', dependencyIds,
+					...(successor === successorWork ? { assurancePolicyIds: [DESIGN_POLICY] } : {}) };
 				const proposal = w.emit('PwuProposed', 'PROFESSIONAL_WORK_UNIT', successor, state);
 				projections.push({ id: successor, objectType: 'PROFESSIONAL_WORK_UNIT', firstSequence: proposal.sequence,
 					state: successor === successorWork
@@ -7219,7 +7268,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 				expect.soft(row?.wayBack, 'the D72 target is the original requirements unit at the start of the replacement reach')
 					.toMatchObject({ decisionId: d72, targetUnitId: producer, successorUnitId: successorWork });
 				expect.soft(row?.laterAcceptance, 'only a direct successor sign-off belongs to the D72 round')
-					.toEqual(successorRejects ? undefined : { unitId: successorWork, assessmentId: successorSatisfied });
+					.toEqual(successorRejects ? undefined : { unitId: successorWork, assessmentIds: [successorSatisfied] });
 				const lines = md.split('\n');
 				const roundAt = lines.findIndex((line) => line.startsWith('- Unit ' + work + ', opening assessment ' + later.round + '.'));
 				expect(roundAt, 'the Markdown names the original D72 round').toBeGreaterThanOrEqual(0);
@@ -7785,7 +7834,8 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 				const title = PHASE7_UNITS.find((unit) => unit.slug === pair.slug)!.type.name;
 				const proposal = { pwuId: successorUnitId, title, undertakingId: 'und_1', intentId: 'intent_realize_wordfreq',
 					...parent, ...typeOf(pair), dependencyIds: [...dependencies], workLifecycleState: 'PROPOSED',
-					executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED' };
+					executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED',
+					...(successorUnitId === rejectedNext ? { assurancePolicyIds: [DESIGN_POLICY] } : {}) };
 				const event = w.emit('PwuProposed', 'PROFESSIONAL_WORK_UNIT', successorUnitId, proposal);
 				objects.push({ id: successorUnitId, objectType: 'PROFESSIONAL_WORK_UNIT', firstSequence: event.sequence,
 					state: successorUnitId === rejectedNext ? { ...proposal, workLifecycleState: 'SATISFIED', executionState: 'SUCCEEDED', assuranceState: 'SATISFIED' } : proposal });
@@ -7843,7 +7893,7 @@ describe('⭐⭐ L17c-2 (row 33; D73 amended; the lead’s §8.3 rulings 1, 2 an
 			retainedSessions: [rejected, rejectedNext, unrelated].map((ownerId) => ({ role: 'executor', ownerId })) } });
 		expect(report.replacements).toContainEqual({ predecessorUnitId: rejected, successorUnitId: rejectedNext, decisionId });
 		expect(report.loopRounds).toContainEqual(expect.objectContaining({
-			unitId: rejected, laterAcceptance: { unitId: rejectedNext, assessmentId: acceptedAssessmentId }
+			unitId: rejected, laterAcceptance: { unitId: rejectedNext, assessmentIds: [acceptedAssessmentId] }
 		}));
 		expect.soft(report.retainedSessions).toEqual([
 			{ role: 'executor', ownerId: rejectedNext },
@@ -9205,17 +9255,10 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 		return archive;
 	}
 
-	function writeArchive(directory: string, store: StoreRows, policyRevision: number, predecessor: boolean): void {
+	function writeArchive(directory: string, store: StoreRows, predecessor: boolean): void {
 		const record = join(directory, 'demo.sqlite');
 		const content = join(directory, 'demo.sqlite.content.sqlite');
 		writeStore(record, store);
-		const db = createSqliteDriver(record);
-		try {
-			db.prepare('UPDATE professional_work_objects SET revision = ? WHERE id = ?').run(policyRevision, HISTORIAN_POLICY_ID);
-			db.exec('PRAGMA journal_mode = DELETE');
-		} finally {
-			db.close();
-		}
 		writeContentStore(content, []);
 		mkdirSync(join(directory, 'workspace'));
 		writeFileSync(join(directory, 'workspace', 'reference.txt'), 'synthetic recorded workspace\n');
@@ -9353,8 +9396,8 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 			},
 			'05-current'
 		);
-		writeArchive(oldArchive, olderStore, 4, true);
-		writeArchive(currentArchive, currentStore, 6, false);
+		writeArchive(oldArchive, olderStore, true);
+		writeArchive(currentArchive, currentStore, false);
 		const files = digestOf(oldArchive);
 		const paths = ['demo.sqlite', 'demo.sqlite.content.sqlite', 'workspace/reference.txt'];
 		const boundary = join(current, 'lane', 'archive', INHERITED);
@@ -9363,12 +9406,12 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 			for (const path of paths) cpSync(join(oldArchive, path), join(boundary, path));
 			const introspect = '{}\n';
 			writeFileSync(join(boundary, 'introspect.json'), introspect);
+			if (checkpoint === 'different') changeCheckpointPolicy(join(boundary, 'demo.sqlite'));
 			const boundaryFiles = digestOf(boundary);
 			writeFileSync(
 				join(boundary, 'checks.json'),
 				JSON.stringify({ archivedFiles: paths.map((path) => ({ path, sha256: boundaryFiles[path] })), introspectSha256: sha(introspect) })
 			);
-			if (checkpoint === 'different') changeCheckpointPolicy(join(boundary, 'demo.sqlite'), makePolicy(6));
 		}
 		writeFileSync(
 			join(current, 'lane', 'continues.json'),
@@ -9383,14 +9426,12 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 		return { predecessor, current, boundary };
 	}
 
-	/** Leave a readable SQLite checkpoint whose bytes disagree with the import receipt. */
-	function changeCheckpointPolicy(file: string, policy: StoredObject): void {
+	/** Change a checkpoint that still vouches for each of its records, and for its own files: only the import receipt can tell it from the one imported. */
+	function changeCheckpointPolicy(file: string): void {
 		const db = createSqliteDriver(file);
 		try {
-			db.prepare('UPDATE professional_work_objects SET state = ? WHERE id = ?').run(
-				JSON.stringify(policy.state),
-				policy.id
-			);
+			const changed = db.prepare("UPDATE professional_work_objects SET state = json_set(state, '$.name', 'Another consistency') WHERE id = ?").run(HISTORIAN_POLICY_ID);
+			expect(changed.changes, 'arrangement: the policy of the checkpoint').toBe(1);
 			db.exec('PRAGMA journal_mode = DELETE');
 		} finally {
 			db.close();
@@ -9526,7 +9567,10 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 		expect(digestOf(archive)).toEqual(archiveBefore);
 	});
 
-	it.each(['missing', 'different'] as const)('refuses a %s inherited boundary before writing output', (checkpoint) => {
+	it.each([
+		['missing', 'the inherited boundary 00-inherited is absent or is not an ordinary directory'],
+		['different', 'continues.json SHA-256 differs for demo.sqlite']
+	] as const)('refuses a %s inherited boundary before writing output', (checkpoint, reason) => {
 		const { predecessor, current } = twoLanes({ currentSponsor: false, policyAtBoot: false, checkpoint });
 		const before = digestOf(predecessor);
 		const currentArchive = join(current, 'lane', 'archive');
@@ -9535,8 +9579,7 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 		const result = cli([current]);
 
 		expect.soft(result.code, result.out).toBe(2);
-		expect.soft(result.out).toMatch(/refus/i);
-		expect.soft(result.out).toMatch(/00-inherited|inherited (?:archive|boundary|capture)/i);
+		expect.soft(result.out).toContain(`refused, and nothing was written: the inherited boundary 00-inherited failed verification: ${reason}`);
 		expect(existsSync(join(current, 'lane', 'report'))).toBe(false);
 		expect(digestOf(predecessor)).toEqual(before);
 		expect(digestOf(currentArchive)).toEqual(archiveBefore);
@@ -9809,9 +9852,10 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 		const archive = join(current, 'lane', 'archive');
 		const db = createSqliteDriver(join(archive, FINAL, 'demo.sqlite'));
 		try {
+			// What the row says too is changed in both: an event that the archive does not vouch for is refused before the two lanes are compared.
 			const update = changed === 'database row'
-				? "UPDATE domain_events SET occurred_at = '2026-10-10T12:00:00.000Z'"
-				: "UPDATE domain_events SET payload = json_set(payload, '$.eventId', 'evt_from_other_lineage')";
+				? "UPDATE domain_events SET occurred_at = '2026-10-10T12:00:00.000Z', payload = json_set(payload, '$.occurredAt', '2026-10-10T12:00:00.000Z')"
+				: "UPDATE domain_events SET payload = json_set(payload, '$.actor.displayName', 'An actor of the other lineage')";
 			db.exec(update + ' WHERE global_sequence = (SELECT MIN(global_sequence) FROM domain_events)');
 			db.exec('PRAGMA journal_mode = DELETE');
 		} finally {
@@ -9828,4 +9872,87 @@ describe('L17c-4a (D81, row 25) — the report of a continued run', () => {
 		expect(digestOf(predecessor)).toEqual(before);
 		expect(digestOf(archive)).toEqual(archiveBefore);
 	});
+});
+
+it('red first keeps minimal event provenance from archived envelopes without publishing it', () => {
+	const modernId = 'dec_fixture_archive_provenance';
+	const legacyActorId = 'dec_fixture_archive_no_instance';
+	const displayName = 'Synthetic private display label for the archive fixture';
+	const rationale = 'Synthetic Decision rationale for the archive provenance fixture';
+	const sponsor = { actorId: 'fixture-sponsor', actorType: 'HUMAN', executionInstanceId: 'fixture-sponsor-session' };
+	const olderActor = { actorId: 'fixture-legacy-professional', actorType: 'HUMAN' };
+	const evidenceEvents = [modernId, legacyActorId].map((id) => ({
+		eventType: 'DecisionEffective',
+		aggregateType: 'DECISION',
+		aggregateId: id,
+		commandId: null,
+		payload: {
+			decisionId: id,
+			decisionType: 'APPROVAL',
+			subjectObjectIds: ['pwu_design'],
+			subjectSemanticVersions: { pwu_design: 1 },
+			selectedOption: 'accept',
+			rationale,
+			effectiveAt: '2026-10-09T12:00:00.000Z'
+		}
+	}));
+	const sample = aRun({}, { extraEvents: evidenceEvents });
+	const run = runFolder(sample.store);
+	writeFileSync(join(run, 'lane', 'run.json'), JSON.stringify(sample.lane.run));
+	const archive = join(run, 'lane', 'archive', '06-final');
+	const db = createSqliteDriver(join(archive, 'demo.sqlite'));
+	const idByAggregate = new Map<string, string>();
+	try {
+		const select = db.prepare(
+			'SELECT event_id AS eventId, aggregate_revision AS aggregateRevision, payload FROM domain_events WHERE aggregate_id = ?'
+		);
+		const replace = db.prepare('UPDATE domain_events SET payload = ? WHERE event_id = ?');
+		for (const aggregateId of [modernId, legacyActorId]) {
+			const row = select.get(aggregateId) as
+				| { eventId: string; aggregateRevision: number; payload: string }
+				| undefined;
+			if (row === undefined) throw new Error('The fixture event was not written: ' + aggregateId);
+			idByAggregate.set(aggregateId, row.eventId);
+			const actor = aggregateId === modernId ? { ...sponsor, displayName, roleId: 'fixture-sponsor-role' } : { ...olderActor, displayName };
+			const envelope = { ...(JSON.parse(row.payload) as Record<string, unknown>), actor };
+			replace.run(JSON.stringify(envelope), row.eventId);
+		}
+		db.exec('PRAGMA journal_mode = DELETE');
+	} finally {
+		db.close();
+	}
+
+	const reader = [
+		'const { readStores } = await import(' + JSON.stringify(pathToFileURL(RUN_REPORT).href) + ');',
+		'const { events } = readStores(' + JSON.stringify(archive) + ', false);',
+		'const wanted = new Set(' + JSON.stringify([modernId, legacyActorId]) + ');',
+		'const evidence = events.filter(e => wanted.has(e.aggregateId)).map(e => ({',
+		'  aggregateId: e.aggregateId, eventId: e.eventId, actor: e.actor, keys: Object.keys(e)',
+		'}));',
+		'process.stdout.write(JSON.stringify(evidence));'
+	].join('\n');
+	const projection = spawnSync('bun', ['--eval', reader], { cwd: ROOT, encoding: 'utf8', timeout: 120_000 });
+	expect(projection.status, projection.stderr).toBe(0);
+	const projected = JSON.parse(projection.stdout) as {
+		aggregateId: string;
+		eventId?: string;
+		actor?: unknown;
+		keys: string[];
+	}[];
+	expect(projected.map(({ aggregateId }) => aggregateId)).toEqual([modernId, legacyActorId]);
+	expect.soft(projected[0]?.eventId, 'modern envelope event ID').toBe(idByAggregate.get(modernId));
+	expect.soft(projected[0]?.actor, 'the report reader retains only typed actor provenance').toEqual(sponsor);
+	expect.soft(projected[1]?.eventId, 'older envelope event ID').toBe(idByAggregate.get(legacyActorId));
+	expect.soft(projected[1]?.actor, 'a historical actor can lack an execution instance').toEqual(olderActor);
+	expect(projected[0]?.keys).not.toContain('envelope');
+
+	const invocation = cli([run]);
+	expect(invocation.code, invocation.out).toBe(0);
+	const reportFolder = join(run, 'lane', 'report');
+	for (const name of ['report.json', 'report.md']) {
+		const output = readFileSync(join(reportFolder, name), 'utf8');
+		for (const privateValue of [displayName, rationale, 'fixture-sponsor-role', sponsor.executionInstanceId, idByAggregate.get(modernId)!, idByAggregate.get(legacyActorId)!]) {
+			expect(output, name).not.toContain(privateValue);
+		}
+	}
 });

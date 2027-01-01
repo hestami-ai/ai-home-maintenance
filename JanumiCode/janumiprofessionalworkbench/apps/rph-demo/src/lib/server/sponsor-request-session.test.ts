@@ -227,7 +227,8 @@ async function fixture(verifier: SponsorVerifier = 'distinct') {
 		requiredInputs: ['originating-intent'],
 		requiredOutputs: [],
 		requiredAssurancePolicyIds: [],
-		workDischarge: 'HUMAN'
+		// This ordinary transformation exercises the lane and reviewer attribution.
+		workDischarge: 'UNDECLARED'
 	});
 	arrange('SubmitPwaForReview', 'PROFESSIONAL_WORK_ARCHITECTURE', pwaId, {});
 	arrange('ValidatePwa', 'PROFESSIONAL_WORK_ARCHITECTURE', pwaId, {});

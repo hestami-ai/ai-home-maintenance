@@ -17,6 +17,8 @@
 // stamping, and every agent-authored command would silently acquire the human's identity (REG-F-056).
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { ActorReference } from '@janumipwb/rph-contracts';
+import { STANDALONE_SPONSOR_ACTOR } from '../standalone-sponsor-actor.js';
+export { isStandaloneSponsorActor } from '../standalone-sponsor-actor.js';
 import { asCredential, type AuthenticationPort, type Credential, type Principal } from '@janumipwb/rph-ports';
 
 /**
@@ -79,14 +81,7 @@ const WORKBENCH_PRINCIPAL: Principal = {
 	executionInstanceId: 'jpwb-workbench-session'
 };
 
-const SPONSOR_PRINCIPAL: Principal = {
-	actorId: 'local-sponsor',
-	actorType: 'HUMAN',
-	displayName: 'Workbench Sponsor',
-	tenantId: STANDALONE_TENANT,
-	organizationId: STANDALONE_ORG,
-	executionInstanceId: 'jpwb-sponsor-session'
-};
+const SPONSOR_PRINCIPAL: Principal = { ...STANDALONE_SPONSOR_ACTOR, tenantId: STANDALONE_TENANT, organizationId: STANDALONE_ORG };
 
 const PRINCIPALS: Readonly<Record<string, Principal>> = {
 	[SESSION_CREDENTIAL]: WORKBENCH_PRINCIPAL,

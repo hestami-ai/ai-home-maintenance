@@ -2,6 +2,7 @@ import { createContextAssemblyPolicy } from './context-assembly-policy.js';
 // The command handler registry — commandType -> handler. dispatch() looks a command up here after the generic
 // pre-stages (idempotency + payload validation). A command with no registered handler is REJECTED (the same
 // posture the M4 skeleton had for everything but CaptureIntent), so the surface grows one handler group at a time.
+import { confirmBaselineAcceptanceCandidate } from './baseline-acceptance-candidate.js';
 import type { CommandHandler } from './kit.js';
 import {
 	approveIntent,
@@ -248,6 +249,7 @@ export const HANDLERS: Readonly<Record<string, CommandHandler>> = {
 	GrantWaiver: grantWaiver,
 	DenyWaiver: denyWaiver,
 	CreateBaseline: createBaseline,
+	ConfirmBaselineAcceptanceCandidate: confirmBaselineAcceptanceCandidate,
 	SubmitBaselineForReview: submitBaselineForReview,
 	ApproveBaseline: approveBaseline,
 	PromoteBaseline: promoteBaseline,

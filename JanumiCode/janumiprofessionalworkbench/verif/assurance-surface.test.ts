@@ -142,8 +142,16 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
  * (`verif/copy-site-census` and `verif/string-fallback-census`, `.test.ts` each) and git kept S4's floor, which
  * nothing prompted to rise: the stale-low floor this note warns of, found a fourth time, by a mutant that leaves one
  * of S4's area files out (140 met the floor). This increment adds none. The floor is set to the population.
+ *
+ * ⚠ 141 -> 153 (2027-01-01, JAN-EXEC Phase 7, package L17c-7): measured before this package the population was 141, the
+ * floor's own number: nothing had landed since. This package adds twelve: `verif/mutant-runner-history`,
+ * `verif/phase7-archived-record`, `verif/phase7-continuation-parts`, `verif/phase7-person-candidate-check`,
+ * `verif/phase7-person-decision-reader`, `verif/phase7-person-execution-report`, `verif/phase7-person-proof`,
+ * `verif/phase7-person-report-cli`, `verif/phase7-person-report-parts`, `verif/phase7-run-folder-parts`,
+ * `verif/phase7-run-report-loop-findings` and `verif/phase7-run-report-loop-rounds` (`.test.ts` each). The floor is set
+ * to the population.
  */
-const VERIF_TEST_FLOOR = 141;
+const VERIF_TEST_FLOOR = 153;
 
 /**
  * The root commands JPWB owns, salvaged from `assertJpwbRequiredRootCommands`. ⚠ That list has 34 names and

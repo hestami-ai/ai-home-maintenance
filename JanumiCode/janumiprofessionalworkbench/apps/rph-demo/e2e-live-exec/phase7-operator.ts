@@ -74,8 +74,7 @@ import {
 	effectiveDependencyIds,
 	effectiveParentId,
 	isCurrentUnit,
-	replacementCandidates,
-	replacementReach,
+	replacementTargetsAt,
 	successorLinkOf,
 	type ReachUnit
 } from '@janumipwb/rph-projections';
@@ -1262,29 +1261,6 @@ function inheritedEventCount(
 	)
 		throw new Error('the continued run does not show the verified inherited event boundary');
 	return cutoff.eventCount;
-}
-
-/** Match the Decision's older PWU subjects to a D72 reach that was available at approval. */
-function replacementTargetsAt(
-	rejectingId: string,
-	earlier: ReadonlySet<string>,
-	units: readonly ReachUnit[]
-): Set<string> | undefined {
-	let targets: Set<string> | undefined;
-	for (const candidate of replacementCandidates(units, rejectingId)) {
-		if (!earlier.has(candidate)) continue;
-		const reach = new Set(replacementReach(units, candidate));
-		if (
-			![...earlier].every((unit) => reach.has(unit)) ||
-			[...reach].some((unit) => unit !== rejectingId && !earlier.has(unit))
-		)
-			continue;
-		// Both matches must contain every named earlier unit. Only their inclusion
-		// of the rejecting unit could differ.
-		if (targets !== undefined && targets.size !== reach.size) return undefined;
-		targets = reach;
-	}
-	return targets;
 }
 
 /** D80: only an effective current REPLAN followed by its own current D71 or D72 effect consumes the first choice. */

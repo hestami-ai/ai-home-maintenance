@@ -375,11 +375,14 @@ export interface DeclaredPolicyReviewSource {
 	 * `files` and `sequence` is never read as "it changed nothing".
 	 */
 	readonly unitsWithoutDeliverable?: readonly string[];
+	/** ⭐ L17c-7 (D79) — where the work is an accepted delivery beside its acceptance record: the title of the delivery's unit (`declaredAcceptanceReading`). */
+	readonly acceptanceOf?: string;
 	/** ⭑ §9.7 — the producer's CONTRACTED account, when one unit's work is judged and it returned one. */
 	readonly rationale?: ProfessionalRationaleSummary;
 	/**
 	 * ⭐ P5 package B (F1) — for a unit composed of others, each unit below it that holds no completion, so contributed no
-	 * work: named to the reviewer on a host line of its own (`declaredUnitWithoutWorkLine`).
+	 * work: named to the reviewer on a host line of its own (`declaredUnitWithoutWorkLine`). ⭐ Phase 7, L17c-7 (D79, amended
+	 * 2026-12-25) — and each a person completed by their recorded Decision, which is no work product and is named as that.
 	 */
 	readonly unitsWithoutWork?: readonly DeclaredUnitWithoutWork[];
 }
@@ -426,6 +429,7 @@ export function declaredPolicyReviewInput(source: DeclaredPolicyReviewSource): R
 		declaredInstruction: source.instructionIs,
 		...(unitsWithoutWork.length > 0 ? { declaredUnitsWithoutWork: unitsWithoutWork } : {}),
 		...(source.unitsWithoutDeliverable?.length ? { declaredUnitsWithoutDeliverable: source.unitsWithoutDeliverable } : {}),
+		...(source.acceptanceOf === undefined ? {} : { declaredAcceptanceOf: source.acceptanceOf }),
 		// ⭐⭐ Package O-2 — D28 — and, where some unit's work product is marked a work re-run's, the subject says what the mark
 		// means (`declaredWorkRerun`), counted in the budget below; ⛔ none marked, no key, and the subject reads as before.
 		...(source.workProducts.some((w) => w.workRerun === true) ? { declaredWorkRerun: true as const } : {}),

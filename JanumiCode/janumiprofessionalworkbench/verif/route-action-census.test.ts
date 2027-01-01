@@ -164,6 +164,16 @@ const PINNED: Readonly<Record<string, readonly string[]>> = {
 	'undertakings/[id]/+page.server.ts': [
 		'proposePwu',
 		'beginExecute',
+		// D79: read one exact delivery work product during the admitted sponsor’s open person step.
+		'reviewPersonDelivery',
+		// D79: the admitted sponsor creates the RELEASE candidate over the exact retained delivery.
+		// Creation pins the reviewed person step, delivery revision and recorded event count.
+		'createPersonReleaseCandidate',
+		// Confirmation separately records exact candidate, Undertaking and delivery pins at their current revisions.
+		'confirmPersonReleaseCandidate',
+		// Judgment consumes the current confirmation and atomically records the effective HUMAN Decision and completion.
+		'recordPersonDecision',
+		'reviewPersonSupportingWork',
 		'startStep',
 		'failStep',
 		'retryStep',
@@ -212,6 +222,8 @@ const PINNED: Readonly<Record<string, readonly string[]>> = {
 		// one batch; the server refuses it unless the unit is in that state and the target a candidate (`sendBackOffer`), and the kernel refuses
 		// each supersession without its successor and its Decision (`resolveSupersession`). This census reddened on its arrival, which is its job.
 		'sendWorkBack',
+		// L17c-7, D79: the admitted sponsor records Stop for the current rejected round without dispatching recovery.
+		'stopSponsorRecovery',
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L17b1 — D74 to D76 (`REG-D-166` (3); the lead's ruling (B)): the person's press of the assurance stage on a unit
 		// its declared reviews rejected — the narrative's chapter, the Hypothesizer and, on an open recurrence, the Unsticking Agent, each recorded. It
 		// records no Decision and moves no state; the server refuses it unless the unit is in that state and its round has no stage record yet

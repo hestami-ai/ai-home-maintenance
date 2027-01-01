@@ -48,8 +48,8 @@ const seam = vi.hoisted(() => ({
 	onOpen: undefined as undefined | ((workspace: import('@janumipwb/rph-ports').Workspace) => Promise<void>),
 	/** Set, the workspace refuses a write to a path this answers true for, with this reason. */
 	refuseWrite: undefined as undefined | { readonly when: (path: string) => boolean; readonly because: string },
-	/** Set, the content store answers a read of this key so: `missing` reads nothing, `other` reads other bytes. */
-	storeRead: undefined as undefined | { readonly key: string; readonly answer: 'missing' | 'other' }
+	/** Set, the content store answers a read of this key so: `missing` reads nothing, `other` reads other bytes, `same` what is stored. */
+	storeRead: undefined as undefined | { readonly key: string; readonly answer: 'missing' | 'other' | 'same'; readonly onRead?: () => void }
 }));
 
 vi.mock('./workspace-host.js', async (importOriginal) => {
@@ -98,6 +98,8 @@ vi.mock('../workbench.js', async (importOriginal) => {
 				get: async (key: string) => {
 					const bytes = await store.get(key);
 					if (seam.storeRead?.key !== key) return bytes;
+					seam.storeRead.onRead?.();
+					if (seam.storeRead.answer === 'same') return bytes;
 					return seam.storeRead.answer === 'missing' ? undefined : `${bytes ?? ''} — and other bytes`;
 				}
 			};
@@ -199,7 +201,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actions as undertakings } from '../../../routes/undertakings/+page.server.js';
 import { actions as unitPage } from '../../../routes/undertakings/[id]/+page.server.js';
 import { noProgramsDirectory } from '../assurance/no-programs.testing.js';
-import { dispatch, getArtifactStore, getEngine, mintUiId, resetEngine } from '../workbench.js';
+import { actingActor } from '../identity.js';
+import { dispatch, dispatchBatch, getArtifactStore, getEngine, mintUiId, resetEngine, uiSession } from '../workbench.js';
 import { deliverableViewRefOf, readDeliverableView } from './deliverable-view.js';
 import { resolveUndertakingSandbox } from './workspace-host.js';
 
@@ -251,6 +254,7 @@ interface FixtureType {
 	readonly inputs?: readonly string[];
 	readonly outputs?: readonly string[];
 	readonly model?: boolean;
+	readonly noDischargeDeclared?: boolean;
 	readonly outputContract?: string;
 	readonly policies?: readonly string[];
 	/** Its kind, where a case needs one a declared policy governs; else read off its name. */
@@ -271,7 +275,7 @@ const PHASES: readonly FixtureType[] = [
 	},
 	{ name: 'Requirements Specification', inputs: ['originating-intent'], outputs: ['specification'], model: true },
 	{ name: 'Glossary', inputs: ['originating-intent'], outputs: ['glossary'], model: true },
-	{ name: 'Market Survey', inputs: ['originating-intent'], outputs: ['survey'] },
+	{ name: 'Market Survey', inputs: ['originating-intent'], outputs: ['survey'], noDischargeDeclared: true },
 	{
 		name: 'Technical Design',
 		inputs: ['specification', 'glossary', 'survey'],
@@ -316,7 +320,7 @@ async function instantiated(types: readonly FixtureType[]): Promise<{
 			requiredInputs: [...(t.inputs ?? [])],
 			requiredOutputs: [...(t.outputs ?? [])],
 			requiredAssurancePolicyIds: [...(t.policies ?? [])],
-			workDischarge: t.model === true ? 'MODEL' : 'HUMAN',
+			workDischarge: t.model === true ? 'MODEL' : t.noDischargeDeclared ? 'UNDECLARED' : 'HUMAN',
 			...(t.model === true
 				? {
 						promptTemplate: {
@@ -521,6 +525,113 @@ describe('⭐⭐ L15 (D69) — Mark Satisfied writes the unit’s accepted work 
 			(await workspaceOf(u).list()).map((e) => e.path).filter((p) => p.startsWith('.jpwb/')),
 			'a unit with no work product was given a file'
 		).toEqual([]);
+	});
+
+	it('D79 Decision reference stays native when the unit is accepted and a dependent unit starts', async () => {
+		const u = await instantiated(
+			PHASES.map((t) => t.isRoot ? { ...t, kind: 'PRODUCT_REALIZATION', policies: ['pol_intent_preservation'] } : t)
+		);
+		const survey = u.unitOf('Market Survey');
+		const design = u.unitOf('Technical Design');
+		await accept(u, 'Requirements Specification');
+		await accept(u, 'Glossary');
+
+		const pwuId = survey.id;
+		const planId = mintUiId('plan');
+		const stepId = mintUiId('step');
+		const artifactId = mintUiId('art');
+		const changeState = (previousState: string, newState: string, executionState: string) => [
+			'ChangePwuState', 'PROFESSIONAL_WORK_UNIT', pwuId, {
+				previousState, newState, executionState, assuranceState: 'UNASSESSED',
+				shapeIntegrityState: 'PRESERVED', reasonCode: 'CONTROLLER', supportingObjectIds: [planId]
+			}
+		] as const;
+		// Arrange an already-recorded output with the governed carrier's type for the D69 and declared-review consumers.
+		const ref = await getArtifactStore().put({
+			tenantPrefix: 'tnt-local',
+			bytes: JSON.stringify({ decisionId: 'fixture-governance-reference' }),
+			mediaType: 'application/json',
+			purgeability: 'RETAINED_BY_PARTICIPATION'
+		});
+		const commands = [
+			['BeginPwuShaping', 'PROFESSIONAL_WORK_UNIT', pwuId, {}],
+			['MarkPwuReady', 'PROFESSIONAL_WORK_UNIT', pwuId, { shapeReadinessAssessmentId: 'assess_shape', expectedSemanticVersion: 1 }],
+			['ProposeExecutionPlan', 'EXECUTION_PLAN', planId, {
+				executionPlanId: planId, workUnitId: pwuId, steps: [{
+					id: stepId, executionPlanId: planId, stepType: 'TRANSFORMATION', stepState: 'QUEUED',
+					purpose: 'Record the fixture output', inputBindings: [], outputBindings: [], preconditions: [], postconditions: []
+				}], transitions: [], retryPolicy: {}, tacticalChangePolicy: {}, escalationPolicy: {}, terminationPolicy: {}
+			}],
+			['ApproveExecutionPlan', 'EXECUTION_PLAN', planId, {}],
+			['ActivateExecutionPlan', 'EXECUTION_PLAN', planId, { authorizedRuntimeBindingIds: [] }],
+			changeState('READY', 'PLANNED', 'PLANNED'),
+			changeState('PLANNED', 'EXECUTING', 'QUEUED'),
+			['StartExecutionStep', 'EXECUTION_PLAN', planId, { stepId }],
+			changeState('EXECUTING', 'EXECUTING', 'RUNNING'),
+			['RecordArtifact', 'ARTIFACT', artifactId, {
+				artifactId, artifactType: 'person-decision-reference', mediaType: 'application/json',
+				storageProvider: ref.storageProvider, storageKey: ref.storageKey, contentHash: ref.contentHash, byteSize: ref.byteSize,
+				producingPwuId: pwuId, producingExecutionAttemptId: stepId + '#1',
+				securityClassification: 'governed', retentionClass: 'retained-by-participation', status: 'recorded'
+			}],
+			['CompleteExecutionStep', 'EXECUTION_PLAN', planId, {
+				executionStepId: stepId, executionAttemptId: mintUiId('attempt'), resultStatus: 'SUCCEEDED',
+				outputArtifactIds: [artifactId], proposedEvidenceIds: [], detectedAssumptionIds: [],
+				structuredResult: {}, executionProvenance: { executedBy: actingActor(uiSession()) }
+			}],
+			changeState('EXECUTING', 'EXECUTING', 'SUCCEEDED')
+		] as const;
+		const completion = dispatchBatch(commands.map(([commandType, targetAggregateType, targetAggregateId, payload]) => ({
+			commandType, targetAggregateType, targetAggregateId, payload
+		})));
+		expect(completion.ok, 'arrangement: records and completes the exact native output: ' +
+			(completion.results.find((result) => result.error)?.error?.message ?? '')).toBe(true);
+		expect((await press(u, 'recordAssurance', { pwuId })).error).toBeUndefined();
+		expect(await press(u, 'markSatisfied', { pwuId })).toEqual({ advanced: 'satisfied' });
+		const file = fileOf('market-survey', pwuId);
+		expect.soft((await workspaceOf(u).list()).some((entry) => entry.path === file),
+			'Mark Satisfied published the governed Decision reference to the shared workspace').toBe(false);
+
+		const dependent = await press(u, 'beginExecute', { pwuId: design.id });
+		expect(dependent.error).toBeUndefined();
+		expect.soft((await workspaceOf(u).list()).some((entry) => entry.path === file),
+			'Begin & Execute handed the governed Decision reference to its dependent').toBe(false);
+		expect.soft(seam.turns.at(-1)).not.toContain(file);
+
+		expect((await press(u, 'recordAssurance', { pwuId: design.id })).error).toBeUndefined();
+		expect((await press(u, 'markSatisfied', { pwuId: design.id })).advanced).toBe('satisfied');
+		const rootId = u.unitOf('Product').id;
+		expect((await press(u, 'beginExecute', { pwuId: rootId })).error).toBeUndefined();
+		const specification = await workProductOf(u.unitOf('Requirements Specification').id);
+		expect(specification.bytes).toContain('THE WORK: Write the Requirements Specification.');
+
+		const promptCount = seam.prompts.length;
+		const carrierRead = vi.fn();
+		seam.storeRead = { key: ref.storageKey, answer: 'missing', onRead: carrierRead };
+		try {
+			const review = await press(u, 'recordAssurance', { pwuId: rootId });
+			expect(review, 'parent declared review: ' + JSON.stringify(review)).toEqual({ advanced: 'assured' });
+			expect(carrierRead).not.toHaveBeenCalled();
+		} finally {
+			seam.storeRead = undefined;
+		}
+
+		const prompts = seam.prompts.slice(promptCount);
+		expect(prompts).toHaveLength(1);
+		const prompt = prompts[0]!;
+		expect(isDeclaredReview(prompt)).toBe(true);
+		const workLines = prompt.split('\n').filter((line) => line.startsWith('{"workProducts":'));
+		expect(workLines).toHaveLength(1);
+		const work = JSON.parse(workLines[0]!) as {
+			readonly workProducts: readonly { readonly workUnit: string; readonly workProduct: string }[];
+		};
+		expect(work.workProducts.map(({ workUnit }) => workUnit).sort()).toEqual([
+			'Glossary', 'Requirements Specification', 'Technical Design'
+		]);
+		expect(work.workProducts).toContainEqual({ workUnit: 'Requirements Specification', workProduct: specification.bytes });
+		expect(prompt).not.toContain(artifactId);
+		expect(prompt).not.toContain(ref.storageKey);
+		expect(prompt).not.toContain('fixture-governance-reference');
 	});
 
 	it('⛔ RED FIRST — a write that fails is stated, and the acceptance stands', async () => {
@@ -764,6 +875,23 @@ describe('⭐⭐ L15 (D69) — a work re-run, a re-review and a declared review 
 		);
 		expect([eventCount(), seam.opens, seam.prompts.length], 'a refused re-run dispatched something').toEqual([events, opens, 0]);
 		expect(getObject(getEngine(), d.design.id)?.executionState, 'the unit no longer waits').toBe('WAITING');
+	});
+
+	it('L17c-7: a work re-run whose waiting step was closed while it read its inputs is refused whole, in the kernel’s words, and asks no model', async () => {
+		const d = await designWaiting();
+		const plan = listByType(getEngine(), 'EXECUTION_PLAN').find(({ state }) => state.workUnitId === d.design.id)!;
+		const [{ id: stepId }] = plan.state.steps as [{ id: string }];
+		let recorded = 0;
+		seam.storeRead = { key: (await workProductOf(d.spec.id)).storageKey, answer: 'same', onRead: () => {
+			dispatch('CancelExecutionStep', 'EXECUTION_PLAN', plan.id, { stepId, reason: 'Closed in another window.' });
+			recorded = eventCount();
+		} };
+		const { opens } = seam;
+
+		const rerun = await press(d.u, 'rerunWork', { pwuId: d.design.id, rationale: 'The reviewer failed at the transport; run the work again.' });
+
+		expect(rerun).toEqual({ status: 400, error: expect.stringMatching(/^Re-running the work refused: CancelExecutionStep: /) });
+		expect([eventCount(), seam.opens, seam.prompts.length], 'a refused re-run recorded or sent something').toEqual([recorded, opens, 0]);
 	});
 
 	it('⛔ RED FIRST — the stopped unit’s re-review rebuilds the instruction its producer was sent, byte for byte', async () => {

@@ -13,7 +13,8 @@
 import { describe, expect, it } from 'vitest';
 // ⭐ L17b7 (D96) — ~~`import { wayBackChoice, type RoundReading } from './loop-rule.js';`~~: and the way back on no action, and its case's words.
 // ⭐ L17c-2 (row 3) — ~~`import { noActionCaseWords, wayBackChoice, wayBackIfNoAction, type RoundReading } from './loop-rule.js';`~~: and the sponsor's statement.
-import { noActionCaseWords, sponsorDecidesStatement, wayBackChoice, wayBackIfNoAction, type RoundReading } from './loop-rule.js';
+// ⭐ L17c-7 (D79) — and whether a person decides a round's way back.
+import { noActionCaseWords, personDecides, sponsorDecidesBecause, sponsorDecidesStatement, wayBackChoice, wayBackIfNoAction, type RoundReading, type WayBackChoice } from './loop-rule.js';
 // ⭐ L17c-2 (the lead's §8.6 ruling 19, §8.7) — and whether the Historian gave a reason, from the one module that decides it.
 import { historianReasonOf } from '../assurance/assurance-stage-rows.js';
 // ⭐⭐ L17c-2b (design D106 (1)) — the module whole, so T8 reads the check's one definition, which `6fa6e5c2` does not export, through a cast.
@@ -256,6 +257,19 @@ describe('⭐⭐ L17c-2 (row 3; D73 amended; the lead’s §8.3 ruling 4) — th
 		);
 	});
 
+	// ⭐ L17c-7 (design D79, amended 2026-12-25) — what the sponsor's own page says, since it offers their ways back below it.
+	it('L17c-7 (red first): the case alone is each sponsor’s statement without its last sentence, in the same words', () => {
+		const ended = ' No way back is offered: the sponsor decides.';
+		for (const historianAsks of [[REQUESTED], [REQUESTED_NO_REASON], [UNCONCLUDED, UNCONCLUDED], undefined])
+			for (const stepBackNotRecorded of historianAsks ? [true, false] : [true]) {
+				const reading = round({ ...(historianAsks ? { historianAsks } : {}), stepBackNotRecorded });
+				const choice = wayBackChoice(reading);
+				if (choice.kind !== 'SPONSOR_DECIDES') throw new Error('arrangement: no sponsor’s case, but ' + choice.kind);
+				expect(sponsorDecidesBecause({ reading, choice }) + ended).toBe(statementOf(reading));
+				expect(sponsorDecidesBecause({ reading, choice })).not.toContain('No way back');
+			}
+	});
+
 	it('⭑ CONTROL — L17c-2 (row 3): the third sponsor’s case, the step-back with no record after a concluded ask, says it byte for byte as before, the missing step-back named once', () => {
 		const said = statementOf(round({ stepBackNotRecorded: true }));
 		expect(said).toBe('The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the sponsor decides.');
@@ -340,5 +354,15 @@ describe('⭐⭐ L17c-2b (D106 (1); `REG-D-231`) — a press adds exactly one as
 				'a press that did not add exactly one ask is not refused in the design’s words, with its numbers'
 			)
 			.toEqual([words(0, 0), words(1, 1), words(0, 2), words(2, 1)]);
+	});
+});
+
+describe('L17c-7 (D79; REG-D-240 (5); the lead’s rulings 183 and 194) — whether a person decides the round’s way back', () => {
+	it('a person decides in the sponsor’s cases and on the person’s choice, and on no other way back', () => {
+		const choices: readonly WayBackChoice[] = [
+			{ kind: 'STAGE_RUNNING' }, { kind: 'RUN_STAGE' }, { kind: 'ASK_HISTORIAN_AGAIN' }, { kind: 'SPONSOR_DECIDES', because: 'NOT_CONCLUDED_TWICE' },
+			{ kind: 'RERUN_IN_PLACE' }, { kind: 'SEND_BACK', candidate: SOURCE }, { kind: 'PERSON_CHOOSES', rerunInPlace: true, candidates: [SOURCE] }
+		];
+		expect(choices.filter(personDecides).map(({ kind }) => kind)).toEqual(['SPONSOR_DECIDES', 'PERSON_CHOOSES']);
 	});
 });

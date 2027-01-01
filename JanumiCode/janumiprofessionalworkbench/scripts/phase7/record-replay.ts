@@ -5,7 +5,8 @@
 //
 // <RUN> is the run folder (or its `-final` copy); <OUT> is a folder that does not exist yet, or is empty. It reads:
 //   · `lane/archive/06-final`'s two stores — only the FINAL archive: a recording is of the whole run — each refused, and
-//     nothing opened, unless it is archived as the lane archives a store (`archivedStoreProblem`, the report's rule);
+//     nothing opened, unless it is archived as the lane archives a store (`archivedStoreProblem`, the report's rule); and, as the report
+//     is, refused unless the archive vouches for each of its records (`archived-record.ts`; design D79, amended 2027-01-01);
 //   · the final archive's `process-output/captures/*`, each command's captured bytes;
 //   · each unit archive's `workspace/`, to hold the replayed writes to (`verifyWrites`);
 //   · `lane/run.json` (the units), `lane/boot.json` (`JPWB_DEMO_DB`, so the run's workspace is known to scrub), and
@@ -63,7 +64,7 @@ import {
 	type ArchivedCapture,
 	type RecorderUnit
 } from './record-replay-core.js';
-import { FINAL_ARCHIVE } from './run-report-core.js';
+import { FINAL_ARCHIVE, type StoreRows } from './run-report-core.js';
 import {
 	archivedStoreProblem,
 	archiveToRead,
@@ -303,7 +304,13 @@ export function main(
 	const archive = join(run, 'lane', 'archive', FINAL_ARCHIVE);
 
 	// ── READ ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-	const store = readStores(archive);
+	let store: StoreRows;
+	try {
+		store = readStores(archive);
+	} catch (e) {
+		say(`refused, and nothing was written: ${(e as Error).message}`);
+		return 1;
+	}
 	const runJson = rec(laneJson(run, 'run.json'));
 	const units: RecorderUnit[] = recorderUnits(runJson);
 	const demoDb = str(rec(rec(laneJson(run, 'boot.json')).overlay).JPWB_DEMO_DB);

@@ -125,6 +125,7 @@ import { SEEDED_REASONING_REVIEW_CRITERIA } from '@janumipwb/rph-assurance';
 import { getObject, listByType } from '@janumipwb/rph-engine';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { parse, type AST } from 'svelte/compiler';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { noProgramsDirectory } from '../../../lib/server/assurance/no-programs.testing.js';
 import {
@@ -286,19 +287,46 @@ const REVIEW_INCONCLUSIVE = {
 /** The page's markup, read as source: what the server's data DOES with a row is decided there. */
 const MARKUP = readFileSync(fileURLToPath(new URL('./+page.svelte', import.meta.url)), 'utf8');
 
-/**
- * The `{#if …}` / `{:else if …}` branch a form posting `action` sits in — the last branch opener before it. ⚠ A reading of
- * the template's text, not a render: it holds the one form the page has for `action`, and refuses if there are more.
- */
-function branchOf(action: string): string {
-	const at = MARKUP.indexOf(`action="?/${action}"`);
+/** Locate the innermost Svelte conditional whose source span contains the action. */
+function enclosingIf(node: unknown, offset: number): AST.IfBlock | undefined {
+	if (typeof node !== 'object' || node === null) return;
+	if (
+		'start' in node &&
+		'end' in node &&
+		typeof node.start === 'number' &&
+		typeof node.end === 'number' &&
+		(offset < node.start || offset >= node.end)
+	) return;
+
+	for (const child of Object.values(node)) {
+		const nested = enclosingIf(child, offset);
+		if (nested) return nested;
+	}
+
+	if ('type' in node && node.type === 'IfBlock') return node as AST.IfBlock;
+}
+
+/** Read the condition only when the page's unique form sits in its positive branch. */
+function branchOf(action: string, markup: string = MARKUP): string {
+	const marker = `action="?/${action}"`;
+	const at = markup.indexOf(marker);
 	expect(at, `the page has no form posting ?/${action}`).toBeGreaterThan(-1);
-	expect(
-		MARKUP.indexOf(`action="?/${action}"`, at + 1),
-		`the page has two forms posting ?/${action}`
-	).toBe(-1);
-	const openers = [...MARKUP.slice(0, at).matchAll(/\{(?:#if|:else if) [^}]*\}/g)];
-	return openers.at(-1)?.[0] ?? '';
+	expect(markup.indexOf(marker, at + 1), `the page has two forms posting ?/${action}`).toBe(-1);
+
+	const block = enclosingIf(parse(markup, { modern: true }).fragment, at);
+	const inConsequent = block?.consequent.nodes.some((node) => node.start <= at && at < node.end);
+	const test = block?.test;
+	if (
+		!inConsequent ||
+		!test ||
+		!('start' in test) ||
+		!('end' in test) ||
+		typeof test.start !== 'number' ||
+		typeof test.end !== 'number'
+	) {
+		return '';
+	}
+	return markup.slice(test.start, test.end);
 }
 
 beforeEach(() => {
@@ -361,7 +389,7 @@ describe('⭐ K1 (REG-F-511; R-1, REG-D-104 (1)) — a model-run unit whose revi
 		// ⭑ MOVED 2026-10-25 (`JAN-EXEC` Phase 7 package M; `REG-D-135` (2), design D3, which names this condition): ~~`{#if
 		// p.workLifecycleState === 'PROPOSED'}`~~ — a PROPOSED row is offered it only where the engine would start it
 		// (`start.offered`). Still on a PROPOSED row alone, so this EXECUTING one is still not offered it again.
-		expect(branchOf('beginExecute')).toBe("{#if p.workLifecycleState === 'PROPOSED' && p.start?.offered}");
+		expect(branchOf('beginExecute')).toBe("p.workLifecycleState === 'PROPOSED' && p.start?.offered");
 		const { id: planId } = shown.plan;
 		const { id: stepId } = shown.step;
 
@@ -606,5 +634,60 @@ describe('⭐ P7-2b at the route (REG-D-102 (2)) — a reviewer that throws once
 		// ⭐ RESTATED (L17b4, design D93; REG-F-685): ~~`.toContain('devin invocation failed: devin exited with code 1: connection reset by peer')`~~ — the
 		// failed call's record holds its kind alone.
 		expect(String((review[0]!.state.parseOutcome as { detail: string }).detail)).toContain(TRANSPORT_FAILURE_RECORD);
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D79, amended 2026-12-19 (`REG-D-240` (6) and (7); the lead's rulings 187, 208, 210 and 211) — THE
+// PAGE READER'S PLANTED MARKUPS, AND THE STOP FORM. The reader (`enclosingIf`, `branchOf`) is the test's own instrument: given a markup, the page's by
+// default, it reads the condition of the innermost `{#if}` whose positive branch holds the one form posting the action. The cases marked red first
+// failed against the base reader's rule (the last `{#if` or `{:else if` opener before the action's text, at aa8e9feba), given the same markup, as the
+// Stop form did on the page at aa8e9feba, which has none; the controls held there, each expectation in the base's form, and each is shown able to fail
+// by the reader's mutants (design D79, Test integrity). The markups are the lead's, byte for byte, as the reader's inventory read them.
+const PLANTED = {
+	else: "{#if p.workLifecycleState === 'PROPOSED' && p.start?.offered}\n\t<p>offered</p>\n{:else}\n\t<form method=\"POST\" action=\"?/beginExecute\"><button>Begin &amp; Execute</button></form>\n{/if}\n",
+	inCondition: "{#if p.note === 'action=\"?/beginExecute\"'}\n\t<p>{p.note}</p>\n{/if}\n",
+	noForm: "{#if p.note}\n\t<p>{p.note}</p>\n{/if}\n",
+	twoForms: "{#if p.a}\n\t<form method=\"POST\" action=\"?/beginExecute\"><button>One</button></form>\n{/if}\n{#if p.b}\n\t<form method=\"POST\" action=\"?/beginExecute\"><button>Two</button></form>\n{/if}\n",
+	noIf: "<p>{p.note}</p>\n<form method=\"POST\" action=\"?/beginExecute\"><button>Begin &amp; Execute</button></form>\n",
+	atStart: "action=\"?/beginExecute\"\n",
+	closedBefore: "{#if p.outer}{#if p.inner}<p>x</p>{/if}action=\"?/beginExecute\"{/if}\n",
+	executeAll: "<form method=\"POST\" action=\"?/beginExecuteAll\"><button>Begin &amp; Execute all</button></form>\n{#if p.one}\n\t<form method=\"POST\" action=\"?/beginExecute\"><button>Begin &amp; Execute</button></form>\n{/if}\n",
+	link: "{#if p.x}\n\t<a href=\"?/beginExecute\">Begin &amp; Execute</a>\n{/if}\n",
+	deep: "{#if p.outer}<div><div><div><div><div><div><div><div><div><div><div><div><form method=\"POST\" action=\"?/beginExecute\">{#if p.inner}<p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>{/if}<button>Go</button></form></div></div></div></div></div></div></div></div></div></div></div></div>{/if}\n",
+} as const;
+
+describe('⭐⭐ L17c-7 (D79; the lead’s rulings 208, 210 and 211) — the page reader’s planted markups, and the Stop form', () => {
+	it('red first a form in an {:else} branch is read as in no branch', () => {
+		expect(branchOf('beginExecute', PLANTED.else)).toBe('');
+	});
+	it('red first the action’s text right after a closed {#if} inside another is read as the outer one’s', () => {
+		expect(branchOf('beginExecute', PLANTED.closedBefore)).toBe('p.outer');
+	});
+	it('red first the Stop form is rendered once, in the branch where the package offers Stop', () => {
+		expect(branchOf('stopSponsorRecovery')).toBe('form?.sponsorStop?.pwuId !== p.id && escalation.options.stop');
+	});
+	it('the action’s text only in a condition, in no form, is read as in no branch (a control)', () => {
+		expect(branchOf('beginExecute', PLANTED.inCondition)).toBe('');
+	});
+	it('a form under no {#if} is read as in no branch (a control)', () => {
+		expect(branchOf('beginExecute', PLANTED.noIf)).toBe('');
+	});
+	it('the action’s text alone at the markup’s start is read as in no branch (a control)', () => {
+		expect(branchOf('beginExecute', PLANTED.atStart)).toBe('');
+	});
+	it('a markup with no form posting the action is refused (a control)', () => {
+		expect(() => branchOf('beginExecute', PLANTED.noForm)).toThrow('the page has no form posting ?/beginExecute');
+	});
+	it('a markup with two forms posting the action is refused (a control)', () => {
+		expect(() => branchOf('beginExecute', PLANTED.twoForms)).toThrow('the page has two forms posting ?/beginExecute');
+	});
+	it('the action’s path in a link, with no form, is refused as a markup with no form (a control)', () => {
+		expect(() => branchOf('beginExecute', PLANTED.link)).toThrow('the page has no form posting ?/beginExecute');
+	});
+	it('a form posting ?/beginExecuteAll before the one under an {#if} is read as in that {#if}’s branch (a control)', () => {
+		expect(branchOf('beginExecute', PLANTED.executeAll)).toBe('p.one');
+	});
+	it('a form twelve elements deep under an {#if}, an inner {#if} after the action’s text, is read as in the outer one’s branch (a control)', () => {
+		expect(branchOf('beginExecute', PLANTED.deep)).toBe('p.outer');
 	});
 });

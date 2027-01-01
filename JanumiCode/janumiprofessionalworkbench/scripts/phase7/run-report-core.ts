@@ -34,6 +34,7 @@
 // writes for the account name and absolute paths before writing a byte (`REG-F-536`).
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
+import { PwuSupersededPayloadSchema } from '@janumipwb/rph-contracts';
 // ⭐ E2 (design B8) — the kernel's own ladder, so "the verdict the answers give" is decided by the rule the sign-off computes
 // it with (`declared-policy-signoff.ts` `verdictOf`), never a restated copy of it. Pure, store-free. ⚠ E12's re-review F5 —
 // save the one limb `verdictOf` applies before the ladder, a review that answered no criterion, which `judgedVerdict` restates.
@@ -75,6 +76,15 @@ import {
 import type { EarlierAttemptRead } from '../../apps/rph-demo/src/lib/server/execution/earlier-attempt-record.js';
 import { HISTORIAN_POLICY_ID, KNOWN_FAILURE_RECURRENCE } from '../../apps/rph-demo/src/lib/server/assurance/assurance-stage-roles.js';
 import { scanText } from './archive-scan.js';
+import { isPersonStep } from '../../apps/rph-demo/src/lib/server/execution/person-step.js';
+import {
+	personCompletionKey,
+	policyBefore,
+	qualifyPersonDecision,
+	type PerformedPersonDecision,
+	type SponsorIssuer,
+	type VerifyPersonCandidate
+} from './person-decision-reader.js';
 // ⭐ P5 package B (F5) — the causes the archive's K5 check names, in the words it writes them (`run-archive.ts`).
 import { K5_JOIN_CAUSE, K5_STOP_CAUSE } from './k5-causes.js';
 import {
@@ -161,6 +171,8 @@ export const OPERATOR_ACTOR_ID = 'local-professional';
 export const MODEL_EXECUTOR_NAME = 'Execution model';
 /** Every evidence object of a unit carries this scope, and nothing else ties it to the unit (`+page.server.ts`). */
 export const EVIDENCE_SCOPE_PREFIX = 'commands run by the executing model for work unit ';
+/** The scope of the commands an assurance stage's helper ran, recorded as a unit's are (`stage-helper-run.ts`). */
+export const STAGE_HELPER_SCOPE_PREFIX = "commands run by the assurance stage's ";
 /**
  * ⭐ P7-6 I5 (`p76-fix-c` C1) — THE MARKER E-5's detail OPENS WITH on every reply that PARSED and answered no criterion: the
  * try that requested the criterion repair, and a criterion repair that answered none either (`reasoning-review-validator.ts`
@@ -524,7 +536,7 @@ export function unitPurposeCaveat(
 	const judged =
 		partial.length === 0
 			? 'judged over the work it and every unit below it produced (REG-D-111 (2))'
-			: `given the work of the units below it that hold a completion (REG-D-111 (2); ${partial.map(unitSeen).join('; ')})`;
+			: `given the work that the units below it had completed (REG-D-111 (2); ${partial.map(unitSeen).join('; ')})`;
 	return [
 		`UNIT_PURPOSE framing: the declared reviews of a unit composed of others (${made.map(unitCounted).join('; ')}) ` +
 			`were made in it — the unit’s own purpose, ${judged} — and ` +
@@ -606,6 +618,14 @@ export interface StoredObject {
 /** One event of `domain_events`: the envelope's fields, and the DOMAIN payload (the envelope's `payload`). */
 export interface StoredEvent {
 	readonly sequence: number;
+	/** The persisted envelope's event ID when it matches its archive row. */
+	readonly eventId?: string;
+	/** Only the fields needed to tie a governed event to its issuing actor. */
+	readonly actor?: {
+		readonly actorId: string;
+		readonly actorType: string;
+		readonly executionInstanceId?: string;
+	};
 	/** Whole persisted row identity when read from an archive, including the unprojected envelope. */
 	readonly archiveRowSha256?: string;
 	readonly eventType: string;
@@ -959,6 +979,8 @@ export interface AuditFinding {
 	readonly aggregateId: string;
 	readonly unit: string | null;
 	readonly why: string;
+	/** Who the record says made the Decision this act rests on, where that is not the Workbench's own operator. */
+	readonly authority?: string;
 }
 
 export interface AuditAct {
@@ -1002,7 +1024,8 @@ export interface DeclaredVerdict {
 	 * those, how many a reviewer answered, came back undetermined, and carried a test's stipulation.
 	 */
 	readonly criteria: {
-		readonly declared: number;
+		/** Null where the archive holds no criteria of the policy. */
+		readonly declared: number | null;
 		readonly recorded: number;
 		readonly answered: number;
 		readonly undetermined: number;
@@ -1176,6 +1199,8 @@ export interface AuthoringSummary {
 		readonly registerIds: readonly string[];
 		readonly detail: string;
 	}[];
+	/** D79 person steps identified by the checks on the recorded authoring candidate. */
+	readonly personSteps?: readonly { readonly typeId: string; readonly typeName: string }[];
 	/** What a "Yes" from half B carries, measured as it is (`HALF_B_CAVEATS`). */
 	readonly caveats: readonly string[];
 }
@@ -1277,7 +1302,7 @@ interface LoopRound {
 		readonly evidenceIds: readonly string[];
 	}[];
 	readonly wayBack?: LoopWayBack;
-	readonly laterAcceptance?: { readonly unitId: string; readonly assessmentId: string };
+	readonly laterAcceptance?: { readonly unitId: string; readonly assessmentIds: readonly string[] };
 }
 
 
@@ -1319,7 +1344,8 @@ export interface RunReport {
 		readonly signOffTimeout?: { readonly unitId: string; readonly act: string; readonly ms: number };
 		/**
 		 * ⭐⭐ `JAN-EXEC` Phase 7, package O — D24 (design revision 3) — WHAT A RUN THAT ENDED `withheld` NEVER PRESSED, OR NEVER SIGNED
-		 * OFF, each unit with the page's reason as the lane recorded it (`withheldOf`); null for a run that ended otherwise.
+		 * OFF, each unit with the page's reason as the lane recorded it (`withheldOf`); null for a run that ended otherwise. A step the
+		 * sponsor performed on the page is said to be performed by them (`withheldIn`).
 		 */
 		readonly withheld: readonly WithheldUnit[] | null;
 		/**
@@ -1399,9 +1425,9 @@ export interface RunReportOutput {
 
 // ── SMALL READERS: a stored field read as the type it should be, or its empty value ──────────────────────────────────
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-const rec = (v: unknown): Record<string, unknown> =>
+export const rec = (v: unknown): Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
 const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
@@ -1608,7 +1634,10 @@ export function pressOrderOf(run: unknown): readonly string[] | null {
 export interface WithheldUnit {
 	readonly slug: string;
 	readonly title: string;
-	/** In the lane's words: the page's reason for a unit never pressed (`notStarted`), or why a pressed unit was never signed off. */
+	/**
+	 * In the lane's words: the page's reason for a unit never pressed (`notStarted`), or why a pressed unit was never signed off; of a person's
+	 * step that is completed, how (`withheldIn`).
+	 */
 	readonly reason: string;
 }
 
@@ -1641,6 +1670,23 @@ export function withheldOf(run: unknown): readonly WithheldUnit[] | null {
 		return [{ ...named, reason: `pressed, and its sign-off never attempted: ${why}` }];
 	});
 }
+
+/** How a person's step came to be completed; undefined for one that is not, and for any other unit. */
+function personStepCompletedBy(v: UnitView): string | undefined {
+	if (v.performedPersonDecision !== undefined)
+		return 'performed by the sponsor on the page, not pressed by the lane; stage 7 says how far its sign-off went';
+	return unprovedPersonStep(v) && `completed, not pressed by the lane; ${v.notCredited}`;
+}
+
+/**
+ * The same list, corrected by the archive for each person's step that is completed. The lane presses none, so its own record says of one completed
+ * since that it was not started.
+ */
+const withheldIn = (run: unknown, views: readonly UnitView[]): readonly WithheldUnit[] | null =>
+	withheldOf(run)?.map((unit) => {
+		const view = unit.reason.startsWith('not started: ') ? views.find((v) => v.unit.lane?.slug === unit.slug) : undefined;
+		return { ...unit, reason: (view && personStepCompletedBy(view)) ?? unit.reason };
+	}) ?? null;
 
 /** ⭐⭐ L17c-3 (the lead's §8.76 ruling 60) — what the paused line says after the unit's title at the sponsor's case: that the sponsor decides. */
 const SPONSOR_DECIDES_PAUSE = 'the sponsor decides; the page’s statement is in the lane’s record (lane/run.json), not quoted here';
@@ -2731,11 +2777,14 @@ function priorSpend(lane: LaneRows): number | null {
 	return checked.at(-1) ?? (/^\d+$/.test(given) ? Number(given) : null);
 }
 
+/** Whether the lane's record says that its run went on from another. It writes `true`, and leaves the field out of every other run's. */
+export const wasContinued = (run: unknown): boolean => rec(run).continued !== undefined;
+
 /** The order of contradictory limit reads when a fresh lane records enough to place them. */
 function freshUnitLimitChecksInPressOrder(run: unknown): LaneLimitCheck[] | null {
 	const pressed = pressOrderOf(run);
 	// A continued sign-off need not have a Begin & Execute press in this lane, and can occur between listed presses.
-	if (pressed === null || rec(run).continued !== undefined) return null;
+	if (pressed === null || wasContinued(run)) return null;
 
 	const units = laneUnits(run);
 	const remaining = new Map(units.map((unit) => [unit.slug, unit]));
@@ -3086,6 +3135,7 @@ function replacementsOf(
 
 /** The audit's view of the run: who each event belongs to. */
 interface AuditView {
+	readonly personDecisions: PersonDecisions;
 	readonly linkedSuccessorProposals: ReadonlySet<number>;
 	readonly loopRounds: readonly LoopRound[];
 	readonly loopStages: readonly BoundLoopStage[];
@@ -3103,6 +3153,12 @@ const findingOf = (e: StoredEvent, unit: string | null, why: string): AuditFindi
 	why
 });
 
+/** A finding of an act that rests on a Decision, with its authority where that is not the operator: the run plan's rule makes the operator's alone. */
+function decidedFinding(v: AuditView, e: StoredEvent, unit: string | null, why: string, decisionId = e.aggregateId): AuditFinding {
+	const authority = str(rec(v.ix.byId.get(decisionId)?.state.authority).actorId);
+	return { ...findingOf(e, unit, why), ...(authority === '' || authority === OPERATOR_ACTOR_ID ? {} : { authority }) };
+}
+
 function auditedAct(
 	v: AuditView,
 	name: string,
@@ -3115,7 +3171,10 @@ function auditedAct(
 	const currentFindings = found.filter(v.isCurrent);
 	let verdict: AuditAct['verdict'] = auditable ? 'none' : 'not auditable from the log';
 	if (currentFindings.length > 0 || (posts ?? 0) > 0) verdict = 'FOUND';
-	return { act: name, forbidden, auditable, found: currentFindings, posted: posts, verdict, ...(o.note ? { note: o.note } : {}) };
+	// The note of an act that rests on a Decision gives it to the run plan's rule.
+	const note = o.note && currentFindings.some((finding) => finding.authority !== undefined) ?
+		`${o.note}; a Decision listed with its recorded authority is that authority’s own, not the rule’s` : o.note;
+	return { act: name, forbidden, auditable, found: currentFindings, posted: posts, verdict, ...(note ? { note } : {}) };
 }
 
 /** 1. Every step success that is not one of Begin & Execute's two shapes: a hand completion. */
@@ -3123,9 +3182,12 @@ function handCompletions(v: AuditView): AuditFinding[] {
 	const found: AuditFinding[] = [];
 	v.ix.events.forEach((e, i) => {
 		if (e.eventType !== 'ExecutionStepSucceeded') return;
+		const key = personCompletionKey(e);
+		if (key !== undefined && v.personDecisions.performed.has(key)) return;
 		const unit = v.unitOfPlan(e.aggregateId);
 		const shape = stepSuccessShape(e, v.ix.events[i + 1], unit?.object?.id ?? null);
-		if (!shape.beginExecute) found.push(findingOf(e, unit?.slug ?? null, shape.why));
+		if (!shape.beginExecute) found.push(findingOf(e, unit?.slug ?? null, recordsPersonDecision(e) ?
+			`its completion records a person’s Decision, and ${v.personDecisions.notCredited}` : shape.why));
 	});
 	return found;
 }
@@ -3182,18 +3244,21 @@ function handStarts(v: AuditView): AuditFinding[] {
 	return found;
 }
 
-/** Evidence the evidence join did not propose: not the executing model's, or not a unit's commands. */
+/** Evidence the Workbench did not record itself: no command of a unit's model or of a stage helper, and no record the assurance stage keeps of a part. */
 function handEvidence(v: AuditView): AuditFinding[] {
+	const ofTheStage = new Set(stageRecordsOf({ events: v.ix.events, evidence: v.ix.ofType('EVIDENCE') }).map((record) => loopStageEvidence(v.ix, record)));
 	return v.ix
 		.eventsOfType('EvidenceProposed')
 		.filter((e) => {
 			const by = rec(e.payload.producedBy);
+			const scope = str(e.payload.scope);
 			const joined =
-				str(e.payload.scope).startsWith(EVIDENCE_SCOPE_PREFIX) &&
+				(scope.startsWith(EVIDENCE_SCOPE_PREFIX) || scope.startsWith(STAGE_HELPER_SCOPE_PREFIX)) &&
 				str(by.actorId).startsWith('model:') &&
 				str(by.actorType) === 'AGENT';
 			return !joined;
 		})
+		.filter((e) => !ofTheStage.has(e))
 		.map((e) => findingOf(e, null, "evidence the evidence join did not propose: not the executing model's, or not a unit's commands"));
 }
 
@@ -3234,11 +3299,15 @@ function routesOwnStepAct(
 	return false;
 }
 
-/** The events of `type` that are hand acts: every one, save the route's own (`routesOwnStepAct`). */
+/**
+ * The events of `type` that are hand acts: every one, save the route's own (`routesOwnStepAct`), and save those by which a credited Decision of the sponsor's
+ * admitted the evidence it weighs.
+ */
 function handEventsOf(v: AuditView, type: string): StoredEvent[] {
+	const ofDecisions = new Set([...v.personDecisions.performed.values()].flatMap(({ admissionEventIds = [] }) => admissionEventIds));
 	const found: StoredEvent[] = [];
 	v.ix.events.forEach((e, i) => {
-		if (e.eventType !== type) return;
+		if (e.eventType !== type || ofDecisions.has(e.eventId ?? '')) return;
 		const unitId = v.unitOfPlan(e.aggregateId)?.object?.id ?? null;
 		if (!routesOwnStepAct(e, v.ix.events[i - 1], v.ix.events[i + 1], unitId)) found.push(e);
 	});
@@ -3259,6 +3328,9 @@ export const REJECTED_RERUN_OPTION = 'RERUN_REJECTED_WORK';
 
 /** Row 28 draft: D72's native effective-Decision option, restated from execution/send-back.ts. */
 export const REPLACE_REACHED_WORK_OPTION = 'REPLACE_REACHED_WORK';
+
+/** The option of the sponsor's Stop of a rejected round (D79), restated from execution/sponsor-escalation.ts and held to it by the restatement test. */
+export const STOP_RUN_OPTION = 'STOP_RUN';
 
 /** ⭐⭐ Package L16 — D71 — the suffix of the lane's action files of a unit's sign-off after that re-run (`phase7-operator.ts`, `AFTER_RERUN`). */
 export const AFTER_RERUN_SUFFIX = 'AfterRerun';
@@ -3313,7 +3385,8 @@ function declaredReruns(v: AuditView): AuditFinding[] {
 		.filter((e) => str(e.payload.decisionType) === 'REPLAN' && str(e.payload.selectedOption) === DECLARED_RERUN_OPTION)
 		.map((e) => {
 			const [unitId, ...rerun] = strs(e.payload.subjectObjectIds);
-			return findingOf(
+			return decidedFinding(
+				v,
 				e,
 				v.unitOfObject(unitId ?? ''),
 				`a person’s re-run of the declared reviews that did not conclude: ${plural(rerun.length, 'assessment', 'assessments')} re-run`
@@ -3343,7 +3416,7 @@ function reruns(v: AuditView, option: string, what: string): AuditFinding[] {
 				revision === undefined
 					? 'no plan revision follows it in the record'
 					: `plan ${str(revision.payload.supersedingExecutionPlanId)}, superseding plan ${refusedPlan}`;
-			return findingOf(e, v.unitOfObject(unitId ?? ''), `${what}: ${made}`);
+			return decidedFinding(v, e, v.unitOfObject(unitId ?? ''), `${what}: ${made}`);
 		});
 }
 
@@ -3522,20 +3595,20 @@ function loopRejectedWorkFindings(v: AuditView, records: readonly StageRecord[])
 			strs(event.payload.supportingObjectIds).includes(decision.aggregateId));
 		const observed = context === undefined ? 'no opening-round link is recorded' :
 			reset === undefined ? 'no native reset citing this Decision is recorded' : 'a native reset citing this Decision is recorded';
-		return findingOf(decision, v.unitOfObject(unitId), `an effective Decision selects ${REJECTED_RERUN_OPTION}; ${observed}; no later execution or acceptance is inferred`);
+		return { ...legacy, why: `an effective Decision selects ${REJECTED_RERUN_OPTION}; ${observed}; no later execution or acceptance is inferred` };
 	});
 }
 
-/** Row 28 draft: an effective D72 Decision made about this Undertaking, distinct from any later replacement effect. */
-function sendBackDecisionFindings(v: AuditView, undertakingId: string | null): AuditFinding[] {
+/** Row 28 draft: each effective Decision of one type and option made about this Undertaking (D72's, D79's Stop), distinct from any later effect. */
+function effectiveDecisionFindings(v: AuditView, undertakingId: string | null, decisionType: string, option: string, reading: string): AuditFinding[] {
 	if (undertakingId === null) return [];
 	return v.ix.eventsOfType('DecisionEffective').flatMap((event): AuditFinding[] => {
-		if (event.aggregateType !== 'DECISION' || str(event.payload.decisionType) !== 'REPLAN' ||
-			str(event.payload.selectedOption) !== REPLACE_REACHED_WORK_OPTION) return [];
+		if (event.aggregateType !== 'DECISION' || str(event.payload.decisionType) !== decisionType ||
+			str(event.payload.selectedOption) !== option) return [];
 		const unitId = strs(event.payload.subjectObjectIds)[0] ?? '';
 		const unit = v.ix.byId.get(unitId);
 		if (unit?.objectType !== 'PROFESSIONAL_WORK_UNIT' || str(unit.state.undertakingId) !== undertakingId) return [];
-		return [findingOf(event, v.unitOfObject(unitId), `an effective Decision selects ${REPLACE_REACHED_WORK_OPTION}; replacement effects and later acceptance are not inferred`)];
+		return [decidedFinding(v, event, v.unitOfObject(unitId), `an effective Decision selects ${option}; ${reading}`)];
 	});
 }
 
@@ -3546,9 +3619,12 @@ function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): 
 	const auditedParts: ReadonlySet<string> = new Set([STAGE_PART.CHAPTER, STAGE_PART.DIAGNOSIS, STAGE_PART.HISTORIAN, STAGE_PART.STEP_BACK]);
 	const loopRecords = v.loopStages.map(({ record }) => record).filter((record) => auditedParts.has(record.part));
 	const durableLoop = loopRecords.length > 0;
-	const sendBackDecisions = sendBackDecisionFindings(v, undertakingId);
+	const sendBackDecisions = effectiveDecisionFindings(v, undertakingId, 'REPLAN', REPLACE_REACHED_WORK_OPTION,
+		'replacement effects and later acceptance are not inferred');
+	const stops = effectiveDecisionFindings(v, undertakingId, 'REJECTION', STOP_RUN_OPTION, 'it moves nothing');
 	return [
-		auditedAct(v, 'abandonPwu', false, v.ix.eventsOfType('PwuAbandoned').map((e) => findingOf(e, v.unitOfObject(e.aggregateId), 'a work unit abandoned')), posted(lane, ['abandonPwu'])),
+		auditedAct(v, 'abandonPwu', false, v.ix.eventsOfType('PwuAbandoned').map((e) =>
+			decidedFinding(v, e, v.unitOfObject(e.aggregateId), 'a work unit abandoned', str(e.payload.abandonmentDecisionId))), posted(lane, ['abandonPwu'])),
 		auditedAct(v, 'proposePwu (re-proposal)', false, reproposals(v, undertakingId), posted(lane, ['proposePwu'])),
 		auditedAct(v, 'startStep', false, handStarts(v), posted(lane, ['startStep'])),
 		auditedAct(
@@ -3593,6 +3669,8 @@ function otherActs(v: AuditView, undertakingId: string | null, lane: LaneRows): 
 			auditable: durableLoop || sendBackDecisions.length > 0,
 			note: durableLoop || sendBackDecisions.length > 0 ? 'allowed by the run plan’s rule (D82): each effective REPLACE_REACHED_WORK Decision is listed; its effects are read separately' : SEND_BACK_NOTE
 		}),
+		// The sponsor's own act, which the lane never presses: listed only where this run recorded one.
+		...(stops.some(v.isCurrent) ? [auditedAct(v, 'stopSponsorRecovery', false, stops, posted(lane, ['stopSponsorRecovery']))] : []),
 		...PAGE_ONLY_ACTS.map(([name, type]) =>
 			auditedAct(v, name, false, handEventsOf(v, type).map((e) => findingOf(e, onPlan(e), type)), posted(lane, [name]))
 		),
@@ -3617,10 +3695,12 @@ function buildAudit(
 	lane: LaneRows,
 	inheritedThrough: number | undefined,
 	replacements: readonly ReplacementEvidence[],
-	loop: { readonly rounds: readonly LoopRound[]; readonly stages: readonly BoundLoopStage[] }
+	loop: { readonly rounds: readonly LoopRound[]; readonly stages: readonly BoundLoopStage[] },
+	personDecisions: PersonDecisions
 ): AuditReport {
 	const v: AuditView = {
 		ix,
+		personDecisions,
 		loopRounds: loop.rounds,
 		loopStages: loop.stages,
 		linkedSuccessorProposals: new Set(replacements.flatMap((edge) => edge.linkedSuccessorProposalSequence === null ? [] : [edge.linkedSuccessorProposalSequence])),
@@ -3761,12 +3841,22 @@ export function declaredWorkShown(prompt: string): DeclaredWorkShown | null {
  */
 const WORK_ENTRY = /\{"workUnit":("(?:[^"\\]|\\.)*"),"(workProduct|command)":/g;
 
+/** The text that `json`, a JSON string, spells; undefined where it is none: a work product may quote a review's prompt, and quote it wrongly. */
+function spelled(json: string): string | undefined {
+	try {
+		return JSON.parse(json) as string;
+	} catch {
+		return undefined;
+	}
+}
+
 /** The entries a declared review's shown work holds, read by its JSON's structure — a head that ends mid-way included. */
 function entriesOf(work: string): Pick<DeclaredWorkShown, 'workProducts' | 'commands'> {
 	const workProducts: string[] = [];
 	const commands: { unit: string; count: number }[] = [];
 	for (const [, title, kind] of work.matchAll(WORK_ENTRY)) {
-		const unit = JSON.parse(title!) as string;
+		const unit = spelled(title!);
+		if (unit === undefined) continue;
 		if (kind === 'workProduct') workProducts.push(unit);
 		else tally(commands, unit);
 	}
@@ -3952,7 +4042,7 @@ function capturesAdded(
 ): { readonly added: readonly string[] | null; readonly unknownBecause: string | null } {
 	const listing = (o: Unit) => {
 		const name = unitArchiveName(o);
-		if (name === null) return 'the lane records no unique archive identity for this unit';
+		if (name === null) return `the lane records no unique archive identity for the ${o.slug} unit`;
 		return archiveFacts(lane, o) === undefined
 			? `there is no archive ${name}`
 			: `the archive ${name} holds no capture listing, and no checks.json says the run had none`;
@@ -3967,11 +4057,20 @@ function capturesAdded(
 	const slug = unitPressSlug(u);
 	const at = slug === null ? -1 : pressed?.indexOf(slug) ?? -1;
 	const before = pressed === null
-		? units.filter((o) => o.order < u.order && unitArchiveName(o) !== null).sort((a, b) => a.order - b.order).at(-1)
+		? units.filter((o) => o.order < u.order).sort((a, b) => a.order - b.order).at(-1)
 		: units.find((o) => at > 0 && unitPressSlug(o) === pressed[at - 1]);
-	// The root's archive holds no process-output: the first model unit's predecessor left no capture.
+	// ⛔ `REG-F-755` (package L17c-7) — a unit the press order leaves out, or one pressed after a unit the report cannot identify, has no archive to read its
+	// gain over. It was read over nothing, or over an archive before that one, and the runs of the units pressed before it were counted as its own.
+	if (pressed !== null && at !== 0 && before === undefined)
+		return { added: null, unknownBecause: 'the lane’s press order does not identify the unit pressed before this one, so nothing can be subtracted' };
 	let prior: readonly string[] | null = [];
-	if (before !== undefined) prior = capturesIn(archiveFacts(lane, before)) ?? (before.order === 1 ? [] : null);
+	if (before !== undefined) {
+		const archive = archiveFacts(lane, before);
+		// The root's press runs no command. Its archive, there without a listing, had none where no unit was pressed before the root and its checks do not
+		// say that output was copied into it.
+		const rootFirst = before.order === 1 && (pressed === null || at === 1);
+		prior = capturesIn(archive) ?? (rootFirst && archive !== undefined && archive.processOutputRecorded !== true ? [] : null);
+	}
 	if (prior === null) return { added: null, unknownBecause: `${listing(before!)}, so nothing can be subtracted` };
 	return { added: mine.filter((c) => !prior.includes(c)), unknownBecause: null };
 }
@@ -3995,7 +4094,7 @@ export function unrecordedCause(
 ): { readonly cause: string; readonly registerIds: readonly string[] } | { readonly notRecorded: string } {
 	const causes = a?.k5Causes;
 	if (causes === undefined || causes === null) return { notRecorded: `the archive ${archive}’s checks.json holds no K5 check` };
-	const possible = causes.filter((c) => c.possible).map((c) => c.cause);
+	const possible = causes.filter((c) => c.possible).map((c) => c.cause || 'a cause it does not name');
 	if (possible.length === 0) return { notRecorded: `the archive ${archive}’s K5 check leaves none of its causes possible` };
 	return {
 		cause: `the archive’s K5 check leaves possible ${possible.join('; or ')}`,
@@ -4078,9 +4177,102 @@ function cell(
 	};
 }
 
+/** No default sponsor or candidate resolver: a carrier never supplies its own authority. */
+export interface PersonExecutionReportContext {
+	readonly sponsor: SponsorIssuer;
+	readonly verifyCandidate: VerifyPersonCandidate;
+}
+
+/** The completions that the report credits to a person's Decision, by their native key, and why it credits no other. */
+interface PersonDecisions {
+	readonly performed: ReadonlyMap<string, PerformedPersonDecision>;
+	readonly notCredited: string;
+}
+
+/** Whether a completion says that a person's Decision made it. */
+const recordsPersonDecision = (completion: StoredEvent): boolean => rec(completion.payload.executionProvenance).originType === 'HUMAN_DECISION';
+
+/** Verify each exact success once; stage cells and hand-completion audit consume the same full native key. */
+function personDecisionsOf(
+	store: StoreRows, ix: Index, units: readonly Unit[], undertakingId: string | null,
+	context: PersonExecutionReportContext | undefined
+): PersonDecisions {
+	const qualified = new Map<string, PerformedPersonDecision>();
+	if (context === undefined) return { performed: qualified,
+		notCredited: 'this report was given no sponsor to check a person’s Decision against, as only the report of a continued run is' };
+	const notCredited = 'the report could not prove from the archive that the sponsor’s Decision completed its step';
+	if (undertakingId === null) return { performed: qualified, notCredited };
+	const scopedUnits = ix.ofType('PROFESSIONAL_WORK_UNIT').filter((unit) => unit.state.undertakingId === undertakingId);
+	const types = ix.ofType('PWU_TYPE');
+	const supersessions = ix.eventsOfType('PwuSuperseded').filter((event) => event.aggregateType === 'PROFESSIONAL_WORK_UNIT');
+	for (const success of ix.eventsOfType('ExecutionStepSucceeded')) {
+		if (!recordsPersonDecision(success)) continue;
+		const key = personCompletionKey(success);
+		if (key === undefined || success.eventId === undefined) continue;
+		const owner = str(ix.byId.get(success.aggregateId)?.state.workUnitId);
+		const matches = units.filter((unit) => unit.object?.id === owner);
+		if (matches.length !== 1 || !isArchivedPersonStep(owner, success.sequence, scopedUnits, types, supersessions)) continue;
+		const evidence = qualifyPersonDecision(store, success.eventId, { undertakingId, pwuId: owner }, context.sponsor, context.verifyCandidate);
+		if (evidence !== undefined) qualified.set(key, evidence);
+	}
+	return { performed: qualified, notCredited };
+}
+
+/**
+ * D79's leaf rule reads the composition when the step completed. The general report tree also retains retired
+ * children for its historical rows. Birth order and native supersessions delimit this separate D79 occurrence.
+ */
+function isArchivedPersonStep(
+	unitId: string, sequence: number, units: readonly StoredObject[], types: readonly StoredObject[],
+	supersessions: readonly StoredEvent[]
+): boolean {
+	const born = units.filter((unit) => unit.firstSequence < sequence);
+	const ids = new Set(born.map((unit) => unit.id));
+	if (!ids.has(unitId)) return false;
+	const links = new Map<string, string>();
+	for (const event of supersessions) {
+		if (event.sequence >= sequence || !ids.has(event.aggregateId)) continue;
+		const parsed = PwuSupersededPayloadSchema.safeParse(event.payload);
+		if (!parsed.success || !event.eventId || parsed.data.workLifecycleState !== 'SUPERSEDED' ||
+			!ids.has(parsed.data.supersedingWorkUnitId) || links.has(event.aggregateId)) return false;
+		links.set(event.aggregateId, parsed.data.supersedingWorkUnitId);
+	}
+	const successor = (id: string) => links.get(id);
+	if (links.has(unitId) || [...links.keys()].some((id) => !liveEndOf(id, successor).ok)) return false;
+	const atCompletion = born.map((unit) => ({
+		id: unit.id, state: {
+			...unit.state,
+			// Its final state may say it was replaced later: only the links recorded by then are read.
+			workLifecycleState: links.has(unit.id) ? 'SUPERSEDED' : undefined,
+			supersedingWorkUnitId: links.get(unit.id)
+		}
+	}));
+	return isPersonStep(unitId, atCompletion, types.filter((type) => type.firstSequence < sequence));
+}
+
+/** An earlier qualified success cannot credit a different plan, step or later attempt. */
+function selectedPersonDecision(
+	ix: Index, unit: Unit, qualified: ReadonlyMap<string, PerformedPersonDecision>
+): PerformedPersonDecision | undefined {
+	const steps = unit.plan?.state.steps;
+	const step = rec(Array.isArray(steps) ? steps[0] : undefined);
+	const stepId = str(step.id);
+	if (step.stepState !== 'SUCCEEDED') return undefined;
+	const terminal = ix.events.filter((event) =>
+		event.aggregateType === 'EXECUTION_PLAN' && event.aggregateId === unit.plan?.id &&
+		event.eventType.startsWith('ExecutionStep') &&
+		(str(event.payload.executionStepId) || str(event.payload.stepId)) === stepId
+	).at(-1);
+	if (terminal === undefined) return undefined;
+	const key = personCompletionKey(terminal);
+	return key === undefined ? undefined : qualified.get(key);
+}
+
 /** One unit, with what each stage's rule reads of it. */
 interface UnitView {
 	readonly unit: Unit;
+	/** Qualified only for the chosen plan/step's latest native episode terminal. Never inferred from a HUMAN actor or UI text. */
+	readonly performedPersonDecision?: PerformedPersonDecision;
 	readonly state: { lifecycle: string; execution: string; assurance: string } | null;
 	readonly stepState: string;
 	/** Begin & Execute was pressed: a plan exists, or the lane recorded the press. */
@@ -4091,10 +4283,17 @@ interface UnitView {
 	readonly signOffOutlasted: LaneUnit['signOffOutlasted'];
 	readonly reviews: readonly PairingRow[];
 	readonly runs: UnitRuns;
+	/** The output the archive records of a person's step, by ID; null for any other unit, and for a person's step that put out nothing and records no Decision. */
+	readonly personOutputs: readonly string[] | null;
+	/** What its last plan's completion put out as a person's Decision, credited or not, by ID: the record of that Decision, and no work. */
+	readonly decisionOutputs: readonly string[];
+	/** Why the report credits no person's Decision with the step of a unit that has none performed. */
+	readonly notCredited: string;
 	/** ⭐ E12's polish (fix2's F9) — its declared verdicts that speak, the latest per policy (`supersessions`). */
 	readonly declared: readonly DeclaredVerdict[];
 	/** ⭐ E12's polish (fix2's F9) — its declared verdicts a later one superseded, listed as history. */
 	readonly superseded: readonly DeclaredVerdict[];
+	/** What the lane's own rows say; of a person's step, whose sponsor signs off on the page, what the archive says (`buildRunReport`). */
 	readonly signOffAttempted: boolean;
 	/** ⭐ E12's polish (fix2's F8) — what the lane held back of its sign-off, and why (`LaneUnit.signOffHeldBack`). */
 	readonly heldBack: LaneUnit['signOffHeldBack'];
@@ -4130,18 +4329,50 @@ const midUnit = (ms: number): string =>
 /** The tries whose answer arrived, in order: each one's work product was reviewed with its account (K9). */
 const answeredTries = (u: Unit): StoredObject[] => u.tries.filter((t) => str(t.state.disposition) !== 'NO_RESPONSE');
 
+const baselineSignoffLine = 'the archive records the sponsor’s Baseline Promotion assessment, Record Assurance and Mark Satisfied in order';
+/** A person's Decision that was revoked after its step completed. */
+const withdrawalLine = (person: PerformedPersonDecision): string =>
+	`a later native revocation withdrew that HUMAN ${person.decisionType.toLowerCase()} by this archive's cutoff`;
+
+/** What Record Assurance left unfinished of a person's step, by the assurance state it left. */
+const UNFINISHED_SIGNOFF: ReadonlyMap<string, string> = new Map([
+	['ASSESSING', 'Record Assurance is recorded, and a declared review of this step did not conclude'],
+	['SATISFIED', 'Record Assurance is recorded, and Mark Satisfied is not']
+]);
+
+/**
+ * Stage 7 of a person's step whose sponsor has not finished signing it off; undefined for any other. A step its reviews rejected, or that was
+ * abandoned after Record Assurance, has a sign-off attempted as any unit's is.
+ */
+function unfinishedPersonSignoff(v: UnitView, row: string, facts: string): MatrixCell | undefined {
+	if (v.performedPersonDecision === undefined) return undefined;
+	if (!v.signOffAttempted)
+		return cell('7', row, 'not reached', [], [facts, 'the archive records neither Record Assurance nor Mark Satisfied of this step']);
+	const left = v.state?.lifecycle === 'UNDER_ASSURANCE' ? UNFINISHED_SIGNOFF.get(v.state.assurance) : undefined;
+	return left === undefined ? undefined :
+		cell('7', row, null, [], [left, facts], { owedTo: 'a person: the sponsor’s sign-off of this step is not finished' });
+}
+
 /** Stage 7 for one unit, the root included: SATISFIED in lifecycle and assurance, its plan step SUCCEEDED (`REG-F-533`). */
 function completion(v: UnitView, row: string): MatrixCell {
 	const name = v.unit.slug;
 	if (!v.pressed) return cell('7', row, 'not reached', [], [`the ${name} unit was never begun`]);
 	const s = v.state;
-	const facts = `${name}: lifecycle ${s?.lifecycle ?? '?'}, assurance ${s?.assurance ?? '?'}, step ${v.stepState || 'none'}`;
+	const person = v.performedPersonDecision;
+	const facts = `${name}: lifecycle ${s?.lifecycle ?? '?'}, assurance ${s?.assurance ?? '?'}, step ${v.stepState || 'none'}` +
+		(person === undefined ? '' : `; effective HUMAN ${person.decisionType} in the exact archived completion`);
 	if (v.timedOut !== null)
 		return cell('7', row, 'broke', ['REG-F-511', 'REG-F-527'], [
 			`${facts}, execution ${s?.execution ?? '?'}, read from an archive taken mid-unit`,
 			`its Begin & Execute outlasted the lane's allowance of ${v.timedOut} ms (design D4): the run ended there, and the ` +
 				'server is killed with the unit still running (REG-F-527), which nothing can run again (REG-F-511)'
 		]);
+	const signoff = person?.baselineSignoffVerified ? [baselineSignoffLine] : [];
+	if (person?.withdrawn)
+		return cell('7', row, null, [], [withdrawalLine(person), facts, ...signoff], {
+			owedTo: `a person needs to reconcile the impact of the withdrawn Baseline Acceptance ${person.decisionType.toLowerCase()} (ASR-15)` });
+	const unproved = unprovedPersonStep(v);
+	if (unproved !== undefined) return cell('7', row, 'broke', [], [facts, ...unproved]);
 	// ⭐⭐ E3 (C5) — A LEAF NO MODEL RAN IS NOT DONE, WHATEVER ITS STATE READS: SATISFIED in lifecycle and assurance with its
 	// step SUCCEEDED is what a TRANSFORMATION the press completed, signed off on vacuous verdicts, reads too — `REG-F-505`'s
 	// false "Yes". ⚠ §3.2's root runs no model by design, its run the press's (P7-1b (b)): a composite, its work its phases'.
@@ -4155,8 +4386,20 @@ function completion(v: UnitView, row: string): MatrixCell {
 	// what their prompts showed of it (its check, finding 2).
 	const line = seenLine(v);
 	const seen = line === null ? [] : [line];
-	if (s?.lifecycle === 'SATISFIED' && s.assurance === 'SATISFIED' && v.stepState === 'SUCCEEDED')
-		return cell('7', row, 'as intended', [], [facts, ...reworkedLine(v), ...seen]);
+	if (s?.lifecycle === 'SATISFIED' && s.assurance === 'SATISFIED' && v.stepState === 'SUCCEEDED') {
+		if (person?.decisionType === 'REJECTION')
+			return cell('7', row, null, [], [
+				facts,
+				'the effective HUMAN REJECTION establishes performed execution, not positive satisfaction or Baseline progression; ' +
+					'the recorded SATISFIED axes require independent evidence before completion can be credited'
+			], { owedTo: 'a person: reconcile the effective HUMAN REJECTION with the recorded SATISFIED axes' });
+		if (person?.baselineSignoffVerified === false)
+			return cell('7', row, null, [], [
+				facts,
+				'the archive does not establish the sponsor’s Record Assurance and Mark Satisfied after this Baseline Acceptance Decision'
+			], { owedTo: 'a person: verify the sponsor’s Baseline Acceptance sign-off' });
+		return cell('7', row, 'as intended', [], [facts, ...signoff, ...reworkedLine(v), ...seen]);
+	}
 	// ⚠ THE UNIT'S OWN EXECUTION, NOT ONLY ITS STEP: a step completed by hand leaves the unit EXECUTING, as stopped as before.
 	if (v.stepState !== 'SUCCEEDED' || s?.execution !== 'SUCCEEDED')
 		return cell('7', row, 'broke', ['REG-F-511'], [
@@ -4165,6 +4408,8 @@ function completion(v: UnitView, row: string): MatrixCell {
 		]);
 	if (s.assurance === 'CONDITIONALLY_SATISFIED')
 		return cell('7', row, 'broke', ['REG-F-403'], [facts, 'a CONDITIONALLY_SATISFIED unit can never be marked satisfied', ...seen]);
+	const unfinished = unfinishedPersonSignoff(v, row, facts);
+	if (unfinished !== undefined) return unfinished;
 	// ⛔ E12's re-review F1 (D4) — A SIGN-OFF ACT THAT GAVE NO ANSWER WITHIN ITS BOUND: the run ended there, its final archive
 	// taken while the server may still have been running the act, which is killed unfinished (REG-F-527). Why it outlasted its
 	// bound, no register entry names.
@@ -4289,7 +4534,16 @@ function skippedWhy(v: UnitView): string | null {
  * phases', and a root the plan gives no child is the Undertaking's one unit.
  */
 const noModelRan = (v: UnitView): boolean =>
-	v.children.length === 0 && v.stepState === 'SUCCEEDED' && !modelRanFor(v.unit);
+	v.children.length === 0 && v.stepState === 'SUCCEEDED' && !modelRanFor(v.unit) && v.performedPersonDecision === undefined;
+
+/** What a cell says of a person's step that completed with no model run and whose Decision the report does not credit; undefined for any other unit. */
+function unprovedPersonStep(v: UnitView): readonly string[] | undefined {
+	if (v.personOutputs === null || !noModelRan(v)) return undefined;
+	return [
+		`no model ran for this unit, and ${v.notCredited}: nothing is credited`,
+		v.personOutputs.length === 0 ? 'the archive records no output for this unit' : `the output the archive records for this unit: ${v.personOutputs.join(', ')}`
+	];
+}
 
 /** ⭐ `REG-D-112` (finding 3) — a composite of the tree whose press completed its step with no model run: by design. */
 const compositeDone = (v: UnitView): boolean =>
@@ -4297,15 +4551,15 @@ const compositeDone = (v: UnitView): boolean =>
 
 /**
  * D81's current composition follows D72's links for the parent of a kept child. A retired view still reads
- * the stored relationship. Use the same child list for completion, the composition verdicts and their work.
+ * the stored relationship. Use the same child list for completion and the composition verdicts. The units are those recorded up to `until`.
  */
-function reportChildren(ix: Index, successors: ReadonlyMap<string, string>): (id: string) => readonly StoredObject[] {
+function reportChildren(ix: Index, successors: ReadonlyMap<string, string>, until = Infinity): (id: string) => readonly StoredObject[] {
 	const raw = new Map<string, StoredObject[]>();
 	const current = new Map<string, StoredObject[]>();
 	const successorOf = (id: string) => successors.get(id);
 	for (const unit of ix.ofType('PROFESSIONAL_WORK_UNIT')) {
 		const parent = str(unit.state.parentWorkUnitId) || undefined;
-		if (parent === undefined) continue;
+		if (parent === undefined || unit.firstSequence > until) continue;
 		append(raw, parent, unit);
 		if (successors.size === 0 || successors.has(unit.id)) continue;
 		const liveParent = effectiveParentId(parent, successorOf);
@@ -4324,7 +4578,7 @@ const modelRanFor = (u: Unit): boolean => u.tries.some((t) => str(t.state.dispos
  * unit's own list alone left out a policy only its type requires, and counted a repeat twice. ⚠ An upper bound of the
  * verdicts its sign-off records: the server reviews those that also exist, are ACTIVE and admit the unit.
  */
-const declaredPoliciesOf = (ix: Index, u: Unit): readonly string[] =>
+const declaredPoliciesOf = (ix: Index, u: Pick<Unit, 'object' | 'typeId'>): readonly string[] =>
 	declaredAssurancePolicyIds(
 		{ assurancePolicyIds: strs(u.object?.state.assurancePolicyIds) },
 		{ requiredAssurancePolicyIds: strs(ix.byId.get(u.typeId ?? str(u.object?.state.pwuTypeId))?.state.requiredAssurancePolicyIds) }
@@ -4403,6 +4657,8 @@ function stageThree(v: UnitView, ix: Index): MatrixCell {
 		const envelope = u.lane?.beginExecute?.envelopeType ?? 'no envelope';
 		return cell('3', row, 'broke', [], [`Begin & Execute was refused before its plan started (${envelope})`]);
 	}
+	const unproved = unprovedPersonStep(v);
+	if (unproved !== undefined) return cell('3', row, 'broke', [], unproved);
 	// ⭐ E3 (C5) — THE STEP SUCCEEDED AND NO MODEL RAN: the unit's type ran as a TRANSFORMATION, which the operator's press
 	// completes with nothing produced — an agent following its system prompt declares no discharge (`REG-F-505`).
 	if (noModelRan(v))
@@ -4413,6 +4669,15 @@ function stageThree(v: UnitView, ix: Index): MatrixCell {
 	// ⭐ `REG-D-112` (finding 3) — A COMPOSITE OF THE TREE RUNS NO MODEL BY DESIGN: its work is its children's, and its press
 	// completed its step. Never `REG-F-505`'s, which holds LEAVES only. ⭐ (E3's re-review, finding 1) — and the children it
 	// HAS are named: the units the tree built under it (`childrenOf`), never the types its own type permits.
+	if (v.performedPersonDecision !== undefined)
+		return cell('3', row, 'as intended', [], [
+			`a HUMAN leaf performed its effective ${v.performedPersonDecision.decisionType} Decision in the exact archived completion; ` +
+				'no model execution is required',
+			...(v.performedPersonDecision.decisionType === 'REJECTION'
+				? ['the REJECTION establishes performed execution and supplies no positive satisfaction or Baseline progression'] : []),
+			...(v.performedPersonDecision.withdrawn ? [withdrawalLine(v.performedPersonDecision)] : []),
+			...(u.lane?.upstreamNotAssured === true ? ['its upstream phase was not assured (the lane’s record)'] : [])
+		]);
 	if (compositeDone(v))
 		return cell('3', row, 'as intended', [], [
 			`a composite of the tree, the parent of ${v.children.join(', ')}: its work is theirs, and its press completed its ` +
@@ -4531,17 +4796,25 @@ function undeclaredAccounts(u: Unit, ix: Index): string[] {
 	});
 }
 
+/** What stages 4 and 5a say of a step whose completion records a person's Decision that the report does not credit; undefined for any other unit. */
+const uncreditedDecision = (v: UnitView): string | undefined =>
+	v.decisionOutputs.length === 0 || v.performedPersonDecision !== undefined ? undefined
+		: 'its output is recorded as a person’s Decision, which no model review covers, and ' + v.notCredited;
+
 /**
  * Stage 4 — every command becomes evidence, and every piece of evidence is reviewed.
  *   · K5: captured runs no evidence names broke it, by `unrecordedCause` — ⛔ and runs that cannot be counted leave it
  *     OPEN, never read as none; ⭐ P5 package B (F5) — and so do runs whose cause the archive does not record;
  *   · K9: ⛔ an account is judged where it was HANDED — each answered try's to its work product's review, the last one's
  *     to every command's — and a try that got no answer reached no review, so its parse says nothing here;
- *   · a review not answered broke it; one answered against the work is the adjudication's (P7-4f).
+ *   · a command or a work product with no review broke it, and so did a review not answered; one answered against the work is the
+ *     adjudication's (P7-4f).
  */
 function stageFour(v: UnitView, ix: Index): MatrixCell {
 	const u = v.unit;
 	const row = u.slug;
+	const workProducts = u.artifacts.filter((artifact) => !v.decisionOutputs.includes(artifact.id));
+	const reviews = v.reviews.filter((review) => !v.decisionOutputs.includes(review.subjectId ?? ''));
 	if (v.timedOut !== null) return cell('4', row, 'not reached', [], [midUnit(v.timedOut)]);
 	if (u.plan === null) return cell('4', row, 'not reached', [], ['the phase never ran']);
 	const dropped = runsDropped(v);
@@ -4551,17 +4824,27 @@ function stageFour(v: UnitView, ix: Index): MatrixCell {
 	const undeclared = undeclaredAccounts(u, ix);
 	if (undeclared.length > 0) ids.push('REG-F-519');
 	basis.push(...undeclared);
-	if (u.artifacts.length === 0) basis.push('no work product was recorded, so nothing was reviewed');
-	const unreviewed = u.evidence.filter((e) => floorOf(ix, e.id).find((f) => f.policyId === REASONING_REVIEW)?.state === 'MISSING');
-	if (unreviewed.length > 0) basis.push(`${plural(unreviewed.length, 'command has', 'commands have')} no review`);
-	const failed = v.reviews.filter((r) => r.label !== 'answered');
+	const uncredited = uncreditedDecision(v);
+	if (uncredited !== undefined) basis.push(uncredited);
+	else if (workProducts.length === 0)
+		basis.push(v.performedPersonDecision === undefined ? 'no work product was recorded, so nothing was reviewed' :
+			'its output is the sponsor’s Decision record, which no model review covers');
+	const unreviewed = (subjects: readonly StoredObject[]) =>
+		subjects.filter((subject) => floorOf(ix, subject.id).find((f) => f.policyId === REASONING_REVIEW)?.state === 'MISSING').length;
+	const commands = unreviewed(u.evidence);
+	if (commands > 0) basis.push(`${plural(commands, 'command has', 'commands have')} no review`);
+	// ⛔ `REG-F-757` (package L17c-7) — a work product nobody reviewed, and a person's Decision the report does not credit, read `as intended`, on
+	// "0 reviews, each answered SATISFIED".
+	const products = unreviewed(workProducts);
+	if (products > 0) basis.push(`${plural(products, 'work product has', 'work products have')} no review`);
+	const failed = reviews.filter((r) => r.label !== 'answered');
 	for (const r of failed) {
 		basis.push(`the review of ${r.subjectKind} ${r.subjectId} is ${r.label}${inParens(r.refusal)}`);
 		ids.push(...idsOfUnconcluded(r));
 	}
-	if (ids.length > 0 || unreviewed.length > 0 || failed.length > 0) return cell('4', row, 'broke', ids, basis);
-	if (u.artifacts.length === 0 && owed.length === 0) return cell('4', row, 'not reached', [], basis);
-	const against = v.reviews.filter((r) => r.assessmentState !== 'SATISFIED');
+	if (ids.length > 0 || commands > 0 || products > 0 || failed.length > 0 || uncredited !== undefined) return cell('4', row, 'broke', ids, basis);
+	if (workProducts.length === 0 && owed.length === 0) return cell('4', row, 'not reached', [], basis);
+	const against = reviews.filter((r) => r.assessmentState !== 'SATISFIED');
 	if (against.length > 0) {
 		basis.push(
 			...against.map((r) => `the reviewer concluded ${r.assessmentState} on ${r.subjectKind} ${r.subjectId}`),
@@ -4570,7 +4853,7 @@ function stageFour(v: UnitView, ix: Index): MatrixCell {
 		owed.push('P7-4f, the adjudication table');
 	}
 	if (owed.length > 0) return cell('4', row, null, [], basis, { owedTo: owed.join('; ') });
-	return cell('4', row, 'as intended', [], [...basis, `${plural(v.reviews.length, 'review', 'reviews')}, each answered SATISFIED`]);
+	return cell('4', row, 'as intended', [], [...basis, `${plural(reviews.length, 'review', 'reviews')}, each answered SATISFIED`]);
 }
 
 /**
@@ -4673,10 +4956,14 @@ function stageFiveA(v: UnitView, ix: Index): MatrixCell {
 	const row = u.slug;
 	const lastArtifact = u.artifacts.at(-1);
 	if (v.timedOut !== null) return cell('5a', row, 'not reached', [], [midUnit(v.timedOut)]);
+	const uncredited = uncreditedDecision(v);
+	if (uncredited !== undefined) return cell('5a', row, 'broke', [], ['the step SUCCEEDED, and ' + uncredited]);
 	if (u.plan === null || lastArtifact === undefined) return cell('5a', row, 'not reached', [], ['no work product reached the floor']);
-	const subjects = (v.stepState === 'SUCCEEDED' ? completedSubjects(ix, u) : undefined) ?? [lastArtifact, ...u.evidence];
-	// ⛔ P5 package B's check (finding 4) — a completion with nothing of it to read is no floor all SATISFIED: it read "all 0".
-	if (subjects.length === 0) return cell('5a', row, 'not reached', [], [NO_FLOOR_SUBJECT]);
+	const recordedSubjects = (v.stepState === 'SUCCEEDED' ? completedSubjects(ix, u) : undefined) ?? [lastArtifact, ...u.evidence];
+	const subjects = recordedSubjects.filter((subject) => !v.decisionOutputs.includes(subject.id));
+	// A qualified person's Decision reference contributes no model-floor subject. All other results keep their floor checks.
+	if (subjects.length === 0) return cell('5a', row, 'not reached', [],
+		[v.performedPersonDecision === undefined ? NO_FLOOR_SUBJECT : 'the HUMAN judgment named no result subject to the model floor']);
 	const unsatisfied = subjects.flatMap((s) =>
 		floorOf(ix, s.id)
 			.filter((f) => f.state !== 'SATISFIED')
@@ -5172,6 +5459,13 @@ const STRICTEST_FIRST = ['REJECTED', 'INCONCLUSIVE', 'CONDITIONALLY_SATISFIED', 
  */
 const EVIDENCE_CEILINGS: ReadonlySet<string> = new Set(['CONDITIONALLY_SATISFIED', 'INCONCLUSIVE']);
 
+/** The policy of an assessment as it was when that was asked for; where the archive's events do not establish it, as the policy's object stands. */
+function policyAsked(ix: Index, a: StoredObject): Readonly<Record<string, unknown>> {
+	const policyId = str(a.state.assurancePolicyId);
+	const requested = ix.eventsOfType('AssuranceAssessmentRequested').find((e) => e.aggregateId === a.id);
+	return (requested && policyBefore(ix.events, policyId, requested)) ?? ix.byId.get(policyId)?.state ?? {};
+}
+
 /**
  * ⭐⭐ E2 (design B8) — WHETHER A DECLARED VERDICT IS THE ONE ITS ANSWERS GIVE, and why: the kernel's ladder
  * (`dispositionFromFindings`) over the recorded rows — the LATEST per criterion, each mandatory by its POLICY's stakes, a
@@ -5179,15 +5473,17 @@ const EVIDENCE_CEILINGS: ReadonlySet<string> = new Set(['CONDITIONALLY_SATISFIED
  * cap a verdict below its answers (`supportedDisposition`'s ceiling); such a verdict is read as following when it is the
  * stricter of the two. ⭑ An engine built for tests counts a stipulated row as met; no run this report reads is one.
  * ⭐ E12's re-review F5 — and a review that answered NO criterion gives INCONCLUSIVE, as `verdictOf` computes it.
+ * ⭐ `JAN-EXEC` Phase 7, package L17c-7 — THE POLICY IS READ AS IT WAS WHEN THE ASSESSMENT WAS ASKED FOR (`policyBefore`): one edited in place since asks
+ * what this verdict was never asked. Where the archive's events do not establish that, it is read as its object stands, as before. A policy without criteria
+ * judges nothing, so that INCONCLUSIVE follows (`verdictOf`); of a policy that the archive does not hold nothing follows. The rows are counted over the
+ * policy's own list, as the unanswered criteria are: an edit in the policy form can give two of its criteria one ID (`REG-F-781`), and one row is each one's then.
  */
-function judgedVerdict(
-	ix: Index,
-	a: StoredObject
-): Omit<DeclaredVerdict, 'assessmentId' | 'unit' | 'validatorId' | 'supersededBy'> {
+function judgedVerdict(ix: Index, a: StoredObject): Omit<DeclaredVerdict, 'assessmentId' | 'unit' | 'validatorId' | 'supersededBy'> {
 	const policyId = str(a.state.assurancePolicyId);
 	const state = str(a.state.assessmentState);
-	const policyState = ix.byId.get(policyId)?.state ?? {};
-	const declared = (Array.isArray(policyState.criteria) ? policyState.criteria : []).map((c) => ({
+	const policyState = policyAsked(ix, a);
+	const isHeld = Array.isArray(policyState.criteria);
+	const declared = (isHeld ? (policyState.criteria as readonly unknown[]) : []).map((c) => ({
 		id: str(rec(c).id),
 		mandatory: BLOCKING_SEVERITIES.has(str(rec(c).severityIfNotMet) as never)
 	}));
@@ -5197,9 +5493,9 @@ function judgedVerdict(
 	for (const e of ix.eventsOfType('AssuranceCriterionEvaluated'))
 		if (str(e.payload.assessmentId) === a.id)
 			latest.set(str(e.payload.criterionId), { result: str(e.payload.result), claimed: str(e.payload.stipulated) === 'MET' });
-	const rows = [...latest.values()];
+	const rows = (isHeld ? declared.map((c) => latest.get(c.id)) : [...latest.values()]).filter((row) => row !== undefined);
 	const criteria = {
-		declared: declared.length,
+		declared: isHeld ? declared.length : null,
 		recorded: rows.length,
 		answered: rows.filter((r) => ANSWERED.has(r.result)).length,
 		undetermined: rows.filter((r) => r.result === 'UNABLE_TO_DETERMINE').length,
@@ -5230,7 +5526,7 @@ function judgedVerdict(
 		evidenced &&
 		EVIDENCE_CEILINGS.has(state) &&
 		STRICTEST_FIRST.indexOf(state) < STRICTEST_FIRST.indexOf(given);
-	const followsFromAnswers = declared.length > 0 && (state === given || capped);
+	const followsFromAnswers = isHeld && (state === given || capped);
 	const unanswered = declared.filter((c) => !ANSWERED.has(latest.get(c.id)?.result ?? ''));
 	const basis: string[] = [];
 	const registerIds: string[] = [];
@@ -5240,17 +5536,14 @@ function judgedVerdict(
 			`${policyId}: ${unanswered.length} of ${declared.length} criteria not answered (${unanswered.map((c) => c.id).join(', ')})`
 		);
 	}
-	if (!followsFromAnswers)
-		basis.push(
-			declared.length === 0
-				? `${policyId}: the policy's criteria are not in the store, so the verdict cannot be read against them`
-				: `${policyId}: recorded ${state}, and its answers give ${given}`
-		);
+	if (!isHeld) basis.push(`${policyId}: the archive holds no criteria of the policy, so the verdict cannot be read against them`);
+	else if (declared.length === 0) basis.push(`${policyId}: the policy declares no criterion, so nothing was judged`);
+	if (isHeld && !followsFromAnswers) basis.push(`${policyId}: recorded ${state}, and its answers give ${given}`);
 	return {
 		policyId,
 		state,
 		criterionResults: ix.criteriaOf.get(a.id)?.length ?? 0,
-		value: unanswered.length === 0 && followsFromAnswers ? 'as intended' : 'broke',
+		value: declared.length > 0 && unanswered.length === 0 && followsFromAnswers ? 'as intended' : 'broke',
 		registerIds,
 		criteria,
 		followsFromAnswers,
@@ -5269,7 +5562,8 @@ function declaredVerdicts(ix: Index, units: readonly Unit[]): DeclaredVerdict[] 
 		const validatorId = str(ix.completionOf.get(a.id)?.payload.validatorId);
 		const unit = units.find((u) => u.object !== null && u.object.id === strs(a.state.subjectObjectIds)[0])?.slug ?? null;
 		const results = ix.criteriaOf.get(a.id)?.length ?? 0;
-		if (validatorId === DECLARED_SIGNOFF_VALIDATOR)
+		if (validatorId === DECLARED_SIGNOFF_VALIDATOR) {
+			const { criteria } = policyAsked(ix, a);
 			return [
 				{
 					assessmentId: a.id,
@@ -5280,13 +5574,14 @@ function declaredVerdicts(ix: Index, units: readonly Unit[]): DeclaredVerdict[] 
 					value: 'vacuous by construction',
 					registerIds: ['REG-F-523', 'REG-F-406'],
 					validatorId,
-					criteria: { declared: 0, recorded: results, answered: 0, undetermined: 0, stipulatedRows: 0 },
+					criteria: { declared: Array.isArray(criteria) ? criteria.length : null, recorded: results, answered: 0, undetermined: 0, stipulatedRows: 0 },
 					followsFromAnswers: null,
 					producer: str(rec(a.state.producer).actorId) || null,
 					basis: ['signed off before E2, from the policy’s required evidence alone (REG-F-523)'],
 					supersededBy: null
 				}
 			];
+		}
 		if (!judged.includes(validatorId)) return [];
 		return [{ assessmentId: a.id, unit, validatorId, ...judgedVerdict(ix, a), supersededBy: null }];
 	});
@@ -5464,13 +5759,15 @@ function loopAcceptance(ix: Index, unitId: string, after: number, before: number
 		event.payload.previousState === 'UNDER_ASSURANCE' && event.payload.newState === 'SATISFIED');
 	if (signedOff === undefined) return undefined;
 	const assured = states.filter((event) => event.sequence < signedOff.sequence && event.payload.assuranceState === 'SATISFIED').at(-1);
-	const accepted = strs(assured?.payload.supportingObjectIds).find((id) => {
+	const declared = declaredPoliciesOf(ix, { object: ix.byId.get(unitId) ?? null });
+	const assessmentIds = strs(assured?.payload.supportingObjectIds).filter((id) => {
 		const record = assessmentOfUnit(ix, id, unitId);
 		const completion = ix.completionOf.get(id);
-		return record !== undefined && completion?.payload.disposition === 'SATISFIED' &&
+		// The unit's own declared reviews accepted it. Record Assurance cites its demonstration sign-off first, which no unit declares.
+		return record !== undefined && declared.includes(str(record.state.assurancePolicyId)) && completion?.payload.disposition === 'SATISFIED' &&
 			completion.sequence > after && completion.sequence <= (assured?.sequence ?? 0);
 	});
-	return accepted === undefined ? undefined : { unitId, assessmentId: accepted };
+	return assessmentIds.length === 0 ? undefined : { unitId, assessmentIds };
 }
 
 
@@ -5523,7 +5820,11 @@ function loopRoundsOf(ix: Index, stages: readonly BoundLoopStage[], asks: readon
 }
 
 
-/** R23: a native lane stop before any stage artifact. The lane ordinal alone never identifies an assessment. */
+/**
+ * R23: a native lane stop, on the one rejection that has no stage artifact, or else told unlinked. The lane ordinal alone never identifies an assessment.
+ * ⛔ `REG-F-756` (package L17c-7) — a unit's one stop was told nowhere once its latest round had a stage artifact, though the page refuses a stage whose
+ * parts ran when its ask of the Historian was not counted once (D106).
+ */
 function stoppedLoopStagesOf(
 	ix: Index,
 	undertakingId: string | null,
@@ -5588,14 +5889,12 @@ function stoppedLoopStagesOf(
 		// Native declaredHop writes the rejecting assessments first, before its observation IDs. Require its first ID;
 		// never pick a convenient later assessment or pair nested lane ordinals with event order.
 		const opening = ids[0];
-		const hasRecordedRound = (id: string) => recorded.some((round) => round.unitId === unitId && round.openingAssessmentId === id);
-		if (attempts.length === 1 && opening !== undefined && hasRecordedRound(opening)) continue;
 		const unrepresented = hops.filter((hop) => {
 			const first = strs(hop.payload.supportingObjectIds)[0];
 			return hop.sequence > (inheritedThrough ?? 0) &&
 				hop.payload.previousState === 'UNDER_ASSURANCE' && hop.payload.newState === 'UNDER_ASSURANCE' &&
 				hop.payload.executionState === 'SUCCEEDED' && hop.payload.assuranceState === 'REJECTED' &&
-				first !== undefined && !hasRecordedRound(first) && declaredRejection(first, hop);
+				first !== undefined && !recorded.some((round) => round.openingAssessmentId === first) && declaredRejection(first, hop);
 		});
 		const identified = positivelyIdentified && attempts.length === 1 && terminal !== undefined &&
 			unrepresented.length === 1 && unrepresented[0] === terminal &&
@@ -5650,8 +5949,9 @@ function unitView(
 	declared: readonly DeclaredVerdict[],
 	history: readonly DeclaredVerdict[],
 	childrenOf: (id: string) => readonly StoredObject[],
+	successors: ReadonlyMap<string, string>,
 	reviewBoundary?: { readonly evidence: readonly StoredObject[]; readonly inheritedExchangeIds: ReadonlySet<string> }
-): UnitView {
+): Omit<UnitView, 'notCredited'> {
 	const state = u.object
 		? {
 				lifecycle: str(u.object.state.workLifecycleState),
@@ -5671,10 +5971,23 @@ function unitView(
 				(str(x.state.plane) === 'ASSURANCE' && subjects.has(str(x.state.subjectObjectId)))
 		)
 		.filter((x) => str(x.state.plane) !== 'ASSURANCE' || !reviewBoundary?.inheritedExchangeIds.has(x.id));
+	const id = u.object?.id;
+	const children = id === undefined ? [] : childrenOf(id);
+	const completions = ix.eventsOfType('ExecutionStepSucceeded').filter((e) => e.aggregateId === u.plan?.id);
+	const decisions = completions.filter(recordsPersonDecision);
+	const decided = decisions.length > 0;
+	// A person's step by what its type declares, which the archive may not hold, or by what its completion records.
+	const forAPerson = decided || dischargeOf(ix, u) === 'HUMAN';
+	// Its completion names its output, and so does the Artifact: each is read, for an archive may hold only one of them.
+	const outputs = [...new Set([...completions.flatMap((e) => strs(e.payload.outputArtifactIds)), ...u.artifacts.map((artifact) => artifact.id)])];
+	// Where no model did the unit's work, the models asked for it are its declared reviews', about the unit itself. The sponsor signs a person's step off
+	// between two runs, so its calls are counted whichever run holds them.
+	if (!modelRanFor(u))
+		exchanges.push(...ix.ofType('MODEL_EXCHANGE').filter((x) => str(x.state.plane) === 'ASSURANCE' && str(x.state.subjectObjectId) === id &&
+			(forAPerson && children.length === 0 || !reviewBoundary?.inheritedExchangeIds.has(x.id))));
 	// ⭐⭐ L17c-1 — row 31 — its own action files, read by what the lane wrote (`actionUnit`): a slug holding a digit, and a later press, included.
 	const actions = lane.actions.filter((a) => actionUnit(a) === unitArchiveName(u));
 	const readings = exchanges.map((x) => exchangeReading(x, ix.content));
-	const id = u.object?.id;
 	const ofUnit = (verdict: DeclaredVerdict) => id !== undefined &&
 		strs(ix.byId.get(verdict.assessmentId)?.state.subjectObjectIds)[0] === id;
 	const unitVerdicts = declared.filter(ofUnit);
@@ -5690,6 +6003,9 @@ function unitView(
 			return subject !== undefined && ownerOf(subject) === id;
 		}),
 		runs: unitRuns(u, units, lane, ix),
+		// Before the sponsor's Decisions were recorded, the press completed a person's step with nothing put out (`REG-F-505`), and an archive may hold such a one.
+		personOutputs: decided || (forAPerson && outputs.length > 0) ? outputs : null,
+		decisionOutputs: decisions.flatMap((e) => strs(e.payload.outputArtifactIds)),
 		declared: unitVerdicts,
 		superseded: history.filter(ofUnit),
 		signOffAttempted:
@@ -5714,31 +6030,40 @@ function unitView(
 			unretained: readings.filter((r) => r === 'not retained').length
 		},
 		contentStore: ix.content !== null,
-		children: id === undefined ? [] :
-			childrenOf(id).map((child) => units.find((unit) => unit.object?.id === child.id)?.slug ?? str(child.state.title)),
-		workSeen: unitVerdicts.length === 0 ? null : workSeenOf(ix, u, units, childrenOf)
+		children: children.map((child) => units.find((unit) => unit.object?.id === child.id)?.slug ?? str(child.state.title)),
+		workSeen: unitVerdicts.length === 0 ? null : workSeenOf(ix, u, units, unitVerdicts, successors)
 	};
 }
 
 /**
  * ⭐⭐ P5 package B (F6) — WHAT A UNIT COMPOSED OF OTHERS HAD ITS DECLARED REVIEWS ~~JUDGED OVER~~ ⭐ GIVEN (P5 package B's
- * check, finding 2), as the route gathers it (`declaredReviewWorkOf`): the work of each unit below it that holds a
- * completion — and each that holds none, with its lifecycle and assurance states, contributed none; and, for the root, each
- * planned unit the store does not hold. ⭐ AND WHAT EACH REVIEW'S PROMPT SHOWED OF IT (`promptShown`), its calls grouped by
+ * check, finding 2), as the route gathers it (`declaredReviewWorkOf`): ⭐ L17c-7 — of the units that stood below it when they
+ * were asked, the work products and the commands that the last completion of each names — and each that holds none, with its
+ * lifecycle and assurance states, contributed none; and so did each whose completion put out a person's Decision, which is the
+ * record of that Decision and no work; and, for the root, each planned unit the store does not hold. ⭐ AND WHAT EACH REVIEW'S PROMPT SHOWED OF IT (`promptShown`), its calls grouped by
  * what they were shown: the prompt's own cut is the validator's or its builder's, after the route gave the work. Null when
- * every unit below it holds a completion, none is missing, and the prompt of each of its calls was read and showed all of
+ * every unit below it holds a completion, none a person's Decision, none is missing, and the prompt of each of its calls was read and showed all of
  * it uncut (or no call was recorded, so there is no prompt to read); and for a unit with none below it. ⛔ P5's root read "judged over the work it and every unit below it produced" with its end-to-end
  * phase abandoned and none of it shown — ⛔ then, after F6, "judged over the work of Requirements, Design, Implementation
  * and unit tests", though its two prompts showed the work of Requirements and part of Design, and no command.
  */
 function workSeenOf(
-	ix: Index, u: Unit, units: readonly Unit[], childrenOf: (id: string) => readonly StoredObject[]
+	ix: Index, u: Unit, units: readonly Unit[], verdicts: readonly DeclaredVerdict[], successors: ReadonlyMap<string, string>
 ): string | null {
 	const id = u.object?.id;
 	if (id === undefined) return null;
-	const completed = (unitId: string): boolean => {
+	const asked = Math.max(...verdicts.map((verdict) => ix.byId.get(verdict.assessmentId)!.firstSequence));
+	const replacedByThen = new Set(ix.eventsOfType('PwuSuperseded').filter((e) => e.sequence < asked).map((e) => e.aggregateId));
+	const childrenOf = reportChildren(ix, new Map([...successors].filter(([unitId]) => replacedByThen.has(unitId))), asked);
+	const completionOf = (unitId: string): StoredEvent | undefined => {
 		const plans = new Set(ix.ofType('EXECUTION_PLAN').filter((p) => str(p.state.workUnitId) === unitId).map((p) => p.id));
-		return ix.eventsOfType('ExecutionStepSucceeded').some((e) => plans.has(e.aggregateId));
+		return ix.eventsOfType('ExecutionStepSucceeded').filter((e) => plans.has(e.aggregateId)).at(-1);
+	};
+	const completed = (unitId: string): boolean => completionOf(unitId) !== undefined;
+	/** What the last completion of a unit put out, by whether it records a person's Decision or work. */
+	const outputsOf = (unitId: string, decision: boolean) => {
+		const completion = completionOf(unitId);
+		return completion !== undefined && recordsPersonDecision(completion) === decision ? strs(completion.payload.outputArtifactIds) : [];
 	};
 	const below: StoredObject[] = [];
 	const seen = new Set([id]);
@@ -5754,6 +6079,7 @@ function workSeenOf(
 	if (below.length === 0) return null;
 	const missing = u === units[0] ? units.slice(1).filter((x) => x.object === null).map((x) => x.title) : [];
 	const none = below.filter((p) => !completed(p.id));
+	const decided = below.filter((p) => outputsOf(p.id, true).length > 0);
 	// ⭐ P5 package B's check (finding 2) — each declared review's calls: on the assurance plane, about the unit itself.
 	const shownBy = new Map<string, Map<string, number>>();
 	for (const x of ix.ofType('MODEL_EXCHANGE')) {
@@ -5764,20 +6090,18 @@ function workSeenOf(
 		shownBy.set(shown, by.set(policy, (by.get(policy) ?? 0) + 1));
 	}
 	const wholeShown = [...shownBy.keys()].every((s) => s === SHOWN_WHOLE);
-	if (none.length === 0 && missing.length === 0 && wholeShown) return null;
-	const given = below.filter((p) => completed(p.id)).map((p) => str(p.state.title));
+	if (none.length === 0 && decided.length === 0 && missing.length === 0 && wholeShown) return null;
+	const given = below.filter((p) => outputsOf(p.id, false).length > 0 || strs(completionOf(p.id)?.payload.proposedEvidenceIds).length > 0)
+		.map((p) => str(p.state.title));
+	const gaveNone = (p: StoredObject, why: string): string =>
+		`; ${str(p.state.title)} contributed none, ${why} (lifecycle ${str(p.state.workLifecycleState)}, assurance ${str(p.state.assuranceState)})`;
 	const callsOf = (by: ReadonlyMap<string, number>): string =>
 		[...by].map(([p, n]) => p + inParens(plural(n, 'call', 'calls'))).join(' and ');
 	const prompts = [...shownBy].map(([shown, by]) => `${callsOf(by)}: ${shown}`);
 	return (
 		`the work of ${given.join(', ') || 'no unit below it'}` +
-		none
-			.map(
-				(p) =>
-					`; ${str(p.state.title)} contributed none, holding no completion (lifecycle ${str(p.state.workLifecycleState)}, ` +
-					`assurance ${str(p.state.assuranceState)})`
-			)
-			.join('') +
+		none.map((p) => gaveNone(p, 'holding no completion')).join('') +
+		decided.map((p) => gaveNone(p, 'its output a person’s Decision and no work')).join('') +
 		missing.map((t) => `; ${t} contributed none, the store holding no such unit`).join('') +
 		(prompts.length === 0 ? '' : `; and what their prompts showed of it — ${prompts.join('; ')}`)
 	);
@@ -5952,6 +6276,21 @@ function laneFloorOf(a: Record<string, unknown>): AuthoringSummary['laneFloor'] 
 	});
 }
 
+/** D79's positive authoring facts, kept apart from findings and from evidence of an acted step. */
+function readCandidatePersonSteps(checks: unknown): NonNullable<AuthoringSummary['personSteps']> {
+	const types = rec(checks).types;
+	if (!Array.isArray(types)) return [];
+	const personSteps: { typeId: string; typeName: string }[] = [];
+	for (const value of types) {
+		const type = rec(value);
+		if (type.personStep !== true || type.leaf !== true || type.workDischarge !== 'HUMAN') continue;
+		const typeId = str(type.typeId);
+		const typeName = str(type.name);
+		if (typeId.trim() !== '' && typeName.trim() !== '') personSteps.push({ typeId, typeName });
+	}
+	return personSteps;
+}
+
 /** ⭐ E3 (C4, C5) — half B's authoring, as the report states it; null in half A. */
 function authoringSummary(ix: Index, lane: LaneRows, half: RunHalf): AuthoringSummary | null {
 	if (half !== 'B') return null;
@@ -5959,6 +6298,7 @@ function authoringSummary(ix: Index, lane: LaneRows, half: RunHalf): AuthoringSu
 	const pwaId = str(a.pwaId) || null;
 	const floor = pwaId === null ? [] : authoringFloorOf(ix, pwaId);
 	const candidate = rec(a.candidate);
+	const personSteps = readCandidatePersonSteps(a.checks);
 	return {
 		pwaId,
 		candidate: {
@@ -5984,6 +6324,7 @@ function authoringSummary(ix: Index, lane: LaneRows, half: RunHalf): AuthoringSu
 		// ⭐ R3-B F5 — and how an acceptance that got no answer went unanswered, which stage 1 reads too.
 		unanswered: unansweredAcceptance(a),
 		findings: findingsOf(lane).map(({ typeId: _typeId, ...f }) => f),
+		...(personSteps.length === 0 ? {} : { personSteps }),
 		caveats: HALF_B_CAVEATS
 	};
 }
@@ -6000,6 +6341,7 @@ export function buildRunReport(
 	lane: LaneRows,
 	o: {
 		readonly accountNames: readonly string[];
+		readonly personExecution?: PersonExecutionReportContext;
 		readonly continuation?: {
 			readonly predecessor: PredecessorReport;
 			readonly inherited: StoreRows;
@@ -6061,10 +6403,16 @@ export function buildRunReport(
 	const inheritedExchangeIds = new Set(inherited?.objects.filter((object) => object.objectType === 'MODEL_EXCHANGE').map((object) => object.id));
 	const currentCaptureLane = o.continuation === undefined ? lane : withCurrentCaptures(lane, o.continuation.predecessor.inheritedBoundary);
 	const childrenOf = reportChildren(ix, successors);
-	const views = units.map((u, i) =>
-		unitView(ix, u, units, currentCaptureLane, currentPairing, declared, history, childrenOf,
-			inherited === undefined ? undefined : { evidence: resolvedUnits[i]!.evidence, inheritedExchangeIds })
-	);
+	const personDecisions = personDecisionsOf(store, ix, units, undertakingId, o.personExecution);
+	const selected = units.map((unit) => selectedPersonDecision(ix, unit, personDecisions.performed));
+	const views = units.map((u, i): UnitView => {
+		const view = { notCredited: personDecisions.notCredited, ...unitView(ix, u, units, currentCaptureLane, currentPairing, declared, history, childrenOf, successors,
+			inherited === undefined ? undefined : { evidence: resolvedUnits[i]!.evidence, inheritedExchangeIds }) };
+		const performedPersonDecision = selected[i];
+		if (performedPersonDecision === undefined) return view;
+		// Record Assurance moves the unit's assurance on, and the sponsor presses it on the page: the lane's rows hold nothing of it.
+		return { ...view, performedPersonDecision, signOffAttempted: view.state?.assurance !== 'UNASSESSED' };
+	});
 	// ⭐ E12's polish (fix2's F10) — each unit composed of others, and the verdicts that speak the model reviewer made of it;
 	// ⭐ R3-A F2 — and, apart from them, those a replay served it.
 	const composites = views
@@ -6156,7 +6504,7 @@ export function buildRunReport(
 			startedAt,
 			endReason,
 			...(terminalSignOff === undefined ? {} : { signOffTimeout: terminalSignOff }),
-			withheld: withheldOf(lane.run),
+			withheld: withheldIn(lane.run, views),
 			// ⭐⭐ L17c-3 (ruling 56) — left out, never null, for any end but `paused-for-person`, so the golden reports are byte for byte.
 			...(paused === undefined ? {} : { paused }),
 			...(o.continuation === undefined ? {} : { continuedFrom: o.continuation.predecessor }),
@@ -6183,7 +6531,8 @@ export function buildRunReport(
 		authoring: authoringSummary(ix, lane, half),
 		pairing,
 		reviewerCalls: buildReviewerCalls(ix, units, lane, problems, inherited),
-		audit: buildAudit(ix, units, undertakingId, lane, inheritedThrough, replacementEvidence, { rounds: loopRounds, stages: loopStages }),
+		audit: buildAudit(ix, units, undertakingId, lane, inheritedThrough, replacementEvidence,
+			{ rounds: loopRounds, stages: loopStages }, personDecisions),
 		// ⭐⭐ L17c-2 (row 33) — left out, not emptied, where no round the stage records name holds an ask (ruling 15; the golden reports).
 		...(retainedSessions.length === 0 ? {} : { retainedSessions }),
 		...(loopRounds.length === 0 ? {} : { loopRounds }),
@@ -6255,7 +6604,8 @@ function headerLines(r: RunReport): string[] {
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-3 — row 13's end reading (design D79; D81; the lead's §8.71 ruling 56, as §8.76 ruling 60 and §8.77 ruling 66 amend it) — and,
 		// a run that ended `paused-for-person`, what it paused for (`pausedOf`), no period added; no line for any other end.
 		...(r.run.paused === undefined ? [] : [`- **Paused for the person:** ${r.run.paused}`]),
-		// ⭐ Package O (D24) — and, a run that ended `withheld`, each unit it never pressed or never signed off, in the lane's words.
+		// ⭐ Package O (D24) — and, a run that ended `withheld`, each unit it never pressed or never signed off, in the lane's words, ⭐ L17c-7 — but
+		// for a person's step that is completed since (`withheldIn`).
 		...(r.run.withheld === null
 			? []
 			: [`- **Withheld (design D24):** ${r.run.withheld.map(withheldEntry).join('; ')}.`]),
@@ -6446,6 +6796,7 @@ function authoringLines(r: RunReport): string[] {
 		...a.findings.map(
 			(f) => `  - ${f.check} on "${f.typeName}"${idsInParens(f.registerIds)}: ${f.detail}.`
 		),
+		...(a.personSteps ?? []).map((step) => `  - Person step on "${esc(step.typeName.replace(/[\r\n]+/g, ' '))}".`),
 		'- **Measured as they are, and disclosed:**',
 		...a.caveats.map((c) => `  - ${c}`)
 	];
@@ -6492,6 +6843,9 @@ function pairingLines(r: RunReport): string[] {
 	];
 }
 
+/** Who made a finding's Decision, or nothing where that is the operator or no Decision. */
+const ofAuthority = (authority: string | undefined): string => authority === undefined ? '' : `; its Decision’s recorded authority is ${authority}`;
+
 function auditLines(r: RunReport): string[] {
 	return [
 		'## The audit of hand acts (P7-3)',
@@ -6506,7 +6860,7 @@ function auditLines(r: RunReport): string[] {
 		'',
 		...r.audit.acts.flatMap((a) => [
 			...a.found.map(
-				(f) => `- ${a.act}: event ${f.sequence} ${f.eventType} on ${f.aggregateId}${inParens(f.unit)}: ${f.why}.`
+				(f) => `- ${a.act}: event ${f.sequence} ${f.eventType} on ${f.aggregateId}${inParens(f.unit)}: ${f.why}${ofAuthority(f.authority)}.`
 			),
 			...(a.note ? [`- ${a.act}: ${a.note}.`] : [])
 		]),
@@ -6572,7 +6926,7 @@ function loopStageAttemptLine(attempt: LoopStageAttempt): string {
 	const prefix = `lane sign-off ${attempt.laneSignOffRound}: `;
 	switch (attempt.outcome) {
 		case 'limit-denied':
-			return prefix + `the assurance stage was not pressed; its recorded check denied ${checked.total} of ${checked.limit} reviewer calls`;
+			return prefix + `the assurance stage was not pressed: with it the reviewer calls could have come to ${checked.total}, and the limit is ${checked.limit}`;
 		case 'refused': return prefix + 'the assurance-stage press was refused';
 		case 'error': return prefix + 'the assurance-stage press answered with an error';
 		case 'answered-without-success': return prefix + 'the assurance-stage press answered without success';
@@ -6586,7 +6940,7 @@ function loopStageAttemptLine(attempt: LoopStageAttempt): string {
 function unlinkedLoopStageLines(attempts: readonly UnlinkedLoopStageAttempt[]): string[] {
 	return ['## Unlinked loop stage stops (D81)', '', ...attempts.map((attempt) =>
 		'- Unit ' + esc(attempt.unitId ?? attempt.unit) + ', ' + loopStageAttemptLine(attempt.stageAttempt) +
-		'; the native opening assessment is not uniquely recorded, so no rejected round or way back is inferred.')];
+		'; the record does not show which rejected round it belongs to, so no round and no way back is inferred.')];
 }
 
 function loopRoundLines(rounds: readonly LoopRound[]): string[] {
@@ -6612,8 +6966,8 @@ function loopRoundLines(rounds: readonly LoopRound[]): string[] {
 				(round.wayBack.targetUnitId === undefined ? '' : ' Work sent back to ' + esc(round.wayBack.targetUnitId) + '.'),
 				...(round.wayBack.replacements ?? []).map((replacement) => '    - ' +
 					esc(replacement.predecessorUnitId) + ' was replaced by ' + esc(replacement.successorUnitId) + '.')]),
-			...(round.laterAcceptance === undefined ? [] : ['  - Unit ' + esc(round.laterAcceptance.unitId) +
-				' was accepted later. Satisfying assessment ' + esc(round.laterAcceptance.assessmentId) + '.'])
+			...(round.laterAcceptance === undefined ? [] : ['  - Unit ' + esc(round.laterAcceptance.unitId) + ' was accepted later. Satisfying ' +
+				(round.laterAcceptance.assessmentIds.length === 1 ? 'assessment ' : 'assessments: ') + esc(round.laterAcceptance.assessmentIds.join(', ')) + '.'])
 		])
 	];
 }
@@ -6633,15 +6987,19 @@ function adjudicationLine(a: AdjudicationRow): string {
 	);
 }
 
-/** ⭐ E2 — one declared verdict's line: its answers counted, whether its verdict follows from them, and its value. */
+/**
+ * ⭐ E2 — one declared verdict's line: its answers counted, whether its verdict follows from them, and its value. ⭐ `JAN-EXEC` Phase 7, package L17c-7 (D79,
+ * amended 2027-01-01) — and why, where that is not as intended: nowhere else does the table's reader see it of a verdict that another took the place of.
+ */
 function declaredLine(d: DeclaredVerdict): string {
 	let follows = '—';
 	if (d.followsFromAnswers !== null) follows = d.followsFromAnswers ? 'yes' : 'no';
 	// ⭐ E12's polish (fix2's F9) — a superseded verdict is history: its value said, and the verdict that superseded it.
-	const value = d.supersededBy === null ? d.value : `${d.value}; history: superseded by ${d.supersededBy}`;
+	const why = d.value === 'as intended' ? '' : ': ' + d.basis.map((reason) => reason.replace(d.policyId + ': ', '')).join('; ');
+	const value = d.value + why + (d.supersededBy === null ? '' : `; history: superseded by ${d.supersededBy}`);
 	return (
-		`| ${d.assessmentId} | ${d.unit ?? '—'} | ${d.policyId} | ${d.state} | ${d.criteria.answered} of ${d.criteria.declared} | ` +
-		`${follows} | ${value} |`
+		`| ${d.assessmentId} | ${d.unit ?? '—'} | ${d.policyId} | ${d.state} | ${d.criteria.answered} of ${d.criteria.declared ?? 'an unknown number'} | ` +
+		`${follows} | ${esc(value)} |`
 	);
 }
 

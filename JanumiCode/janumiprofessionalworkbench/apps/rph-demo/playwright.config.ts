@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { forgetLiveBackendSelections } from '../../verif/live-backend-isolation';
+import { SPONSOR_SESSION_DIGEST } from './e2e/support/sponsor';
 
 // E2E harness for the PWA Designer + Undertaking Workbench.
 //
@@ -64,6 +65,7 @@ export default defineConfig({
 		url: `http://127.0.0.1:${PORT}/test-api/introspect`,
 		reuseExistingServer: false,
 		timeout: 120_000,
-		env: { RPH_DEMO_MODE: 'test' }
+		// ⭐ L17c-7 (D79): and one browser context may hold the sponsor's session (`e2e/support/sponsor.ts`); every other is the ordinary user's.
+		env: { RPH_DEMO_MODE: 'test', STANDALONE_SPONSOR_SESSION_DIGEST: SPONSOR_SESSION_DIGEST }
 	}
 });

@@ -4018,6 +4018,63 @@
 					"note": "REQUIRED AND POSSIBLY EMPTY: an empty list is a CLAIM (this deployment assembles nothing beyond the instruction), an ABSENT one says nothing - the silent omission DEC-4 forbids."
 				}
 			]
+		},
+		{
+			"commandType": "ConfirmBaselineAcceptanceCandidate",
+			"targetAggregateType": "PROFESSIONAL_WORK_UNIT",
+			"emitsEvent": "BaselineAcceptanceCandidateConfirmed",
+			"schematized": false,
+			"sourceSection": "UNRATIFIED-AUTHORED (2026-12-19, JAN-EXEC package L17c-7): authored for design D79's row 10 under its amendment of 2026-12-19 (docs/_working/DESIGN-data-flow-order-and-deliverable-review.md section 12.33) and REG-D-240 (4) and (9). A separate scoped sponsor confirmation of the exact native RELEASE CANDIDATE and accepted delivery before a HUMAN judgment. The authenticated stamped command actor is the confirming actor; no payload authority or arbitrary candidate descriptor is accepted. This command records no APPROVAL/REJECTION Decision, execution completion, assessment, satisfaction or Baseline promotion.",
+			"payloadFields": [
+				{
+					"field": "undertakingId",
+					"required": true,
+					"type": "string",
+					"note": "Typed UNDERTAKING identity. The native handler must resolve it and require the target person PWU to belong to this exact Undertaking; it is not an authority grant."
+				},
+				{
+					"field": "undertakingSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of that exact native Undertaking, checked at confirmation."
+				},
+				{
+					"field": "pwuSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of command.targetAggregateId, the exact current HUMAN Baseline Acceptance PWU. The target aggregate supplies the person identity; the payload cannot choose another person."
+				},
+				{
+					"field": "baselineId",
+					"required": true,
+					"type": "string",
+					"note": "Typed BASELINE identity. The native handler must require this exact current native Baseline to have baselineType RELEASE and status CANDIDATE, with the selected delivery as its frozen item. Confirmation is separate from judgment and promotion."
+				},
+				{
+					"field": "baselineSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of the exact RELEASE candidate Baseline, checked against its native record."
+				},
+				{
+					"field": "deliveryArtifactId",
+					"required": true,
+					"type": "string",
+					"note": "Typed ARTIFACT identity of the accepted upstream delivery. The native handler must verify recorded work-product identity, current accepted input membership and native producing/accepting completion lineage for the target person step."
+				},
+				{
+					"field": "deliveryArtifactSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of the exact retained delivery Artifact and the matching frozen Baseline item."
+				},
+				{
+					"field": "deliveryContentHash",
+					"required": true,
+					"type": "string",
+					"note": "The accepted content hash of that exact retained delivery Artifact. Require the existing sha256 contract and native version/hash agreement; this field supplies no new hash or promotion protocol."
+				}
+			]
 		}
 	],
 	"events": [
@@ -9009,6 +9066,67 @@
 					"type": "ContextSourceRule[]"
 				}
 			]
+		},
+		{
+			"eventType": "BaselineAcceptanceCandidateConfirmed",
+			"aggregateType": "ProfessionalWorkUnit",
+			"sourceSection": "UNRATIFIED-AUTHORED (2026-12-19, JAN-EXEC package L17c-7): authored for design D79's row 10 under its amendment of 2026-12-19 (docs/_working/DESIGN-data-flow-order-and-deliverable-review.md section 12.33) and REG-D-240 (4) and (9). A committed PWU-scoped exact-candidate confirmation fact. The event envelope actor is the authenticated confirming sponsor. Its native scope, RELEASE/CANDIDATE and accepted-delivery checks precede the fact; the event does not alter any PWU state axis or confer judgment, satisfaction or promotion. It carries no candidate descriptor: its readers derive one from these exact typed pins (baselineAcceptanceCandidateDescriptor, @janumipwb/rph-projections).",
+			"payloadFields": [
+				{
+					"field": "undertakingId",
+					"required": true,
+					"type": "string",
+					"note": "Typed UNDERTAKING identity. The native handler must resolve it and require the target person PWU to belong to this exact Undertaking; it is not an authority grant."
+				},
+				{
+					"field": "undertakingSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of that exact native Undertaking, checked at confirmation."
+				},
+				{
+					"field": "pwuId",
+					"required": true,
+					"type": "string",
+					"note": "Emitted from the confirming command.targetAggregateId, equal to this event aggregateId. It must name the typed current HUMAN Baseline Acceptance PWU whose native undertakingId and semanticVersion match undertakingId and pwuSemanticVersion; never copied from an independent caller-selected person field."
+				},
+				{
+					"field": "pwuSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of command.targetAggregateId, the exact current HUMAN Baseline Acceptance PWU. The target aggregate supplies the person identity; the payload cannot choose another person."
+				},
+				{
+					"field": "baselineId",
+					"required": true,
+					"type": "string",
+					"note": "Typed BASELINE identity. The native handler must require this exact current native Baseline to have baselineType RELEASE and status CANDIDATE, with the selected delivery as its frozen item. Confirmation is separate from judgment and promotion."
+				},
+				{
+					"field": "baselineSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of the exact RELEASE candidate Baseline, checked against its native record."
+				},
+				{
+					"field": "deliveryArtifactId",
+					"required": true,
+					"type": "string",
+					"note": "Typed ARTIFACT identity of the accepted upstream delivery. The native handler must verify recorded work-product identity, current accepted input membership and native producing/accepting completion lineage for the target person step."
+				},
+				{
+					"field": "deliveryArtifactSemanticVersion",
+					"required": true,
+					"type": "number",
+					"note": "Positive integer semantic version of the exact retained delivery Artifact and the matching frozen Baseline item."
+				},
+				{
+					"field": "deliveryContentHash",
+					"required": true,
+					"type": "string",
+					"note": "The accepted content hash of that exact retained delivery Artifact. Require the existing sha256 contract and native version/hash agreement; this field supplies no new hash or promotion protocol."
+				}
+			]
 		}
 	],
 	"bindings": [
@@ -9668,6 +9786,11 @@
 			"from": "ESCALATED",
 			"to": "EVIDENCE_PENDING",
 			"note": "JAN-PWUWP W-5.5. §8.2’s EVIDENCE_PENDING->ESCALATED reversed. ⚠ FOUR CONCRETE ROWS RATHER THAN ONE UNION ROW: \"BLOCKED | ESCALATED\" -> \"SHAPING | PLANNED | EXECUTING | EVIDENCE_PENDING\" would claim a 4x4 PRODUCT, twelve arrows of which the machine has none. The pairing is the content here, so each pair is its own row."
+		},
+		{
+			"commandType": "ConfirmBaselineAcceptanceCandidate",
+			"eventType": "BaselineAcceptanceCandidateConfirmed",
+			"note": "PWU-scoped sponsor confirmation records a separate exact-candidate fact without driving a state-machine transition; no machine/from/to or promotion effect is declared."
 		}
 	],
 	"conflicts": [

@@ -29,13 +29,12 @@ import { stageAnswerOf } from '../assurance/assurance-stage-records.js';
 const CHAPTERS: readonly ChapterForTurn[] = [
 	{
 		id: 'art_ch1',
-		failing: false,
 		statements: [
 			{ text: 'Source was accepted, then End-to-End Verification was rejected for the standard-input mode.', cites: ['pwu_src', 'asm_cov'] },
 			{ text: 'The rejection names a reader that cannot read a pipe.', cites: ['asm_cov'] }
 		]
 	},
-	{ id: 'art_ch2', failing: true, statements: [] }
+	{ id: 'art_ch2', leftOut: 'failed its check', statements: [] }
 ];
 const DIAGNOSIS: DiagnosisForTurn = {
 	id: 'art_dx',

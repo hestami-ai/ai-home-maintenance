@@ -53,6 +53,7 @@ import { fixtureKeyOf } from '../apps/rph-demo/src/lib/server/replay/replay-fixt
 import { outputLimitDetail } from '../apps/rph-demo/src/lib/server/tools/output-limit.js';
 import { freeTierRefusalsFigures, type FreeTierRefusals } from '../apps/rph-demo/src/lib/server/tools/free-tier-refusals.js';
 import { scanText } from '../scripts/phase7/archive-scan.js';
+import { putObjects } from './phase7-archived-rows.js';
 import {
 	buildRecording,
 	RECORDED_CALL_BOUND_MS,
@@ -522,21 +523,7 @@ function arrange(
 		const db = createSqliteDriver(join(final, 'demo.sqlite'));
 		try {
 			db.exec(SCHEMA_SQL);
-			const now = '2026-10-11T08:00:00.000Z';
-			const putObject = db.prepare(
-				'INSERT INTO professional_work_objects(id, object_type, aggregate_type, revision, semantic_version, state, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)'
-			);
-			for (const ob of objects)
-				putObject.run(
-					ob.id,
-					ob.objectType,
-					ob.objectType,
-					1,
-					1,
-					JSON.stringify(ob.state),
-					now,
-					now
-				);
+			putObjects(db, objects, '2026-10-11T08:00:00.000Z');
 			db.exec('PRAGMA journal_mode = DELETE');
 		} finally {
 			db.close();
@@ -959,6 +946,21 @@ describe('⭐ the recorder (D1) — a final archive into a replay recording, scr
 		expect(r.out).toContain(
 			'the recorded write_file calls do not rebuild the archived workspace (REG-F-530)'
 		);
+		expect(existsSync(out)).toBe(false);
+	});
+
+	// red first: it recorded from a store that the run report refuses to read.
+	it('L17c-7 (red first): refuses an archive that holds a record it does not vouch for, and names it', () => {
+		const a = arrange();
+		const store = new Database(join(a.run, 'lane', 'archive', '06-final', 'demo.sqlite'));
+		try {
+			expect(store.prepare('UPDATE professional_work_objects SET semantic_version = 2 WHERE id = ?').run(UND).changes).toBe(1);
+		} finally {
+			store.close();
+		}
+		const out = join(tempDir('out'), 'recording');
+		expect(record(a, out)).toEqual({ code: 1, out: expect.stringContaining(
+			`refused, and nothing was written: the archive 06-final does not vouch for object ${UND}`) });
 		expect(existsSync(out)).toBe(false);
 	});
 

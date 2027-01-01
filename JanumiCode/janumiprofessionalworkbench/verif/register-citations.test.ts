@@ -152,9 +152,12 @@ function staleCitations(text: string, defined: ReadonlySet<string>): { id: strin
  * (written by `verif/sonar-records-fixture.ts`'s `base001`) and of `verif/sonar-exceptions.test.ts`'s baselines and its
  * join of BASE-001's record (`JAN-SONARCM` S4, Design F §9: BASE-001 names the record it approves); and it approves the
  * pinned exception of the register whose pinned join `verif/sonar-records.test.ts`'s `§5.1 BEFORE THE SCAN` test has
- * `--first` refuse before its scan (Design F §5.1: S5's join on the sweep's day).
+ * `--first` refuse before its scan (Design F §5.1: S5's join on the sweep's day). `REG-D-7` is a decision in the fixture
+ * registers of the mutation ledger's history check (`verif/mutant-ledger.test.ts`, design D107), whose number has one digit so
+ * that a test can show the check reads it whole.
  */
 const SYNTHETIC = new Set([
+	'REG-D-7',
 	'REG-F-997',
 	'REG-F-998',
 	'REG-F-999',
@@ -229,7 +232,7 @@ describe('register citations resolve', () => {
 			);
 		// The markdown reach is real, not incidental: the docs cite far more ids than the code does.
 		expect(
-			[...citedIds().values()].filter((fs) => fs.some((f) => f.endsWith('.md'))).length,
+			[...cited.values()].filter((fs) => fs.some((f) => f.endsWith('.md'))).length,
 			'markdown citations must be seen, or REG-F-139’s escape route is still open'
 		).toBeGreaterThan(100);
 		// SAME BUDGET AS THE ASSERTION IT GUARDS — a control that dies first under load leaves the check standing

@@ -1091,9 +1091,9 @@ describe('⭐ R-1d (RD3) — what the page offers, by what the refusal was', () 
 		expect(MARKUP).toContain('{#if r.findings === 0}');
 		// ⭐ `P76F-A` A4: a refusal only a different reviewer can fix says why NEITHER re-run is offered.
 		expect(MARKUP).toMatch(/\{#if r\.rerunsWithheld\}\s*<span[^>]*data-testid="recovery-reruns-withheld"/);
-		// R-1c: abandoning a waiting unit asks for the person's rationale.
+		// R-1c: abandoning a waiting unit asks for the person's rationale; ⭐ L17c-7 (D79, amended 2026-12-24): the sponsor's Abandon of a person's step too.
 		expect(MARKUP).toMatch(
-			/\{#if data\.recoveryByPwu\[p\.id\]\}\s*<input\s+name="reason"[^>]*required/
+			/\{#if data\.recoveryByPwu\[p\.id\] \|\| p\.personStep\}\s*<input\s+name="reason"[^>]*required/
 		);
 		// R-1d: a waiting step offers none of its own controls (REG-F-466).
 		expect(MARKUP).toContain(

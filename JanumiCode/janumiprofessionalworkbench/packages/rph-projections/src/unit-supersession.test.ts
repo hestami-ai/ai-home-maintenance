@@ -17,6 +17,7 @@ import {
 	liveEndOf,
 	replacementCandidates,
 	replacementReach,
+	replacementTargetsAt,
 	successorLinkOf,
 	type ReachUnit
 } from './index.js';
@@ -172,5 +173,22 @@ describe('⭐⭐ L17a (D72) — the candidates and the reach, on the ninth run�
 		expect(replacementReach(units, 'a1'), 'the fault’s branch and the root over it').toEqual(['root', 'a', 'a1', 'a2']);
 		expect(replacementCandidates(units, 'a'), 'the branch’s own composite used its children alone').toEqual(['a1', 'a2']);
 		expect(replacementReach(units, 'b2'), 'sending work back to the other branch reaches none of the first').toEqual(['root', 'b', 'b2']);
+	});
+});
+
+describe('replacement targets at Decision approval', () => {
+	it('reads the exact earlier subjects through a composite and includes the rejecting unit', () => {
+		const units: readonly ReachUnit[] = [
+			{ id: 'review', parentId: undefined, dependencyIds: ['build'], started: true },
+			// The composite's dependencies do not name its child: the child is reached, and is a candidate, through its parent alone.
+			{ id: 'build', parentId: undefined, dependencyIds: [], started: true },
+			{ id: 'source', parentId: 'build', dependencyIds: [], started: true }
+		];
+
+		expect(replacementTargetsAt('review', new Set(['build', 'source']), units))
+			.toEqual(new Set(['review', 'build', 'source']));
+		expect(replacementTargetsAt('review', new Set(['build', 'source', 'unrelated']), units))
+			.toBeUndefined();
+		expect(replacementTargetsAt('review', new Set(['source']), units)).toBeUndefined();
 	});
 });

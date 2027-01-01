@@ -205,6 +205,7 @@ import {
 } from '../../../../../../scripts/phase7/pwa-content.js';
 import { manifestProblems, selectUnit } from '../../../../../../scripts/phase7/rerun-commands.js';
 import { workspaceTreeSha256 } from '../../../../../../scripts/phase7/node-tests.js';
+import { archivedEvent, archivedState, type EventRow, type ObjectRow } from '../../../../../../scripts/phase7/archived-record.js';
 import {
 	K5_JOIN_CAUSE,
 	K5_OWN_FOLDER_CAUSE,
@@ -755,6 +756,23 @@ describe('JAN-EXEC P7-2 D9 — the run report over stores the product wrote, rea
 		]);
 		expect(report().problems).toEqual([]);
 	});
+
+	// ⭐ Package L17c-7 (D79, amended 2027-01-01): a run can be archived between any two acts. So the rule by which the report takes a record is held here against
+	// every version of every object that the product wrote, and not only against what stands at the end, where no assessment is newly requested.
+	it('L17c-7 (red first): archived between any two of its acts, the run would have held no record that its archive does not vouch for', () => {
+		const store = new Database(join(FINAL, 'demo.sqlite'), { readonly: true, fileMustExist: true });
+		try {
+			const versions = store.prepare('SELECT v.id, o.object_type AS objectType, v.revision, v.semantic_version AS semanticVersion, v.state ' +
+				'FROM professional_work_object_versions v JOIN professional_work_objects o ON o.id = v.id').all() as (ObjectRow & { readonly revision: number })[];
+			const first = versions.filter(({ id, revision }) => !versions.some((other) => other.id === id && other.revision < revision));
+			expect(first.map(({ objectType }) => objectType), 'arrangement: an assessment, as it was requested').toContain('ASSURANCE_ASSESSMENT');
+			expect(versions.filter((row) => archivedState(row) === undefined).map(({ id, revision }) => `${id} at ${revision}`)).toEqual([]);
+			const events = store.prepare('SELECT * FROM domain_events').all() as EventRow[];
+			expect(events.filter((row) => archivedEvent(row) === undefined).map(({ event_id }) => event_id)).toEqual([]);
+		} finally {
+			store.close();
+		}
+	}, 60_000);
 
 	// ⚠ `REG-F-556` — AN EXPLICIT BUDGET, SIZED TO ITS WORK: it hashes every file of the run's archive. Under `gate:fast`'s parallel test step it timed
 	// out at vitest's 5 s default, and it passes alone (`REG-F-169`'s safe default: a failure under load that passes

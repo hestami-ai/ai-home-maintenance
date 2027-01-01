@@ -259,6 +259,7 @@ vi.mock('../assurance/decision-model.js', async (importOriginal) => {
 });
 
 import { readFileSync } from 'node:fs';
+import type { DecisionEffectivePayload } from '@janumipwb/rph-contracts';
 import { getObject, listByType, listPwus } from '@janumipwb/rph-engine';
 import type { Workspace } from '@janumipwb/rph-ports';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -977,20 +978,35 @@ describe('⭐⭐ L16 (D71) — a unit its declared reviews reject can have its w
 		// (`stageFirst`), its writer failing its check (`seam.review` unset): this promise is the act’s one batch, its events counted from after the stage.
 		await stageFirst(r.u, r.spec.id);
 		const [planA] = plansOf(r.spec.id).map((p) => p.id);
+		const verdictIds = r.verdicts.map((v) => v.assessmentId);
+		const subjects = [r.spec.id, planA!, r.first.id, ...verdictIds];
+		const subjectSemanticVersions = Object.fromEntries(subjects.map((id) => {
+			const subject = getEngine().loadObject(id);
+			expect(subject, `arrangement: Decision subject ${id} exists before the act`).toBeDefined();
+			return [id, subject!.semanticVersion];
+		}));
 		const before = eventCount();
 
 		const rerun = await press(r.u, 'rerunRejectedWork', { pwuId: r.spec.id, rationale: TYPED });
 
 		expect([rerun.advanced, rerun.error], 'the act did not re-run the work').toEqual(['rejected-work-rerun', undefined]);
 		const [decision] = decisionsOf(r.spec.id);
-		const verdictIds = r.verdicts.map((v) => v.assessmentId);
 		expect(
 			[decision?.state.selectedOption, decision?.state.status, decision?.state.subjectObjectIds],
 			'the person’s Decision is not the act’s'
-		).toEqual(['RERUN_REJECTED_WORK', 'EFFECTIVE', [r.spec.id, planA, r.first.id, ...verdictIds]]);
+		).toEqual(['RERUN_REJECTED_WORK', 'EFFECTIVE', subjects]);
+		expect(decision?.state.subjectSemanticVersions, 'the Decision retains the pre-act version of every subject')
+			.toEqual(subjectSemanticVersions);
 		const rationale = String(decision?.state.rationale ?? '');
 		expect([rationale.startsWith(`${TYPED}\n\n`), rationale.includes('REG-D-163 (2)')], 'its rationale is not the person’s, then the ruling').toEqual([true, true]);
 		const events = getEngine().readAllEvents().slice(before);
+		const effective = events.find((e) => e.eventType === 'DecisionEffective' && e.aggregateId === decision?.id);
+		const effectivePayload = effective?.payload as DecisionEffectivePayload | undefined;
+		expect(effectivePayload, 'the native Decision receipt identifies the same ordered subjects').toMatchObject({
+			decisionId: decision?.id, decisionType: 'REPLAN', selectedOption: 'RERUN_REJECTED_WORK', subjectObjectIds: subjects
+		});
+		expect(effectivePayload?.subjectSemanticVersions, 'the native Decision receipt pins every pre-act subject version')
+			.toEqual(subjectSemanticVersions);
 		const back = events.findIndex((e) => e.eventType === 'PwuStateChanged' && (e.payload as { newState?: string }).newState === 'PLANNED');
 		expect(events[back]?.payload, 'the move back is not the one move, citing the Decision and the verdicts').toMatchObject({
 			previousState: 'UNDER_ASSURANCE',
@@ -1362,6 +1378,16 @@ describe('⭐⭐ L17b2 addendum (§27 item 3; ruling 18) — the Historian’s a
 			latestDeclaredVerdicts(getEngine(), r.spec.id, [HISTORICAL]).get(HISTORICAL),
 			'the Historian’s later assessment speaks for the declared review'
 		).toEqual({ policyId: HISTORICAL, assessmentId: r.declared.assessmentId, state: 'REJECTED' });
+	});
+
+	// red first: the table showed the Historian's SATISFIED for the policy whose review had rejected the unit.
+	it('L17c-7 (red first): the page’s table of the policies that apply to the unit shows the declared REJECTED, never the Historian’s later SATISFIED', async () => {
+		const r = await historianAfterTheDeclaredReview();
+
+		const { applicablePolicies } = unitLoad({ params: { id: r.u.undertakingId } } as never) as
+			{ applicablePolicies: readonly { readonly pwuId: string; readonly rows: readonly { readonly policyId: string }[] }[] };
+		expect(applicablePolicies.find(({ pwuId }) => pwuId === r.spec.id)?.rows.find(({ policyId }) => policyId === HISTORICAL))
+			.toMatchObject({ assessed: true, assessmentId: r.declared.assessmentId, disposition: 'REJECTED' });
 	});
 
 	it('⛔ RED FIRST — D71’s offer on the same arrangement: the page offers the re-run the kernel’s guard admits, and the act, pressed, is taken, citing the declared verdict', async () => {

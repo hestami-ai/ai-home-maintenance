@@ -4,7 +4,7 @@
 // PWA-AGNOSTIC mechanism: the Product Realization PWA (or any PWA) is loaded as versioned DATA and INJECTED by
 // the composition root — the engine does not import or default to any specific PWA. Downstream surfaces consume
 // ONLY this seam; they never reach into the individual packages.
-import { Engine, type EventSubscriber, type AuthedEngine } from '@janumipwb/rph-application';
+import { Engine, type EventSubscriber, type AuthedEngine, type EngineDeps } from '@janumipwb/rph-application';
 import type {
 	AssessmentCriterion,
 	EvidenceRequirement,
@@ -96,6 +96,8 @@ export interface CreateEngineDeps {
 	 * gate" from a compile error into a runtime condition.
 	 */
 	readonly authenticate: AuthenticationPort;
+	/** Host authority for D79 candidate confirmation. Forks do not inherit this port. */
+	readonly authorizeBaselineAcceptanceCandidate?: EngineDeps['authorizeBaselineAcceptanceCandidate'];
 	/** Deterministic clock for tests (ISO timestamp). */
 	readonly now?: () => string;
 	/** Deterministic event-id minter for tests. */
@@ -203,6 +205,7 @@ export function createEngine(deps: CreateEngineDeps): EngineHandle {
 	const engine = new Engine({
 		store,
 		authenticate: deps.authenticate,
+		authorizeBaselineAcceptanceCandidate: deps.authorizeBaselineAcceptanceCandidate,
 		now: deps.now,
 		newEventId: deps.newEventId,
 		logger: deps.logger,
@@ -231,6 +234,7 @@ export function createEngine(deps: CreateEngineDeps): EngineHandle {
 		fork: () =>
 			createEngine({
 				...deps,
+				authorizeBaselineAcceptanceCandidate: undefined,
 				store: new SnapshotOverlayStorageAdapter(store)
 			}),
 		forkBase: () =>

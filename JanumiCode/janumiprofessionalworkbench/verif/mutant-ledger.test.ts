@@ -55,18 +55,26 @@ function abolishedByDefects(entries: readonly Disposed[], rulings: ReadonlySet<s
 	});
 }
 
-/** An active decision must approve this declaration and its exact evidence reference on one explicit line. */
+/**
+ * A sponsor's ruling, its heading not struck, must approve this declaration and its exact evidence reference on one
+ * explicit line. ⭐⭐ L17c-7 — design D107 (`REG-D-242` (7); `REG-F-751`): the field's contract names "the filed sponsor
+ * decision", so a delegated entry's approval does not count, whatever it says.
+ */
 function defensiveEvidenceDefects(entries: readonly Disposed[], decisions: ReadonlyMap<string, string>): string[] {
 	return entries.flatMap((entry) => {
 		const evidence = entry.defensiveEvidenceBy;
 		if (evidence === undefined) return [];
 		const citation = /^(REG-D-\d+) — (l17c-facts\.md §8\.\d+)$/.exec(evidence);
 		const [heading = '', ...body] = (citation === null ? '' : decisions.get(citation[1]!) ?? '').split(/\r?\n/);
-		const activeDecision = /^### (REG-D-\d+)(?=[ \t]|$)/.exec(heading)?.[1];
+		// ⭐⭐ L17c-7 — D107: the id is read only where the heading begins `### REG-D-<n> — SPONSOR RULING`. A struck, a
+		// delegated or a lower-case heading gives none, and the refusal below, which asks that the id read be the one cited,
+		// refuses each. It no longer asks `citation[0] !== evidence`: the pattern above is anchored at both ends and has no
+		// `m` flag, so a match is the whole reference, and that condition could never decide (D107, Its mutants).
+		const activeDecision = /^### (REG-D-\d+) — SPONSOR RULING/.exec(heading)?.[1];
 		const approvalPrefix = '- **Approved defensive-evidence history.** `' + entry.id + '` — ';
 		const approvals = body.filter((line) => line.startsWith(approvalPrefix));
 		const defects: string[] = [];
-		if (citation === null || citation[0] !== evidence || activeDecision !== citation[1] || approvals.length !== 1 ||
+		if (citation === null || activeDecision !== citation[1] || approvals.length !== 1 ||
 			approvals[0] !== approvalPrefix + '`' + citation[2] + '`.')
 			defects.push(entry.id + ': defensiveEvidenceBy needs an evidence reference and a filed decision naming this exact entry');
 		for (const field of ['supersededBy', 'duplicateOf', 'expectSurvive', 'expectNoCompile', 'abolishedBy'] as const)
@@ -182,13 +190,16 @@ describe('the mutant ledger is internally coherent', () => {
 	it('CONTROL: defensive history requires one active approval for the exact ID and fact section', () => {
 		const base = { id: 'fixture-1', defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.203' };
 		const approval = '- **Approved defensive-evidence history.** `fixture-1` — `l17c-facts.md §8.203`.';
-		const decisions = (body: string, heading = '### REG-D-070 — Fixture decision') => new Map([['REG-D-070', heading + '\n' + body]]);
+		// ⭐⭐ L17c-7 — design D107: the three headings restated as sponsor's rulings, each title after the dash prefixed with
+		// `SPONSOR RULING: ` (185, 190 and 191 at `aa8e9feba`), so the passing case passes under the rule and the withdrawn and
+		// longer-id cases are each refused for the one reason it was written for.
+		const decisions = (body: string, heading = '### REG-D-070 — SPONSOR RULING: Fixture decision') => new Map([['REG-D-070', heading + '\n' + body]]);
 		const approved = decisions(approval + '\n- **Approved defensive-evidence history.** `fixture-2` — `l17c-facts.md §8.204`.');
 		expect(defensiveEvidenceDefects([base], approved)).toEqual([]);
 		const needsApproval = base.id + ': defensiveEvidenceBy needs an evidence reference and a filed decision naming this exact entry';
 		for (const [label, entries, register] of [
-			['withdrawn decision', [base], decisions(approval, '### ~~REG-D-070~~ — Withdrawn')],
-			['decision ID prefix', [base], decisions(approval, '### REG-D-070' + '0 — Different decision')],
+			['withdrawn decision', [base], decisions(approval, '### ~~REG-D-070~~ — SPONSOR RULING: Withdrawn')],
+			['decision ID prefix', [base], decisions(approval, '### REG-D-070' + '0 — SPONSOR RULING: Different decision')],
 			['struck approval line', [base], decisions('~~' + approval + '~~')],
 			['incidental ID mention', [base], decisions('- Checked the earlier fixture-1 guards.')],
 			['approval ID prefix', [base], decisions(approval.replace('fixture-1', 'fixture-10'))],
@@ -202,6 +213,54 @@ describe('the mutant ledger is internally coherent', () => {
 		expect(defensiveEvidenceDefects([{ ...base, abolishedBy: 'REG-D-070' }], approved)).toEqual([
 			'fixture-1: defensiveEvidenceBy combined with abolishedBy'
 		]);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D107 (`REG-D-242` (7); `REG-F-751`; the lead's rulings 209 to 211,
+	// `l17c/l17c-facts.md` §8.593 to §8.595). A history kept as defensive evidence needs a sponsor's ruling: the cited
+	// entry's heading must begin `### REG-D-<n> — SPONSOR RULING`. RED FIRST at `aa8e9feba`, whose check accepts all three.
+	it('D107 (red first): an approval in a delegated entry, in a sponsor’s delegation or under the words in lower case is refused', () => {
+		const base = { id: 'fixture-1', defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.203' };
+		const approval = '- **Approved defensive-evidence history.** `fixture-1` — `l17c-facts.md §8.203`.';
+		const refused = [base.id + ': defensiveEvidenceBy needs an evidence reference and a filed decision naming this exact entry'];
+		for (const [label, heading] of [
+			['a delegated entry, in the form of REG-D-238', '### REG-D-070 — DELEGATED (`REG-D-109`): Fixture decision'],
+			['a sponsor’s delegation, in the form of REG-D-061', '### REG-D-070 — SPONSOR DELEGATION: Fixture decision'],
+			['the words in lower case', '### REG-D-070 — Sponsor ruling: Fixture decision']
+		] as const)
+			expect.soft(defensiveEvidenceDefects([base], new Map([['REG-D-070', heading + '\n' + approval]])), label).toEqual(refused);
+	});
+
+	// ⭐⭐ L17c-7 — design D107 (the lead's rulings 210 (6) and 211, `l17c/l17c-facts.md` §8.594 and §8.595). A CONTROL: it
+	// holds at `aa8e9feba` and under the rule. Each case but the block-quoted heading is shown able to fail by a mutant of
+	// the check that no other case reddens; each of the block-quoted heading's mutants another case reddens too.
+	it('D107 CONTROL: the reference’s and the heading’s shapes, and each field beside the history, are read as the check reads them (16 cases)', () => {
+		const base = { id: 'fixture-1', defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.203' };
+		const approval = '- **Approved defensive-evidence history.** `fixture-1` — `l17c-facts.md §8.203`.';
+		const other = '- **Approved defensive-evidence history.** `fixture-2` — `l17c-facts.md §8.204`.';
+		const H = '### REG-D-070 — SPONSOR RULING: Fixture decision';
+		const decisions = (body: string, heading: string = H, id = 'REG-D-070') => new Map([[id, heading + '\n' + body]]);
+		const approved = decisions(approval + '\n' + other);
+		const refused = [base.id + ': defensiveEvidenceBy needs an evidence reference and a filed decision naming this exact entry'];
+		const combined = (field: string) => [base.id + ': defensiveEvidenceBy combined with ' + field];
+		for (const [label, entries, register, want] of [
+			['a struck copy of the approval above it passes', [base], decisions('~~' + approval + '~~\n' + approval), []],
+			['the cited entry read with CRLF line ends passes', [base], new Map([['REG-D-070', H + '\r\n' + approval + '\r\n' + other]]), []],
+			['a one-digit fact section, approved, passes', [{ ...base, defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.5' }], decisions(approval.replace('§8.203', '§8.5')), []],
+			['a one-digit decision, approved under its own heading, passes', [{ ...base, defensiveEvidenceBy: 'REG-D-7 — l17c-facts.md §8.203' }], decisions(approval, '### REG-D-7 — SPONSOR RULING: Fixture decision', 'REG-D-7'), []],
+			['a heading that says SPONSOR RULING twice passes', [base], decisions(approval, '### REG-D-070 — SPONSOR RULING: on — SPONSOR RULING headings'), []],
+			['words before the reference are refused', [{ ...base, defensiveEvidenceBy: 'see ' + base.defensiveEvidenceBy }], approved, refused],
+			['the file named in capitals, its approval naming it so, is refused', [{ ...base, defensiveEvidenceBy: 'REG-D-070 — L17C-FACTS.MD §8.203' }], decisions(approval.replace('l17c-facts.md', 'L17C-FACTS.MD')), refused],
+			['a heading behind a block-quote marker is refused', [base], decisions(approval, '> ' + H), refused],
+			['a lone carriage return before the heading, in its line, is refused', [base], decisions(approval, 'x\r' + H), refused],
+			['a fact section with no number, approved by name, is refused', [{ ...base, defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.' }], decisions(approval.replace('§8.203', '§8.')), refused],
+			['a fact section with a letter, approved by name, is refused', [{ ...base, defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.203a' }], decisions(approval.replace('§8.203', '§8.203a')), refused],
+			['an approval line ended by two carriage returns and a line feed is refused', [base], new Map([['REG-D-070', H + '\n' + approval + '\r\r\n' + other]]), refused],
+			['supersededBy beside the history is refused with its own message', [{ ...base, supersededBy: 'REG-D-070' }], approved, combined('supersededBy')],
+			['duplicateOf beside the history is refused with its own message', [{ ...base, duplicateOf: 'X-1' }], approved, combined('duplicateOf')],
+			['expectSurvive beside the history is refused with its own message', [{ ...base, expectSurvive: 'a reason' }], approved, combined('expectSurvive')],
+			['expectNoCompile beside the history is refused with its own message', [{ ...base, expectNoCompile: 'a reason' }], approved, combined('expectNoCompile')]
+		] as const)
+			expect.soft(defensiveEvidenceDefects(entries, register), label).toEqual(want);
 	});
 
 	it('keeps a traceable defensive-evidence entry as history with no fresh mutation grade', () => {
@@ -301,12 +360,27 @@ describe('the mutant ledger is internally coherent', () => {
 	// still be caught here — that is the whole of `F100-a-a-refactor-rewrites-an-anchored-line`, which reddens
 	// this census by breaking two OTHER anchors. Exempting only the applied id makes that mutant strictly sharper:
 	// it can no longer be killed by the trivial fact of its own `find` having been replaced.
+	//
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D107 (the lead's ruling 216): ONE FILE IS THE EXCEPTION, THIS ONE. While the runner holds a mutant of
+	// this file, this file's other anchors are not counted: the instrument is the text under mutation, and the entries on the check above share its lines,
+	// so each would be KILLED by the others' anchors whether or not a test of the check reddens, and a control there could never hold. Nothing is lost at the
+	// gate, where nothing is applied and every anchor is counted; a mutant of any other file that rots an anchor is still caught.
+	const CENSUS_FILE = 'verif/mutant-ledger.test.ts';
 	function unanchored(population: readonly Anchored[], appliedId?: string): string[] {
+		const appliedHere = population.find((m) => m.id === appliedId)?.file === CENSUS_FILE;
+		// Each file is read once: some hold hundreds of anchors, and a read for each of them took a minute beside other work.
+		const texts = new Map<string, string | undefined>();
+		const textOf = (file: string): string | undefined => {
+			const path = `${REPO_ROOT}${file}`;
+			if (!texts.has(file)) texts.set(file, existsSync(path) ? readFileSync(path, 'utf8') : undefined);
+			return texts.get(file);
+		};
 		return population.flatMap((m) => {
 			if (m.id === appliedId) return [];
-			const path = `${REPO_ROOT}${m.file}`;
-			if (!existsSync(path)) return [`${m.id}: FILE MISSING — ${m.file}`];
-			const n = readFileSync(path, 'utf8').split(m.find).length - 1;
+			if (appliedHere && m.file === CENSUS_FILE) return [];
+			const text = textOf(m.file);
+			if (text === undefined) return [`${m.id}: FILE MISSING — ${m.file}`];
+			const n = text.split(m.find).length - 1;
 			return n === 1 ? [] : [`${m.id}: ${n} occurrence(s) in ${m.file}`];
 		});
 	}
@@ -350,6 +424,23 @@ describe('the mutant ledger is internally coherent', () => {
 		// And with nothing applied, BOTH are reported — otherwise the first assertion would also pass on a reader
 		// that silently drops rows.
 		expect(unanchored(rotted, undefined).map((s) => s.split(':')[0])).toEqual(['applied', 'other']);
+	});
+
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D107 (the lead's ruling 216, `l17c/l17c-facts.md` §8.600). RED FIRST: at `aa8e9feba` the census counted
+	// this file's other anchors while a mutant of this file was applied, so two entries on one line of the check above could each be reported KILLED by the
+	// other's anchor, with no test of the check red, and a control on such a line could never hold.
+	it('red first while a mutant of this file is applied, this file’s other anchors are not counted, and another file’s rotted anchor still is', () => {
+		const here = 'verif/mutant-ledger.test.ts';
+		// Each string is joined, so this file does not hold it.
+		const rotted: Anchored[] = [
+			{ id: 'applied', file: here, find: '__no_such' + '_string_here__' },
+			{ id: 'beside', file: here, find: '__no_such' + '_string_beside__' },
+			{ id: 'elsewhere', file: 'package.json', find: '__no_such' + '_string_elsewhere__' }
+		];
+		const reported = (appliedId?: string) => unanchored(rotted, appliedId).map((s) => s.split(':')[0]);
+		expect.soft(reported('applied'), 'a mutant of this file applied').toEqual(['elsewhere']);
+		expect.soft(reported('elsewhere'), 'a mutant of another file applied').toEqual(['applied', 'beside']);
+		expect.soft(reported(), 'nothing applied').toEqual(['applied', 'beside', 'elsewhere']);
 	});
 
 	// ── REG-F-162: A NAMED VICTIM THAT NO LONGER EXISTS IS SCORED AS A KILL ─────────────────────────────────

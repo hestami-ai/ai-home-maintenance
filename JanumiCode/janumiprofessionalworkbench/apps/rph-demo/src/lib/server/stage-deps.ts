@@ -4,12 +4,22 @@
 // Undertaking's sandbox, the sessions root, the page's atomic batch and the reviewer's — and never a restated copy that could drift from them.
 // ⛔ NOTHING HERE CHANGED IN THE MOVE: each function's body, and each comment above it, are as the page had them. A `+page.server.ts` may export
 // only the names SvelteKit reads, which is why they live here and not there.
+import type { BatchResult } from '@janumipwb/rph-application';
 import type { AssuranceStageDeps } from './assurance/assurance-stage.js';
 import type { StageRecordDeps } from './assurance/assurance-stage-records.js';
 import { selectExecutor } from './execution/executor-selection.js';
 import { durableSessionsRoot, resolveUndertakingSandbox } from './execution/workspace-host.js';
 import { ASSURANCE_REVIEWER_CREDENTIAL } from './identity.js';
-import { dispatch, dispatchBatch, dispatchMultiPartyBatch, getArtifactStore, getEngine, hostNow, mintUiId } from './workbench.js';
+import {
+	dispatch,
+	dispatchBatch,
+	dispatchMultiPartyBatch,
+	getArtifactStore,
+	getEngine,
+	hostNow,
+	mintUiId,
+	type SponsorSession
+} from './workbench.js';
 
 /** ⚠ ONE TENANT, DECLARED RATHER THAN INLINE. §31.2 requires an opaque tenant-scoped key prefix, and this demo
  *  is single-tenant; naming the constant keeps the day it becomes multi-tenant a one-line change instead of a
@@ -57,26 +67,72 @@ export type Step = [command: string, aggType: string, aggId: string, payload: un
  * drift that lets one copy be fixed and the other not.
  */
 function batchError(
-	batch: ReturnType<typeof dispatchBatch>,
-	commandTypeAt: (index: number) => string
+	batch: BatchResult,
+	commandTypeAt: (index: number) => string,
+	forestalled = NOTHING_RECORDED
 ): string | null {
 	if (batch.ok) return null;
+	if (batch.guardConflict) return forestalled;
 	const at = batch.failedIndex ?? batch.results.length - 1;
 	const failed = batch.results[at];
 	return `${commandTypeAt(at)}: ${failed?.error?.message ?? failed?.status ?? 'REJECTED'}`;
 }
 
+/** The commands of a batch's steps, as the sessions dispatch them. */
+export const commandsOf = (steps: readonly Step[]) =>
+	steps.map(([commandType, targetAggregateType, targetAggregateId, payload]) => ({
+		commandType,
+		targetAggregateType,
+		targetAggregateId,
+		payload
+	}));
+
 export function runSteps(steps: readonly Step[]): string | null {
 	return batchError(
-		dispatchBatch(
-			steps.map(([commandType, targetAggregateType, targetAggregateId, payload]) => ({
-				commandType,
-				targetAggregateType,
-				targetAggregateId,
-				payload
-			}))
-		),
+		dispatchBatch(commandsOf(steps)),
 		(index) => steps[index]?.[0] ?? '(unknown command)'
+	);
+}
+
+/** An act under the sponsor's session: the session, and how many events were recorded before the act read what it rests on. */
+export interface SponsorAct {
+	readonly sponsor: SponsorSession;
+	readonly expectedEventCount: number;
+}
+
+/** Run a sponsor's Decision and the acts it governs in one transaction, refused whole if anything was recorded since `expectedEventCount` events were read. */
+export function runSponsorSteps(steps: readonly Step[], sponsor: SponsorSession, expectedEventCount: number): string | null {
+	return batchError(sponsor.dispatchBatch(commandsOf(steps), expectedEventCount), (index) => steps[index]?.[0] ?? '(unknown command)');
+}
+
+/** What is said of an act of the sponsor's that another recorded act forestalled: that act may have closed what the button did, which the page then shows. */
+const RECORDED_MEANWHILE =
+	'something else was recorded meanwhile. The page now shows the record as it is: press again if the button is still there.';
+/** The same, where the words before it do not say that nothing was recorded. */
+export const NOTHING_RECORDED = 'Nothing was recorded: ' + RECORDED_MEANWHILE;
+/** The same of an act that asks the reviewers first: their calls are recorded as they are made, and what they found is not. */
+const NO_VERDICT_RECORDED = 'No verdict was recorded: ' + RECORDED_MEANWHILE;
+
+/** Why the engine refused an act of the sponsor's form on a delivery, by its own code and reason (`SPEC-001-INV-08`); null where it did not. */
+export function personFormRefusal({ ok, guardConflict, results }: BatchResult): string | null {
+	if (ok) return null;
+	if (guardConflict) return RECORDED_MEANWHILE;
+	const error = results.at(-1)?.error;
+	return `${error?.code}: ${error?.message}`;
+}
+
+/** The reviewer's assurance steps and then the sponsor's own, in one such transaction. */
+export function runSponsorAssurance(
+	reviewerSteps: readonly Step[],
+	sponsorSteps: readonly Step[],
+	sponsor: SponsorSession,
+	expectedEventCount: number
+): string | null {
+	const steps = [...reviewerSteps, ...sponsorSteps];
+	return batchError(
+		sponsor.dispatchAssuranceBatch(commandsOf(reviewerSteps), commandsOf(sponsorSteps), expectedEventCount),
+		(index) => steps[index]?.[0] ?? '(unknown command)',
+		NO_VERDICT_RECORDED
 	);
 }
 

@@ -16,6 +16,7 @@
 // and overwrites it with a notice; every deliverable view leaves the folder out (`deliverable-view.ts`). A record not written by the step's end, or
 // not one JSON object, is a finding, recorded, and the step goes on.
 import { acceptedWorkFile } from '@janumipwb/rph-application';
+import type { DecisionObject } from '@janumipwb/rph-contracts';
 import { listByType, listPwus, type EngineHandle } from '@janumipwb/rph-engine';
 import type { ArtifactStore, Workspace } from '@janumipwb/rph-ports';
 // ⭐ L17b7b (D99) — and `stageAnswerOf`, the round's diagnosis and step-back read back by the stage's one reading of a helper's answer.
@@ -27,6 +28,7 @@ import {
 	stageAnswerOf,
 	stageJsonOf,
 	stageRecordsIn,
+	type StagePartStatus,
 	type StageRecordDeps
 } from '../assurance/assurance-stage-records.js';
 // ⭐⭐ L17b2 (D87, D77; ruling 19) — the Historian's policy and its recurrence's code, from the stage's leaf, for its judgment as a turn shows it.
@@ -35,6 +37,8 @@ import { HISTORIAN_POLICY_ID, KNOWN_FAILURE_RECURRENCE } from '../assurance/assu
 // the stage's own definitions, one reading of each.
 import { diagnosisOf } from '../assurance/hypothesizer.js';
 import { stepBackOf } from '../assurance/unsticking-agent.js';
+import { isStandaloneSponsorActor } from '../identity.js';
+import { SPONSOR_MISSING_STEP_BACK } from './recovery-authority.js';
 import { FEEDBACK_HEADING } from './executor-session.js';
 import { rejectingVerdictFindings } from './rejected-rerun.js';
 import type { TurnFeedback } from './run-model-step.js';
@@ -45,9 +49,13 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 /** A chapter as a turn shows it. */
 export interface ChapterForTurn {
 	readonly id: string;
-	readonly failing: boolean;
+	/** Why its statements are left out: it failed its check, was not written, or could not be read. Absent where they are given. */
+	readonly leftOut?: string;
 	readonly statements: readonly { readonly text: string; readonly cites: readonly string[] }[];
 }
+
+/** Why a chapter that did not pass its check is left out, by its recorded status. One that passed is left out only where its content cannot be read. */
+const LEFT_OUT: Readonly<Partial<Record<StagePartStatus, string>>> = { failing: 'failed its check', 'not-run': 'was not written' };
 
 /** A diagnosis as a turn shows it (D74, D87). */
 export interface DiagnosisForTurn {
@@ -106,6 +114,7 @@ export function successorFeedback(input: {
 	readonly chapters: readonly ChapterForTurn[];
 	readonly diagnosis?: DiagnosisForTurn;
 	readonly stepBack?: StepBackForTurn;
+	readonly sponsorMissingStepBack?: boolean;
 	/** Package L17b2's slots: absent, nothing is rendered, byte for byte. */
 	readonly historianJudgment?: string;
 	readonly reshapeReason?: string;
@@ -113,8 +122,8 @@ export function successorFeedback(input: {
 	const lines: string[] = [];
 	let crossUnit = false;
 	const narrative = input.chapters.flatMap((c) =>
-		c.failing
-			? [`Chapter ${c.id} failed its check, so its statements are left out: judge from the records.`]
+		c.leftOut
+			? [`Chapter ${c.id} ${c.leftOut}, so its statements are left out: judge from the records.`]
 			: [`Chapter ${c.id}:`, ...c.statements.map((s) => `- ${s.text} [${s.cites.join(', ')}]`)]
 	);
 	if (narrative.length > 0) {
@@ -163,6 +172,10 @@ export function successorFeedback(input: {
 		);
 		crossUnit = true;
 	}
+	if (input.sponsorMissingStepBack === true) {
+		lines.push('', SPONSOR_MISSING_STEP_BACK);
+		crossUnit = true;
+	}
 	if (input.historianJudgment !== undefined) {
 		lines.push('', 'The Historian’s judgment of the loop:', input.historianJudgment);
 		crossUnit = true;
@@ -198,7 +211,7 @@ export async function stagePartsForTurn(
 			const o = (typeof s === 'object' && s !== null ? s : {}) as { text?: unknown; cites?: unknown };
 			return { text: str(o.text), cites: strings(o.cites) };
 		});
-		chapters.push({ id: r.artifactId, failing: json === undefined, statements });
+		chapters.push({ id: r.artifactId, ...(json ? {} : { leftOut: LEFT_OUT[r.status] ?? 'could not be read' }), statements });
 	}
 	const ofRound = all.filter((x) => x.roundId === roundId);
 	const ran = ofRound.some((x) => x.part === STAGE_PART.CHAPTER);
@@ -316,6 +329,17 @@ export function successorRoundOf(engine: EngineHandle, pwuId: string): Successor
 	};
 }
 
+/**
+ * ⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D73, amended 2026-12-19 — whether the Decision that made a successor is the sponsor's, ends with the fact
+ * that its round's step-back was not recorded, and considered the recurrence that asks for one. The kernel admitted the replacement under that Decision,
+ * and the round is named among its subjects (`successorRoundOf`).
+ */
+function sponsorFoundNoStepBack(engine: EngineHandle, { decisionId }: SuccessorRound): boolean {
+	const decision = engine.loadObject(decisionId)?.state as DecisionObject | undefined;
+	return decision !== undefined && isStandaloneSponsorActor(decision.authority) && decision.rationale.endsWith('\n\n' + SPONSOR_MISSING_STEP_BACK) &&
+		decision.consideredObservationIds.some((id) => (engine.loadObject(id)?.state as { findingCode?: unknown } | undefined)?.findingCode === KNOWN_FAILURE_RECURRENCE);
+}
+
 /** ⭐⭐ D77 — A SUCCESSOR'S FEEDBACK, read from the record: none for a unit that replaces no other. */
 export async function feedbackForSuccessor(
 	engine: EngineHandle,
@@ -334,6 +358,7 @@ export async function feedbackForSuccessor(
 		const feedback = successorFeedback({
 			for: { kind: 'FAULTY_SUCCESSOR', failedCriteria: rejectingVerdictFindings(engine, round.rejectedUnitId).findings, tacticRecordPath: path },
 			chapters: parts.chapters,
+			sponsorMissingStepBack: sponsorFoundNoStepBack(engine, round),
 			...('diagnosis' in parts && parts.diagnosis ? { diagnosis: parts.diagnosis } : {}),
 			...('stepBack' in parts && parts.stepBack ? { stepBack: parts.stepBack } : {}),
 			// ⭐ L17b2 (D87, D77; ruling 19) — the round's concluded Historian, in L17b1's two slots.
@@ -359,7 +384,8 @@ export async function feedbackForRerun(
 	engine: EngineHandle,
 	store: ArtifactStore,
 	pwuId: string,
-	roundId: string
+	roundId: string,
+	sponsorMissingStepBack = false
 ): Promise<{ readonly feedback: TurnFeedback; readonly tacticRecordPath: string } | undefined> {
 	const unit = (engine.loadObject(pwuId)?.state ?? {}) as { title?: unknown; undertakingId?: unknown };
 	const parts = await stagePartsForTurn(engine, store, str(unit.undertakingId), roundId);
@@ -368,6 +394,7 @@ export async function feedbackForRerun(
 	const feedback = successorFeedback({
 		for: { kind: 'RERUN_IN_PLACE', tacticRecordPath: path },
 		chapters: parts.chapters,
+		sponsorMissingStepBack,
 		...(parts.diagnosis ? { diagnosis: parts.diagnosis } : {}),
 		...(parts.stepBack ? { stepBack: parts.stepBack } : {}),
 		// ⭐ L17b2 (D87, D77; ruling 19) — the round's concluded Historian, in L17b1's two slots.

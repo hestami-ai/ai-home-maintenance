@@ -143,10 +143,13 @@ export async function recordStagePart(
 /**
  * ⭐ L17c-2 (the lead's §8.3 ruling 6) — THE ROWS THE STAGE'S READERS READ, from the engine: its events in the log's order and its EVIDENCE objects, as the
  * readers read them before (`readAllEvents` and the one EVIDENCE scan, `verif/draft-dependency-scan-sites.test.ts`). ⛔ No scan is added: an assessment
- * is read by its id, as before (`historianAsksOf`).
+ * is read by its id, as before (`historianAsksOf`). ⭐ L17c-7 (D79, amended 2027-01-01) — without the EVIDENCE that another program recorded after the
+ * events were read: no event read says where it belongs in their order.
  */
 function rowsOf(engine: EngineHandle): StageRows {
-	return { events: engine.readAllEvents(), evidence: listByType(engine, 'EVIDENCE') };
+	const events = engine.readAllEvents();
+	const recorded = new Set(events.map(({ aggregateId }) => aggregateId));
+	return { events, evidence: listByType(engine, 'EVIDENCE').filter(({ id }) => recorded.has(id)) };
 }
 
 /**

@@ -36,6 +36,19 @@ vi.hoisted(() => {
 	process.env.RPH_DEMO_MODE = 'test';
 });
 
+const recoveryBrowser = await vi.hoisted(async () => {
+	const { createHash, randomBytes } = await import('node:crypto');
+	const issue = () => {
+		const presentation = randomBytes(32).toString('base64url');
+		return { presentation, digest: createHash('sha256').update(presentation, 'utf8').digest('hex') };
+	};
+	const sponsor = issue();
+	const ordinary = issue();
+	vi.stubEnv('STANDALONE_SPONSOR_SESSION_DIGEST', sponsor.digest);
+	vi.stubEnv('STANDALONE_WORKBENCH_SESSION_DIGEST', ordinary.digest);
+	return { sponsor: sponsor.presentation, ordinary: ordinary.presentation };
+});
+
 /** What the seams saw and answer. Hoisted: the mock factories below run before this file's body. */
 const seam = vi.hoisted(() => ({
 	/** Every prompt the floor's validator handed devin, in order. */
@@ -61,7 +74,7 @@ const seam = vi.hoisted(() => ({
 	/** ⭐ L17b1 — the place each producer the route opened was handed, in order (the opener's second argument, D85). */
 	places: [] as unknown[],
 	/** ⭐ The review's defect 1 — each input the page handed the step, in order (`runModelInvocationStep`, passed through). */
-	stepInputs: [] as unknown[],
+	stepInputs: [] as RunModelStepInput[],
 	/** ⭐ The review's defect 7 — each tactic take the page asked for (whether the step had ended), and a case's answer in place of the take's own. */
 	takes: [] as boolean[],
 	takeAnswer: undefined as undefined | ((stepEnded: boolean) => unknown),
@@ -241,6 +254,31 @@ vi.mock('./workspace-host.js', async (importOriginal) => {
 
 // ⭐ The review's re-check (D) — THE PAGE'S BATCH, refused where a case says so, as the engine refuses one: an outcome, never a throw. Passed through
 // otherwise, so every other dispatch is the engine's own.
+// The two durable-evidence cases supply a real file-backed adapter to the existing engine port.
+// All other constructors, the Workbench session, and the browser admission path stay as in the fixture.
+const durableRecoveryStore = vi.hoisted(() => ({ nextFile: undefined as string | undefined }));
+
+vi.mock('@janumipwb/rph-engine', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('@janumipwb/rph-engine')>();
+	return {
+		...actual,
+		createEngine(options: Parameters<typeof actual.createEngine>[0]) {
+			const filename = durableRecoveryStore.nextFile;
+			if (filename === undefined) return actual.createEngine(options);
+			durableRecoveryStore.nextFile = undefined;
+			const store = new SqliteStorageAdapter({ filename });
+			try {
+				// Durable records cannot admit test-stipulated answers. These cases use the existing
+				// hermetic evaluator transport, whose observed replies exercise the usual assurance path.
+				return actual.createEngine({ ...options, store, admitStipulatedAnswers: false });
+			} catch (error) {
+				store.close();
+				throw error;
+			}
+		}
+	};
+});
+
 vi.mock('../workbench.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../workbench.js')>();
 	return {
@@ -609,11 +647,14 @@ import { tmpdir } from 'node:os';
 // ⭐ L17b6 (D94) — ~~`import { dirname, join } from 'node:path';`~~: no export path is read now, so its folder is not either.
 import { join } from 'node:path';
 import type { RecordModelExchangePayload } from '@janumipwb/rph-contracts';
+import type { RequestEvent } from '@sveltejs/kit';
 import { getObject, listByType, listPwus } from '@janumipwb/rph-engine';
+import { SqliteStorageAdapter } from '@janumipwb/rph-persistence';
 import { createInMemoryWorkspace, type Workspace } from '@janumipwb/rph-ports';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 // ⭐ L17b6 (D94) — the fake of devin’s ACP server, for the case that hands the stage its own Historian seam.
 import { fakeAcp } from '../assurance/devin-acp-fake.testing.js';
+import { handle as resolveRecoveryRequest } from '../../../hooks.server.js';
 import { actions as undertakings } from '../../../routes/undertakings/+page.server.js';
 import { actions as unitPage, load as unitLoad } from '../../../routes/undertakings/[id]/+page.server.js';
 import { noProgramsDirectory } from '../assurance/no-programs.testing.js';
@@ -631,7 +672,7 @@ import { stageIsRunning } from '../assurance/assurance-stage.js';
 // read them (C2), and the Historian's policy by its id, edited in place (T10b).
 import { historianContextOf, hypothesizerInputOf, roundContextOf } from '../assurance/assurance-stage.js';
 import { historianInputOf, historianPart } from '../assurance/historian-part.js';
-import { stageBytesOf, stageRecordsIn } from '../assurance/assurance-stage-records.js';
+import { recordStagePart, stageBytesOf, stageRecordsIn } from '../assurance/assurance-stage-records.js';
 import { HISTORIAN_POLICY_ID } from '../assurance/assurance-stage-roles.js';
 // ⭐ L17b3 (the review's L17-04) — the page's own demo policy, for an assessment of two units a recurrence can be recorded on.
 import { DEMO_POLICY_ID, DEMO_POLICY_PAYLOAD, DEMO_POLICY_VERSION } from '../assurance/demo-policy.js';
@@ -640,10 +681,12 @@ import { admittedViewRef, readDeliverableView } from './deliverable-view.js';
 // ⭐ L17b3 (D89) — ~~`predecessorWithoutSessionNameOf`~~: the fork's note goes with the fork; its name is restated where the case says nothing is noted.
 import { CARRIED_FINDINGS_LINE, FEEDBACK_HEADING } from './executor-session.js';
 // ⭐ L17b7 (the lead's §66) — D71's offer and D72's, read where a case asserts the arrangement `caseOfPage` needs.
-import { rejectedRerunOffer } from './rejected-rerun.js';
-import { sendBackOffer } from './send-back.js';
+import { rejectedRerunOffer, rejectingCriteriaOf } from './rejected-rerun.js';
+import { roundStageRecordIdsOf, sendBackOffer } from './send-back.js';
+import { recordedPriorRecoveries } from './sponsor-escalation.js';
 import { createFilesystemWorkspace } from './filesystem-workspace.js';
 import type { ProducerSession, ProducerSessionContext } from './producer-session.js';
+import type { RunModelStepInput } from './run-model-step.js';
 import {
 	feedbackForRerun,
 	feedbackForSuccessor,
@@ -923,9 +966,9 @@ async function acceptAll(u: Fixture, titles: readonly string[]): Promise<void> {
  * Every unit but the root accepted — the Specification, Source, Tests, Lint, Build and Docs — then Verification run and REJECTED at its
  * sign-off by both its declared reviews, each its first criterion NOT_MET and a BLOCKING finding open. Returns the units and the verdicts.
  */
-async function verificationRejected(types: readonly FixtureType[] = TYPES()) {
+async function verificationRejected(types: readonly FixtureType[] = TYPES(), alsoAccepted: readonly string[] = []) {
 	const u = await instantiated(types);
-	await acceptAll(u, ['Specification', 'Source', 'Tests', 'Lint', 'Build', 'Docs']);
+	await acceptAll(u, ['Specification', 'Source', 'Tests', 'Lint', 'Build', 'Docs', ...alsoAccepted]);
 	const verification = u.unitOf('Verification');
 	expect((await press(u, 'beginExecute', { pwuId: verification.id })).error, 'arrangement: Verification ran').toBeUndefined();
 	const cov = policyOf(COVERAGE).criteria.map((c) => c.id);
@@ -4830,7 +4873,9 @@ describe('⭐⭐ L17b2 (D73, D86; rulings 2, 5, 6, 8 to 11, 16, 17, 19, 22) — 
 	});
 });
 
-describe('⭐⭐ L17b2 (D72’s “When”, D73, D87; rulings 3, 4, 14) — the page’s way back follows the round’s records alone', () => {
+// ⭑ L17c-7 (D79): each case is the ordinary viewer's, whose way back follows the round's records alone, as before. The admitted sponsor's acts on
+// these rounds are L17c-7's cases below.
+describe('⭐⭐ L17b2 (D72’s “When”, D73, D87; rulings 3, 4, 14) — the page’s way back follows the round’s records alone, for the ordinary viewer', () => {
 	it('⛔ RED FIRST — before the stage has run: the stage alone — neither D71’s re-run nor the send-back is offered, and neither act is accepted', async () => {
 		const r = await verificationRejected();
 		const before = wayBackOffersOf(r.u, r.ids.verification);
@@ -4928,7 +4973,7 @@ describe('⭐⭐ L17b2 (D72’s “When”, D73, D87; rulings 3, 4, 14) — the 
 	});
 });
 
-describe('⭐⭐ L17b2 (ruling 7) — “Ask the Historian again” (`rerunHistorian`), through the page', () => {
+describe('⭐⭐ L17b2 (ruling 7) — “Ask the Historian again” (`rerunHistorian`), through the page, in the ordinary session', () => {
 	it('⛔ RED FIRST — offered once per round where its Historian did not conclude, with no way back beside it; pressed, the Historian is asked once more; inconclusive again, no way back, the page saying the sponsor decides, and the act refused', async () => {
 		const page = readFileSync(new URL('../../../routes/undertakings/[id]/+page.svelte', import.meta.url), 'utf8');
 		expect.soft(page, 'the page renders no form for asking the Historian again').toContain('action="?/rerunHistorian"');
@@ -5124,7 +5169,7 @@ describe('⭐⭐ L17b2 (ruling 7) — “Ask the Historian again” (`rerunHisto
 // `historical-assessment` artifact, every other batch dispatched.
 // ⭑ THE NAME PROPOSED, for the lead's check: the load's `historianRecordMissingByPwu`, by unit, ruling 3's sentences in the asks' order (a list); no entry
 // for a unit whose round names none. An ask with no record is read here as having none, whether the reader leaves its `record` out or gives it null.
-describe('⭐⭐ L17c-2 (row 2; D73 amended; the lead’s §8.3 rulings 1 to 3) — an assessment of the round that no stage record names is an ask', () => {
+describe('⭐⭐ L17c-2 (row 2; D73 amended; the lead’s §8.3 rulings 1 to 3) — an assessment of the round that no stage record names is an ask (the page as the ordinary viewer’s, but where a title names the sponsor)', () => {
 	const REASON = 'The loop is stuck: the same failure, round on round.';
 	/** The store refuses the stage's batch that records the Historian's part, as `refusingStepBack` refuses a step-back's: the assessment's own batch, before it, commits. */
 	const refusingHistorianRecord = (steps: Parameters<typeof runStepsHere>[0]) =>
@@ -5300,6 +5345,36 @@ describe('⭐⭐ L17c-2 (row 2; D73 amended; the lead’s §8.3 rulings 1 to 3) 
 				`Asking the Historian again refused: the Historian of this round (${roundId}) was asked twice and did not conclude: it is not asked a third time, and the sponsor decides (design D73; L17b2 rulings 7, 14)`
 			);
 		expect.soft(seam.historianCalls.length - calls, 'a Historian was called by the refused ask').toBe(0);
+	});
+
+	it('L17c-7 Row 11 — the admitted sponsor sees the exact unrecorded Historian assessment and current escalation; the ordinary viewer sees the notice only', async () => {
+		const r = await verificationRejected();
+		const pwuId = r.ids.verification;
+		const roundId = r.verdicts[0]!.assessmentId;
+		const { assessment } = await failedThenUnrecorded(r);
+		const eventsBefore = getEngine().readAllEvents().length;
+		const transportCounts = () => ({
+			turns: seam.turns.length,
+			reviewPrompts: seam.prompts.length,
+			declaredReviews: seam.declared.length,
+			historianCalls: seam.historianCalls.length
+		});
+		const callsBefore = transportCounts();
+
+		const ordinary = await loadRow11(r, 'ordinary');
+		const sponsor = await loadRow11(r, 'sponsor');
+
+		const missing = { [pwuId]: [recordMissing(assessment.id)] };
+		expect(ordinary).toHaveProperty('historianRecordMissingByPwu', missing);
+		expect(sponsor).toHaveProperty('historianRecordMissingByPwu', missing);
+		// The sponsor reads the case alone: their own ways back stand beside it.
+		const said = 'The Historian did not reach a judgment of the loop twice: asked once, and asked once more.';
+		expect(sponsor.sponsorDecidesByPwu).toEqual({ [pwuId]: { because: 'NOT_CONCLUDED_TWICE', said } });
+		expect(ordinary.sponsorDecidesByPwu).toEqual({ [pwuId]: { because: 'NOT_CONCLUDED_TWICE', said: said + ' No way back is offered: the sponsor decides.' } });
+		expect(ordinary.sponsorEscalationByPwu).toBeUndefined();
+		expect(sponsor.sponsorEscalationByPwu).toEqual({ [pwuId]: expect.objectContaining({ roundId }) });
+		expect(getEngine().readAllEvents()).toHaveLength(eventsBefore);
+		expect(transportCounts()).toEqual(callsBefore);
 	});
 
 	it('⭑ CONTROL — L17c-2 (row 2; ruling 1, its first bound): an earlier round’s Historian’s assessment that no record names, completed before a later round’s opening verdict over the same unit, is no ask of that later round', async () => {
@@ -6265,7 +6340,8 @@ describe('⭐⭐ L17b2 (D87, D77; ruling 19; §7 Q2) — the Historian’s judgm
 // the latest concluded ask"~~, struck by r26a: a round has one step-back (D73), and the CONTROL below holds the round that reading would withhold for good.
 // ⭑ A02 — TWO WORKSPACE FILES OF ONE NAME IN THE HISTORIAN'S COPY: compared as Windows compares names, `A.txt` and `a.txt` land on one file, and the index
 // would say every file is copied. Refused before any folder is made, both paths named, the Historian not run.
-describe('⭐⭐ L17b2 (D82, D75, D86; the lead’s r26 (1), (2)) — no way back before the round’s step-back; and no copy that writes one workspace file over another', () => {
+// ⭑ L17c-7 (D73, D79): for the ordinary session, as before; the sponsor's own acts on a round with no step-back record are L17c-7's cases below.
+describe('⭐⭐ L17b2 (D82, D75, D86; the lead’s r26 (1), (2)) — no way back before the round’s step-back, for the ordinary session; and no copy that writes one workspace file over another', () => {
 	it('⛔ RED FIRST — the stage running, its Unsticking Agent’s turn held after the Historian’s record: no way back offered, no sponsor’s case, and each act refused, saying the round’s stage is running; released, the step-back recorded, the way back offered, and the Decision’s subjects and the next worker’s feedback hold the step-back', async () => {
 		const r = await verificationRejected();
 		const roundId = r.verdicts[0]!.assessmentId;
@@ -7480,4 +7556,1287 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.unstubAllEnvs();
+});
+
+type RecoveryAction = 'rerunRejectedWork' | 'sendWorkBack';
+type RecoveryResult = { advanced?: string; data?: { error?: string } };
+type RecoveryEvent = ReturnType<ReturnType<typeof getEngine>['readAllEvents']>[number];
+
+const recoverySponsor = {
+	actorId: 'local-sponsor',
+	actorType: 'HUMAN',
+	executionInstanceId: 'jpwb-sponsor-session'
+} as const;
+
+/** What an act that names a round answers any session but the sponsor's. */
+const ROUND_NAMED_WITHOUT_SPONSOR = 'Only the admitted sponsor may decide on this round. The page’s ordinary buttons name no round.';
+
+async function authenticatedRecovery(
+	r: Rejected,
+	action: RecoveryAction,
+	fields: Readonly<Record<string, string>>,
+	role: keyof typeof recoveryBrowser
+): Promise<RecoveryResult> {
+	const url = new URL('https://localhost/undertakings/' + r.u.undertakingId + '?/' + action);
+	const request = new Request(url, {
+		method: 'POST',
+		body: new URLSearchParams(fields),
+		headers: { cookie: '__Host-jpwb-sponsor-session=' + recoveryBrowser[role] }
+	});
+	const requestEvent = {
+		request,
+		url,
+		params: { id: r.u.undertakingId },
+		locals: {},
+		cookies: {
+			get(name: string) {
+				const entry = request.headers.get('cookie');
+				const prefix = name + '=';
+				return entry?.startsWith(prefix) ? entry.slice(prefix.length) : undefined;
+			}
+		}
+	} as RequestEvent;
+
+	let reply: RecoveryResult | undefined;
+	await resolveRecoveryRequest({
+		event: requestEvent,
+		resolve: async (resolved) => {
+			expect(resolved.locals.sponsorSession, 'fixture admission under the real request hook').toMatchObject(
+				role === 'sponsor'
+					? { ok: true, session: { actor: recoverySponsor } }
+					: { ok: false, code: 'RPH_AUTHORITY_INSUFFICIENT' }
+			);
+			reply = (await unitPage[action](resolved as never)) as RecoveryResult;
+			return new Response(null, { status: 204 });
+		}
+	});
+	if (reply === undefined) throw new Error('The request hook did not reach the recovery action.');
+	return reply;
+}
+
+async function requireSponsorRecoveryPause(r: Rejected) {
+	await pressWithHistorian(r, null, () => ({
+		stdout: historianAnswer({
+			recommendedControlAction: {
+				action: 'REQUEST_HUMAN_DECISION',
+				reason: 'The same failure keeps returning. Ask the sponsor how to proceed.'
+			}
+		})
+	}));
+	expect(wayBackOffersOf(r.u, r.ids.verification).sponsorDecides?.because).toBe('REQUEST_HUMAN_DECISION');
+}
+
+function recoverySubjectVersions(): ReadonlyMap<string, number> {
+	const engine = getEngine();
+	const versions = new Map<string, number>();
+	const ids = new Set(engine.readAllEvents().map((e) => e.aggregateId));
+	for (const id of ids) {
+		const current = engine.loadObject(id);
+		if (current) versions.set(id, current.semanticVersion);
+	}
+	return versions;
+}
+
+function expectSponsorRecoveryDecision(
+	events: readonly RecoveryEvent[],
+	option: 'RERUN_REJECTED_WORK' | 'REPLACE_REACHED_WORK',
+	subjects: readonly string[],
+	versions: ReadonlyMap<string, number>,
+	rationale: string,
+	citation: string
+) {
+	const proposed = events[0];
+	const effective = events[1];
+	expect(proposed).toMatchObject({
+		eventType: 'DecisionProposed',
+		actor: recoverySponsor,
+		payload: { authority: recoverySponsor, decisionType: 'REPLAN', selectedOption: option, subjectObjectIds: subjects }
+	});
+	const decisionId = proposed!.aggregateId;
+	const subjectSemanticVersions = Object.fromEntries(subjects.map((id) => {
+		const version = versions.get(id);
+		expect(version, 'pre-act subject version for ' + id).toBeDefined();
+		return [id, version];
+	}));
+	expect(effective).toMatchObject({
+		eventType: 'DecisionEffective',
+		aggregateId: decisionId,
+		actor: recoverySponsor,
+		payload: { decisionId, decisionType: 'REPLAN', selectedOption: option, subjectObjectIds: subjects, subjectSemanticVersions }
+	});
+	expect(proposed!.commandId).toBeTruthy();
+	expect(effective!.commandId).toBeTruthy();
+	expect(proposed!.commandId).not.toBe(effective!.commandId);
+	const decision = getObject(getEngine(), decisionId);
+	expect(decision).toMatchObject({
+		status: 'EFFECTIVE',
+		authority: recoverySponsor,
+		createdBy: recoverySponsor,
+		updatedBy: recoverySponsor,
+		subjectSemanticVersions
+	});
+	const persistedRationale = String(decision?.rationale ?? '');
+	expect(persistedRationale.startsWith(rationale + '\n\n')).toBe(true);
+	expect(persistedRationale).toContain(citation);
+	return decisionId;
+}
+
+describe('L17c-7 (D79) authenticated sponsor recovery on a recorded pause', () => {
+	it('red first D71 records the sponsor’s own in-place recovery Decision and starts the replacement plan', async () => {
+		const r = await verificationRejected();
+		await requireSponsorRecoveryPause(r);
+		const pwuId = r.ids.verification;
+		const originalPlan = listByType(getEngine(), 'EXECUTION_PLAN').find(
+			(p) => p.state.workUnitId === pwuId && p.state.status === 'ACTIVE'
+		);
+		expect(originalPlan, 'fixture has the previously executed plan').toBeDefined();
+		const planA = originalPlan!.id;
+		const completion = getEngine().readAllEvents()
+			.filter((e) => e.aggregateId === planA && e.eventType === 'ExecutionStepSucceeded').at(-1);
+		const workProductId = (completion?.payload as { outputArtifactIds?: string[] } | undefined)?.outputArtifactIds?.[0];
+		expect(workProductId, 'fixture has the reviewed work product').toBeTruthy();
+		const verdicts = r.verdicts.map((v) => v.assessmentId);
+		const subjects = [pwuId, planA, workProductId!, ...verdicts];
+		const subjectVersions = recoverySubjectVersions();
+		const rationale = 'Keep the current Verification unit.\nRe-run its work against the two recorded findings.';
+		const fields = { pwuId, roundId: verdicts[0]!, rationale };
+		const before = getEngine().readAllEvents();
+		const turns = seam.turns.length;
+		const ordinary = await authenticatedRecovery(r, 'rerunRejectedWork', fields, 'ordinary');
+		expect(ordinary.data?.error).toBe('Re-running the work its declared reviews rejected refused: ' + ROUND_NAMED_WITHOUT_SPONSOR);
+		// The page's ordinary button names no round, and is refused as the pause's rule has it.
+		const unnamed = await authenticatedRecovery(r, 'rerunRejectedWork', { pwuId, rationale }, 'ordinary');
+		expect(unnamed.data?.error).toContain('No way back is offered: the sponsor decides.');
+		expect(getEngine().readAllEvents()).toEqual(before);
+		expect(seam.turns.length).toBe(turns);
+
+		const stale = await authenticatedRecovery(r, 'rerunRejectedWork', { ...fields, roundId: verdicts[1]! }, 'sponsor');
+		expect(stale.data?.error).toContain('sponsor pause does not match');
+		expect(getEngine().readAllEvents()).toEqual(before);
+		expect(seam.turns.length).toBe(turns);
+
+		seam.onTurn = writesItsTacticRecord(r.u);
+		const reply = await authenticatedRecovery(r, 'rerunRejectedWork', fields, 'sponsor');
+		expect(reply.advanced, reply.data?.error ?? 'authenticated D71 must run on the sponsor pause').toBe('rejected-work-rerun');
+
+		const events = getEngine().readAllEvents().slice(before.length);
+		const decisionId = expectSponsorRecoveryDecision(
+			events, 'RERUN_REJECTED_WORK', subjects, subjectVersions, rationale, 'REG-D-163 (2)'
+		);
+		const back = events.find((e) =>
+			e.eventType === 'PwuStateChanged' &&
+			e.aggregateId === pwuId &&
+			(e.payload as { newState?: string }).newState === 'PLANNED'
+		);
+		expect(back).toMatchObject({
+			actor: recoverySponsor,
+			payload: {
+				previousState: 'UNDER_ASSURANCE',
+				newState: 'PLANNED',
+				executionState: 'PLANNED',
+				assuranceState: 'UNASSESSED',
+				supportingObjectIds: [decisionId, ...verdicts]
+			}
+		});
+		expect(back?.commandId).toBeTruthy();
+		expect(events.indexOf(back!)).toBeGreaterThan(1);
+		const newPlan = listByType(getEngine(), 'EXECUTION_PLAN').find(
+			(p) => p.state.workUnitId === pwuId && p.state.status === 'ACTIVE'
+		);
+		expect(newPlan?.id).toBeTruthy();
+		expect(newPlan?.id).not.toBe(planA);
+		expect(getObject(getEngine(), planA)?.status).toBe('SUPERSEDED');
+		expect(events.find((e) => e.eventType === 'ExecutionPlanSuperseded' && e.aggregateId === planA)).toMatchObject({
+			actor: recoverySponsor,
+			payload: { supersedingExecutionPlanId: newPlan?.id }
+		});
+		expect(events.some((e) => e.eventType === 'ExecutionStepStarted' && e.aggregateId === newPlan?.id)).toBe(true);
+		expect(axesOf(pwuId)).toEqual(['EXECUTING', 'SUCCEEDED', 'UNASSESSED']);
+		expect(seam.turns.length).toBe(turns + 1);
+	});
+
+	it('red first D72 applies the sponsor’s selected earlier unit, linking the reached successors to the Decision', async () => {
+		const r = await verificationRejected();
+		await requireSponsorRecoveryPause(r);
+		const pwuId = r.ids.verification;
+		const targetId = r.ids.tests;
+		const withoutPauseChoice = sendBackOffer(getEngine(), pwuId);
+		expect('refusedBecause' in withoutPauseChoice).toBe(false);
+		if ('refusedBecause' in withoutPauseChoice) throw new Error(withoutPauseChoice.refusedBecause);
+		expect(withoutPauseChoice.candidates.map(({ id }) => id)).toEqual(expect.arrayContaining([targetId, r.ids.source]));
+		const verdicts = r.verdicts.map((v) => v.assessmentId);
+		const stageRecords = roundStageRecordIdsOf(getEngine(), verdicts[0]);
+		expect(stageRecords.length).toBeGreaterThan(0);
+		const subjectVersions = recoverySubjectVersions();
+		const rationale = 'The evidence calls for a new Tests unit.\nKeep the accepted Source unit.';
+		const fields = { pwuId, targetId, roundId: verdicts[0]!, rationale };
+		const before = getEngine().readAllEvents();
+		const ordinary = await authenticatedRecovery(r, 'sendWorkBack', fields, 'ordinary');
+		expect(ordinary.data?.error).toBe('Sending the work back refused: ' + ROUND_NAMED_WITHOUT_SPONSOR);
+		const unnamed = await authenticatedRecovery(r, 'sendWorkBack', { pwuId, targetId, rationale }, 'ordinary');
+		expect(unnamed.data?.error).toContain('No way back is offered: the sponsor decides.');
+		expect(getEngine().readAllEvents()).toEqual(before);
+
+		const reply = await authenticatedRecovery(r, 'sendWorkBack', fields, 'sponsor');
+		expect(reply.advanced, reply.data?.error ?? 'authenticated D72 must run on the sponsor pause').toBe('work-sent-back');
+
+		const events = getEngine().readAllEvents().slice(before.length);
+		const supersessions = events.filter((e) => e.eventType === 'PwuSuperseded');
+		expect(supersessions.map((e) => e.aggregateId).sort()).toEqual([r.ids.build, pwuId, targetId].sort());
+		const reachedSubjects = supersessions.map((e) => e.aggregateId).filter((id) => id !== pwuId);
+		const decisionId = expectSponsorRecoveryDecision(
+			events, 'REPLACE_REACHED_WORK', [pwuId, ...verdicts, ...stageRecords, ...reachedSubjects],
+			subjectVersions, rationale, 'REG-D-166 (1)'
+		);
+		const historyScope = listPwus(getEngine(), r.u.undertakingId);
+		const history = getEngine().readAllEvents();
+		expect(recordedPriorRecoveries(history, historyScope)).toContainEqual({
+			decisionId, roundId: verdicts[0], selectedOption: 'REPLACE_REACHED_WORK'
+		});
+		for (const required of [targetId, pwuId]) {
+			const effect = supersessions.find((event) => event.aggregateId === required);
+			if (!effect) throw new Error('A required replacement was not recorded.');
+			expect(recordedPriorRecoveries(history.filter((event) => event.eventId !== effect.eventId), historyScope),
+				'one missing effect must withhold the history, including the rejected unit when reached')
+				.not.toContainEqual(expect.objectContaining({ decisionId }));
+		}
+
+		const currentTests = currentOf(r.u, 'Tests');
+		expect(currentTests.id).not.toBe(targetId);
+		for (const e of supersessions) {
+			const successorId = getObject(getEngine(), e.aggregateId)?.supersedingWorkUnitId;
+			expect(successorId).toBeTruthy();
+			expect(e).toMatchObject({
+				actor: recoverySponsor,
+				payload: { supersedingWorkUnitId: successorId, supersessionDecisionId: decisionId }
+			});
+			expect(e.commandId).toBeTruthy();
+			expect(events.indexOf(e)).toBeGreaterThan(1);
+		}
+		expect(getObject(getEngine(), targetId)?.supersedingWorkUnitId).toBe(currentTests.id);
+		expect(currentOf(r.u, 'Source').id).toBe(r.ids.source);
+		expect(currentOf(r.u, 'Docs').id).toBe(r.ids.docs);
+		expect(axesOf(r.ids.source)[0]).toBe('SATISFIED');
+		expect(axesOf(r.ids.docs)[0]).toBe('SATISFIED');
+	});
+});
+
+const missingStepBackFact =
+	/\b(?:no|missing)\b[^\r\n.]{0,40}\bstep-back\b|\bstep-back\b[^\r\n.]{0,80}\b(?:missing|not recorded|no record|no stored record|without a record)\b/i;
+
+async function missingStepBackPause() {
+	const r = await verificationRejected();
+	const pwuId = r.ids.verification;
+	const roundId = r.verdicts[0]!.assessmentId;
+	historianBoundSet();
+	seam.review = chapterAnswering;
+	seam.historian = () => ({
+		stdout: historianAnswer({
+			failed: ['HC-02'],
+			recurrence: { recurs: true, statement: RECURRING, earlierRecords: [roundId] }
+		})
+	});
+	const pi = onPi({ diagnosis: DIAGNOSIS.replaceAll('SOURCE', r.ids.source), stepBack: STEP_BACK });
+	const refuseStepBackRecord: typeof runStepsHere = (steps) =>
+		steps.some((s) => s[0] === 'RecordArtifact' && (s[3] as { artifactType?: unknown }).artifactType === 'step-back')
+			? 'the store refuses the step-back record for this fixture'
+			: runStepsHere(steps);
+	const done = await runAssuranceStage(pwuId, { ...pi.deps, runSteps: refuseStepBackRecord });
+
+	expect(partOf(done, HISTORIAN_PART)?.status, 'the Historian concluded and its record was kept').toBe('recorded');
+	expect(partOf(done, 'step-back')?.why, 'the stage ended with the exact step-back write refusal').toContain('its record was refused');
+	expect(stageEvidenceOf('step-back'), 'no step-back record survived, of any status').toEqual([]);
+	const historianId = historianAssessmentsOf(pwuId)[0]?.id;
+	expect(historianId, 'the paused round’s Historian assessment exists').toBeDefined();
+	const recurrence = listByType(getEngine(), 'ASSURANCE_OBSERVATION').find(
+		(o) => o.state.assessmentId === historianId && o.state.findingCode === 'KNOWN_FAILURE_RECURRENCE'
+	);
+	expect(recurrence?.state.disposition, 'the same round has an open recorded recurrence').toBe('OPEN');
+	expect(wayBackOffersOf(r.u, pwuId).sponsorDecides?.because, 'the finished round is paused in D73’s third case').toBe('STEP_BACK_NOT_RECORDED');
+	return { r, pwuId, roundId };
+}
+
+function expectMissingStepBackDecision(
+	events: readonly RecoveryEvent[],
+	option: 'RERUN_REJECTED_WORK' | 'REPLACE_REACHED_WORK',
+	pwuId: string,
+	roundId: string,
+	rationale: string
+): string {
+	const proposals = events.filter((e) => e.eventType === 'DecisionProposed');
+	expect(proposals, 'the authenticated action proposes exactly one Decision').toHaveLength(1);
+	const proposed = proposals[0]!;
+	const decisionId = proposed.aggregateId;
+	const effective = events.find((e) => e.eventType === 'DecisionEffective' && e.aggregateId === decisionId);
+	const subjects = expect.arrayContaining([pwuId, roundId]);
+	expect(proposed, 'the sponsor’s Decision names the rejected unit and the paused round').toMatchObject({
+		actor: recoverySponsor,
+		payload: { decisionType: 'REPLAN', selectedOption: option, authority: recoverySponsor, subjectObjectIds: subjects }
+	});
+	expect(effective, 'that exact Decision became effective under the sponsor').toMatchObject({
+		actor: recoverySponsor,
+		payload: { decisionId, decisionType: 'REPLAN', selectedOption: option, subjectObjectIds: subjects }
+	});
+
+	const decision = getObject(getEngine(), decisionId);
+	expect(decision, 'the stored Decision is effective and carries the same unit and round').toMatchObject({
+		status: 'EFFECTIVE',
+		authority: recoverySponsor,
+		selectedOption: option,
+		subjectObjectIds: subjects
+	});
+	const recordedRationale = String(decision?.rationale ?? '');
+	expect.soft(recordedRationale.startsWith(rationale + '\n\n'), 'the sponsor’s typed rationale is kept verbatim before the recorded fact').toBe(true);
+	expect.soft(recordedRationale, 'the stored Decision must record the missing step-back fact').toMatch(missingStepBackFact);
+	expect.soft(proposed.payload, 'the proposal event preserves the same rationale').toMatchObject({ rationale: recordedRationale });
+	expect.soft(effective?.payload, 'the effective event preserves the same rationale').toMatchObject({ rationale: recordedRationale });
+	return decisionId;
+}
+
+describe('L17c-7 (D73) sponsor recovery without a recorded step-back', () => {
+	it('red first D73 D71 retains the missing step-back in the sponsor Decision and Verification’s first re-run turn', async () => {
+		const { r, pwuId, roundId } = await missingStepBackPause();
+		const rationale = 'Keep Verification in place.\nIt should check the standard-input mode again.';
+		seam.onTurn = writesItsTacticRecord(r.u);
+		const before = getEngine().readAllEvents().length;
+		const [turns, inputs] = [seam.turns.length, seam.stepInputs.length];
+		const reply = await authenticatedRecovery(r, 'rerunRejectedWork', { pwuId, roundId, rationale }, 'sponsor');
+		expect(reply.advanced, 'D73 D71 sponsor re-run on the exact missing-step-back pause: ' + (reply.data?.error ?? 'no advancement')).toBe('rejected-work-rerun');
+
+		const events = getEngine().readAllEvents().slice(before);
+		const decisionId = expectMissingStepBackDecision(events, 'RERUN_REJECTED_WORK', pwuId, roundId, rationale);
+		const transition = events.find((e) =>
+			e.eventType === 'PwuStateChanged' && e.aggregateId === pwuId && (e.payload as { newState?: unknown }).newState === 'PLANNED'
+		);
+		expect(transition, 'the actual in-place recovery used the recorded sponsor Decision').toMatchObject({
+			actor: recoverySponsor,
+			payload: {
+				previousState: 'UNDER_ASSURANCE',
+				newState: 'PLANNED',
+				supportingObjectIds: expect.arrayContaining([decisionId, roundId])
+			}
+		});
+		expect(seam.stepInputs, 'the route resolved exactly one producer invocation').toHaveLength(inputs + 1);
+		expect(seam.turns.length, 'the existing executor received exactly one re-run turn').toBe(turns + 1);
+		const input = seam.stepInputs[inputs];
+		const first = seam.turns[turns];
+		if (!input || first === undefined) throw new Error('The fixture must capture both the resolved input and the sent first turn.');
+		expect(input.subject.id, 'the resolved invocation belongs to the existing Verification unit').toBe(r.ids.verification);
+		expect.soft(first, 'the actual Verification turn must receive the missing step-back fact').toMatch(missingStepBackFact);
+		expect.soft(first, 'the worker still receives the tactic-record request').toContain('Your tactic record:');
+		expect.soft(first, 'the turn does not present a step-back artifact that was never recorded').not.toContain('The step-back (');
+	});
+
+	it('red first D73 D72 retains the missing step-back in the sponsor Decision and the chosen Tests successor’s first turn', async () => {
+		const { r, pwuId, roundId } = await missingStepBackPause();
+		const targetId = r.ids.tests;
+		const eligible = sendBackOffer(getEngine(), pwuId);
+		if ('refusedBecause' in eligible) throw new Error(eligible.refusedBecause);
+		expect(eligible.candidates.map((c) => c.id), 'Tests and the diagnosis’s Source are independently eligible').toEqual(
+			expect.arrayContaining([targetId, r.ids.source])
+		);
+		const rationale = 'Replace Tests to correct the standard-input check.\nKeep the accepted Source unit.';
+		const before = getEngine().readAllEvents().length;
+		const reply = await authenticatedRecovery(r, 'sendWorkBack', { pwuId, targetId, roundId, rationale }, 'sponsor');
+		expect(reply.advanced, 'D73 D72 sponsor send-back on the exact missing-step-back pause: ' + (reply.data?.error ?? 'no advancement')).toBe('work-sent-back');
+
+		const events = getEngine().readAllEvents().slice(before);
+		const decisionId = expectMissingStepBackDecision(events, 'REPLACE_REACHED_WORK', pwuId, roundId, rationale);
+		const successor = currentOf(r.u, 'Tests');
+		expect(successor.id, 'Tests was replaced rather than restarted').not.toBe(targetId);
+		expect(events.find((e) => e.eventType === 'PwuSuperseded' && e.aggregateId === targetId),
+			'the chosen Tests successor is linked to the recorded sponsor Decision').toMatchObject({
+			actor: recoverySponsor,
+			payload: { supersedingWorkUnitId: successor.id, supersessionDecisionId: decisionId }
+		});
+		expect(currentOf(r.u, 'Source').id, 'the sponsor’s different choice kept Source').toBe(r.ids.source);
+		const other = await feedbackForSuccessor(getEngine(), getArtifactStore(), currentOf(r.u, 'Build').id);
+		expect.soft(other?.feedback?.text ?? '', 'a downstream successor keeps its ordinary feedback').not.toMatch(missingStepBackFact);
+
+		seam.onTurn = writesItsTacticRecord(r.u);
+		const [turns, inputs] = [seam.turns.length, seam.stepInputs.length];
+		expect((await press(r.u, 'beginExecute', { pwuId: successor.id })).error, 'the chosen Tests successor starts through the normal worker route').toBeUndefined();
+		expect(seam.stepInputs, 'the route resolved exactly one producer invocation').toHaveLength(inputs + 1);
+		expect(seam.turns.length, 'the existing executor received exactly one starting turn').toBe(turns + 1);
+		const input = seam.stepInputs[inputs];
+		const first = seam.turns[turns];
+		if (!input || first === undefined) throw new Error('The fixture must capture both the resolved input and the sent first turn.');
+		expect(input.subject.id, 'the resolved invocation belongs to the sponsor’s chosen Tests successor').toBe(successor.id);
+		expect.soft(first, 'the actual Tests successor turn must receive the missing step-back fact').toMatch(missingStepBackFact);
+		expect.soft(first, 'the worker still receives the tactic-record request').toContain('Your tactic record:');
+		expect.soft(first, 'the turn does not present a step-back artifact that was never recorded').not.toContain('The step-back (');
+	});
+
+	it('L17c-7 D72 — a sponsor-chosen successor exposes the missing tactic record and session close failure beside successful execution', async () => {
+		const { r, pwuId, roundId } = await missingStepBackPause();
+		const targetId = r.ids.tests;
+		const rationale = 'Replace Tests to correct the standard-input check.';
+		const replacement = await authenticatedRecovery(r, 'sendWorkBack', { pwuId, targetId, roundId, rationale }, 'sponsor');
+		expect(replacement.advanced, replacement.data?.error).toBe('work-sent-back');
+		const successor = currentOf(r.u, 'Tests');
+		expect(successor.id).not.toBe(targetId);
+
+		// The fixture producer leaves its requested tactic record unwritten.
+		const turnsBefore = seam.turns.length;
+		const traceBefore = seam.trace.length;
+		const closeFailure = 'the fixture producer session could not release its resources';
+		const previousDisposeFault = seam.disposeThrows;
+		seam.disposeThrows = { error: new Error(closeFailure) };
+		let begun: Awaited<ReturnType<typeof press>>;
+		try {
+			begun = await press(r.u, 'beginExecute', { pwuId: successor.id });
+		} finally {
+			seam.disposeThrows = previousDisposeFault;
+		}
+
+		expect(seam.turns.slice(turnsBefore)).toEqual([expect.stringMatching(missingStepBackFact)]);
+		expect(seam.turns[turnsBefore]).toContain('Your tactic record:');
+		expect(begun.error).toBeUndefined();
+		expect(begun.advanced).toBe('executed');
+		expect(begun.tacticRecordNote).toContain('no tactic record was written at');
+		expect(begun.sessionCloseNote).toBe("The executor's session could not be closed: " + closeFailure);
+		expect(seam.trace.slice(traceBefore)).toEqual(['close', 'take-at-end']);
+
+		const page = readFileSync(new URL('../../../routes/undertakings/[id]/+page.svelte', import.meta.url), 'utf8');
+		expect(page).toContain('data-testid="tactic-record-note">The tactic record: {form.tacticRecordNote}</p>');
+		expect(page).toContain('data-testid="session-close-note">{form.sessionCloseNote}</p>');
+	});
+});
+
+type Row11Status = {
+	readonly id: string;
+	readonly title: string;
+	readonly workLifecycleState: string;
+	readonly executionState: string;
+	readonly assuranceState: string;
+};
+
+type Row11Blocker = { readonly assessmentId: string; readonly criterionId: string; readonly rationale: string };
+
+type Row11Escalation = {
+	readonly roundId: string;
+	readonly objective: string;
+	readonly currentUnits: readonly Row11Status[];
+	readonly blockers: readonly Row11Blocker[];
+	readonly narrative: readonly {
+		readonly artifactId: string;
+		readonly roundId: string;
+		readonly statements: readonly { readonly text: string; readonly cites: readonly string[] }[];
+	}[];
+	readonly tactics: readonly {
+		readonly artifactId: string;
+		readonly roundId: string;
+		readonly record: Readonly<Record<string, unknown>>;
+	}[];
+	readonly priorRecoveries: readonly {
+		readonly decisionId: string;
+		readonly roundId: string;
+		readonly selectedOption: string;
+	}[];
+	readonly evidence: readonly { readonly id: string }[];
+	readonly options: {
+		readonly rerunInPlace: boolean;
+		readonly candidates: readonly { readonly id: string; readonly title: string }[];
+		readonly stop: boolean;
+	};
+};
+
+type Row11Load = {
+	readonly sponsorEscalationByPwu?: Readonly<Record<string, Row11Escalation>>;
+	readonly sponsorDecidesByPwu?: Readonly<Record<string, { readonly because: string }>>;
+	readonly rejectedRerunByPwu?: Readonly<Record<string, unknown>>;
+	readonly sendBackByPwu?: Readonly<Record<string, unknown>>;
+};
+
+type Row11Post = { readonly pwuId: string; readonly roundId: string; readonly rationale: string };
+
+const row11Objective = 'Deliver Criteria and Rework';
+const row11ChapterText = 'The earlier test repeated the file-only check and missed the piped input.';
+const row11Tactic = {
+	priorTactic: 'Verify file input before any stream checks.',
+	whatItProduced: 'A passing file-input check and no pipe coverage.',
+	whyChange: 'The recorded test left the stream input unexamined.',
+	newTactic: 'Exercise a piped input with a separate check.',
+	expectedImprovement: 'The pipe check reports the exact failing mode.'
+} as const;
+
+async function row11Fixture() {
+	const r = await verificationRejected();
+	const pwuId = r.ids.verification;
+	const firstRound = r.verdicts[0]!.assessmentId;
+	expect(getObject(getEngine(), r.u.undertakingId)?.objective, 'the fixture’s native Undertaking has the named objective').toBe(row11Objective);
+
+	const initial = await pressWithHistorian(r, pwuId);
+	expect(partOf(initial.done, 'narrative-chapter')?.status, 'round one recorded its narrative chapter').toBe('recorded');
+	const firstChapter = stageEvidenceOf('narrative-chapter')[0]?.state.contentReference as { artifactId?: string } | undefined;
+	if (!firstChapter?.artifactId) throw new Error('Round one has no narrative artifact.');
+	const firstChapterId = firstChapter.artifactId;
+
+	const before = getEngine().readAllEvents().length;
+	seam.onTurn = async (text: string) => {
+		const path = askedTacticPath(text);
+		if (path !== undefined) await workspaceOf(r.u).writeFile(path, JSON.stringify(row11Tactic));
+	};
+	try {
+		const rerun = await press(r.u, 'rerunRejectedWork', {
+			pwuId,
+			rationale: 'Try the same verification again with a separate pipe check.'
+		});
+		expect(rerun.error, 'the first round’s ordinary D71 recovery actually ran').toBeUndefined();
+	} finally {
+		seam.onTurn = undefined;
+	}
+	const recoveryEvents = getEngine().readAllEvents().slice(before);
+	const prior = recoveryEvents.find((event) => event.eventType === 'DecisionEffective');
+	const recoveryTry = recoveryEvents.find((event) => {
+		if (event.eventType !== 'ModelExchangeRecorded' || event.aggregateType !== 'MODEL_EXCHANGE') return false;
+		const exchange = getObject(getEngine(), event.aggregateId);
+		return exchange?.plane === 'EXECUTION' && exchange.subjectObjectId === pwuId && !isAssuranceStageExchange(exchange);
+	});
+	if (!recoveryTry) throw new Error('Round one recovery did not record a Verification executor try.');
+	const recoveryTryId = recoveryTry.aggregateId;
+	expect(prior?.payload, 'the earlier recovery recorded the earlier round under a native Decision').toMatchObject({
+		selectedOption: 'RERUN_REJECTED_WORK',
+		subjectObjectIds: expect.arrayContaining([pwuId, firstRound])
+	});
+	const tacticRef = stageEvidenceOf('tactic-record')[0]?.state.contentReference as
+		{ readonly artifactId?: string; readonly stage?: { readonly round?: string } } | undefined;
+	expect(tacticRef?.stage?.round, 'the tactic was recorded in the first round').toBe(firstRound);
+	if (!prior || !tacticRef?.artifactId) throw new Error('Round one did not leave its Decision and tactic artifact.');
+	const tacticId = tacticRef.artifactId;
+
+	const coverageCriterion = policyOf(COVERAGE).criteria[0]!.id;
+	const intentCriterion = policyOf(INTENT).criteria[0]!.id;
+	const coverageReason = 'The pipe check still fails when the input arrives in chunks.';
+	const intentReason = 'The instructions still describe file input alone.';
+	seam.answer = (policyId) => {
+		if (policyId === COVERAGE) return answerOf(COVERAGE, { 0: ['NOT_MET', coverageReason] }, coverageCriterion);
+		if (policyId === INTENT) return answerOf(INTENT, { 0: ['NOT_MET', intentReason] }, intentCriterion);
+		return answerOf(policyId);
+	};
+	try {
+		const signedAgain = await press(r.u, 'recordAssurance', { pwuId });
+		expect(signedAgain.error, 'the second sign-off rejects on the current declared criteria').toContain('did not conclude in this PWU');
+	} finally {
+		seam.answer = (policyId) => answerOf(policyId);
+	}
+	const verdicts = verdictsOf(pwuId, [COVERAGE, INTENT]);
+	const roundId = verdicts[0]!.assessmentId;
+	expect(roundId, 'the second rejection opened a different round').not.toBe(firstRound);
+	expect(verdicts.map(({ state }) => state)).toEqual(['REJECTED', 'REJECTED']);
+	const blockers: readonly Row11Blocker[] = [
+		{ assessmentId: roundId, criterionId: coverageCriterion, rationale: coverageReason },
+		{ assessmentId: verdicts[1]!.assessmentId, criterionId: intentCriterion, rationale: intentReason }
+	];
+
+	historianBoundSet();
+	let currentChapterCites: readonly string[] = [];
+	seam.review = (prompt) => {
+		if (!prompt.includes(WRITER_PROMPT)) return undefined;
+		const ids = recordIdsOf(prompt);
+		currentChapterCites = [tacticId, roundId, recoveryTryId].filter((id) => ids.includes(id));
+		return JSON.stringify({
+			chapter: 2,
+			covers: ids,
+			statements: [{ text: row11ChapterText, cites: currentChapterCites }],
+			openItems: [],
+			knownOmissions: [],
+			previousChapter: firstChapterId
+		});
+	};
+	seam.historian = () => ({
+		stdout: historianAnswer({
+			recommendedControlAction: {
+				action: 'REQUEST_HUMAN_DECISION',
+				reason: 'The current findings need the sponsor to choose the next step.'
+			}
+		})
+	});
+	const pi = onPi({ diagnosis: DIAGNOSIS_NONE, stepBack: STEP_BACK });
+	const second = await runAssuranceStage(pwuId, pi.deps);
+	expect(currentChapterCites, 'the writer was given the prior tactic, current verdict and native recovery try')
+		.toEqual([tacticId, roundId, recoveryTryId]);
+	expect(partOf(second, 'narrative-chapter')?.status, 'round two recorded a chapter covering the prior tactic and new findings').toBe('recorded');
+	expect(partOf(second, HISTORIAN_PART)?.status, 'the pause follows a recorded Historian request').toBe('recorded');
+	expect(wayBackOffersOf(r.u, pwuId).sponsorDecides?.because).toBe('REQUEST_HUMAN_DECISION');
+	const secondChapter = stageEvidenceOf('narrative-chapter').at(-1)?.state.contentReference as { artifactId?: string } | undefined;
+	if (!secondChapter?.artifactId) throw new Error('Round two has no narrative artifact.');
+	expect(secondChapter.artifactId).not.toBe(firstChapterId);
+
+	return { r, pwuId, firstRound, roundId, blockers, tacticId, firstChapterId,
+		secondChapterId: secondChapter.artifactId, priorDecisionId: prior.aggregateId, recoveryTryId };
+}
+
+async function row11Request<T>(
+	r: Rejected,
+	role: keyof typeof recoveryBrowser,
+	resolve: (event: RequestEvent) => T | PromiseLike<T>,
+	fields?: Row11Post
+): Promise<T> {
+	const url = new URL('https://localhost/undertakings/' + r.u.undertakingId + (fields ? '?/stopSponsorRecovery' : ''));
+	const request = new Request(url, {
+		...(fields ? { method: 'POST', body: new URLSearchParams({ ...fields }) } : {}),
+		headers: { cookie: '__Host-jpwb-sponsor-session=' + recoveryBrowser[role] }
+	});
+	const event = {
+		request,
+		url,
+		params: { id: r.u.undertakingId },
+		locals: {},
+		cookies: {
+			get(name: string) {
+				const entry = request.headers.get('cookie');
+				const prefix = name + '=';
+				return entry?.startsWith(prefix) ? entry.slice(prefix.length) : undefined;
+			}
+		}
+	} as RequestEvent;
+	let reply: { readonly value: T } | undefined;
+	await resolveRecoveryRequest({
+		event,
+		resolve: async (resolved) => {
+			const admission = role === 'sponsor'
+				? { ok: true, session: { actor: recoverySponsor } }
+				: { ok: false, code: 'RPH_AUTHORITY_INSUFFICIENT' };
+			expect(resolved.locals.sponsorSession, 'the production hook admitted the synthetic request as its own actor').toMatchObject(admission);
+			reply = { value: await resolve(resolved) };
+			return new Response(null, { status: 204 });
+		}
+	});
+	if (reply === undefined) throw new Error('The request hook did not reach the Row 11 route.');
+	return reply.value;
+}
+
+const loadRow11 = (r: Rejected, role: keyof typeof recoveryBrowser) =>
+	row11Request(r, role, async (event) => (await unitLoad(event as never)) as Row11Load);
+
+function stopRow11(r: Rejected, role: keyof typeof recoveryBrowser, fields: Row11Post): Promise<RecoveryResult> {
+	return row11Request(r, role, async (event) => {
+		const action = (unitPage as Record<string, ((event: never) => Promise<unknown>) | undefined>).stopSponsorRecovery;
+		if (!action) return { data: { error: 'The Undertaking has no stopSponsorRecovery action.' } };
+		return (await action(event as never)) as RecoveryResult;
+	}, fields);
+}
+
+describe('L17c-7 Row 11 sponsor escalation on the Undertaking route', () => {
+	it('red first Row 11 gives only the admitted sponsor the six-part escalation for the current round', async () => {
+		const { r, pwuId, firstRound, roundId, blockers, tacticId, firstChapterId, secondChapterId, priorDecisionId, recoveryTryId } = await row11Fixture();
+		// An effective choice alone establishes neither a native reset nor a replacement.
+		const choiceOnlyStart = getEngine().readAllEvents().length;
+		const choiceOnly = await row11Request(r, 'sponsor', (event) => {
+			const admission = event.locals.sponsorSession;
+			if (!admission?.ok) throw new Error('The sponsor fixture was not admitted.');
+			return (['RERUN_REJECTED_WORK', 'REPLACE_REACHED_WORK'] as const).map((selectedOption) => {
+				const decisionId = mintUiId('dec');
+				const subjectObjectIds = selectedOption === 'REPLACE_REACHED_WORK' ?
+					[pwuId, roundId, r.ids.source] : [pwuId, roundId];
+				const subjectSemanticVersions = Object.fromEntries(subjectObjectIds.map((id) =>
+					[id, getEngine().loadObject(id)!.semanticVersion]));
+				const rationale = 'A recorded recovery choice whose effects were never applied.';
+				const result = admission.session.dispatchBatch([
+					{
+						commandType: 'ProposeDecision', targetAggregateType: 'DECISION', targetAggregateId: decisionId,
+						payload: { decisionType: 'REPLAN', selectedOption, subjectObjectIds, rationale, authority: admission.session.actor }
+					},
+					{
+						commandType: 'ApproveDecision', targetAggregateType: 'DECISION', targetAggregateId: decisionId,
+						payload: { selectedOption, subjectSemanticVersions, rationale, consideredEvidenceIds: [], consideredObservationIds: [] }
+					}
+				], getEngine().readAllEvents().length);
+				expect(result.ok, JSON.stringify(result)).toBe(true);
+				return decisionId;
+			});
+		});
+		expect(getEngine().readAllEvents().slice(choiceOnlyStart).map(({ eventType, aggregateId }) =>
+			[eventType, aggregateId])).toEqual(choiceOnly.flatMap((id) =>
+			[['DecisionProposed', id], ['DecisionEffective', id]]));
+
+		const before = getEngine().readAllEvents().length;
+		const ordinary = await loadRow11(r, 'ordinary');
+		expect(ordinary.sponsorDecidesByPwu?.[pwuId]?.because, 'the ordinary lane still reads its pause').toBe('REQUEST_HUMAN_DECISION');
+		expect(ordinary.sponsorEscalationByPwu?.[pwuId], 'the ordinary lane does not receive the sponsor package').toBeUndefined();
+		expect(ordinary.rejectedRerunByPwu?.[pwuId]).toBeUndefined();
+		expect(ordinary.sendBackByPwu?.[pwuId]).toBeUndefined();
+
+		const sponsor = await loadRow11(r, 'sponsor');
+		const escalation = sponsor.sponsorEscalationByPwu?.[pwuId];
+		expect(escalation, 'Row 11 sponsor load must include the six-part escalation for its actual rejected unit').toBeDefined();
+		if (!escalation) throw new Error('The sponsor escalation package is missing.');
+		expect.soft(Object.keys(sponsor.sponsorEscalationByPwu ?? {}), 'only the paused unit receives a package').toEqual([pwuId]);
+		expect.soft(escalation.roundId, 'the load names the current rejection round').toBe(roundId);
+		expect.soft(escalation.objective, 'the package carries the exact Undertaking objective').toBe(row11Objective);
+
+		const currentUnits = listPwus(getEngine(), r.u.undertakingId)
+			.filter((unit) => unit.state.workLifecycleState !== 'SUPERSEDED')
+			.map((unit) => ({
+				id: unit.id,
+				title: unit.state.title,
+				workLifecycleState: unit.state.workLifecycleState,
+				executionState: unit.state.executionState,
+				assuranceState: unit.state.assuranceState
+			}));
+		expect.soft(escalation.currentUnits.map(({ id }) => id).sort(), 'the package includes every current unit once').toEqual(currentUnits.map(({ id }) => id).sort());
+		expect.soft(escalation.currentUnits, 'each current unit carries all three recorded states').toEqual(expect.arrayContaining(currentUnits.map((unit) => expect.objectContaining(unit))));
+		expect.soft(escalation.blockers, 'the blockers are exactly the two current rejecting criteria and their rationales').toHaveLength(blockers.length);
+		expect.soft(escalation.blockers, 'each failed criterion binds to its current rejecting verdict').toEqual(expect.arrayContaining(blockers.map((blocker) => expect.objectContaining(blocker))));
+
+		expect.soft(escalation.narrative, 'narrative memory carries the earlier chapter and the current cited chapter').toEqual(expect.arrayContaining([
+			expect.objectContaining({ artifactId: firstChapterId, roundId: firstRound }),
+			expect.objectContaining({
+				artifactId: secondChapterId,
+				roundId,
+				statements: expect.arrayContaining([{ text: row11ChapterText, cites: [tacticId, roundId, recoveryTryId] }])
+			})
+		]));
+		expect.soft(escalation.tactics, 'the tactic content comes from its original round and artifact').toEqual(expect.arrayContaining([
+			expect.objectContaining({ artifactId: tacticId, roundId: firstRound, record: row11Tactic })
+		]));
+		expect.soft(escalation.priorRecoveries, 'only the earlier Decision with a native recovery effect belongs to the completed history').toEqual([
+			{ decisionId: priorDecisionId, roundId: firstRound, selectedOption: 'RERUN_REJECTED_WORK' }
+		]);
+		expect.soft(escalation.evidence, 'the sponsor receives the native recovery try as an ID only')
+			.toEqual(expect.arrayContaining([{ id: tacticId }, { id: roundId }, { id: recoveryTryId }]));
+
+		const eligible = sendBackOffer(getEngine(), pwuId);
+		if ('refusedBecause' in eligible) throw new Error(eligible.refusedBecause);
+		expect.soft(escalation.options.rerunInPlace, 'the sponsor can choose D71 for this unit').toBe(true);
+		expect.soft(escalation.options.candidates.map(({ id, title }) => ({ id, title })).sort((a, b) => a.id.localeCompare(b.id)),
+			'the D72 candidates are exactly the native eligible targets').toEqual(eligible.candidates.map(({ id, title }) => ({ id, title })).sort((a, b) => a.id.localeCompare(b.id)));
+		expect.soft(escalation.options.stop, 'the package offers Stop alongside the eligible ways back').toBe(true);
+		expect(getEngine().readAllEvents()).toHaveLength(before);
+	});
+
+	it('red first Row 11 resolves only cited native work products belonging to this Undertaking', async () => {
+		const { r, pwuId, roundId, tacticId } = await row11Fixture();
+		const other = await instantiated(TYPES());
+		expect(other.undertakingId).not.toBe(r.u.undertakingId);
+		await acceptAll(other, ['Specification', 'Source']);
+
+		const products = listByType(getEngine(), 'ARTIFACT').filter((row) => row.state.artifactType === 'work-product');
+		const source = products.find((row) => row.state.producingPwuId === r.ids.source);
+		const foreignSource = products.find((row) => row.state.producingPwuId === other.unitOf('Source').id);
+		const uncited = products.find((row) => row.state.producingPwuId === r.ids.tests);
+		if (!source || !foreignSource || !uncited) throw new Error('The fixture must record all three native work products.');
+		const foreignTry = listByType(getEngine(), 'MODEL_EXCHANGE').find((row) =>
+			row.state.plane === 'EXECUTION' && row.state.subjectObjectId === other.unitOf('Source').id
+		);
+		if (!foreignTry) throw new Error('The other Undertaking must also record a native source executor try.');
+
+		// Seed a retained synthetic chapter to exercise the evidence reader independently of the writer's citation gate.
+		const ownCites = [source.id, tacticId, roundId];
+		const mixedCites = [source.id, foreignSource.id, foreignTry.id];
+		const allowedStatement = 'The recorded source work product is cited within this Undertaking.';
+		const mixedStatement = 'The fixture also names records from a different Undertaking.';
+		const chapter = await recordStagePart(
+			{ store: getArtifactStore(), tenantPrefix: 'tnt-local', newId: mintUiId, now: () => '2026-11-16T12:00:00.000Z', runSteps: runStepsHere },
+			{
+				part: 'narrative-chapter',
+				roundId,
+				undertakingId: r.u.undertakingId,
+				unitId: pwuId,
+				status: 'recorded',
+				bytes: JSON.stringify({ statements: [
+					{ text: allowedStatement, cites: ownCites },
+					{ text: mixedStatement, cites: mixedCites }
+				] }),
+				producedBy: { actorId: 'model:fixture-row11-chapter', actorType: 'AGENT', displayName: 'Fixture narrative writer' },
+				limitations: []
+			}
+		);
+		if ('refusedBecause' in chapter) throw new Error('The synthetic retained chapter was refused: ' + chapter.refusedBecause);
+		const parts = await stagePartsForTurn(getEngine(), getArtifactStore(), r.u.undertakingId, roundId);
+		expect(parts.chapters.find(({ id }) => id === chapter.artifactId)?.statements).toEqual([
+			{ text: allowedStatement, cites: ownCites },
+			{ text: mixedStatement, cites: mixedCites }
+		]);
+
+		const before = getEngine().readAllEvents().length;
+		const ordinary = await loadRow11(r, 'ordinary');
+		expect(ordinary.sponsorEscalationByPwu?.[pwuId]).toBeUndefined();
+		const sponsor = await loadRow11(r, 'sponsor');
+		const escalation = sponsor.sponsorEscalationByPwu?.[pwuId];
+		if (!escalation) throw new Error('The sponsor evidence list is missing.');
+		const { evidence } = escalation;
+		expect.soft(escalation.narrative.find(({ artifactId }) => artifactId === chapter.artifactId)?.statements,
+			'the chapter presents only the statement supported by scoped citations'
+		).toEqual([{ text: allowedStatement, cites: ownCites }]);
+		expect.soft(evidence).toContainEqual({ id: source.id });
+		expect.soft(evidence).toEqual(expect.arrayContaining([{ id: tacticId }, { id: roundId }]));
+		const evidenceIds = evidence.map(({ id }) => id);
+		expect.soft(evidenceIds).not.toContain(foreignSource.id);
+		expect.soft(evidenceIds).not.toContain(foreignTry.id);
+		expect.soft(evidenceIds).not.toContain(uncited.id);
+		expect(getEngine().readAllEvents()).toHaveLength(before);
+	});
+
+	it('red first Row 11 Stop records only the sponsor’s native Decision on the current round', async () => {
+		const { r, pwuId, firstRound, roundId } = await row11Fixture();
+		const rationale = 'Stop after the unresolved pipe failure.\nKeep this paused record for inspection.';
+		const fields = { pwuId, roundId, rationale };
+		const before = getEngine().readAllEvents().length;
+		const turns = seam.turns.length;
+		const historianCalls = seam.historianCalls.length;
+		const beforeAxes = axesOf(pwuId);
+		const beforeUndertaking = getEngine().loadObject(r.u.undertakingId)?.revision;
+
+		expect((await stopRow11(r, 'ordinary', fields)).data?.error, 'the ordinary actor cannot record a sponsor Stop').toBeTruthy();
+		expect(getEngine().readAllEvents()).toHaveLength(before);
+		expect((await stopRow11(r, 'sponsor', { ...fields, roundId: firstRound })).data?.error, 'the former round cannot authorize a Stop now').toBeTruthy();
+		expect(getEngine().readAllEvents()).toHaveLength(before);
+
+		const reply = await stopRow11(r, 'sponsor', fields);
+		expect(reply.data?.error, 'Row 11 must record Stop through the admitted sponsor’s real Undertaking action').toBeUndefined();
+		const events = getEngine().readAllEvents().slice(before);
+		const proposals = events.filter((e) => e.eventType === 'DecisionProposed');
+		expect(proposals, 'Stop proposes exactly one native Decision').toHaveLength(1);
+		const decisionId = proposals[0]!.aggregateId;
+		expect(reply).toMatchObject({ sponsorStop: { pwuId, decisionId } });
+		const subjects = expect.arrayContaining([pwuId, roundId]);
+		expect(proposals[0]).toMatchObject({
+			actor: recoverySponsor,
+			payload: { authority: recoverySponsor, selectedOption: 'STOP_RUN', subjectObjectIds: subjects }
+		});
+		expect(events.find((e) => e.eventType === 'DecisionEffective' && e.aggregateId === decisionId)).toMatchObject({
+			actor: recoverySponsor,
+			payload: { decisionId, selectedOption: 'STOP_RUN', subjectObjectIds: subjects }
+		});
+		const decision = getObject(getEngine(), decisionId);
+		expect(decision).toMatchObject({ status: 'EFFECTIVE', authority: recoverySponsor, selectedOption: 'STOP_RUN', subjectObjectIds: subjects });
+		expect(String(decision?.rationale ?? '').split('\n\n')[0], 'the native Decision keeps the sponsor’s rationale verbatim').toBe(rationale);
+		expect(new Set(events.map((e) => e.aggregateId)), 'Stop writes only the native Decision aggregate').toEqual(new Set([decisionId]));
+		expect(axesOf(pwuId), 'Stop leaves the paused work’s three axes unchanged').toEqual(beforeAxes);
+		expect(getEngine().loadObject(r.u.undertakingId)?.revision, 'Stop introduces no Undertaking lifecycle transition').toBe(beforeUndertaking);
+		expect(seam.turns.length, 'Stop starts no rework').toBe(turns);
+		expect(seam.historianCalls.length, 'Stop starts no further assurance role').toBe(historianCalls);
+
+		const repeated = await stopRow11(r, 'sponsor', fields);
+		expect(repeated.data?.error, 'submitting the same Stop returns the existing Decision').toBeUndefined();
+		expect(getEngine().readAllEvents()).toHaveLength(before + events.length);
+		const later = await loadRow11(r, 'sponsor');
+		expect(later.sponsorEscalationByPwu?.[pwuId],
+			'a later session sees the recorded Stop and the currently lawful recovery').toMatchObject({
+			stoppedDecisionId: decisionId, options: { rerunInPlace: true }
+		});
+	});
+});
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D79, amended 2026-12-19 (`REG-D-240` (5); `REG-F-754`; the lead's rulings 183 and 194) — THE
+// WORKHORSE CASE: on a round whose way back is the person's choice (`PERSON_CHOOSES`), the admitted sponsor is shown the escalation package and takes
+// the person's choice as the sponsor's own Decision, on that round alone, as in the sponsor's three cases. The ordinary session's acts there are as before.
+async function personChoiceRound() {
+	const r = await verificationRejected();
+	await pressWithHistorian(r, null);
+	const pwuId = r.ids.verification;
+	const page = unitLoad({ params: { id: r.u.undertakingId } } as never) as unknown as {
+		readonly wayBackKindByPwu: Readonly<Record<string, string>>;
+	};
+	expect(page.wayBackKindByPwu[pwuId], 'the fixture’s round is the person’s choice').toBe('PERSON_CHOOSES');
+	return { r, pwuId, roundId: r.verdicts[0]!.assessmentId };
+}
+
+/**
+ * ⭐ L17c-7 — a round that offers no re-run in place: `TYPES()` with Verification a unit composed of others that the operator runs (its work HUMAN),
+ * over one leaf a model works, Check, accepted before it; Verification's declared reviews judge the work below it (`REG-D-111` (2)). D71 re-runs only
+ * the work of a unit a model works (`rejectedRerunOffer`), so a round on Verification offers no re-run in place.
+ */
+const COMPOSITE_VERIFICATION = (): readonly FixtureType[] => [
+	...TYPES().map((t) =>
+		t.name === 'Verification' ? { name: 'Verification', children: ['Check'], policies: [COVERAGE, INTENT], kind: 'REQUIREMENT_DEFINITION' } : t
+	),
+	{ name: 'Check', inputs: ['build'], outputs: ['verdict'], model: true }
+];
+
+describe('L17c-7 (D79; the lead’s rulings 183 and 194) the sponsor’s acts on the person’s choice', () => {
+	it('red first the admitted sponsor alone is shown the six-part escalation on the person’s choice, its options the round’s', async () => {
+		const { r, pwuId, roundId } = await personChoiceRound();
+		const before = getEngine().readAllEvents().length;
+		const ordinary = await loadRow11(r, 'ordinary');
+		expect.soft(ordinary.sponsorEscalationByPwu?.[pwuId], 'the ordinary viewer receives the sponsor’s package').toBeUndefined();
+		expect.soft(ordinary.sponsorDecidesByPwu?.[pwuId], 'the person’s choice is read as one of the sponsor’s cases').toBeUndefined();
+		expect.soft(ordinary.rejectedRerunByPwu?.[pwuId], 'the ordinary re-run is not offered on the person’s choice').toBeDefined();
+		expect.soft(ordinary.sendBackByPwu?.[pwuId], 'the ordinary send-back is not offered on the person’s choice').toBeDefined();
+
+		const sponsor = await loadRow11(r, 'sponsor');
+		const escalation = sponsor.sponsorEscalationByPwu?.[pwuId];
+		expect(escalation, 'the admitted sponsor is not shown the escalation package on the person’s choice').toBeDefined();
+		if (!escalation) throw new Error('The sponsor escalation package is missing.');
+		expect.soft(Object.keys(sponsor.sponsorEscalationByPwu ?? {}), 'only the rejected unit receives a package').toEqual([pwuId]);
+		expect.soft(sponsor.sponsorDecidesByPwu?.[pwuId], 'the person’s choice is read as one of the sponsor’s cases').toBeUndefined();
+		expect.soft(escalation.roundId, 'the package names another round').toBe(roundId);
+		expect.soft(escalation.objective, 'the objective is not the Undertaking’s').toBe(String(getObject(getEngine(), r.u.undertakingId)?.objective ?? ''));
+		const current = listPwus(getEngine(), r.u.undertakingId).filter((unit) => unit.state.workLifecycleState !== 'SUPERSEDED');
+		expect.soft(escalation.currentUnits.map(({ id }) => id).sort(), 'the current state is not every current unit').toEqual(current.map(({ id }) => id).sort());
+		const blockers = rejectingCriteriaOf(getEngine(), pwuId);
+		expect.soft(blockers.length, 'the fixture’s round has no failed criterion').toBeGreaterThan(0);
+		expect.soft(escalation.blockers, 'what blocks it is not the round’s failed criteria').toEqual(blockers);
+		expect.soft(escalation.narrative.map((chapter) => chapter.roundId), 'the narrative memory lacks the round’s chapter').toContain(roundId);
+		expect.soft([Array.isArray(escalation.tactics), escalation.priorRecoveries], 'the tactics tried are not listed, or a way back is shown as taken').toEqual([true, []]);
+		expect.soft(escalation.evidence.map(({ id }) => id), 'the evidence lacks the round’s rejecting verdict').toContain(roundId);
+		const eligible = sendBackOffer(getEngine(), pwuId);
+		if ('refusedBecause' in eligible) throw new Error(eligible.refusedBecause);
+		expect.soft(escalation.options, 'the options are not the round’s: the re-run in place, each candidate, and Stop').toEqual({
+			rerunInPlace: true,
+			candidates: eligible.candidates,
+			stop: true
+		});
+		expect(getEngine().readAllEvents(), 'showing the package recorded something').toHaveLength(before);
+	});
+
+	it('red first the sponsor’s send-back on the person’s choice is the sponsor’s own Decision, on that round alone', async () => {
+		const { r, pwuId, roundId } = await personChoiceRound();
+		const targetId = r.ids.tests;
+		const verdicts = r.verdicts.map((v) => v.assessmentId);
+		const stageRecords = roundStageRecordIdsOf(getEngine(), roundId);
+		const subjectVersions = recoverySubjectVersions();
+		const rationale = 'The person’s choice: a new Tests unit.\nKeep the accepted Source unit.';
+		const fields = { pwuId, targetId, roundId, rationale };
+		const before = getEngine().readAllEvents();
+		const stale = await authenticatedRecovery(r, 'sendWorkBack', { ...fields, roundId: verdicts[1]! }, 'sponsor');
+		expect(stale.data?.error, 'the sponsor’s send-back was taken on another round').toContain('sponsor pause does not match');
+		expect(getEngine().readAllEvents()).toEqual(before);
+
+		const reply = await authenticatedRecovery(r, 'sendWorkBack', fields, 'sponsor');
+		expect(reply.advanced, reply.data?.error ?? 'the sponsor’s send-back must run on the person’s choice').toBe('work-sent-back');
+		const events = getEngine().readAllEvents().slice(before.length);
+		const reached = events.filter((e) => e.eventType === 'PwuSuperseded').map((e) => e.aggregateId).filter((id) => id !== pwuId);
+		expect(reached, 'the unit the sponsor chose was not sent back').toContain(targetId);
+		expectSponsorRecoveryDecision(
+			events, 'REPLACE_REACHED_WORK', [pwuId, ...verdicts, ...stageRecords, ...reached], subjectVersions, rationale, 'REG-D-166 (1)'
+		);
+	});
+
+	it('red first the sponsor’s re-run in place on the person’s choice is the sponsor’s own Decision, on that round alone (the lead’s ruling 194)', async () => {
+		const { r, pwuId, roundId } = await personChoiceRound();
+		const planA = listByType(getEngine(), 'EXECUTION_PLAN').find((p) => p.state.workUnitId === pwuId && p.state.status === 'ACTIVE')?.id;
+		if (!planA) throw new Error('The fixture has no active plan for the rejected unit.');
+		const completion = getEngine().readAllEvents().filter((e) => e.aggregateId === planA && e.eventType === 'ExecutionStepSucceeded').at(-1);
+		const workProductId = (completion?.payload as { outputArtifactIds?: string[] } | undefined)?.outputArtifactIds?.[0];
+		if (!workProductId) throw new Error('The fixture has no reviewed work product.');
+		const verdicts = r.verdicts.map((v) => v.assessmentId);
+		const subjectVersions = recoverySubjectVersions();
+		const rationale = 'The person’s choice: keep this Verification unit.\nRe-run its work against the recorded findings.';
+		const fields = { pwuId, roundId, rationale };
+		const before = getEngine().readAllEvents();
+		const turns = seam.turns.length;
+		const stale = await authenticatedRecovery(r, 'rerunRejectedWork', { ...fields, roundId: verdicts[1]! }, 'sponsor');
+		expect(stale.data?.error, 'the sponsor’s re-run was taken on another round').toContain('sponsor pause does not match');
+		expect(getEngine().readAllEvents()).toEqual(before);
+		expect(seam.turns.length).toBe(turns);
+
+		seam.onTurn = writesItsTacticRecord(r.u);
+		const reply = await authenticatedRecovery(r, 'rerunRejectedWork', fields, 'sponsor');
+		expect(reply.advanced, reply.data?.error ?? 'the sponsor’s re-run must run on the person’s choice').toBe('rejected-work-rerun');
+		const events = getEngine().readAllEvents().slice(before.length);
+		expectSponsorRecoveryDecision(events, 'RERUN_REJECTED_WORK', [pwuId, planA, workProductId, ...verdicts], subjectVersions, rationale, 'REG-D-163 (2)');
+		expect(seam.turns.length, 'the re-run did not send its one turn').toBe(turns + 1);
+	});
+
+	it('red first Stop on the person’s choice records the sponsor’s REJECTION, STOP_RUN, naming the unit and the round, and moves nothing', async () => {
+		const { r, pwuId, roundId } = await personChoiceRound();
+		const rationale = 'Stop here: the person’s choice is to end the run.';
+		const fields = { pwuId, roundId, rationale };
+		const before = getEngine().readAllEvents().length;
+		const beforeAxes = axesOf(pwuId);
+		expect((await stopRow11(r, 'ordinary', fields)).data?.error, 'the ordinary actor recorded the sponsor’s Stop').toBeTruthy();
+		expect((await stopRow11(r, 'sponsor', { ...fields, roundId: r.verdicts[1]!.assessmentId })).data?.error, 'Stop was taken on another round')
+			.toContain('sponsor pause does not match');
+		expect(getEngine().readAllEvents()).toHaveLength(before);
+
+		const reply = await stopRow11(r, 'sponsor', fields);
+		expect(reply.data?.error, 'the sponsor’s Stop must be recorded on the person’s choice').toBeUndefined();
+		const events = getEngine().readAllEvents().slice(before);
+		const proposals = events.filter((e) => e.eventType === 'DecisionProposed');
+		expect(proposals, 'Stop proposes exactly one Decision').toHaveLength(1);
+		const decisionId = proposals[0]!.aggregateId;
+		expect(getObject(getEngine(), decisionId), 'Stop is not the sponsor’s effective REJECTION, STOP_RUN, naming the unit and the round').toMatchObject({
+			status: 'EFFECTIVE',
+			decisionType: 'REJECTION',
+			selectedOption: 'STOP_RUN',
+			authority: recoverySponsor,
+			subjectObjectIds: [pwuId, roundId]
+		});
+		expect(new Set(events.map((e) => e.aggregateId)), 'Stop wrote more than its Decision').toEqual(new Set([decisionId]));
+		expect(axesOf(pwuId), 'Stop moved the unit').toEqual(beforeAxes);
+	});
+
+	// ⭑ A CONTROL (the lead's rulings 202 and 204): it holds on the code at its parent by design, so it is shown able to fail by a mutant of the code it
+	// guards — the ordinary session given the sponsor's round check in `sendWorkBack` and in `rerunRejectedWork` — named before the package runs.
+	it('the ordinary session’s send-back and re-run on the person’s choice are as before (a control)', async () => {
+		const s = await personChoiceRound();
+		const sent = await press(s.r.u, 'sendWorkBack', { pwuId: s.pwuId, targetId: s.r.ids.source, rationale: TYPED });
+		expect(sent.advanced, sent.error ?? 'the ordinary send-back on the person’s choice was refused').toBe('work-sent-back');
+		const n = await personChoiceRound();
+		seam.onTurn = writesItsTacticRecord(n.r.u);
+		const rerun = await press(n.r.u, 'rerunRejectedWork', { pwuId: n.pwuId, rationale: 'Re-run it with the findings.' });
+		expect(rerun.advanced, rerun.error ?? 'the ordinary re-run on the person’s choice was refused').toBe('rejected-work-rerun');
+	});
+
+	// ⭐ RED FIRST at `aa8e9feba`, whose page reads no session, takes the send-back and has no Stop; and shown able to fail by `personDecides` made true
+	// of every round, named before the package runs: on a round whose way back the round's rule chooses, the sponsor is shown no package and each of the
+	// sponsor's acts is refused.
+	it('red first the sponsor’s acts on a round whose way back the round’s rule chooses, the send-back or the re-run in place, are refused, nothing recorded', async () => {
+		for (const kind of ['SEND_BACK', 'RERUN_IN_PLACE'] as const) {
+			const r = await verificationRejected();
+			await pressWithHistorian(r, kind === 'SEND_BACK' ? r.ids.source : r.ids.verification);
+			const pwuId = r.ids.verification;
+			const roundId = r.verdicts[0]!.assessmentId;
+			const page = unitLoad({ params: { id: r.u.undertakingId } } as never) as unknown as { readonly wayBackKindByPwu: Readonly<Record<string, string>> };
+			expect(page.wayBackKindByPwu[pwuId], 'the fixture’s round is the rule’s way back').toBe(kind);
+			expect((await loadRow11(r, 'sponsor')).sponsorEscalationByPwu?.[pwuId], `${kind}: the sponsor was shown the package on the rule’s way back`).toBeUndefined();
+			const before = getEngine().readAllEvents();
+			const turns = seam.turns.length;
+			const rationale = 'The sponsor’s words on the rule’s way back.';
+			const rerun = await authenticatedRecovery(r, 'rerunRejectedWork', { pwuId, roundId, rationale }, 'sponsor');
+			expect(rerun.data?.error, `${kind}: the sponsor’s re-run was taken on the rule’s way back`).toContain('sponsor pause does not match');
+			const sent = await authenticatedRecovery(r, 'sendWorkBack', { pwuId, targetId: r.ids.source, roundId, rationale }, 'sponsor');
+			expect(sent.data?.error, `${kind}: the sponsor’s send-back was taken on the rule’s way back`).toContain('sponsor pause does not match');
+			expect((await stopRow11(r, 'sponsor', { pwuId, roundId, rationale })).data?.error, `${kind}: the sponsor’s Stop was taken on the rule’s way back`)
+				.toContain('sponsor pause does not match');
+			expect(getEngine().readAllEvents()).toEqual(before);
+			expect(seam.turns.length).toBe(turns);
+		}
+	});
+
+	// ⭑ A CONTROL (the lead's rulings 202 and 204), shown able to fail by the send-back's check of its target among the offer's candidates made false
+	// (`sendWorkBack`), named before the package runs: the sponsor's form posts the same act, which refuses a unit the round does not offer before it
+	// reads the round.
+	it('the sponsor’s send-back to a unit the round does not offer is refused, on the sponsor’s case and on the person’s choice, nothing recorded (a control)', async () => {
+		for (const pause of ['SPONSOR_DECIDES', 'PERSON_CHOOSES'] as const) {
+			const r = await verificationRejected();
+			if (pause === 'SPONSOR_DECIDES') await requireSponsorRecoveryPause(r);
+			else await pressWithHistorian(r, null);
+			const fields = { pwuId: r.ids.verification, targetId: r.ids.docs, roundId: r.verdicts[0]!.assessmentId, rationale: 'Send it to Docs.' };
+			const before = getEngine().readAllEvents();
+			const reply = await authenticatedRecovery(r, 'sendWorkBack', fields, 'sponsor');
+			expect(reply.data?.error, `${pause}: the sponsor’s send-back to a unit the round does not offer`).toContain(
+				`Sending the work back refused: ${r.ids.docs} is not among the units whose work this unit’s work used`
+			);
+			expect(getEngine().readAllEvents(), `${pause}: the refused send-back recorded something`).toEqual(before);
+		}
+	});
+
+	it('red first on the person’s choice whose round offers no re-run in place, the package offers none and the sponsor’s re-run is refused, nothing recorded', async () => {
+		const r = await verificationRejected(COMPOSITE_VERIFICATION(), ['Check']);
+		await pressWithHistorian(r, null);
+		const pwuId = r.ids.verification;
+		const roundId = r.verdicts[0]!.assessmentId;
+		const page = unitLoad({ params: { id: r.u.undertakingId } } as never) as unknown as { readonly wayBackKindByPwu: Readonly<Record<string, string>> };
+		expect(page.wayBackKindByPwu[pwuId], 'the fixture’s round is the person’s choice').toBe('PERSON_CHOOSES');
+		const escalation = (await loadRow11(r, 'sponsor')).sponsorEscalationByPwu?.[pwuId];
+		expect(escalation?.options.rerunInPlace, 'the package offers a re-run in place the round does not offer').toBe(false);
+		const before = getEngine().readAllEvents();
+		const turns = seam.turns.length;
+		const reply = await authenticatedRecovery(r, 'rerunRejectedWork', { pwuId, roundId, rationale: 'Re-run it.' }, 'sponsor');
+		expect(reply.data?.error, 'the sponsor’s re-run where the round offers none').toContain('its type does not say a model does its work');
+		expect(getEngine().readAllEvents()).toEqual(before);
+		expect(seam.turns.length).toBe(turns);
+	});
+
+	// ⭐ RED FIRST at `aa8e9feba`, whose load gives no package; its refusal's half held there, and is shown able to fail by the re-run's offer check made
+	// false (`rerunRejectedWork`), named before the package runs.
+	it('red first on the sponsor’s case whose round offers no re-run in place, the package offers none and the sponsor’s re-run is refused, nothing recorded', async () => {
+		const r = await verificationRejected(COMPOSITE_VERIFICATION(), ['Check']);
+		await requireSponsorRecoveryPause(r);
+		const pwuId = r.ids.verification;
+		const escalation = (await loadRow11(r, 'sponsor')).sponsorEscalationByPwu?.[pwuId];
+		expect(escalation?.options.rerunInPlace, 'the package offers a re-run in place the round does not offer').toBe(false);
+		const before = getEngine().readAllEvents();
+		const turns = seam.turns.length;
+		const reply = await authenticatedRecovery(r, 'rerunRejectedWork', { pwuId, roundId: r.verdicts[0]!.assessmentId, rationale: 'Re-run it.' }, 'sponsor');
+		expect(reply.data?.error, 'the sponsor’s re-run where the round offers none').toContain('its type does not say a model does its work');
+		expect(getEngine().readAllEvents()).toEqual(before);
+		expect(seam.turns.length).toBe(turns);
+	});
+});
+
+
+/** Close the writing engine, then read only the synthetic record store through a new SQLite connection. */
+async function withReopenedRecoveryRecord<T>(
+	enact: () => Promise<T>,
+	check: (reopened: SqliteStorageAdapter, expected: T) => void
+) {
+	const directory = mkdtempSync(join(TMP, 'sponsor-recovery-record-'));
+	const filename = join(directory, 'workbench.sqlite');
+	durableRecoveryStore.nextFile = filename;
+	let writerNeedsClose = true;
+
+	try {
+		resetEngine('reference');
+		expect(durableRecoveryStore.nextFile).toBeUndefined();
+		expect(existsSync(filename), 'the writing workbench opened the synthetic file').toBe(true);
+		expect(getEngine().admitStipulatedAnswers).toBe(false);
+		const expected = await enact();
+		const eventCount = getEngine().readAllEvents().length;
+
+		// In this test-only fixture reset closes the prior engine and supplies a fresh in-memory one.
+		// It does not open the SQLite file a second time or change its governed records.
+		resetEngine('bare');
+		writerNeedsClose = false;
+
+		const reopened = new SqliteStorageAdapter({ filename });
+		try {
+			expect(reopened.readAllEvents()).toHaveLength(eventCount);
+			check(reopened, expected);
+		} finally {
+			reopened.close();
+		}
+	} finally {
+		durableRecoveryStore.nextFile = undefined;
+		if (writerNeedsClose) resetEngine('bare');
+	}
+}
+
+function reopenedSponsorRecoveryDecision(
+	reopened: SqliteStorageAdapter,
+	before: number,
+	option: 'RERUN_REJECTED_WORK' | 'REPLACE_REACHED_WORK',
+	subjectVersions: ReadonlyMap<string, number>,
+	requiredSubjects: string[],
+	rationale: string
+) {
+	const events = reopened.readAllEvents().slice(before);
+	const proposals = events.filter((event) => event.eventType === 'DecisionProposed');
+	expect(proposals).toHaveLength(1);
+	const proposal = proposals[0]!;
+	const decisionId = proposal.aggregateId;
+	const subjects = (proposal.payload as { subjectObjectIds: string[] }).subjectObjectIds;
+	const pinned = Object.fromEntries(subjects.map((id) => [id, subjectVersions.get(id)]));
+	expect(subjects).toEqual(expect.arrayContaining(requiredSubjects));
+	for (const version of Object.values(pinned)) expect(version).toBeDefined();
+
+	const effective = events.find(
+		(event) => event.eventType === 'DecisionEffective' && event.aggregateId === decisionId
+	);
+	expect(proposal).toMatchObject({
+		actor: recoverySponsor,
+		payload: { authority: recoverySponsor, decisionType: 'REPLAN', selectedOption: option }
+	});
+	expect(effective).toMatchObject({
+		actor: recoverySponsor,
+		payload: { decisionId, decisionType: 'REPLAN', selectedOption: option, subjectSemanticVersions: pinned }
+	});
+	expect(proposal.commandId).toBeTruthy();
+	expect(effective?.commandId).toBeTruthy();
+	expect(effective?.commandId).not.toBe(proposal.commandId);
+
+	const decision = reopened.loadObject(decisionId)?.state as Record<string, unknown> | undefined;
+	expect(decision).toMatchObject({
+		status: 'EFFECTIVE',
+		decisionType: 'REPLAN',
+		authority: recoverySponsor,
+		createdBy: recoverySponsor,
+		updatedBy: recoverySponsor,
+		selectedOption: option,
+		subjectObjectIds: subjects,
+		subjectSemanticVersions: pinned
+	});
+	expect(String(decision?.rationale ?? '').split('\n\n')[0]).toBe(rationale);
+	return { events, decisionId, effective };
+}
+
+describe('L17c-7 authenticated recovery reopens the governed SQLite records', () => {
+	it('reopens the D71 sponsor Decision and the linked in-place execution', async () => {
+		await withReopenedRecoveryRecord(
+			async () => {
+				const recovery = await verificationRejected();
+				await requireSponsorRecoveryPause(recovery);
+				const pwuId = recovery.ids.verification;
+				const plan = listByType(getEngine(), 'EXECUTION_PLAN')
+					.find(({ state }) => state.workUnitId === pwuId && state.status === 'ACTIVE');
+				expect(plan, 'the rejected unit has its original active plan').toBeDefined();
+				const roundId = recovery.verdicts[0]!.assessmentId;
+				const rationale = 'Re-run Verification against the recorded findings.';
+				const subjectVersions = recoverySubjectVersions();
+				const before = getEngine().readAllEvents().length;
+				seam.onTurn = writesItsTacticRecord(recovery.u);
+				const reply = await authenticatedRecovery(recovery, 'rerunRejectedWork', { pwuId, roundId, rationale }, 'sponsor');
+				expect(reply.advanced, reply.data?.error).toBe('rejected-work-rerun');
+				return { pwuId, roundId, planId: plan!.id, rationale, subjectVersions, before };
+			},
+			(reopened, expected) => {
+				const { pwuId, roundId, planId, rationale, subjectVersions, before } = expected;
+				const { events, decisionId, effective } = reopenedSponsorRecoveryDecision(
+					reopened, before, 'RERUN_REJECTED_WORK', subjectVersions, [pwuId, roundId, planId], rationale
+				);
+				const startAgain = events.find(
+					(event) => event.eventType === 'PwuStateChanged' && event.aggregateId === pwuId &&
+						(event.payload as { newState?: string }).newState === 'PLANNED'
+				);
+				expect(startAgain).toMatchObject({
+					actor: recoverySponsor,
+					payload: {
+						previousState: 'UNDER_ASSURANCE',
+						newState: 'PLANNED',
+						supportingObjectIds: expect.arrayContaining([decisionId, roundId])
+					}
+				});
+				expect(startAgain?.commandId).toBeTruthy();
+				expect(events.indexOf(startAgain!)).toBeGreaterThan(events.indexOf(effective!));
+
+				const superseded = events.find(
+					(event) => event.eventType === 'ExecutionPlanSuperseded' && event.aggregateId === planId
+				);
+				expect(superseded).toMatchObject({ actor: recoverySponsor });
+				const newPlanId = (superseded?.payload as { supersedingExecutionPlanId?: string } | undefined)?.supersedingExecutionPlanId;
+				expect(newPlanId).toBeTruthy();
+				expect(newPlanId).not.toBe(planId);
+				expect(reopened.loadObject(planId)?.state).toMatchObject({ status: 'SUPERSEDED' });
+				expect(reopened.loadObject(newPlanId!)?.state).toMatchObject({ workUnitId: pwuId, status: 'ACTIVE' });
+				expect(events.some((event) => event.eventType === 'ExecutionStepStarted' && event.aggregateId === newPlanId)).toBe(true);
+				expect(reopened.loadObject(pwuId)?.state).toMatchObject({
+					workLifecycleState: 'EXECUTING',
+					executionState: 'SUCCEEDED',
+					assuranceState: 'UNASSESSED'
+				});
+			}
+		);
+	});
+
+	it('reopens the D72 sponsor Decision and the linked successor records', async () => {
+		await withReopenedRecoveryRecord(
+			async () => {
+				const recovery = await verificationRejected();
+				await requireSponsorRecoveryPause(recovery);
+				const pwuId = recovery.ids.verification;
+				const targetId = recovery.ids.tests;
+				const affected = [recovery.ids.build, pwuId, targetId];
+				const untouched = recovery.ids.source;
+				const roundId = recovery.verdicts[0]!.assessmentId;
+				const rationale = 'Replace Tests to address the recorded verification findings.';
+				const subjectVersions = recoverySubjectVersions();
+				const before = getEngine().readAllEvents().length;
+				const reply = await authenticatedRecovery(
+					recovery, 'sendWorkBack', { pwuId, targetId, roundId, rationale }, 'sponsor'
+				);
+				expect(reply.advanced, reply.data?.error).toBe('work-sent-back');
+				return { pwuId, targetId, affected, untouched, roundId, rationale, subjectVersions, before, undertakingId: recovery.u.undertakingId };
+			},
+			(reopened, expected) => {
+				const { pwuId, targetId, affected, untouched, roundId, rationale, subjectVersions, before, undertakingId } = expected;
+				const { events, decisionId, effective } = reopenedSponsorRecoveryDecision(
+					reopened, before, 'REPLACE_REACHED_WORK', subjectVersions, [pwuId, targetId, roundId], rationale
+				);
+				const supersessions = events.filter((event) => event.eventType === 'PwuSuperseded');
+				expect(supersessions.map((event) => event.aggregateId).sort()).toEqual([...affected].sort());
+				for (const supersession of supersessions) {
+					const original = reopened.loadObject(supersession.aggregateId)?.state as Record<string, unknown> | undefined;
+					const successorId = original?.supersedingWorkUnitId;
+					expect(typeof successorId).toBe('string');
+					expect(original).toMatchObject({ workLifecycleState: 'SUPERSEDED' });
+					expect(supersession).toMatchObject({
+						actor: recoverySponsor,
+						payload: { supersedingWorkUnitId: successorId, supersessionDecisionId: decisionId }
+					});
+					expect(events.indexOf(supersession)).toBeGreaterThan(events.indexOf(effective!));
+					expect(supersession.commandId).toBeTruthy();
+					const successor = reopened.loadObject(String(successorId))?.state;
+					expect(successor).toMatchObject({
+						undertakingId,
+						pwuTypeId: original?.pwuTypeId,
+						workLifecycleState: 'PROPOSED'
+					});
+				}
+				expect(reopened.loadObject(untouched)?.state).toMatchObject({ workLifecycleState: 'SATISFIED' });
+			}
+		);
+	});
 });

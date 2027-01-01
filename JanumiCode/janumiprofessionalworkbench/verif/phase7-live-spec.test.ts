@@ -409,11 +409,17 @@ describe('⛔ the spec, from source: Playwright’s own `test`, its own timeout,
 			assignments.map((statement) => [flat(server, statement.expression), flat(server, statement.thenStatement)]),
 			'the page must expose the ruled no-action choice for this unit'
 		).toEqual([['loop !== undefined && isNoActionCase(loop.choice)', 'wayBackKindByPwu[p.id] = loop.choice.kind;']]);
-		const returned = nodes(server, ts.isShorthandPropertyAssignment).some(
-			(property) => property.name.text === 'wayBackKindByPwu' && enclosingFunction(property) === 'load' &&
-				ts.isReturnStatement(property.parent.parent)
-		);
-		expect(returned, 'the typed choices must be returned by the page load').toBe(true);
+		const inPage = nodes(server, ts.isShorthandPropertyAssignment).some((property) => {
+			const memberOwner = property.parent.parent;
+			return property.name.text === 'wayBackKindByPwu' && enclosingFunction(property) === 'load' &&
+				ts.isVariableDeclaration(memberOwner) && memberOwner.name.getText(server) === 'page';
+		});
+		const returned = nodes(server, ts.isReturnStatement)
+			.filter((statement) => enclosingFunction(statement) === 'load' && statement.expression !== undefined)
+			.map((statement) => flat(server, statement.expression!));
+		expect(inPage, 'the typed choices must be part of the page loaded for both sessions').toBe(true);
+		expect(returned).toContain('page');
+		expect(returned.some((expression) => expression.includes('...page') && expression.includes('sponsorEscalationByPwu'))).toBe(true);
 		expect(readFileSync(APP + route + '.svelte', 'utf8'), 'the typed kind must be rendered on the matching PWU row').toMatch(
 			/<tr\s+data-pwu-id=\{p\.id\}\s+data-way-back-kind=\{data\.wayBackKindByPwu\[p\.id\]\}\s*>/
 		);

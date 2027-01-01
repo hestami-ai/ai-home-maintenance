@@ -115,7 +115,9 @@ async function instantiated(types: readonly FixtureType[]): Promise<{
 			requiredInputs: [...(t.inputs ?? [])],
 			requiredOutputs: [...(t.outputs ?? [])],
 			requiredAssurancePolicyIds: [],
-			workDischarge: t.model === true ? 'MODEL' : 'HUMAN',
+			// A no-model leaf is UNDECLARED: D79 makes a HUMAN leaf a person's step, which these lifecycle-order
+			// fixtures do not exercise. A composite keeps HUMAN (L17c-7, the lead's ruling 184 (5)).
+			workDischarge: t.model === true ? 'MODEL' : (t.children ?? []).length > 0 ? 'HUMAN' : 'UNDECLARED',
 			...(t.model === true
 				? {
 						promptTemplate: {
@@ -286,6 +288,21 @@ describe("⭐ D2, D3 — the route's own preflight refuses a waiting unit BEFORE
 		expect(vi.mocked(assurancePreflight), "the reviewer's preflight was asked for a waiting unit").not.toHaveBeenCalled();
 		expect(vi.mocked(selectExecutor), "the executor's selection was asked for a waiting unit").not.toHaveBeenCalled();
 		expect(getObject(getEngine(), build.id)?.workLifecycleState).toBe('PROPOSED');
+	});
+
+	// A person's step is asked this only while it is PROPOSED (D79); an ordinary unit, as before, in whatever state it is.
+	it('L17c-7: a model’s unit that was abandoned while it waited is still refused for what it waits for, and neither selector is asked', async () => {
+		const u = await instantiated(SPEC_BUILD);
+		const build = u.unitOf('Build');
+		const abandoned = (await unitPage.abandonPwu(event(`/undertakings/${u.undertakingId}`, 'abandonPwu', { pwuId: build.id }, u.undertakingId) as never)) as
+			{ data?: { error?: string } } | undefined;
+		expect(abandoned?.data?.error, 'arrangement: Build abandoned').toBeUndefined();
+		expect(getObject(getEngine(), build.id)?.workLifecycleState, 'arrangement').toBe('ABANDONED');
+		await bothRefuse();
+
+		expect((await beginExecute(u.undertakingId, build.id)).error).toContain('it waits for "Specify" (PROPOSED) to be accepted');
+		expect(vi.mocked(assurancePreflight)).not.toHaveBeenCalled();
+		expect(vi.mocked(selectExecutor)).not.toHaveBeenCalled();
 	});
 
 	it('⭑ CONTROL — the same unit, its producer accepted: the reviewer refuses it in its words; the reviewer ready, the executor does', async () => {

@@ -126,11 +126,13 @@ export type DeclaredInstruction = 'PRODUCING_PROMPT' | 'UNIT_PURPOSE';
  * ⭐ `JAN-EXEC` Phase 7 P5, package B (F1) — A UNIT BELOW A UNIT COMPOSED OF OTHERS THAT HOLDS NO COMPLETION: its title, and
  * its lifecycle and assurance states as the store holds them. Such a unit contributed no work to what a declared review of
  * the unit above it is shown, and the reviewer is told so on a host line of its own (`declaredUnitsWithoutWork`).
+ * ⭐ L17c-7 (D79) — or one that a person's recorded Decision completed (`completedByDecision`): a Decision is no work product, so nothing of it is shown.
  */
 export interface DeclaredUnitWithoutWork {
 	readonly unit: string;
 	readonly lifecycleState: string;
 	readonly assuranceState: string;
+	readonly completedByDecision?: true;
 }
 
 /** The inputs a Validator needs beyond the subject. Deterministic Validators read the fact bags; the Reasoning
@@ -190,6 +192,7 @@ export interface ReasoningReviewInput {
 	readonly declaredInstruction?: DeclaredInstruction;
 	/**
 	 * ⭐ P5 package B (F1) — the units below a unit composed of others that hold no completion (`DeclaredUnitWithoutWork`),
+	 * ⭐ L17c-7 (D79) or that a person's recorded Decision completed,
 	 * each named to the reviewer on a host line of its own. ⛔ READ BY THE `DECLARED_POLICY` FRAMING ONLY; absent or empty,
 	 * the prompt carries no such line.
 	 */
@@ -199,6 +202,12 @@ export interface ReasoningReviewInput {
 	 * the record, each named on a host line of its own. ⛔ READ BY THE `DECLARED_POLICY` FRAMING ONLY; absent or empty, no line.
 	 */
 	readonly declaredUnitsWithoutDeliverable?: readonly string[];
+	/**
+	 * ⭐ `JAN-EXEC` Phase 7, L17c-7 (D79, amended 2026-12-25) — where the work is an accepted delivery put before a person, beside the record of its acceptance:
+	 * the title of the unit that made the delivery. The host then says, outside every fence, what the two work products are and how the record reads.
+	 * ⛔ READ BY THE `DECLARED_POLICY` FRAMING ONLY; absent, no such line.
+	 */
+	readonly declaredAcceptanceOf?: string;
 	/**
 	 * ⭐⭐ `JAN-EXEC` Phase 7, package O-2 — D28 (`REG-D-137`; `REG-F-583`) — SOME UNIT OF THE WORK IS MARKED A WORK RE-RUN: the work's
 	 * line marks that unit's work product (`"workRerun"`, set by `declaredPolicyReviewInput` from the view recorded at its completion),

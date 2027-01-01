@@ -76,9 +76,11 @@ import { HISTORIAN_VALIDATOR_ID } from '@janumipwb/rph-application';
 import type { ActorReference, AssessmentCriterion } from '@janumipwb/rph-contracts';
 import {
 	BLOCKING_SEVERITIES,
+	checkIndependence,
 	dispositionFromFindings,
 	type FloorCriterion,
-	type Identity
+	type Identity,
+	type IndependenceRequirement
 } from '@janumipwb/rph-assurance';
 import type { DeclaredPolicyAnswer } from './declared-policy-review.js';
 
@@ -279,6 +281,25 @@ export function evidenceRefusals(
 	return policies
 		.filter((p) => p.evidenceCeiling === 'INCONCLUSIVE')
 		.map((p) => ({ policyId: p.policyId, disposition: p.evidenceCeiling }));
+}
+
+/**
+ * ⭐ `JAN-EXEC` Phase 7, L17c-7 (D79, amended 2026-12-31) — WHY NO REVIEW IS ASKED OF WHAT `producer` DID: a policy asks for an independence that the kernel's
+ * own rule (`checkIndependence`) could find of no reviewer at all, for the record of who did the work names nothing that could show it. Undefined where none
+ * does. ⛔ Its review was asked, a paid call, and the kernel then recorded no verdict. ⚠ What a policy asks of one disposition alone (`requiredIndependence`)
+ * is read by the kernel, which knows the disposition.
+ */
+export function independenceRefusal(policies: readonly GoverningDeclaredPolicy[], producer: Identity): string | undefined {
+	const another: Identity = { ...Object.fromEntries(Object.entries(producer).map(([field, named]) => [field, `not ${named}`])), actorType: 'HUMAN' };
+	const unshown = policies.filter(
+		({ independenceRequirement }) => !checkIndependence(independenceRequirement as IndependenceRequirement, producer, another).independent
+	);
+	if (unshown.length === 0) return undefined;
+	const named = unshown.map((p) => `${p.policyId} asks for the independence ${p.independenceRequirement}`).join(', ');
+	return (
+		`No review of this unit is asked, because its verdict could not be recorded: ${named}, and the record of who did the work names nothing that could show it. ` +
+		'The policy can be edited on the PWA page.'
+	);
 }
 
 /** §28.2's ladder, strictest first — the order a fold reads, and the order two verdicts are compared in. */
@@ -814,6 +835,7 @@ export interface DeclaredRerunOffer {
 	 * Every OTHER governing policy's latest verdict: what the unit's assurance is folded with after the re-run. ⭐ E12's
 	 * re-review F3 — a policy never assessed is carried too (`NEVER_ASSESSED`), never dropped; ⭐ E12's polish — and one whose
 	 * concluded verdict binds another version of the unit, as `STALE_VERSION`.
+	 * ⭐ `JAN-EXEC` Phase 7, L17c-7 (D79, amended 2026-12-25) — and the verdict of each declared policy that is no longer in force, which counts all the same.
 	 */
 	readonly others: readonly OtherDeclaredVerdict[];
 }
@@ -828,19 +850,31 @@ function namedRejections(verdicts: readonly LatestDeclaredVerdict[]): string {
  * so the page offers what the server will accept. ⛔ Refused, with why, unless the unit is UNDER_ASSURANCE and ASSESSING
  * (the state an INCONCLUSIVE fold leaves it in), no governing policy's latest verdict is REJECTED (`REG-D-105` (3)), and at
  * least one is INCONCLUSIVE.
+ * ⭐ `JAN-EXEC` Phase 7, L17c-7 (D79, amended 2026-12-25) — A DECLARED POLICY NOT IN FORCE is asked nothing, and the verdict it gave on this version of the
+ * unit counts all the same, as the kernel counts it (`declaredPolicyVerdicts`): folded and named beside the re-run, and refused where it is REJECTED. ⛔ Where
+ * it did not conclude, no re-run could be recorded as the unit's acceptance, so none is offered (`notInForce`, for the page to say why). It was passed over.
  */
 export function declaredRerunOffer(
 	engine: EngineHandle,
 	pwuId: string
-): DeclaredRerunOffer | { readonly refusedBecause: string } {
-	const { policies } = governingDeclaredPolicies(engine, pwuId);
+): DeclaredRerunOffer | { readonly refusedBecause: string; readonly notInForce?: true } {
+	const { policies, excluded } = governingDeclaredPolicies(engine, pwuId);
+	// ⭐ L17c-7 (D79, amended 2026-12-25) — read once for the policies in force and the others: the page asks this of every unit, and the reading goes through
+	// the whole record.
 	const latest = latestDeclaredVerdicts(
 		engine,
 		pwuId,
-		policies.map((p) => p.policyId)
+		[...policies, ...excluded].map((p) => p.policyId)
 	);
+	const version = engine.loadObject(pwuId)?.semanticVersion;
+	const concluded = (v: LatestDeclaredVerdict): boolean => (STRICTEST as readonly string[]).includes(v.state);
+	const ofThisVersion = (v: LatestDeclaredVerdict): boolean => boundVersionOf(engine, v.assessmentId, pwuId) === version;
+	const notInForce = excluded.flatMap(({ policyId, reason }) => {
+		const verdict = latest.get(policyId);
+		return verdict && concluded(verdict) && ofThisVersion(verdict) ? [{ verdict, reason }] : [];
+	});
 	// ⭑ ASKED FIRST, so a unit whose declared review concluded against it is told the RULE, not only its state.
-	const rejected = [...latest.values()].filter((v) => v.state === 'REJECTED');
+	const rejected = [...policies.flatMap((p) => latest.get(p.policyId) ?? []), ...notInForce.map(({ verdict }) => verdict)].filter((v) => v.state === 'REJECTED');
 	if (rejected.length > 0)
 		return {
 			refusedBecause:
@@ -855,6 +889,14 @@ export function declaredRerunOffer(
 				`the unit is ${String((unit?.workLifecycleState ?? 'unknown') as string)} with its assurance ${String((unit?.assuranceState ?? 'unknown') as string)}; ` +
 				'only a unit left under assessment by a declared review that did not conclude may have its declared reviews re-run (REG-D-112 (a))'
 		};
+	const unaskable = notInForce.filter(({ verdict }) => verdict.state === 'INCONCLUSIVE');
+	if (unaskable.length > 0)
+		return {
+			notInForce: true,
+			refusedBecause:
+				`the review under ${unaskable.map(({ verdict, reason }) => `${verdict.policyId} (${reason})`).join(', ')} did not conclude, and it can be asked ` +
+				'again only while its policy is in force; a suspended policy can be activated again on the PWA page, a replaced one cannot'
+		};
 	const inconclusive = policies.filter((p) => latest.get(p.policyId)?.state === 'INCONCLUSIVE');
 	if (inconclusive.length === 0)
 		return { refusedBecause: 'no declared review of this unit ended INCONCLUSIVE, so none is re-run (REG-D-112 (a))' };
@@ -864,22 +906,22 @@ export function declaredRerunOffer(
 	// at face value, a SATISFIED bound to another version folded SATISFIED, the kernel refused the hop, and the re-run's paid
 	// verdicts went unrecorded. ⭑ Restated, not called: the kernel's fold is no export of the engine's seam. Asked, as the
 	// kernel asks it, of a verdict that concluded — one this fold reads as such; any other already folds as not concluded.
-	const version = engine.loadObject(pwuId)?.semanticVersion;
 	const standing = (v: LatestDeclaredVerdict): OtherDeclaredVerdict =>
-		(STRICTEST as readonly string[]).includes(v.state) && boundVersionOf(engine, v.assessmentId, pwuId) !== version
-			? { policyId: v.policyId, assessmentId: v.assessmentId, state: STALE_VERSION }
-			: v;
+		concluded(v) && !ofThisVersion(v) ? { policyId: v.policyId, assessmentId: v.assessmentId, state: STALE_VERSION } : v;
 	return {
 		policies: inconclusive,
 		inconclusive: inconclusive.map((p) => latest.get(p.policyId)!),
 		// ⛔ E12's re-review F3 — ~~`flatMap(latest ?? [])`~~: a governing policy with no assessment was DROPPED, so the fold
 		// passed over it and only the kernel's NEVER_ASSESSED rung stopped a SATISFIED hop. It is carried, and folds below.
-		others: policies
-			.filter((p) => !inconclusive.includes(p))
-			.map((p): OtherDeclaredVerdict => {
-				const v = latest.get(p.policyId);
-				return v === undefined ? { policyId: p.policyId, assessmentId: null, state: NEVER_ASSESSED } : standing(v);
-			})
+		others: [
+			...policies
+				.filter((p) => !inconclusive.includes(p))
+				.map((p): OtherDeclaredVerdict => {
+					const v = latest.get(p.policyId);
+					return v === undefined ? { policyId: p.policyId, assessmentId: null, state: NEVER_ASSESSED } : standing(v);
+				}),
+			...notInForce.map(({ verdict }) => verdict)
+		]
 	};
 }
 

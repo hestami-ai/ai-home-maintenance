@@ -11,7 +11,8 @@
 //   · MODEL-LEAF (`REG-F-505`, `REG-F-507`) — every leaf of the tree, the work a model is to do, declares MODEL with an
 //     ACTIVE prompt. An agent following its system prompt builds from catalog blueprints that declare UNDECLARED, and a
 //     prompt it writes is DRAFT unless it arms it: such a unit runs as a TRANSFORMATION with no model, or is refused at
-//     render after its step has started;
+//     render after its step has started. D79 recognizes a declared HUMAN leaf as a person step; its completion still
+//     needs its governed Decision;
 //   · SUPPLIED-MARKERS (`REG-F-508`) — a prompt uses only the four markers a work unit fills, `{subject}`, `{title}`,
 //     `{description}` and `{purpose}` (`pwa-content.ts`, `PHASE7_MARKERS`); any other refuses the step at render;
 //   · PROMPT-LENGTH (design §3.2) — each rendered instruction fits the 4,000 characters the reviewer is shown
@@ -79,6 +80,8 @@ export interface CandidateTypeFacts {
 	 * children are all conditional permits them, and is given none (`REG-F-516`).
 	 */
 	readonly leaf: boolean;
+	/** D79's declared HUMAN leaf, as checked before Submit. */
+	readonly personStep?: true;
 	/** The prompt's status, or null when the type has none. */
 	readonly promptStatus: string | null;
 	readonly markers: readonly string[];
@@ -148,13 +151,16 @@ function factsOf(
 	const rendered =
 		prompt === null ? '' : renderedPrompt({ ...declared, pwuKind: '', workDischarge: 'MODEL', policyIds: [] }, undertaking);
 	const pwuKind = str(t.state.pwuKind);
+	const workDischarge = str(t.state.workDischarge) || 'UNDECLARED';
+	const leaf = !composites.has(t.id);
 	return {
 		typeId: t.id,
 		name: declared.name,
 		pwuKind,
-		workDischarge: str(t.state.workDischarge) || 'UNDECLARED',
+		workDischarge,
 		isRoot: t.state.isRoot === true,
-		leaf: !composites.has(t.id),
+		leaf,
+		...(leaf && workDischarge === 'HUMAN' ? { personStep: true as const } : {}),
 		promptStatus: prompt === null ? null : str(prompt.status) || null,
 		markers: [...new Set([...promptMarkers(declared.prompt), ...strs(prompt?.declaredPlaceholders)])].sort(byCodeUnit),
 		renderedLength: rendered.length,
@@ -190,7 +196,7 @@ function findingsOf(f: CandidateTypeFacts, counted: boolean): CandidateFinding[]
 		detail
 	});
 	const found: CandidateFinding[] = [];
-	if (f.leaf && (f.workDischarge !== 'MODEL' || f.promptStatus !== 'ACTIVE'))
+	if (f.leaf && f.personStep !== true && (f.workDischarge !== 'MODEL' || f.promptStatus !== 'ACTIVE'))
 		found.push(
 			finding(
 				'model-leaf',

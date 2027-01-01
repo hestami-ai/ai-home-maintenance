@@ -145,6 +145,16 @@ export function isNoActionCase(choice: WayBackChoice): choice is NoActionCase {
 }
 
 /**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D79, amended 2026-12-19 (`REG-D-240` (5); `REG-F-754`; the lead's rulings 183 and 194) — WHETHER A
+ * PERSON DECIDES THE ROUND'S WAY BACK: in the sponsor's three cases (`SPONSOR_DECIDES`) and on the person's choice (`PERSON_CHOOSES`, the workhorse
+ * case). There the page shows the admitted sponsor the escalation package, and the sponsor's acts are taken on that round: the one definition the
+ * page's `load` and the sponsor's acts read (`sponsorRecoveryOf`). On every other round the round's rule chooses the way back, or none is chosen yet.
+ */
+export function personDecides(choice: WayBackChoice): boolean {
+	return choice.kind === 'SPONSOR_DECIDES' || choice.kind === 'PERSON_CHOOSES';
+}
+
+/**
  * ⭐⭐ L17b7 (D96; the lead's §64 ruling 2) — THE CASE'S WORDS, the lead's, in four forms: the re-run in place; the send-back, naming its unit by its title
  * and id; a person's choice where the round offers a way back; and a person's choice where it offers none — split as the page's own readers read the
  * choice (`offersRerunInPlace`, `sendBackCandidatesOf`). No final stop: the Historian's prompt sets them after `  - null, no action: `, as its sibling
@@ -239,12 +249,18 @@ const STEP_BACK_NOT_RECORDED_SAID = 'The Historian found a known failure coming 
  * lane names the case in its words. ⭐ L17c-2 (row 3; the lead's §8.3 ruling 4) — and, in either of those cases, the missing step-back named before the
  * last sentence where the round's reading says so (`stepBackNotRecorded`), as the third case names it.
  */
-export function sponsorDecidesStatement(offer: Pick<WayBackOffer, 'reading'> & { readonly choice: Extract<WayBackChoice, { kind: 'SPONSOR_DECIDES' }> }): string {
+export const sponsorDecidesStatement = (offer: SponsorDecidesOffer): string =>
+	`${sponsorDecidesBecause(offer)} No way back is offered: the sponsor decides.`;
+
+type SponsorDecidesOffer = Pick<WayBackOffer, 'reading'> & { readonly choice: Extract<WayBackChoice, { kind: 'SPONSOR_DECIDES' }> };
+
+/** ⭐ L17c-7 (design D79, amended 2026-12-25) — the case alone, in the same words: what the sponsor's own page says, since it offers their ways back below. */
+export function sponsorDecidesBecause(offer: SponsorDecidesOffer): string {
 	// ⭐ L17b2 (Codex's L17B2C-A01; the lead's r26a) — the third case, in the lead's plain words. ⭐ L17c-2 (row 3; the lead's §8.3 ruling 4) —
 	// ~~`return 'The Historian found a known failure coming back, and the step-back it brings has no record in this round. No way back is offered: the
 	// sponsor decides.';`~~: its first sentence the one constant (`STEP_BACK_NOT_RECORDED_SAID`), its words byte for byte.
 	if (offer.choice.because === 'STEP_BACK_NOT_RECORDED')
-		return `${STEP_BACK_NOT_RECORDED_SAID} No way back is offered: the sponsor decides.`;
+		return STEP_BACK_NOT_RECORDED_SAID;
 	// ⭐⭐ L17c-2 (row 3; design D73 amended, its line 1415; the lead's §8.3 ruling 4) — THE MISSING STEP-BACK NAMED IN EACH CASE: where the round's reading
 	// says the step-back a recurrence brings has no record in this round (`stepBackNotRecorded`), the Historian's two cases name it too, the third case's
 	// first sentence set after the case's own words and before the last; each case's words byte for byte where it is not missing.
@@ -252,12 +268,12 @@ export function sponsorDecidesStatement(offer: Pick<WayBackOffer, 'reading'> & {
 	// ⭐ L17c-2 — ~~`return 'The Historian did not reach a judgment of the loop twice: asked once, and asked once more. No way back is offered: the sponsor
 	// decides.';`~~ and ~~`. No way back is offered`~~ after the request's reason: each with the missing step-back, where it is missing, before the last.
 	if (offer.choice.because === 'NOT_CONCLUDED_TWICE')
-		return `The Historian did not reach a judgment of the loop twice: asked once, and asked once more.${stepBack} No way back is offered: the sponsor decides.`;
+		return `The Historian did not reach a judgment of the loop twice: asked once, and asked once more.${stepBack}`;
 	// ⭐ L17c-2 (the lead's §8.6 ruling 19) — ~~`const reason = offer.reading.historianAsks.at(-1)?.recommendedControlAction?.reason.trim() ?? '';`~~ and
 	// ~~`reason === ''`~~: whether the Historian gave a reason is decided once, by the definition the run report reads too (`historianReasonOf`): the
 	// reason, trimmed, quoted where it is not null; "and gave no reason" where it is null. The statement's words are byte for byte.
 	const reason = historianReasonOf(offer.reading.historianAsks.at(-1)?.recommendedControlAction);
-	return `The Historian asks for the sponsor’s decision${reason === null ? ', and gave no reason' : `: “${reason}”`}.${stepBack} No way back is offered: the sponsor decides.`;
+	return `The Historian asks for the sponsor’s decision${reason === null ? ', and gave no reason' : `: “${reason}”`}.${stepBack}`;
 }
 
 /**

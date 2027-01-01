@@ -43,7 +43,7 @@
 //
 // Pure + browser-safe (no imports), like the rest of rph-projections. ⭐⭐ `JAN-EXEC` Phase 7, package L17a (design D72): save the resolver of
 // the supersession links, `unit-supersession.ts`, of this package, through which the readiness rule reads what a unit waits for.
-import { effectiveDependencyIds, liveEndOf, successorLinkOf } from './unit-supersession.js';
+import { effectiveDependencyIds, effectiveParentId, isCurrentUnit, liveEndOf, successorLinkOf } from './unit-supersession.js';
 
 /** The inputs the Undertaking's Intent supplies: no unit produces them, and none is waited for (design D1). */
 export const SUPPLIED_BY_INTENT: ReadonlySet<string> = new Set(['originating-intent']);
@@ -293,6 +293,44 @@ export interface ReadinessUnit {
 }
 
 const strOf = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+interface WorkUnitRow {
+	readonly id: string;
+	readonly state: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * ⭐⭐ L17c-3 (D79; the lead's §8.71 ruling 53) — WHETHER `unitId` IS A PERSON'S STEP: its type, found by its `pwuTypeId` among `types`, declares the work
+ * HUMAN, and no current unit of `units` has it as its effective parent. False where the unit, or the type it names, is not found.
+ */
+export function isPersonStep(unitId: string, units: readonly WorkUnitRow[], types: readonly WorkUnitRow[]): boolean {
+	const unit = units.find((u) => u.id === unitId);
+	if (unit === undefined) return false;
+	if (types.find((t) => t.id === strOf(unit.state.pwuTypeId))?.state.workDischarge !== 'HUMAN') return false;
+	// The parent each current unit has, read as `currentUnitRows` reads it: recorded, then resolved through the links to the live end of its chain.
+	const successorOf = (id: string): string | undefined => successorLinkOf(units.find((u) => u.id === id)?.state);
+	return !units.some(
+		(u) => isCurrentUnit(strOf(u.state.workLifecycleState)) && effectiveParentId(strOf(u.state.parentWorkUnitId) || undefined, successorOf) === unitId
+	);
+}
+
+/** A selected delivery must come from accepted current work in the step’s effective inputs. */
+export function deliveryProducerIsEligible(units: readonly WorkUnitRow[], consumer: WorkUnitRow, producingPwuId: string): boolean {
+	const byId = new Map(units.map((unit) => [unit.id, unit]));
+	const successor = (id: string) => successorLinkOf(byId.get(id)?.state);
+	const recorded = consumer.state.dependencyIds;
+	const inputs = new Set(effectiveDependencyIds(Array.isArray(recorded) ? recorded : [], successor));
+	const seen = new Set<string>();
+	let id: string | undefined = producingPwuId;
+	while (id !== undefined && !seen.has(id)) {
+		seen.add(id);
+		const row = byId.get(id);
+		if (!row || !ACCEPTED_UNIT_STATES.includes(strOf(row.state.workLifecycleState))) return false;
+		if (inputs.has(id)) return true;
+		id = effectiveParentId(strOf(row.state.parentWorkUnitId), successor);
+	}
+	return false;
+}
 
 /**
  * A stored work unit's state, as the readiness rule reads it; undefined for anything that is not a work unit

@@ -117,6 +117,16 @@ describe('⭐⭐ L17c-3 (D79; N3 (c); the lead’s §8.71 ruling 53) — a perso
 		expect(isPersonStep(successor.id, units, TYPES), 'a current child naming the unit’s predecessor was not read through the successor link').toBe(false);
 	});
 
+
+	it('does not treat a non-string type or parent reference as a native identifier', () => {
+		const malformedType: Row = { ...ACCEPTANCE, state: { ...ACCEPTANCE.state, pwuTypeId: ['pwutype_acceptance'] } };
+		const malformedParent: Row = { ...VERIFY, state: { ...VERIFY.state, parentWorkUnitId: [ACCEPTANCE.id] } };
+		expect(isPersonStep(malformedType.id, [ROOT, malformedType], TYPES)).toBe(false);
+		expect(isPersonStep(ACCEPTANCE.id, [ROOT, ACCEPTANCE, malformedParent], TYPES)).toBe(true);
+		const actualChild = unitRow(VERIFY.id, 'pwutype_verify', ACCEPTANCE.id);
+		expect(isPersonStep(ACCEPTANCE.id, [ROOT, ACCEPTANCE, actualChild], TYPES)).toBe(false);
+	});
+
 	it('⛔ RED FIRST — a MODEL leaf is no person’s step', () => {
 		expect([dischargeOf(REQUIREMENTS.id, TREE, TYPES), currentChildrenOf(REQUIREMENTS.id, TREE)], 'arrangement: the leaf’s type does not declare MODEL, or it has a child').toEqual([
 			'MODEL',

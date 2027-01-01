@@ -270,3 +270,68 @@ export function tscArgv(project: CompileProject, buildInfo: string): string[] {
 		project.tsconfig
 	];
 }
+
+// ── THE FOUR HISTORY VERDICTS, MOVED HERE SO A TEST CAN REACH THEM — design D107 ───────────────────────────────────
+//
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 (design D107; the lead's ruling 198, `l17c/l17c-facts.md` §8.588). The four
+// verdicts below were the first part of `run.ts`'s `preApplyVerdict`, before its clean-tree check, where no test could
+// reach them: `run.ts` has no exports and runs on import (this file's head). They are moved here as REG-F-165 moved the
+// control grading, in their order and with their words, and `run.ts` calls `historyVerdict` where they stood, its
+// behaviour unchanged. `verif/control-verdict.test.ts` holds them; the ledger's mutants of each show it able to fail.
+
+/** The four verdicts a declaration's history settles before anything is applied. Each is history, never a failure. */
+export type HistoryVerdict = 'RETIRED' | 'DUPLICATE' | 'ABOLISHED' | 'DEFENSIVE_EVIDENCE';
+
+/** The four history fields of a declaration (`DeclaredMutant`, `scripts/mutants/ledger.ts`): all this verdict reads. */
+export interface HistoryFields {
+	readonly supersededBy?: string;
+	readonly duplicateOf?: string;
+	readonly abolishedBy?: string;
+	readonly defensiveEvidenceBy?: string;
+}
+
+/**
+ * THE VERDICT A DECLARATION'S HISTORY SETTLES, or `null` where the runner must apply the mutant and measure it. Each
+ * detail names what the field cites, up to its first ` —`. The order is the runner's: a declaration with more than one
+ * field is given the first. `isHistory` (`ledger.ts`) asks the same four fields whether a declaration is measured at
+ * all; `verif/control-verdict.test.ts` holds the two to one answer.
+ */
+export function historyVerdict(
+	m: HistoryFields
+): { readonly verdict: HistoryVerdict; readonly detail: string } | null {
+	// RETIRED is decided BEFORE anything is applied. A mutant whose target the code legitimately removed is
+	// history, not a run: attempting it would report UNANCHORED or NO_COMPILE depending on whether its `find` or
+	// its `replace` referenced the removed code, which is an implementation detail of the rot rather than a fact
+	// about the guard.
+	if (m.supersededBy !== undefined)
+		return {
+			verdict: 'RETIRED',
+			detail: `superseded by ${m.supersededBy.split(' —')[0]}`
+		};
+
+	// DUPLICATE, likewise decided before anything is applied. Running a byte-identical copy re-measures a guard
+	// already measured and, worse, counts the same kill twice — which is exactly how "90 mutants" came to be reported
+	// for 87 distinct mutations.
+	if (m.duplicateOf !== undefined)
+		return {
+			verdict: 'DUPLICATE',
+			detail: `same mutation as ${m.duplicateOf.split(' —')[0]}`
+		};
+
+	// ABOLISHED, likewise decided before anything is applied: the property the mutant attacked no longer
+	// exists, so applying it would report UNANCHORED or SURVIVED - a fact about removed code, not about a guard.
+	if (m.abolishedBy !== undefined)
+		return {
+			verdict: 'ABOLISHED',
+			detail: `abolished by ${m.abolishedBy.split(' —')[0]}`
+		};
+
+	// The guard still applies. Its historical declaration is retained with approved defensive evidence.
+	if (m.defensiveEvidenceBy !== undefined)
+		return {
+			verdict: 'DEFENSIVE_EVIDENCE',
+			detail: 'defensive evidence under ' + m.defensiveEvidenceBy.split(' —')[0]
+		};
+
+	return null;
+}

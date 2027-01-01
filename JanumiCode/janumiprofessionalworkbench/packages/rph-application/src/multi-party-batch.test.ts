@@ -18,6 +18,7 @@ import type { DomainCommand } from '@janumipwb/rph-contracts';
 import { TEST_CRED, UNKNOWN_CRED, testAuthenticator } from '@janumipwb/rph-ports/testing';
 import { SqliteStorageAdapter } from '@janumipwb/rph-persistence';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { MultiPartyCommand, RevisionPrecondition } from './command-bus.js';
 import { Engine } from './index.js';
 
 const TS = '2026-09-18T00:00:00Z';
@@ -160,5 +161,73 @@ describe('⭐ dispatchMultiPartyBatch — all-or-nothing ACROSS parties', () => 
 		expect(batch.ok).toBe(true);
 		expect(issuerOf(A)).toBe('user-2');
 		expect(issuerOf(B)).toBe('user-2');
+	});
+	/** Exercise the guarded entry through the same admitted sessions as the ordinary mixed batch. */
+	function guarded(
+		entries: readonly MultiPartyCommand[],
+		preconditions: readonly RevisionPrecondition[],
+		eventCount: number
+	) {
+		const run = engine.as(TEST_CRED.human).dispatchMultiPartyBatchGuarded;
+		if (run === undefined) throw new Error('The native engine must provide guarded mixed dispatch.');
+		return run(entries, preconditions, eventCount);
+	}
+
+	const existing = 'int_01ARZ3NDEKTSV4RRFFQ69GMP03';
+
+	it.each(['event count', 'aggregate revision'] as const)(
+		'a guarded mixed-party batch appends nothing when its %s has gone stale', (stale) => {
+			expect(engine.as(TEST_CRED.human).dispatch(capture(existing)).status).toBe('ACCEPTED');
+			const before = store.readAllEvents();
+			const revision = store.loadObject(existing)?.revision;
+			if (revision === undefined) throw new Error('The initial record was not retained.');
+			const entries = [{ command: capture(A), as: TEST_CRED.reviewer }, { command: capture(B) }];
+			const result = guarded(
+				entries,
+				[{ aggregateId: existing, expectedRevision: stale === 'aggregate revision' ? revision + 1 : revision }],
+				stale === 'event count' ? before.length - 1 : before.length
+			);
+
+			expect(result).toMatchObject({
+				ok: false,
+				results: [],
+				guardConflict: { aggregateId: stale === 'event count' ? '@event-log' : existing }
+			});
+			expect(store.readAllEvents()).toEqual(before);
+			expect(store.loadObject(A)).toBeUndefined();
+			expect(store.loadObject(B)).toBeUndefined();
+
+			expect(guarded(entries, [{ aggregateId: existing, expectedRevision: revision }], before.length).ok).toBe(true);
+			expect(issuerOf(A)).toBe('user-2');
+			expect(issuerOf(B)).toBe('u1');
+		}
+	);
+
+	it.each([-1, 1.5, Number.NaN, undefined])('a guarded mixed-party batch refuses %s as its event count', (count) => {
+		const before = store.readAllEvents();
+		expect(() => guarded([{ command: capture(A) }], [], count as number)).toThrow('A guarded multi-party batch requires a nonnegative event count.');
+		expect(store.readAllEvents()).toEqual(before);
+	});
+
+	it('a guarded mixed-party batch rolls back both issuers when a later native command refuses', () => {
+		expect(engine.as(TEST_CRED.human).dispatch(capture(existing)).status).toBe('ACCEPTED');
+		const before = store.readAllEvents();
+		const saved = store.loadObject(existing);
+		if (saved === undefined) throw new Error('The initial record was not retained.');
+		const entries = [{ command: capture(A), as: TEST_CRED.reviewer }, { command: capture(B) }];
+		const preconditions = [{ aggregateId: existing, expectedRevision: saved.revision }];
+		const result = guarded([...entries, { command: capture(existing) }], preconditions, before.length);
+
+		expect(result).toMatchObject({ ok: false, failedIndex: 2 });
+		expect(result.results.slice(0, 2).map(({ status }) => status)).toEqual(['ACCEPTED', 'ACCEPTED']);
+		expect(store.loadObject(existing)).toEqual(saved);
+		expect(store.loadObject(A)).toBeUndefined();
+		expect(store.loadObject(B)).toBeUndefined();
+		expect(store.readAllEvents()).toEqual(before);
+
+		const retried = guarded(entries, preconditions, before.length);
+		expect(retried.results.map(({ status }) => status)).toEqual(['ACCEPTED', 'ACCEPTED']);
+		expect(issuerOf(A)).toBe('user-2');
+		expect(issuerOf(B)).toBe('u1');
 	});
 });

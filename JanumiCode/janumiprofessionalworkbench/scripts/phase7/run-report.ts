@@ -20,11 +20,15 @@
 // ⛔ THE OUTPUT IS SCANNED BEFORE A BYTE IS WRITTEN (`REG-F-536`): a hit for the account name or an absolute path writes
 // nothing, and names each hit's place. ⛔ And with no account name to scan for, nothing is written either (`REG-F-545`):
 // a scan for no name finds none, and its "no hit" would read as a pass.
+// ⛔ AN ARCHIVE THAT DOES NOT VOUCH FOR EACH OF ITS RECORDS IS NOT READ (`archived-record.ts`; design D79, amended 2027-01-01): the refusal names the
+// archive and the first such record.
 //
 // ⚠ RUNS UNDER BUN ONLY: bun:sqlite does not exist under Node, and better-sqlite3 does not load under bun
 // (`scripts/tracker/bun-sqlite.d.ts`). Its tests spawn it, as the tracker's do. Exit 0 written; 1 refused by the scan;
 // 2 refused before anything was written.
 import { Database } from 'bun:sqlite';
+import { UndertakingSchema, type DomainEvent } from '@janumipwb/rph-contracts';
+import { STANDALONE_SPONSOR_ACTOR } from '../../apps/rph-demo/src/lib/standalone-sponsor-actor.js';
 import { createHash } from 'node:crypto';
 import {
 	closeSync,
@@ -47,6 +51,7 @@ import {
 	type EarlierAttemptRead
 } from '../../apps/rph-demo/src/lib/server/execution/earlier-attempt-record.js';
 import { accountNames, noAccountName, scanText, type ScanHit } from './archive-scan.js';
+import { archivedEvent, archivedState, type EventRow, type ObjectRow } from './archived-record.js';
 import {
 	INHERITED_ARCHIVE,
 	locationWithin,
@@ -55,12 +60,20 @@ import {
 } from './continuation-receipt.js';
 import { workspaceTreeSha256 } from './node-tests.js';
 import {
+	confirmedNativePersonBaselineVerifier,
+	nativePersonBaselineVerifier,
+	type TrustedPersonDecisionReport
+} from './person-decision-reader.js';
+import {
 	ANSWER_UNLISTED_SENTENCE,
 	buildRunReport,
 	contentVerdict,
 	declaredWorkShown,
 	FINAL_ARCHIVE,
+	rec,
 	renderMarkdown,
+	str,
+	wasContinued,
 	type ActionRecord,
 	type ArchiveFacts,
 	type EarlierAttemptReadReceipt,
@@ -108,13 +121,6 @@ export function archivedStoreProblem(file: string): string | undefined {
 		if (existsSync(`${file}${suffix}`))
 			return `has a ${suffix} file beside it: it was not archived as the lane archives a store, closed and converted`;
 	return undefined;
-}
-
-interface ObjectRow {
-	readonly id: string;
-	readonly objectType: string;
-	readonly state: string;
-	readonly firstSequence: number | null;
 }
 
 interface ContentRow {
@@ -248,52 +254,61 @@ function readEarlierAttemptReceipts(
 		.map(({ receipt }) => receipt);
 }
 
+/** Keep only the actor fields needed for a governed event readback. A blank ID names no actor, and a blank session none. */
+function archivedActor({ actorId, actorType, executionInstanceId = '' }: DomainEvent['actor']): StoredEvent['actor'] {
+	if (actorId.trim() === '') return undefined;
+	return { actorId, actorType, ...(executionInstanceId.trim() === '' ? {} : { executionInstanceId }) };
+}
+
 /**
  * The rows of both archived stores, each opened read-only and closed. ⛔ Content bytes are hashed here and never kept; ⭐ P5
  * package B's check (finding 2) — and a declared review's prompt is read here for what it showed of its work
  * (`declaredWorkShown`): the host's lines declaring a cut of it and the units its work holds, never the work itself.
+ * ⭐ `JAN-EXEC` Phase 7, package L17c-7 (D79, amended 2027-01-01) — EACH RECORD IS ONE THAT THE ARCHIVE VOUCHES FOR, or nothing is read and the first that is
+ * not is named. A report that read the rest had to ask of each of its lines what it may still credit.
  */
 export function readStores(archive: string, includeContent = true): StoreRows {
 	const record = new Database(join(archive, RECORD_STORE), { readonly: true });
 	let objects: StoredObject[];
 	let events: StoredEvent[];
+	const notVouchedFor = (which: string): Error => new Error(`the archive ${basename(archive)} does not vouch for ${which}`);
 	try {
 		objects = (
 			record
 				.prepare(
-					'SELECT o.id AS id, o.object_type AS objectType, o.state AS state, f.first AS firstSequence ' +
-						'FROM professional_work_objects o LEFT JOIN (SELECT aggregate_id, MIN(global_sequence) AS first ' +
+					'SELECT o.id AS id, o.object_type AS objectType, o.semantic_version AS semanticVersion, o.state AS state, ' +
+						'f.first AS firstSequence FROM professional_work_objects o LEFT JOIN (SELECT aggregate_id, MIN(global_sequence) AS first ' +
 						'FROM domain_events GROUP BY aggregate_id) f ON f.aggregate_id = o.id'
 				)
-				.all() as ObjectRow[]
-		).map((r) => ({
-			id: r.id,
-			objectType: r.objectType,
-			state: JSON.parse(r.state) as Record<string, unknown>,
-			firstSequence: r.firstSequence ?? Number.MAX_SAFE_INTEGER
-		}));
+				.all() as (ObjectRow & { readonly firstSequence: number | null })[]
+		).map((r) => {
+			const state = archivedState(r);
+			if (state === undefined) throw notVouchedFor(`object ${r.id}`);
+			return { id: r.id, objectType: r.objectType, state, firstSequence: r.firstSequence ?? Number.MAX_SAFE_INTEGER };
+		});
 		// The payload column holds the whole envelope. Preserve the integer columns' exact decimal forms for hashing.
 		events = (
 			record.prepare(
 				'SELECT *, CAST(global_sequence AS TEXT) AS exact_sequence, ' +
 					'CAST(aggregate_revision AS TEXT) AS exact_revision FROM domain_events ORDER BY global_sequence'
-			).all() as {
-				global_sequence: number;
-				payload: string;
-			}[]
+			).all() as (EventRow & { readonly global_sequence: number })[]
 		).map((r) => {
-			const e = JSON.parse(r.payload) as Record<string, unknown>;
+			const e = archivedEvent(r);
+			if (e === undefined) throw notVouchedFor(`event ${r.global_sequence} of its log`);
+			const actor = archivedActor(e.actor);
 			return {
 				sequence: r.global_sequence,
+				eventId: r.event_id,
+				...(actor ? { actor } : {}),
 				// Preserve canonical row identity for the inherited-prefix check without exposing the envelope.
 				archiveRowSha256: createHash('sha256').update(JSON.stringify(r)).digest('hex'),
-				eventType: String((e.eventType ?? '') as string),
-				aggregateType: String((e.aggregateType ?? '') as string),
-				aggregateId: String((e.aggregateId ?? '') as string),
+				eventType: str(e.eventType),
+				aggregateType: str(e.aggregateType),
+				aggregateId: str(e.aggregateId),
 				commandId: typeof e.commandId === 'string' ? e.commandId : null,
 				// ⭐ P7-6 B7 — a floor run's token, on its assessments' events: the pairing's key (`REG-F-433`).
 				correlationId: typeof e.correlationId === 'string' ? e.correlationId : null,
-				payload: (e.payload ?? {}) as Record<string, unknown>
+				payload: rec(e.payload)
 			};
 		});
 	} finally {
@@ -451,7 +466,7 @@ export function readLane(run: string, archiveRead: string): LaneRows {
 				captures: captureFolders(captures, output),
 				processOutputRecorded: typeof present === 'boolean' ? present : null,
 				k5Causes: Array.isArray(causes)
-					? causes.map((c: { cause?: unknown; possible?: unknown }) => ({ cause: String((c?.cause ?? '') as string), possible: c?.possible === true }))
+					? causes.map((c: { cause?: unknown; possible?: unknown }) => ({ cause: str(c?.cause), possible: c?.possible === true }))
 					: null
 			};
 		});
@@ -481,7 +496,7 @@ export function archiveToRead(run: string): string | undefined {
  * Admit the sealed baseline before reading either report store. Read the predecessor's own boot and end without passing
  * those lane files to the current lane's pause, unit and audit readers.
  */
-function readContinuation(run: string, currentBoot: unknown): {
+function readContinuation(run: string, lane: LaneRows): {
 	readonly predecessor: PredecessorReport;
 	readonly inherited: StoreRows;
 	readonly pwaId: string;
@@ -489,9 +504,9 @@ function readContinuation(run: string, currentBoot: unknown): {
 } | undefined {
 	const receipt = readContinuationReceipt(run);
 	if (receipt === undefined) {
-		const boot = currentBoot as { readonly continuation?: unknown } | undefined;
-		if (boot?.continuation !== undefined || existsSync(join(run, 'lane', 'archive', INHERITED_ARCHIVE))) {
-			throw new Error('continuation receipt lane/continues.json is absent for the inherited boundary');
+		const boot = lane.boot as { readonly continuation?: unknown } | undefined;
+		if (boot?.continuation !== undefined || wasContinued(lane.run) || existsSync(join(run, 'lane', 'archive', INHERITED_ARCHIVE))) {
+			throw new Error('the run was continued, and its receipt lane/continues.json is absent, so what it inherited cannot be told from its own work');
 		}
 		return undefined;
 	}
@@ -514,14 +529,16 @@ function readContinuation(run: string, currentBoot: unknown): {
 	const problems: string[] = [];
 	const runRecord = readJson(join(predecessorLane, 'run.json'), 'predecessor lane/run.json', problems) as
 		| { readonly end?: { readonly reason?: unknown; readonly at?: unknown } }
+		| null
 		| undefined;
-	if (runRecord?.end?.reason !== predecessor.end.reason || runRecord?.end?.at !== predecessor.end.at) {
-		throw new Error('the predecessor lane/run.json end does not match the continuation receipt');
-	}
 	const bootRecord = readJson(join(predecessorLane, 'boot.json'), 'predecessor lane/boot.json', problems) as
 		| { readonly startedAt?: unknown }
 		| undefined;
 	if (problems.length > 0) throw new Error(problems.join('. '));
+	if (runRecord === undefined) throw new Error('the predecessor lane/run.json is absent');
+	if (runRecord?.end?.reason !== predecessor.end.reason || runRecord?.end?.at !== predecessor.end.at) {
+		throw new Error('the predecessor lane/run.json end does not match the continuation receipt');
+	}
 	for (const store of [RECORD_STORE, CONTENT_STORE]) {
 		const problem = archivedStoreProblem(join(boundary, store));
 		if (problem !== undefined) throw new Error('inherited boundary ' + INHERITED_ARCHIVE + '/' + store + ' ' + problem);
@@ -552,11 +569,13 @@ function readContinuation(run: string, currentBoot: unknown): {
 /**
  * Returns the exit code: 0 written; 1 the scan refused the output; 2 refused before anything was written. `names` are the
  * account names the output is scanned for (`accountNames`), given so a test can hand it none.
+ * The standalone CLI resolves the native sponsor confirmation within a verified continued Undertaking.
  */
 export function main(
 	argv: readonly string[],
 	write: (s: string) => void,
-	names: readonly string[] = accountNames()
+	names: readonly string[] = accountNames(),
+	trustedPersonDecision?: TrustedPersonDecisionReport
 ): number {
 	const say = (s: string) => write(`phase7/run-report — ${s}\n`);
 	if (argv.length !== 1 || argv[0]!.startsWith('--')) {
@@ -596,8 +615,27 @@ export function main(
 	let built: ReturnType<typeof buildRunReport>;
 	try {
 		const lane = readLane(run, archive);
-		const continuation = readContinuation(run, lane.boot);
-		built = buildRunReport(readStores(archivePath), lane, { accountNames: names, continuation });
+		const continuation = readContinuation(run, lane);
+		const store = readStores(archivePath);
+		// Only the already-vetted continued standalone lane receives this code-owned sponsor profile.
+		// Generalized embedded reports can still supply their own independently trusted selection.
+		const scopedUndertakings = continuation === undefined ? [] : store.objects.filter((object) =>
+			object.id === continuation.undertakingId);
+		const undertaking = scopedUndertakings.length === 1 && scopedUndertakings[0]!.objectType === 'UNDERTAKING'
+			? UndertakingSchema.safeParse(scopedUndertakings[0]!.state) : undefined;
+		const confirmedAt = continuation !== undefined && undertaking?.success && undertaking.data.pwaId === continuation.pwaId
+			? undertaking.data.semanticVersion : undefined;
+		const recordedAuthority = continuation === undefined ? undefined : {
+			sponsor: STANDALONE_SPONSOR_ACTOR,
+			// Where the archive does not hold the continued Undertaking, nothing in it says which candidate the sponsor confirmed.
+			verifyCandidate: confirmedAt === undefined ? () => false : confirmedNativePersonBaselineVerifier(store, {
+				sponsor: STANDALONE_SPONSOR_ACTOR, undertakingId: continuation.undertakingId, undertakingSemanticVersion: confirmedAt })
+		};
+		const personExecution = trustedPersonDecision === undefined ? recordedAuthority : {
+			sponsor: trustedPersonDecision.sponsor,
+			verifyCandidate: nativePersonBaselineVerifier(store, trustedPersonDecision.baseline)
+		};
+		built = buildRunReport(store, lane, { accountNames: names, continuation, personExecution });
 	} catch (e) {
 		say(`refused, and nothing was written: ${(e as Error).message}`);
 		return 2;

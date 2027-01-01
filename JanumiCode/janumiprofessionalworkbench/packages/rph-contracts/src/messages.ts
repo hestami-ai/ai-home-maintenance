@@ -933,6 +933,19 @@ export const CreateContextAssemblyPolicyPayloadSchema = z.strictObject({
 export type CreateContextAssemblyPolicyPayload = z.infer<
 	typeof CreateContextAssemblyPolicyPayloadSchema
 >;
+export const ConfirmBaselineAcceptanceCandidatePayloadSchema = z.strictObject({
+	undertakingId: z.string(),
+	undertakingSemanticVersion: z.number().int(),
+	pwuSemanticVersion: z.number().int(),
+	baselineId: z.string(),
+	baselineSemanticVersion: z.number().int(),
+	deliveryArtifactId: z.string(),
+	deliveryArtifactSemanticVersion: z.number().int(),
+	deliveryContentHash: z.string()
+});
+export type ConfirmBaselineAcceptanceCandidatePayload = z.infer<
+	typeof ConfirmBaselineAcceptanceCandidatePayloadSchema
+>;
 
 // ---- Event payload schemas ----
 export const AssumptionAcceptedPayloadSchema = z.strictObject({
@@ -2105,6 +2118,20 @@ export const ContextAssemblyPolicyCreatedPayloadSchema = z.strictObject({
 export type ContextAssemblyPolicyCreatedPayload = z.infer<
 	typeof ContextAssemblyPolicyCreatedPayloadSchema
 >;
+export const BaselineAcceptanceCandidateConfirmedPayloadSchema = z.strictObject({
+	undertakingId: z.string(),
+	undertakingSemanticVersion: z.number().int(),
+	pwuId: z.string(),
+	pwuSemanticVersion: z.number().int(),
+	baselineId: z.string(),
+	baselineSemanticVersion: z.number().int(),
+	deliveryArtifactId: z.string(),
+	deliveryArtifactSemanticVersion: z.number().int(),
+	deliveryContentHash: z.string()
+});
+export type BaselineAcceptanceCandidateConfirmedPayload = z.infer<
+	typeof BaselineAcceptanceCandidateConfirmedPayloadSchema
+>;
 
 export const FIRST_SLICE_COMMANDS = [
 	'CaptureIntent',
@@ -2812,6 +2839,12 @@ export const COMMANDS = {
 		targetAggregateType: 'CONTEXT_ASSEMBLY_POLICY',
 		emitsEvent: 'ContextAssemblyPolicyCreated',
 		firstSlice: false
+	},
+	ConfirmBaselineAcceptanceCandidate: {
+		payload: ConfirmBaselineAcceptanceCandidatePayloadSchema,
+		targetAggregateType: 'PROFESSIONAL_WORK_UNIT',
+		emitsEvent: 'BaselineAcceptanceCandidateConfirmed',
+		firstSlice: false
 	}
 } as const;
 
@@ -3196,6 +3229,10 @@ export const EVENTS = {
 	ContextAssemblyPolicyCreated: {
 		payload: ContextAssemblyPolicyCreatedPayloadSchema,
 		aggregateType: 'CONTEXT_ASSEMBLY_POLICY'
+	},
+	BaselineAcceptanceCandidateConfirmed: {
+		payload: BaselineAcceptanceCandidateConfirmedPayloadSchema,
+		aggregateType: 'ProfessionalWorkUnit'
 	}
 } as const;
 
@@ -3831,5 +3868,12 @@ export const BINDINGS: readonly CommandEventBinding[] = [
 		machine: 'PWU.workLifecycleState',
 		from: 'ESCALATED',
 		to: 'EVIDENCE_PENDING'
+	},
+	{
+		commandType: 'ConfirmBaselineAcceptanceCandidate',
+		eventType: 'BaselineAcceptanceCandidateConfirmed',
+		machine: '',
+		from: '',
+		to: ''
 	}
 ];

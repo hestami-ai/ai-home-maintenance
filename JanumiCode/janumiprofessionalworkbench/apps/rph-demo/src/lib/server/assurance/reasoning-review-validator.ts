@@ -443,6 +443,20 @@ export const DECLARED_PRODUCING_PROMPT_INTENT =
 export const DECLARED_UNIT_PURPOSE_INTENT =
 	'The WORK below was done for a professional work unit, and is judged against that unit’s own PURPOSE, quoted next. Each work product and each command in it was made for the work unit it names, under that unit’s own instruction, which is not shown here:';
 
+/** ⭐ L17c-7 (D79) — THE INTENT LINE WHERE THE WORK IS AN ACCEPTED DELIVERY BESIDE ITS ACCEPTANCE RECORD (`declaredAcceptanceReading`): no unit made the record. */
+export const DECLARED_ACCEPTANCE_INTENT =
+	'The WORK below is judged against the PURPOSE, quoted next, of a professional work unit that only a person completes, by their recorded Decision. It holds ' +
+	'two work products: the delivery that person accepted, made by another work unit under that unit’s own instruction, which is not shown here; and the ' +
+	'acceptance record, which the host wrote for this review from its own records:';
+
+/** What the line before the work of every review against a declared policy begins with; the run report finds that line by its first words (`DECLARED_WORK_HEADING`). */
+const DECLARED_WORK_OPENING = 'The WORK to judge against that policy, as one line of JSON: "workProducts" holds ';
+
+/** ⭐ L17c-7 (D79, amended 2026-12-25) — THE LINE BEFORE THAT WORK. ⛔ It read as before any unit's work: that the lists hold what the agents ran. */
+const DECLARED_ACCEPTANCE_WORK = DECLARED_WORK_OPENING +
+	'the delivery and the acceptance record, each under the title of a work unit, and "commands", "files" and "sequence" hold nothing. ' +
+	'The host’s lines after the work say how it reads:';
+
 /**
  * ⭐⭐ `E12F` F4 — WHAT STANDS IN PLACE OF THE ACCOUNT AND THE NARRATION IN A `UNIT_PURPOSE` REVIEW THAT CARRIES NEITHER.
  * ⛔ The account's absence was rendered as the PRODUCER's omission — *"the producer returned no professional rationale
@@ -480,10 +494,14 @@ export function declaredPolicyLine(policy: DeclaredPolicyFraming): string {
  * ⛔ P5's root was judged with its abandoned end-to-end phase simply absent from its work, and nothing in either prompt said
  * so. ⚠ The title is the PWA's, which an agent authors in half B: it is written JSON-encoded, as a call name the host did
  * not mint is, and the fence chooser reads it (`promptPlan`).
+ * ⭐ L17c-7 (D79) — And a unit that a person's recorded Decision completed, which was done, and of which the WORK holds nothing either.
  */
 export const declaredUnitWithoutWorkLine = (u: DeclaredUnitWithoutWork): string =>
-	`The work unit ${jsonLine(u.unit)} below this one holds no completed step — its lifecycle ${u.lifecycleState}, its ` +
-	`assurance ${u.assuranceState} — so it contributed no work: nothing of it is in the WORK above.`;
+	u.completedByDecision
+		? `The work unit ${jsonLine(u.unit)} below this one was completed by a person’s recorded Decision, which is no work product — its lifecycle ` +
+			`${u.lifecycleState}, its assurance ${u.assuranceState} — so nothing of it is in the WORK above.`
+		: `The work unit ${jsonLine(u.unit)} below this one holds no completed step — its lifecycle ${u.lifecycleState}, its ` +
+			`assurance ${u.assuranceState} — so it contributed no work: nothing of it is in the WORK above.`;
 
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package N — D11 — THE HOST'S LINE NAMING A UNIT WHOSE MODEL'S WORK COMPLETED WITH NO DELIVERABLE VIEW
@@ -494,6 +512,32 @@ export const declaredUnitWithoutWorkLine = (u: DeclaredUnitWithoutWork): string 
 export const declaredUnitWithoutDeliverableLine = (unit: string): string =>
 	`The host holds no record of the files the work unit ${jsonLine(unit)} changed, or of its step's writes and runs: its ` +
 	'last try ran no command, so no command evidence carries that record, and nothing of it is in "files" or "sequence" above.';
+
+/**
+ * ⭐ `JAN-EXEC` Phase 7, L17c-7 (D79, amended 2026-12-25) — HOW THE HOST SAYS AN ACCEPTED DELIVERY AND ITS ACCEPTANCE RECORD READ (`declaredAcceptanceOf`),
+ * after the work and outside every fence: `DECLARED_ACCEPTANCE_INTENT` opens such a review. The record's parts are `acceptanceRecord`'s. ⛔ These words stood
+ * in the instruction, inside the fence, where the prompt itself says that nothing is the host's word. ⚠ The delivery's unit is JSON-encoded, and the fence
+ * chooser reads it.
+ */
+export const declaredAcceptanceReading = (deliveredBy: string): string =>
+	[
+		'Assess the confirmed release candidate for Baseline Acceptance. Its promotion remains a separate governed act.',
+		`The first work product above is the accepted delivery, made by the work unit ${jsonLine(deliveredBy)}. The second, under this step’s own title, is the ` +
+			'acceptance record, its parts in this order: the candidate; the delivery; the sponsor’s Decision, with the residual risks the sponsor accepts, in ' +
+			'the sponsor’s own words; the assessments that name this step, the delivery’s unit, the delivery or the candidate, with their findings; the ' +
+			'evidence the Decision considered, by type and status; the other work it considered; under "assessmentsOfEarlierWork", those of earlier work of ' +
+			'the delivery’s unit, which has since been redone; under "restOfResidualRisks", the rest of a long text of those risks; and last, under ' +
+			'"consideredCommands", the scope of each of those pieces of evidence and, where its record names them, the command that was run and how it ended.',
+		'Nothing else that the delivery’s unit did is listed, nor what any unit below it did: "commands", "files" and "sequence" above say nothing of them. ' +
+			'That unit’s own reviews judged what it did, and their assessments are in the record. The text of the other work is not shown, nor is the ' +
+			'sponsor’s rationale, so that you judge the record and not the argument for it.',
+		'The assessments still open stand first: an open one has judged nothing yet. The others follow, the latest concluded first, and a ' +
+			'later one of the same policy on the same subject replaces an earlier one. One whose "madeBy" is "HISTORIAN" is no review’s verdict: after a ' +
+			'rejection, the Historian compares the rejected work with the earlier rounds. It replaces no review’s verdict, and none replaces it. No act changes ' +
+			'a finding once it is recorded, so one stays OPEN when its work is redone.',
+		'Each review’s own assessment is recorded once every review asked with it has answered, so the one now being made is not listed. An assessment of ' +
+			'this step that is INCONCLUSIVE gave no conclusion: a later one of the same policy replaces it, the one now being made included.'
+	].join('\n\n');
 
 /**
  * ⭐ P5 package B (F2) — the statement a `DECLARED_POLICY` review fails with when the work its builder cut unit by unit
@@ -598,7 +642,7 @@ function requireDeclaredPolicy(policy: DeclaredPolicyFraming | undefined): Decla
 const declaredIntentSlice = (ownPurpose: boolean): string => (ownPurpose ? 'the purpose' : 'the instruction');
 
 function framingText(
-	input: Pick<ReasoningReviewInput, 'framing' | 'declaredPolicy' | 'declaredInstruction' | 'deliverable' | 'declaredWorkRerun'>
+	input: Pick<ReasoningReviewInput, 'framing' | 'declaredPolicy' | 'declaredInstruction' | 'declaredAcceptanceOf' | 'deliverable' | 'declaredWorkRerun'>
 ): Framed {
 	const framing: ReviewFraming = input.framing;
 	switch (framing) {
@@ -679,8 +723,10 @@ function framingText(
 			const instruction = input.declaredInstruction;
 			if (instruction === undefined) throw new Error(NO_DECLARED_INSTRUCTION_STATEMENT);
 			const ownPurpose = instruction === 'UNIT_PURPOSE';
+			const acceptance = input.declaredAcceptanceOf !== undefined;
+			const purposeIntent = acceptance ? DECLARED_ACCEPTANCE_INTENT : DECLARED_UNIT_PURPOSE_INTENT;
 			return {
-				intent: ownPurpose ? DECLARED_UNIT_PURPOSE_INTENT : DECLARED_PRODUCING_PROMPT_INTENT,
+				intent: ownPurpose ? purposeIntent : DECLARED_PRODUCING_PROMPT_INTENT,
 				intentSlice: declaredIntentSlice(ownPurpose),
 				// ⭐ The work is ONE line of JSON (`declaredPolicyReviewInput`), and this host line states its serialization —
 				// and that the exit codes in it are the host's record, quoted beside the agent's arguments (`REG-F-481`).
@@ -688,15 +734,14 @@ function framingText(
 				// "files" and "sequence": the deliverable the unit's own work-product review is shown (`declaredPolicyReviewInput`).
 				// ⭐⭐ Package O-2 — D28 (`REG-D-137`) — and, where some unit of the work is marked a work re-run's, ONE clause before the
 				// colon saying what the mark means (`DECLARED_WORK_RERUN_CLAUSE`); ⛔ none marked, the subject reads as before.
-				subject:
-					`${declaredPolicyLine(policy)}\n` +
-					'The WORK to judge against that policy, as one line of JSON: "workProducts" holds each work product with the ' +
+				subject: `${declaredPolicyLine(policy)}\n` + (acceptance ? DECLARED_ACCEPTANCE_WORK : DECLARED_WORK_OPENING +
+					'each work product with the ' +
 					'title of the work unit that produced it, and "commands" each command the producing agents ran — its ' +
 					'arguments as the agent gave them, and the exit code and timeout the host recorded for it; and, where the ' +
 					'host recorded them at a unit’s completion, "files" holds each file a work unit changed in its workspace ' +
 					'since its step began — its path, what changed, and its text as the host read it — and "sequence" each ' +
 					'write and run of its step in the host’s order — its try, its act number, and the path written or the ' +
-					`command run with the exit the host recorded${input.declaredWorkRerun === true ? DECLARED_WORK_RERUN_CLAUSE : ''}:`,
+					`command run with the exit the host recorded${input.declaredWorkRerun === true ? DECLARED_WORK_RERUN_CLAUSE : ''}:`),
 				subjectSlice: 'the work'
 			};
 		}
@@ -1596,10 +1641,13 @@ function promptPlan(input: ReasoningReviewInput, quotedAlso: readonly string[] =
 	let commandSequence: { readonly text: string; readonly agent: readonly string[] } | undefined;
 	// ⭐ `E12F` F4 — a declared review of a unit's own PURPOSE with no account and no narration has no one producing agent.
 	const noSingleProducer = withNoSingleProducer(input);
-	// ⭐ P5 package B (F1) — each unit below that holds no completion, on a host line of its own after the work; none, no line.
+	// ⭐ P5 package B (F1) — each unit below that holds no completion, or that a person's Decision completed, on a host line of its own after the work;
+	// none, no line.
 	const withoutWork = input.framing === 'DECLARED_POLICY' ? (input.declaredUnitsWithoutWork ?? []) : [];
 	// ⭐ Package N — D11 — each unit whose model's work completed with no deliverable view on the record, on a host line of its own.
 	const withoutView = input.framing === 'DECLARED_POLICY' ? (input.declaredUnitsWithoutDeliverable ?? []) : [];
+	// ⭐ L17c-7 (D79) — the unit whose accepted delivery is judged beside its acceptance record, and so how the host says the two read.
+	const acceptanceOf = input.framing === 'DECLARED_POLICY' ? input.declaredAcceptanceOf : undefined;
 	// ⭐⭐ `JAN-EXEC` Phase 7, package Z1 — D50, D52 (`REG-D-146`; design §12.2, §12.4) — THE PROMPT IN TWO PARTS: the HEAD, every
 	// slice the material holds, which `assembleHead` writes with a fence and a content; and TODAY'S REVIEW SECTION (`section`,
 	// below), from D8's first line to the end. ⭑ Their join is today's prompt, byte for byte: what the room is measured on
@@ -1623,6 +1671,7 @@ function promptPlan(input: ReasoningReviewInput, quotedAlso: readonly string[] =
 			commandSequence ? `\n${commandSequence.text}` : '',
 			withoutWork.length > 0 ? `\n${withoutWork.map(declaredUnitWithoutWorkLine).join('\n')}` : '',
 			withoutView.length > 0 ? `\n${withoutView.map(declaredUnitWithoutDeliverableLine).join('\n')}` : '',
+			acceptanceOf === undefined ? '' : `\n${declaredAcceptanceReading(acceptanceOf)}`,
 			// ⭐ `PQ-1` (`REG-F-481`): the host's own computation, on its own line — never inside the fenced content.
 			subjectHashLine(input.candidateSubjectHash),
 			// ⭐ `R15` — THE HOST'S OWN OBSERVATION, AND ONLY FOR THE FRAMING IT ANSWERS A QUESTION IN. §22.1 makes
@@ -1752,6 +1801,7 @@ function promptPlan(input: ReasoningReviewInput, quotedAlso: readonly string[] =
 			// ⭐ P5 package B (F1) — a unit's title on the host's line, JSON-encoded as it is written there.
 			...withoutWork.map((u) => jsonLine(u.unit)),
 			...withoutView.map((u) => jsonLine(u)),
+			...(acceptanceOf === undefined ? [] : [jsonLine(acceptanceOf)]),
 			// ⭐ P5 package B's check (finding 3) — and the declarations of a cut its builder made, on host lines before the
 			// work: each names a unit's title, JSON-encoded, and a unit with no work product whose commands are all cut has its
 			// title nowhere else in the prompt.

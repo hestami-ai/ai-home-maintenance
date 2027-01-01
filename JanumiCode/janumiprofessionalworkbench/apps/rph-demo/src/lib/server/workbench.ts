@@ -25,10 +25,12 @@ import {
 	type Credential
 } from '@janumipwb/rph-ports';
 import { PwaAuthoringBroker } from '@janumipwb/rph-authoring';
+import type { BatchResult } from '@janumipwb/rph-application';
 import { buildPwaGraphExport, type PwaGraphExport, type PwaGraphNode } from '@janumipwb/rph-projections';
 import {
 	makeRphError,
 	type ActorReference,
+	type BaselineAcceptanceCandidateConfirmedPayload,
 	type BoundaryContract,
 	type CommandResult,
 	type ContextSpecification,
@@ -49,6 +51,7 @@ import {
 import { openDraftOn } from './open-drafts.js';
 import { clearStipulations } from './stipulations.js';
 import { markLaneSegment } from './lane-control.js';
+import { createBaselineCandidateConfirmationAuthority } from './baseline-candidate-confirmation-authority.js';
 
 // Optional private startup verifiers for the host-provisioned browser sessions (D79, row 12).
 const authentication = standaloneAuthenticator({
@@ -130,6 +133,8 @@ const productionUlid = monotonicFactory();
 const DB_PATH = SERVING ? process.env.JPWB_DEMO_DB : undefined;
 
 let handle: EngineHandle | null = null;
+/** D79 — admits the sponsor's confirmation of a release candidate while the sponsor's session dispatches it, and nothing else. */
+const candidateConfirmation = createBaselineCandidateConfirmationAuthority();
 let cmdSeq = 0;
 let idSeq = 0;
 
@@ -182,6 +187,7 @@ function newEngine(dbPath?: string): EngineHandle {
 		// THE TRUST BOUNDARY. Standalone still AUTHENTICATES — the sponsor's own framing — so this is a real
 		// local identity table, not a bypass (REG-D-027; `./identity.ts`).
 		authenticate: authentication,
+		authorizeBaselineAcceptanceCandidate: candidateConfirmation.authorize,
 		...(dbPath ? { store: new SqliteStorageAdapter({ filename: dbPath }) } : {})
 	};
 	// ⚠ THE HOST RETURNS AN UNAUTHENTICATED HANDLE, DELIBERATELY. Callers open their own session with the
@@ -484,10 +490,9 @@ export function dispatchBatch(commands: readonly UiCommandInput[]) {
 //
 // While a draft is open the page renders the draft's FORK, so a manual edit to canonical would be invisible there —
 // and would then refuse the draft at acceptance, destroying the work. Every page action and `test-api/dispatch` reach
-// canonical through `dispatch`, `dispatchBatch` and `dispatchMultiPartyBatch`, and ~~all three~~
-// ⭐ the three existing helpers and `SponsorSession.dispatch` (D79, L17c-6 ruling 153) ask here first. The check
-// runs INSIDE the helper, synchronously with the dispatch, so a turn beginning during an action's `await
-// request.formData()` cannot slip past it.
+// canonical through `dispatch`, `dispatchBatch` and `dispatchMultiPartyBatch`. These helpers and the
+// sponsor's single dispatch (D79, L17c-6 ruling 153) and atomic batch all check here before dispatch.
+// The check is synchronous with dispatch, so a turn opened while the action awaits form data is checked too.
 //
 // ⚠ A turn's OWN acceptance never comes through here: it replays through the turn's canonical handle
 // (`commitAuthoringTurn`), so the refusal cannot refuse the draft it protects. Writes that are not a PWA's structure —
@@ -568,10 +573,23 @@ export function dispatchMultiPartyBatch(
 
 const sponsorSessionBrand = Symbol('SponsorSession');
 
-interface SponsorSession {
+export interface SponsorSession {
 	readonly [sponsorSessionBrand]: true;
 	readonly actor: ActorReference;
 	dispatch(input: UiCommandInput): CommandResult;
+	/** The sponsor's acts in one transaction, refused whole if the record no longer holds exactly `expectedEventCount` events: those recorded before the act read it. */
+	dispatchBatch(inputs: readonly UiCommandInput[], expectedEventCount: number): BatchResult;
+	/** The independent reviewer's assurance acts and then the sponsor's own, in one such transaction. */
+	dispatchAssuranceBatch(
+		reviewerInputs: readonly UiCommandInput[],
+		sponsorInputs: readonly UiCommandInput[],
+		expectedEventCount: number
+	): BatchResult;
+	/** The sponsor's confirmation of exactly this release candidate, in one such transaction: the only act that `candidateConfirmation` admits. */
+	confirmBaselineAcceptanceCandidate(
+		candidate: BaselineAcceptanceCandidateConfirmedPayload,
+		expectedEventCount: number
+	): BatchResult;
 }
 
 export type SponsorAdmission =
@@ -587,7 +605,13 @@ export function admitSponsorSession(presentation: string | undefined): SponsorAd
 	if (!session) return { ok: false, code: 'RPH_AUTHENTICATION_REQUIRED' };
 	if (!session.sponsor) return { ok: false, code: 'RPH_AUTHORITY_INSUFFICIENT' };
 
-	const { principal, dispatch } = getEngine().as(session.credential);
+	const { principal, dispatch, dispatchBatchGuarded, dispatchMultiPartyBatchGuarded } = getEngine().as(session.credential);
+	/** A batch of any commands, refused where one writes a PWA that an open draft holds (`heldByOpenDraft`). */
+	const unlessHeld = (inputs: readonly UiCommandInput[], run: (commands: readonly DomainCommand[]) => BatchResult): BatchResult => {
+		const commands = inputs.map((input) => uiCommand(input));
+		const held = heldByOpenDraft(inputs, commands);
+		return held ? { ok: false, results: [held.refusal], failedIndex: 0 } : run(commands);
+	};
 	return {
 		ok: true,
 		session: {
@@ -596,6 +620,29 @@ export function admitSponsorSession(presentation: string | undefined): SponsorAd
 			dispatch(input) {
 				const command = uiCommand(input);
 				return heldByOpenDraft([input], [command])?.refusal ?? dispatch(command);
+			},
+			dispatchBatch(inputs, expectedEventCount) {
+				return unlessHeld(inputs, (commands) => dispatchBatchGuarded(commands, [], expectedEventCount));
+			},
+			dispatchAssuranceBatch(reviewerInputs, sponsorInputs, expectedEventCount) {
+				return unlessHeld([...reviewerInputs, ...sponsorInputs], (commands) =>
+					// The canonical engine's sessions supply it (`AuthedEngine`).
+					dispatchMultiPartyBatchGuarded!(
+						commands.map((command, at) => (at < reviewerInputs.length ? { command, as: ASSURANCE_REVIEWER_CREDENTIAL } : { command })),
+						[],
+						expectedEventCount
+					)
+				);
+			},
+			confirmBaselineAcceptanceCandidate(candidate, expectedEventCount) {
+				const { pwuId, ...payload } = candidate;
+				const confirmation = uiCommand({
+					commandType: 'ConfirmBaselineAcceptanceCandidate',
+					targetAggregateType: 'PROFESSIONAL_WORK_UNIT',
+					targetAggregateId: pwuId,
+					payload
+				});
+				return candidateConfirmation.confirming(candidate, () => dispatchBatchGuarded([confirmation], [], expectedEventCount));
 			}
 		}
 	};

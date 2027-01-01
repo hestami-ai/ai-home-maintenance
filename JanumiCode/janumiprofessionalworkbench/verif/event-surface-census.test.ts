@@ -61,6 +61,9 @@ const BOUND = new Set<string>([
  * drifts, rather than re-deriving a number no single worker can see.
  */
 const EMITTED_2026_08_04 = new Set([
+	// L17c-7 exercises the exact native confirmation command and reads its committed event back in
+	// packages/rph-engine/src/phase7-baseline-acceptance-candidate.test.ts.
+	'BaselineAcceptanceCandidateConfirmed',
 	// + 2026-09-20, JAN-CRITREAD L3 / CB-02: `AssuranceCriterionEvaluated` acquires its first and only
 	// emitter, `RecordCriterionResult` — §32's last unbuilt command that this engine reaches. Recorded BY
 	// HAND for the reason this set exists, but the emission is DRIVEN, not asserted:

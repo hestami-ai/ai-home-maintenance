@@ -28,6 +28,7 @@ import {
 	compileProjectOf,
 	gradeControl,
 	gradeNamedVictim,
+	historyVerdict,
 	nonCompletion,
 	pkgOf,
 	tscArgv
@@ -210,51 +211,11 @@ function treeIsClean(): boolean {
  * the verdicts this instrument exists to surface, and they must be decided before anything is written to disk.
  */
 function preApplyVerdict(m: DeclaredMutant): { result: Result } | { original: string } {
-	// RETIRED is decided BEFORE anything is applied. A mutant whose target the code legitimately removed is
-	// history, not a run: attempting it would report UNANCHORED or NO_COMPILE depending on whether its `find` or
-	// its `replace` referenced the removed code, which is an implementation detail of the rot rather than a fact
-	// about the guard.
-	if (m.supersededBy !== undefined)
-		return {
-			result: {
-				mutant: m,
-				verdict: 'RETIRED',
-				detail: `superseded by ${m.supersededBy.split(' —')[0]}`
-			}
-		};
-
-	// DUPLICATE, likewise decided before anything is applied. Running a byte-identical copy re-measures a guard
-	// already measured and, worse, counts the same kill twice — which is exactly how "90 mutants" came to be reported
-	// for 87 distinct mutations.
-	if (m.duplicateOf !== undefined)
-		return {
-			result: {
-				mutant: m,
-				verdict: 'DUPLICATE',
-				detail: `same mutation as ${m.duplicateOf.split(' —')[0]}`
-			}
-		};
-
-	// ABOLISHED, likewise decided before anything is applied: the property the mutant attacked no longer
-	// exists, so applying it would report UNANCHORED or SURVIVED - a fact about removed code, not about a guard.
-	if (m.abolishedBy !== undefined)
-		return {
-			result: {
-				mutant: m,
-				verdict: 'ABOLISHED',
-				detail: `abolished by ${m.abolishedBy.split(' —')[0]}`
-			}
-		};
-
-	// The guard still applies. Its historical declaration is retained with approved defensive evidence.
-	if (m.defensiveEvidenceBy !== undefined)
-		return {
-			result: {
-				mutant: m,
-				verdict: 'DEFENSIVE_EVIDENCE',
-				detail: 'defensive evidence under ' + m.defensiveEvidenceBy.split(' —')[0]
-			}
-		};
+	// THE FOUR HISTORY VERDICTS — RETIRED, DUPLICATE, ABOLISHED and DEFENSIVE_EVIDENCE — are decided BEFORE anything
+	// is applied, in their order, by `historyVerdict` (`verdict.ts`), where a test reaches them; their reasons are
+	// recorded there (design D107; the lead's ruling 198, L17c-7).
+	const history = historyVerdict(m);
+	if (history !== null) return { result: { mutant: m, ...history } };
 
 	// CLEANLINESS IS CHECKED BEFORE **EVERY** MUTANT, not just at the ends — and the reason is a real corruption
 	// this harness suffered.

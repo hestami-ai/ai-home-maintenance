@@ -342,8 +342,8 @@ test.describe('S-01 — the evidence stage, through the browser', () => {
 		// nothing. ⚠ SUSPENDING THE FOUR IS NO WAY AROUND IT, DRIVEN: the kernel's fold then composes UNASSESSED over declared
 		// policies none of which governs, and refuses SATISFIED (`unsupportedSatisfaction`; `REG-F-524`). The declared review is
 		// not this clause's subject — the join is, and the assessment that records it is the operator's own sign-off, under the
-		// demo policy the evidence was submitted to — so S-e publishes a PWA of its own: one Architecture Definition a person
-		// does, declaring no policy.
+		// demo policy the evidence was submitted to — so S-e publishes one no-policy Architecture Definition with
+		// no work-discharge assignment. The ordinary transformation leaves the operator's assurance act to test.
 		const pwaId = await publishPwaThroughDesigner(page, request, {
 			name: 'Evidence Slice PWA',
 			domain: 'software product',
@@ -352,7 +352,7 @@ test.describe('S-01 — the evidence stage, through the browser', () => {
 					name: 'Evidenced Architecture',
 					pwuKind: 'ARCHITECTURE_DEFINITION',
 					purpose: 'Define the architecture the operator then evidences.',
-					workDischarge: 'HUMAN',
+					workDischarge: 'UNDECLARED',
 					isRoot: true,
 					policyIds: []
 				}

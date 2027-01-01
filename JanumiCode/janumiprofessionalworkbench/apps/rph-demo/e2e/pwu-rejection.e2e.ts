@@ -192,14 +192,14 @@ test.describe('Undertaking Workbench — rejection cites a finding it did not ma
 					name: 'Scoped Leaf',
 					pwuKind: 'SCOPED_LEAF',
 					purpose: 'Do the work a finding may name.',
-					workDischarge: 'HUMAN',
+					workDischarge: 'UNDECLARED',
 					policyIds: []
 				},
 				{
 					name: 'Sibling Leaf',
 					pwuKind: 'SIBLING_LEAF',
 					purpose: 'Do the work beside it that no finding names.',
-					workDischarge: 'HUMAN',
+					workDischarge: 'UNDECLARED',
 					policyIds: []
 				},
 				{

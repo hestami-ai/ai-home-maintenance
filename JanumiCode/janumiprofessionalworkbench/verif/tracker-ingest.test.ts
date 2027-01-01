@@ -289,7 +289,8 @@ describe('capability census, code-side (W-2) — the second reader is module EXE
 		// 278 -> 279: RPH-PWU-011 (`JAN-EXEC` Phase 7 package M; `REG-D-135` (2)). +1 for ONE RULE of the catalog, the
 		// rules being one of the four populations — the first move of this number by a RULE rather than a command. No
 		// command and no event was added: `ProposePwu` gained two optional payload fields, which this count cannot see.
-		expect(rows).toEqual([{ verdict: 'DECLARED', n: 279 }]);
+		// L17c-7 adds the Baseline Acceptance confirmation command to the declared population.
+		expect(rows).toEqual([{ verdict: 'DECLARED', n: 280 }]);
 	});
 });
 

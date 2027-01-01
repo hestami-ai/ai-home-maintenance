@@ -117,6 +117,7 @@ import {
 	type Phase7TypeDeclaration
 } from '../scripts/phase7/pwa-content.js';
 import { archiveAuthoring, AUTHORING_ARCHIVE, CONTENT_STORE_SUFFIX, journalHeaderOf } from '../scripts/phase7/run-archive.js';
+import { putObjects } from './phase7-archived-rows.js';
 import {
 	buildRunReport,
 	COUNTED_WHOLE_PRESS,
@@ -1023,6 +1024,7 @@ function halfBLaneRows(
 	o: {
 		acceptedHash?: string | null;
 		findings?: readonly unknown[];
+		checks?: CandidateChecks;
 		/** ⭐ `REG-D-112` — the agent's types and units; `AGENT_TYPES`, `AGENT_UNITS` unless said. */
 		types?: readonly ObjectRow[];
 		units?: readonly AgentUnit[];
@@ -1044,7 +1046,7 @@ function halfBLaneRows(
 				candidate: { status: 'READY_TO_COMMIT', candidateHash: CANDIDATE_HASH },
 				accept: { envelopeType: 'success', acceptedHash: o.acceptedHash === undefined ? CANDIDATE_HASH : o.acceptedHash },
 				authorModel: o.author ?? { configured: model, resolved: model },
-				checks: {
+				checks: o.checks ?? {
 					findings: o.findings ?? candidateChecks(o.types ?? AGENT_TYPES, AGENT_POLICIES, undefined).findings,
 					refused: false
 				}
@@ -1167,6 +1169,33 @@ describe('⭐ C5 — a per-unit check that a model ran: REG-F-505’s false “Y
 });
 
 describe('⭐ C5 — the candidate checks’ findings stand beside what each unit did; C2 — the report’s units are the PWA’s', () => {
+
+	it('D79 reports a person step from the recorded accepted candidate alongside its separate findings', () => {
+		const reviewType = 'pwutype_verify';
+		const types = AGENT_TYPES.map((type) =>
+			type.id === reviewType
+				? { ...type, state: { ...type.state, name: 'Review the delivery candidate', workDischarge: 'HUMAN' } }
+				: type
+		);
+		const baseline = candidateChecks(types, AGENT_POLICIES, undefined);
+		// Supply the expected writer record so this witness reaches the report reader independently.
+		const findings = baseline.findings.filter((finding) => finding.typeId !== reviewType);
+		const checks: CandidateChecks = {
+			...baseline,
+			types: baseline.types.map((type) => type.typeId === reviewType ? { ...type, personStep: true as const } : type),
+			findings
+		};
+		const legacy = halfBLaneRows({ types, findings });
+		const report = buildRunReport(halfBStore({ types }), halfBLaneRows({ types, checks }), { accountNames: NAMES }).report;
+		const oldReport = buildRunReport(halfBStore({ types }), legacy, { accountNames: NAMES }).report;
+
+		expect.soft(report.authoring).toMatchObject({ personSteps: [{ typeId: reviewType, typeName: 'Review the delivery candidate' }] });
+		expect.soft(renderMarkdown(report)).toContain('  - Person step on "Review the delivery candidate".');
+		expect(report.authoring?.findings).toEqual(oldReport.authoring?.findings);
+		expect(oldReport.authoring).not.toHaveProperty('personSteps');
+		expect(renderMarkdown(oldReport)).not.toContain('Person step on');
+	});
+
 	it('⭐ each unit carries its type’s findings, and the markdown shows them in its units table and in the authoring section', () => {
 		const r = buildRunReport(halfBStore({ ran: { pwu_r: 'press', pwu_s: 'model', pwu_b: 'model', pwu_v: 'press' } }), halfBLaneRows(), {
 			accountNames: NAMES
@@ -2089,6 +2118,62 @@ describe('⭐ C1 — the floor’s dispositions, as the record holds them', () =
 });
 
 describe('⭐⭐ C4 — the candidate checks: each trap found, and nothing refused (REG-D-110 (4))', () => {
+
+	describe('D79 L17c-7 candidate classification', () => {
+		const declared = AGENT_TYPES[0]!;
+		const definedModel = AGENT_TYPES[1]!;
+		const definedRoot = AGENT_TYPES.find((type) => type.state.isRoot === true)!;
+		const human = {
+			id: 'pwutype_person_acceptance',
+			state: { ...declared.state, name: 'Review the delivery candidate', workDischarge: 'HUMAN' }
+		};
+		const draftModel = {
+			id: 'pwutype_draft_model',
+			state: { ...definedModel.state, promptTemplate: prompt('Work on {subject}.', 'DRAFT') }
+		};
+		const children = [human, draftModel, ...AGENT_TYPES.filter((type) => type.id !== definedRoot.id)];
+		const rootType = {
+			...definedRoot,
+			state: {
+				...definedRoot.state,
+				permittedChildTypeIds: children.map((type) => type.id),
+				permittedChildren: children.map((type) => ({ typeId: type.id, cardinality: 'M1' }))
+			}
+		};
+		const candidate = [...children, rootType];
+
+		it('names a declared HUMAN leaf as a person step before Submit', () => {
+			const checks = candidateChecks(candidate, AGENT_POLICIES, undefined);
+			expect(checks.refused).toBe(false);
+			expect.soft(checks.types.find((type) => type.typeId === human.id), 'HUMAN leaf personStep diagnostic').toMatchObject({
+				name: 'Review the delivery candidate',
+				leaf: true,
+				workDischarge: 'HUMAN',
+				personStep: true
+			});
+			expect.soft(checks.findings.filter((finding) => finding.typeId === human.id)).toEqual([]);
+		});
+
+		it('keeps the UNDECLARED leaf and the MODEL leaf with a DRAFT prompt as findings', () => {
+			const checks = candidateChecks(candidate, AGENT_POLICIES, undefined);
+			const findings = checks.findings.filter((finding) => finding.check === 'model-leaf').map((finding) => finding.typeId);
+			expect(findings).toEqual(expect.arrayContaining([declared.id, draftModel.id]));
+		});
+
+		it('keeps the HUMAN composite and the ACTIVE MODEL leaf outside the person-step classification', () => {
+			const checks = candidateChecks(candidate, AGENT_POLICIES, undefined);
+			const root = checks.types.find((type) => type.typeId === definedRoot.id)!;
+			const model = checks.types.find((type) => type.typeId === definedModel.id)!;
+			expect(root).toMatchObject({ leaf: false, workDischarge: 'HUMAN' });
+			expect(model).toMatchObject({ leaf: true, workDischarge: 'MODEL', promptStatus: 'ACTIVE' });
+			expect(root).not.toHaveProperty('personStep');
+			expect(model).not.toHaveProperty('personStep');
+			expect(checks.findings.map((finding) => finding.typeId)).not.toContain(definedRoot.id);
+			expect(checks.findings.map((finding) => finding.typeId)).not.toContain(definedModel.id);
+		});
+	});
+
+
 	it('⭐ on the agent’s PWA: the UNDECLARED leaf, the unsupplied marker, and the policy of another kind — each with its register ids; the clean type and the root none', () => {
 		const checks = candidateChecks(AGENT_TYPES, AGENT_POLICIES, undefined);
 		expect(checks.refused).toBe(false);
@@ -2236,11 +2321,7 @@ function writeStore(file: string, rows: StoreRows): void {
 	const db = createSqliteDriver(file);
 	try {
 		db.exec(SCHEMA_SQL);
-		const now = '2026-10-11T12:00:00.000Z';
-		const put = db.prepare(
-			'INSERT INTO professional_work_objects(id, object_type, aggregate_type, revision, semantic_version, state, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)'
-		);
-		for (const o of rows.objects) put.run(o.id, o.objectType, o.objectType, 1, 1, JSON.stringify(o.state), now, now);
+		putObjects(db, rows.objects, '2026-10-11T12:00:00.000Z');
 	} finally {
 		db.close();
 	}
@@ -3397,7 +3478,14 @@ describe('⛔ REG-D-112 (E3’s re-review, 1) — a composite is a unit the tree
 			'broke',
 			['REG-F-505']
 		]);
-		expect(candidateChecks(types, AGENT_POLICIES, undefined).findings.map((f) => [f.check, f.typeName])).toEqual([['model-leaf', 'wordfreq Realization']]);
+		// D79 changes the authoring classification. This execution still has no Decision and still breaks stage 7.
+		const checks = candidateChecks(types, AGENT_POLICIES, undefined);
+		expect.soft(checks.types.find((type) => type.typeId === 'pwutype_root')).toMatchObject({
+			leaf: true,
+			personStep: true,
+			name: 'wordfreq Realization'
+		});
+		expect.soft(checks.findings.map((finding) => [finding.check, finding.typeName])).toEqual([]);
 	});
 
 	it('⭐ CONTROL — a composite whose children were built reads as intended, and its basis NAMES the children it has', () => {
@@ -5175,8 +5263,9 @@ describe('L17c-5 row 24 — the report follows a decision-linked replacement', (
 		};
 		for (const unit of SHARED_UNITS) propose(unit, unit.id === rejected.id ? [design.id] : []);
 		// Design and the retained review had already run. The root and Build have not yet started at the send-back.
-		const stepSucceeded = (id: string) => emit('ExecutionStepSucceeded', 'EXECUTION_PLAN', `plan_${id}`, { stepId: `step_${id}` });
-		stepSucceeded(retained.id);
+		const stepSucceeded = (id: string, outputArtifactIds: readonly string[] = []) =>
+			emit('ExecutionStepSucceeded', 'EXECUTION_PLAN', `plan_${id}`, { stepId: `step_${id}`, outputArtifactIds });
+		stepSucceeded(retained.id, [`art_${retained.id}`]);
 		stepSucceeded(design.id);
 		stepSucceeded(rejected.id);
 		const review = (id: string, unit: AgentUnit, disposition: 'REJECTED' | 'SATISFIED') => {
@@ -5417,4 +5506,23 @@ describe('⭐⭐ L17a (D72) — the lane follows a replacement made on the page:
 		]);
 		expect(run.problems, 'the run’s tree has a problem').toEqual([]);
 	});
+});
+
+it('a root that is the only unit, completed with no model run and no verified person’s Decision, breaks Stage 7 (REG-F-505)', () => {
+	const root = AGENT_UNITS.find((unit) => unit.parent === null)!;
+	const rootType = AGENT_TYPES.find((type) => type.id === root.typeId)!;
+	const units = [root];
+	const types = [{
+		...rootType,
+		state: { ...rootType.state, permittedChildTypeIds: [], permittedChildren: [] }
+	}];
+	const report = buildRunReport(
+		halfBStore({ types, units, ran: { [root.id]: 'press' } }),
+		halfBLaneRows({ types, units }),
+		{ accountNames: NAMES }
+	).report;
+	expect(report.units.map((unit) => [unit.slug, unit.modelRan])).toEqual([['root', false]]);
+	const whole = cellOf(report, '7', 'whole run');
+	expect([whole.value, whole.registerIds]).toEqual(['broke', ['REG-F-505']]);
+	expect(whole.basis).toContain('root: broke');
 });

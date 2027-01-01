@@ -9,6 +9,7 @@ import {
 	RATIFIED_EVENT_PAYLOADS,
 	validateAgainst,
 	type CommandResult,
+	type ConfirmBaselineAcceptanceCandidatePayload,
 	type DomainCommand,
 	type StampedCommand,
 	type DomainEvent,
@@ -24,12 +25,23 @@ import {
 	type PreconditionReader
 } from './command-precondition.js';
 
+/**
+ * The host's candidate-confirmation authority for D79. The handler supplies the authenticated
+ * command issuer and the validated candidate with the target PWU identity.
+ */
+export type BaselineAcceptanceCandidateAuthorizer = (
+	actor: StampedCommand['issuedBy'],
+	candidate: ConfirmBaselineAcceptanceCandidatePayload & { readonly pwuId: string }
+) => boolean;
+
 /** What a handler needs from the Engine to do its work (a projection of the Engine's fields). */
 export interface HandlerContext {
 	readonly store: StorageAdapter;
 	readonly now: () => string;
 	readonly newEventId: () => string;
 	readonly logger: Logger;
+	/** Confirmation requires an explicit true from the host. */
+	readonly authorizeBaselineAcceptanceCandidate?: BaselineAcceptanceCandidateAuthorizer;
 	/** ⭐ `REG-D-071` Q5: this engine counts a test-stipulated answer as given. OPTIONAL, absent = not admitting —
 	 *  the refusing value — so the typed test contexts that build this literal by hand stay non-admitting. */
 	readonly admitStipulatedAnswers?: boolean;

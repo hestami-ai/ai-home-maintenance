@@ -28,7 +28,7 @@ import type {
 } from '@janumipwb/rph-ports';
 import { NoopLogger } from '@janumipwb/rph-ports';
 import type { ZodType } from 'zod';
-import type { HandlerContext } from './handlers/kit.js';
+import type { BaselineAcceptanceCandidateAuthorizer, HandlerContext } from './handlers/kit.js';
 import { HANDLERS } from './handlers/registry.js';
 
 export interface EngineDeps {
@@ -41,6 +41,8 @@ export interface EngineDeps {
 	 * and every permissive default in this repository's history became the live path.
 	 */
 	readonly authenticate: AuthenticationPort;
+	/** Optional host authority for the exact D79 candidate. Absent means refuse confirmation. */
+	readonly authorizeBaselineAcceptanceCandidate?: BaselineAcceptanceCandidateAuthorizer;
 	readonly now?: () => string;
 	readonly newEventId?: () => string;
 	readonly logger?: Logger;
@@ -227,6 +229,12 @@ export interface AuthedEngine {
 	 * untouched. A host can bundle two parties' acts only by HOLDING both credentials.
 	 */
 	dispatchMultiPartyBatch(entries: readonly MultiPartyCommand[]): BatchResult;
+	/** Whole-log and revision guard for a mixed-party batch. Canonical engine sessions supply it. */
+	dispatchMultiPartyBatchGuarded?(
+		entries: readonly MultiPartyCommand[],
+		preconditions: readonly RevisionPrecondition[],
+		expectedEventCount: number
+	): BatchResult;
 	/**
 	 * `expectedEventLog` — the log the caller's candidate was built against. A bare NUMBER is a position: the log
 	 * must not have grown past it at all (the original, conservative whole-store rule).
@@ -261,6 +269,7 @@ export class Engine {
 	private readonly newEventId: () => string;
 	private readonly logger: Logger;
 	private readonly authenticate: AuthenticationPort;
+	private readonly authorizeBaselineAcceptanceCandidate: BaselineAcceptanceCandidateAuthorizer | undefined;
 	private readonly subscribers: EventSubscriber[] = [];
 	private readonly admitStipulatedAnswers: boolean;
 
@@ -280,6 +289,7 @@ export class Engine {
 		this.logger = deps.logger ?? new NoopLogger();
 		// No `??` fallback, deliberately. There is no default authenticator and there must not be one.
 		this.authenticate = deps.authenticate;
+		this.authorizeBaselineAcceptanceCandidate = deps.authorizeBaselineAcceptanceCandidate;
 	}
 
 	/**
@@ -299,6 +309,16 @@ export class Engine {
 			dispatchBatch: (commands) => this.dispatchBatchAs(principal, reason, commands),
 			dispatchMultiPartyBatch: (entries) =>
 				this.dispatchMultiPartyBatchAs(principal, reason, entries),
+			dispatchMultiPartyBatchGuarded: (entries, preconditions, expectedEventCount) => {
+				if (!Number.isSafeInteger(expectedEventCount) || expectedEventCount < 0) {
+					throw new TypeError('A guarded multi-party batch requires a nonnegative event count.');
+				}
+				return this.dispatchRevisionGuarded(
+					() => this.dispatchMultiPartyBatchAs(principal, reason, entries),
+					preconditions,
+					expectedEventCount
+				);
+			},
 			dispatchBatchGuarded: (commands, preconditions, expectedEventLog, postconditions) =>
 				this.dispatchBatchGuardedAs(
 					principal,
@@ -566,6 +586,7 @@ export class Engine {
 			now: this.now,
 			newEventId: this.newEventId,
 			logger: this.logger,
+			authorizeBaselineAcceptanceCandidate: this.authorizeBaselineAcceptanceCandidate,
 			admitStipulatedAnswers: this.admitStipulatedAnswers
 		};
 		return handler(ctx, command, parsed.value);
@@ -719,6 +740,21 @@ export class Engine {
 				expectedEventLog,
 				postconditions
 			);
+		return this.dispatchRevisionGuarded(
+			() => this.dispatchBatchAs(principal, reason, commands),
+			preconditions,
+			expectedEventLog,
+			postconditions
+		);
+	}
+
+	/** Share the numeric guard and its write lock between ordinary and mixed-party replay. */
+	private dispatchRevisionGuarded(
+		replay: () => BatchResult,
+		preconditions: readonly RevisionPrecondition[],
+		expectedEventLog: number | undefined,
+		postconditions: readonly ObjectPostcondition[] = []
+	): BatchResult {
 		let conflict: RevisionGuardConflict | undefined;
 		let postconditionConflict: ObjectPostconditionConflict | undefined;
 		let result: BatchResult | undefined;
@@ -762,7 +798,7 @@ export class Engine {
 						return;
 					}
 				}
-				result = this.dispatchBatchAs(principal, reason, commands);
+				result = replay();
 				if (!result.ok) return;
 				postconditionConflict = this.postconditionMismatch(postconditions);
 				if (postconditionConflict) throw new PostconditionAbort();

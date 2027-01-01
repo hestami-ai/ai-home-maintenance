@@ -19,6 +19,16 @@ import type {
 } from '../../../../scripts/phase7/pwa-content';
 import { declareRisk, gotoHydrated, introspect } from './harness';
 
+type DesignerTypeDeclaration = Omit<Phase7TypeDeclaration, 'workDischarge'> & {
+	readonly workDischarge: Phase7TypeDeclaration['workDischarge'] | 'UNDECLARED';
+	/** What the type requires and what it puts out, by name: a type that requires another's output waits for that one's accepted work. */
+	readonly inputs?: string;
+	readonly outputs?: string;
+};
+type DesignerPwaDeclaration = Omit<Phase7PwaDeclaration, 'types'> & {
+	readonly types: readonly DesignerTypeDeclaration[];
+};
+
 /** A literal, safe inside a RegExp. */
 export function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
@@ -57,7 +67,7 @@ export async function createDraftPwa(
 export async function typePwuTypes(
 	page: Page,
 	request: APIRequestContext,
-	types: readonly Phase7TypeDeclaration[]
+	types: readonly DesignerTypeDeclaration[]
 ): Promise<void> {
 	const policyNames = new Map(
 		(await introspect(request)).assurancePolicies.map((p) => [p.id, String(p.state.name)])
@@ -67,7 +77,7 @@ export async function typePwuTypes(
 
 async function typePwuType(
 	page: Page,
-	t: Phase7TypeDeclaration,
+	t: DesignerTypeDeclaration,
 	policyNames: ReadonlyMap<string, string>
 ): Promise<void> {
 	// ⚠ The button is disabled while the previous type's save is in flight, and the click waits for it.
@@ -77,6 +87,8 @@ async function typePwuType(
 	await page.locator('#pwu-type-purpose').fill(t.purpose);
 	// JAN-DISCHARGE — the type SAYS who does its work; the prompt field shows only for MODEL.
 	await page.getByTestId('pwu-type-discharge').selectOption(t.workDischarge);
+	if (t.inputs !== undefined) await page.locator('#pwu-type-inputs').fill(t.inputs);
+	if (t.outputs !== undefined) await page.locator('#pwu-type-outputs').fill(t.outputs);
 	if (t.prompt !== undefined) {
 		await page.getByTestId('pwu-type-prompt').fill(t.prompt);
 		// The "Expected answer shape", which the engine appends to the rendered prompt (`withOutputContract`). ⚠ Saved
@@ -145,7 +157,7 @@ export async function publishThroughDesigner(
 export async function publishPwaThroughDesigner(
 	page: Page,
 	request: APIRequestContext,
-	pwa: Phase7PwaDeclaration
+	pwa: DesignerPwaDeclaration
 ): Promise<string> {
 	const pwaId = await createDraftPwa(page, request, pwa);
 	await typePwuTypes(page, request, pwa.types);

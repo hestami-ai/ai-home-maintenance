@@ -129,3 +129,24 @@ export function replacementReach(units: readonly ReachUnit[], chosenId: string):
 	}
 	return units.filter((u) => reached.has(u.id)).map((u) => u.id);
 }
+
+/** Match the Decision's older PWU subjects to a D72 reach that was available at approval. */
+export function replacementTargetsAt(
+	rejectingId: string,
+	earlier: ReadonlySet<string>,
+	units: readonly ReachUnit[]
+): Set<string> | undefined {
+	for (const candidate of replacementCandidates(units, rejectingId)) {
+		// A candidate is in its own reach, so one the Decision did not name is passed over with any other reached unit it left out.
+		const reach = new Set(replacementReach(units, candidate));
+		if (
+			![...earlier].every((unit) => reach.has(unit)) ||
+			[...reach].some((unit) => unit !== rejectingId && !earlier.has(unit))
+		)
+			continue;
+		// Matching candidates reach every named earlier unit, including each other. Since
+		// replacementReach closes over the same dependency graph, their reaches are equal.
+		return reach;
+	}
+	return undefined;
+}

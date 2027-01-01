@@ -3,10 +3,10 @@
 	"generator": "scripts/coverage-floor.ts --write",
 	"files": {
 		"packages/rph-application/src/command-bus.ts": {
-			"statements": 6,
-			"branches": 11,
+			"statements": 3,
+			"branches": 7,
 			"functions": 0,
-			"lines": 3
+			"lines": 1
 		},
 		"packages/rph-application/src/context-assembly.ts": {
 			"statements": 0,
@@ -46,9 +46,15 @@
 		},
 		"packages/rph-application/src/handlers/assurance.ts": {
 			"statements": 6,
-			"branches": 51,
+			"branches": 49,
 			"functions": 0,
 			"lines": 1
+		},
+		"packages/rph-application/src/handlers/baseline-acceptance-candidate.ts": {
+			"statements": 1,
+			"branches": 1,
+			"functions": 0,
+			"lines": 0
 		},
 		"packages/rph-application/src/handlers/command-precondition.ts": {
 			"statements": 0,
@@ -94,7 +100,7 @@
 		},
 		"packages/rph-application/src/handlers/governance.ts": {
 			"statements": 5,
-			"branches": 29,
+			"branches": 27,
 			"functions": 0,
 			"lines": 0
 		},
@@ -166,7 +172,7 @@
 		},
 		"packages/rph-application/src/handlers/rework-authorization.ts": {
 			"statements": 3,
-			"branches": 4,
+			"branches": 3,
 			"functions": 1,
 			"lines": 2
 		},
@@ -213,10 +219,10 @@
 			"lines": 2
 		},
 		"packages/rph-assurance/src/assurance-rules.ts": {
-			"statements": 10,
-			"branches": 13,
+			"statements": 9,
+			"branches": 10,
 			"functions": 0,
-			"lines": 5
+			"lines": 4
 		},
 		"packages/rph-assurance/src/floor-policies.ts": {
 			"statements": 0,
@@ -352,7 +358,7 @@
 		},
 		"packages/rph-domain/src/governance.ts": {
 			"statements": 3,
-			"branches": 6,
+			"branches": 5,
 			"functions": 0,
 			"lines": 2
 		},
@@ -448,7 +454,7 @@
 		},
 		"packages/rph-engine/src/queries.ts": {
 			"statements": 3,
-			"branches": 9,
+			"branches": 8,
 			"functions": 0,
 			"lines": 0
 		},
@@ -472,7 +478,7 @@
 		},
 		"packages/rph-engine/src/seed-workbench.ts": {
 			"statements": 4,
-			"branches": 13,
+			"branches": 12,
 			"functions": 0,
 			"lines": 4
 		},
@@ -489,10 +495,10 @@
 			"lines": 8
 		},
 		"packages/rph-persistence/src/sql-driver.ts": {
-			"statements": 1,
-			"branches": 1,
+			"statements": 0,
+			"branches": 0,
 			"functions": 0,
-			"lines": 1
+			"lines": 0
 		},
 		"packages/rph-persistence/src/sqlite-artifact-store.ts": {
 			"statements": 0,
@@ -608,6 +614,12 @@
 			"functions": 0,
 			"lines": 0
 		},
+		"packages/rph-projections/src/baseline-acceptance-confirmation.ts": {
+			"statements": 0,
+			"branches": 0,
+			"functions": 0,
+			"lines": 0
+		},
 		"packages/rph-projections/src/calibration.ts": {
 			"statements": 1,
 			"branches": 1,
@@ -621,6 +633,12 @@
 			"lines": 0
 		},
 		"packages/rph-projections/src/composition-plan.ts": {
+			"statements": 0,
+			"branches": 0,
+			"functions": 0,
+			"lines": 0
+		},
+		"packages/rph-projections/src/delivery-product-lineage.ts": {
 			"statements": 0,
 			"branches": 0,
 			"functions": 0,
@@ -651,6 +669,12 @@
 			"lines": 0
 		},
 		"packages/rph-projections/src/leaf.ts": {
+			"statements": 0,
+			"branches": 0,
+			"functions": 0,
+			"lines": 0
+		},
+		"packages/rph-projections/src/policy-supersession.ts": {
 			"statements": 0,
 			"branches": 0,
 			"functions": 0,

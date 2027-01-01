@@ -16,7 +16,8 @@
 // healthy, so a test over real runs could never enter the branches it exists to prove. The inputs here are exactly
 // what the runner observed at the call site — which is why `gradeControl` had to be made pure to be testable.
 import { describe, expect, it } from 'vitest';
-import { gradeControl, gradeNamedVictim, nonCompletion } from '../scripts/mutants/verdict.js';
+import { DECLARED_MUTANTS, isHistory } from '../scripts/mutants/ledger.js';
+import { gradeControl, gradeNamedVictim, historyVerdict, nonCompletion } from '../scripts/mutants/verdict.js';
 
 const WHY = 'SURVIVAL IS THE FINDING — this branch is dead and its deadness is the record.';
 
@@ -193,5 +194,65 @@ describe('REG-F-171 — a red that follows a red attributes nothing', () => {
 			expect(d).toBe(OUT);
 			expect(d).not.toContain('because');
 		}
+	});
+});
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D107; the lead's ruling 198 (`l17c/l17c-facts.md` §8.588). THE FOUR HISTORY
+// VERDICTS, moved out of `run.ts` into `historyVerdict` so a test reaches them. A CONTROL: its assertions are the runner's
+// verdicts, which the move leaves unchanged, so they hold by design on the code at its parent, where a red would come only
+// from the function's absence. The ledger's mutants of each verdict show it able to fail, and so does the one of
+// `isHistory`'s clause for defensive evidence, which the last two tests read against the runner's verdicts.
+const HISTORY_FIELDS = ['supersededBy', 'duplicateOf', 'abolishedBy', 'defensiveEvidenceBy'] as const;
+const HISTORY_ORDER = ['RETIRED', 'DUPLICATE', 'ABOLISHED', 'DEFENSIVE_EVIDENCE'] as const;
+
+describe('⭐⭐ L17c-7 (design D107; the lead’s ruling 198) — the four history verdicts, decided before anything is applied', () => {
+	it('a superseded declaration is RETIRED, its detail naming the entry it was superseded by', () => {
+		expect(historyVerdict({ supersededBy: 'X-M1 — the guard moved to y.ts' })).toEqual({
+			verdict: 'RETIRED',
+			detail: 'superseded by X-M1'
+		});
+	});
+
+	it('a duplicate declaration is DUPLICATE, its detail naming the entry it copies', () => {
+		expect(historyVerdict({ duplicateOf: 'X-M2 — the same mutation' })).toEqual({
+			verdict: 'DUPLICATE',
+			detail: 'same mutation as X-M2'
+		});
+	});
+
+	it('an abolished declaration is ABOLISHED, its detail naming the ruling', () => {
+		expect(historyVerdict({ abolishedBy: 'REG-D-070 — the property it guarded removed' })).toEqual({
+			verdict: 'ABOLISHED',
+			detail: 'abolished by REG-D-070'
+		});
+	});
+
+	it('a declaration kept as defensive evidence is DEFENSIVE_EVIDENCE, its detail naming the decision', () => {
+		expect(historyVerdict({ defensiveEvidenceBy: 'REG-D-070 — l17c-facts.md §8.203' })).toEqual({
+			verdict: 'DEFENSIVE_EVIDENCE',
+			detail: 'defensive evidence under REG-D-070'
+		});
+	});
+
+	it('a declaration with no history field is given no verdict: the runner applies it and measures it', () => {
+		expect(historyVerdict({})).toBeNull();
+	});
+
+	it('for each combination of the four fields, the first in the runner’s order decides, and isHistory agrees', () => {
+		const plain = DECLARED_MUTANTS.find((m) => !isHistory(m))!;
+		for (let mask = 0; mask < 16; mask++) {
+			const fields = Object.fromEntries(
+				HISTORY_FIELDS.filter((_, i) => (mask & (1 << i)) !== 0).map((field) => [field, 'REG-D-070 — l17c-facts.md §8.203'])
+			);
+			const first = HISTORY_FIELDS.findIndex((_, i) => (mask & (1 << i)) !== 0);
+			const label = Object.keys(fields).join(' + ') || 'no field';
+			expect.soft(historyVerdict(fields)?.verdict ?? null, label).toBe(first < 0 ? null : HISTORY_ORDER[first]);
+			expect.soft(isHistory({ ...plain, ...fields }), label).toBe(first >= 0);
+		}
+	});
+
+	it('on every declaration of the real ledger, the runner gives a history verdict exactly where isHistory keeps it out of measurement', () => {
+		const disagree = DECLARED_MUTANTS.filter((m) => (historyVerdict(m) !== null) !== isHistory(m)).map((m) => m.id);
+		expect(disagree).toEqual([]);
 	});
 });

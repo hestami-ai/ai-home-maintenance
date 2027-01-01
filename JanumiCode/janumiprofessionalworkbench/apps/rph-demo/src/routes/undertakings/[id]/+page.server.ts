@@ -33,6 +33,7 @@ import {
 	ACCEPTED_UNIT_STATES,
 	effectiveDependencyIds,
 	effectiveParentId,
+	isBaselinePromotionPolicy,
 	isCurrentUnit,
 	successorLinkOf,
 	type ExecutionPlanInput,
@@ -64,13 +65,15 @@ import {
 	hostNow,
 	isTestMode,
 	mintUiId,
-	uiSession
+	uiSession,
+	type SponsorSession
 } from '$lib/server/workbench';
 import {
 	declaredRerunOffer,
 	evidenceRefusals,
 	foldAfterRerun,
 	governingDeclaredPolicies,
+	independenceRefusal,
 	NEVER_ASSESSED,
 	nothingToJudge,
 	planDeclaredSignoff,
@@ -106,6 +109,29 @@ import { actingActor } from '$lib/server/identity';
 import { runModelInvocationStep, sessionHoldsOf, type EarlierAttemptReach, type ResendWork, type TurnFeedback } from '$lib/server/execution/run-model-step';
 import { runWorkProductFloor } from '$lib/server/execution/work-product-floor';
 import { escalatedReviewNote } from '$lib/server/execution/floor-over-subject';
+import { isPersonStep, PERSON_DECISION_ARTIFACT_TYPE } from '$lib/server/execution/person-step';
+import { offerPersonDeliveryProducts, recordUnchanged } from '$lib/server/execution/person-delivery-work-product';
+import {
+	baselineAcceptanceType,
+	baselineConfirmationInput,
+	confirmedBaselineForDelivery,
+	releaseCandidatesForDelivery,
+	type ReleaseCandidate
+} from '$lib/server/execution/person-baseline-candidate';
+import { submitPersonJudgment } from '$lib/server/execution/person-decision-writer';
+import { acceptanceRecord } from '$lib/server/execution/person-acceptance-record';
+import { approvedBySponsor, readPersonBaselineApproval, type PersonBaselineApproval } from '$lib/server/execution/person-baseline-approval';
+import {
+	MATERIALS_CHANGED,
+	offerPersonSupportingEvidence,
+	reviewPersonDeliveryMaterials,
+	type SelectedPersonEvidence
+} from '$lib/server/execution/person-supporting-evidence';
+import {
+	offerOtherPersonWorkProducts,
+	reviewOtherPersonWorkProduct,
+	type SelectedSupportingPersonProduct
+} from '$lib/server/execution/person-other-supporting-products';
 import {
 	describeRefusedEvidence,
 	joinProcessEvidence,
@@ -145,6 +171,7 @@ import {
 } from '$lib/server/execution/executor-selection';
 import { resolveContextPolicy } from '$lib/server/execution/context-policy';
 import { contextPolicyIdForStep, stepBindingFor } from '$lib/server/execution/step-binding';
+import { beginExecuteSteps, chg } from '$lib/server/execution/begin-execute-steps';
 import { durableSessionsRoot, resolveUndertakingSandbox } from '$lib/server/execution/workspace-host';
 // ⭐ `JAN-EXEC` P7-6R R-1 — the stopped unit, read from the record: its wait, the person's three choices, and RD7's rebuild.
 import {
@@ -183,7 +210,8 @@ import {
 	RERUN_REJECTED_WORK_CITATION,
 	// ⭐⭐ Package L17a — D72 — what authorises sending the work back to an earlier unit, and what the person must type.
 	REPLACE_REACHED_WORK_CITATION,
-	SEND_BACK_RATIONALE_REQUIRED
+	SEND_BACK_RATIONALE_REQUIRED,
+	SPONSOR_MISSING_STEP_BACK
 } from '$lib/server/execution/recovery-authority';
 // ⭐⭐ `JAN-EXEC` Phase 7, package L16 — D71 (`REG-D-163` (2)) — a unit its declared reviews rejected: what the page offers, and the findings.
 import { RERUN_REJECTED_WORK, rejectedRerunOffer } from '$lib/server/execution/rejected-rerun';
@@ -206,14 +234,18 @@ import {
 	historianRecordMissingSentences,
 	isNoActionCase,
 	offersRerunInPlace,
+	personDecides,
 	rerunRefusedByRule,
 	sendBackCandidatesOf,
 	sendBackRefusedByRule,
+	sponsorDecidesBecause,
 	sponsorDecidesStatement,
 	wayBackOffer,
 	type NoActionCase,
-	type SponsorDecidesBecause
+	type SponsorDecidesBecause,
+	type WayBackOffer
 } from '$lib/server/execution/loop-rule';
+import { STOP_RUN, stoppedSponsorDecisionOf, sponsorEscalationOf } from '$lib/server/execution/sponsor-escalation';
 // ⭐⭐ `JAN-EXEC` Phase 7, package L17b1 — design D85 (`REG-D-167` (4); `REG-D-169`) — where each executor session is kept and how it opens; D77
 // (`REG-D-166` (4)) — what a successor's first turn and D71's re-run carry after the instruction, and the tactic record; D74 to D76 (`REG-D-166` (3)) —
 // the assurance stage at a rejected sign-off, which the page offers once per round (the lead's ruling (B)).
@@ -237,6 +269,7 @@ import { feedbackForRerun, feedbackForSuccessor, successorRoundOf, takeTacticRec
 import {
 	assuranceStageOffer,
 	rerunHistorian,
+	openRecurrencesOf,
 	runAssuranceStage,
 	// ⭐ L17b2 (Codex's L17B2C-A01; the lead's r26 (1), r26a) — what the round's rule reads of the stage: its hold and the round's open recurrences.
 	WAY_BACK_STAGE_READERS,
@@ -250,6 +283,7 @@ import type { ObservedProcessRun } from '$lib/server/tools/process-run-observer'
 // ⭐ `JAN-SELRES` RS-1 (D4): and `resolveExecutorModel`/`resolveExecutorToolId` are gone too — the fallback identity
 // comes from the executor SELECTION, the one read that also opened the executor.
 import {
+	HISTORIAN_VALIDATOR_ID,
 	acceptedWorkFile,
 	// ⭐⭐ L17b8b (D103; `REG-F-713`) — the Intent in force, read when the page proposes a unit (`resolveIntentId`).
 	effectiveIntentOf,
@@ -267,8 +301,20 @@ import {
 import type { ActorReference, ContextSpecification } from '@janumipwb/rph-contracts';
 
 // ⭐ D84 (Q6) — `EXECUTION_TENANT_PREFIX` MOVED, whole, to `$lib/server/stage-deps`, with the runners that read it.
-import { EXECUTION_TENANT_PREFIX, runMultiParty, runSteps, stageDepsOf, stageRecordDepsOf, type Step } from '$lib/server/stage-deps';
-import type { Actions, PageServerLoad } from './$types';
+import {
+	EXECUTION_TENANT_PREFIX,
+	NOTHING_RECORDED,
+	personFormRefusal,
+	runMultiParty,
+	runSponsorAssurance,
+	runSponsorSteps,
+	runSteps,
+	stageDepsOf,
+	stageRecordDepsOf,
+	type SponsorAct,
+	type Step
+} from '$lib/server/stage-deps';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 type PwuRecord = ReturnType<typeof listPwus>[number];
 type ShapedPlans = ReturnType<typeof plansForPwus>;
@@ -297,14 +343,20 @@ function mapPwuRow(engine: ReturnType<typeof getEngine>, p: PwuRecord) {
 		typeName = '—';
 	}
 	const workLifecycleState = String((p.state.workLifecycleState ?? '') as string);
+	const personStep = undertakingOfCurrentPersonLeaf(p.id) !== undefined;
 	return {
 		id: p.id,
 		title: String((p.state.title ?? p.id) as string),
 		workLifecycleState,
 		executionState: String((p.state.executionState ?? '') as string),
 		assuranceState: String((p.state.assuranceState ?? '') as string),
+		takesEvidence: takesProposedEvidence(p.id),
 		typeName,
 		typePwaId: type ? String((type.pwaId ?? '') as string) : '',
+		personStep,
+		/** Whether a person’s step is accepted or ended: `abandonPwu` refuses it by the same rule. */
+		personStepOver: personStep && signoffOver(workLifecycleState),
+		requiresSponsorSignoff: isBaselineAcceptanceStep(p.id),
 		start: workLifecycleState === 'PROPOSED' ? startOfferOf(engine, p.id) : null
 	};
 }
@@ -320,6 +372,7 @@ function mapPwuRow(engine: ReturnType<typeof getEngine>, p: PwuRecord) {
  * ⭐⭐ Package O — D21 (design revision 3; `REG-F-582`) — AND WHAT THE UNIT EXPECTS FROM OUTSIDE THIS UNDERTAKING (`outside`, the
  * page's words, `expectedFromOutside`; null when nothing): an input no unit of it produces, shown on the unit's row beside its
  * offer or its reason, and ⛔ never a reason to withhold Begin & Execute.
+ * ⭐ L17c-7 (D79, amended 2026-12-25) — And not on Baseline Acceptance while the policy its sign-off needs does not govern it: the act would be refused.
  */
 function startOfferOf(
 	engine: ReturnType<typeof getEngine>,
@@ -331,7 +384,8 @@ function startOfferOf(
 	readonly outside: string | null;
 } {
 	const r = startReadiness(pwuId, (id) => readinessUnitOf(id, getObject(engine, id)));
-	return { offered: r.startable, reason: r.reason, kinds: r.kinds, outside: expectedFromOutside(r.outside) };
+	const held = r.startable && lacksPromotionPolicy(pwuId);
+	return { offered: r.startable && !held, reason: held ? PROMOTION_POLICY_NEEDED : r.reason, kinds: r.kinds, outside: expectedFromOutside(r.outside) };
 }
 
 /** §38 "applicable policies" per PWU — the required-but-unassessed join, kept only where non-empty. */
@@ -340,6 +394,10 @@ function buildApplicablePoliciesView(
 	pwus: ReturnType<typeof listPwus>,
 	view: ReturnType<typeof buildAssuranceView>
 ) {
+	// ⭐ L17c-7 (D79, amended 2026-12-25) — the Historian judges under a policy's own ID, and its verdict is none of the policy's reviews: the kernel leaves it
+	// out of a policy's latest verdict, and so does this table.
+	const byReviewers = Object.fromEntries(Object.entries(view.assessments)
+		.filter(([, { validatorImplementationIdentity }]) => validatorImplementationIdentity !== HISTORIAN_VALIDATOR_ID));
 	return pwus
 		.map((p) => {
 			const typeId = p.state.pwuTypeId ? String(p.state.pwuTypeId as string) : '';
@@ -358,7 +416,7 @@ function buildApplicablePoliciesView(
 				pwuId: p.id,
 				directPolicyIds: asStrings(p.state.assurancePolicyIds),
 				typeRequiredPolicyIds: asStrings(type?.requiredAssurancePolicyIds),
-				view,
+				view: { ...view, assessments: byReviewers },
 				outcomeByPolicy
 			});
 			return {
@@ -484,7 +542,7 @@ function buildAttemptsByStepId(
 	return attemptsByStepId;
 }
 
-export const load: PageServerLoad = ({ params }) => {
+export const load: PageServerLoad = ({ params, locals }) => {
 	const engine = getEngine();
 	// TYPED, not merely existent: `params.id` arrives from the URL, and a type-blind read rendered a
 	// PWA's own name as this Undertaking's without throwing (REG-F-199 residue 1). One throw still
@@ -670,7 +728,8 @@ export const load: PageServerLoad = ({ params }) => {
 			const subjects = Array.isArray(a.state.subjectObjectIds)
 				? (a.state.subjectObjectIds as unknown[]).map(String)
 				: [];
-			if (subjects[0]) return subjects[0];
+			// ⭐ L17c-7 (D79) — and the first that takes evidence: an older record may hold one open on Baseline Acceptance, which takes none.
+			if (subjects[0] && takesProposedEvidence(subjects[0])) return subjects[0];
 		}
 		return '';
 	})();
@@ -762,11 +821,26 @@ export const load: PageServerLoad = ({ params }) => {
 	const awaitingChoiceStepIds = Object.values(recoveryByPwu).map((v) => v.stepId);
 	// ⭐⭐ `E12F` F3 (`REG-D-112` (a)) — each unit left UNDER ASSURANCE by a declared review that did not conclude: the declared
 	// reviews the person may re-run, ONLY those whose latest verdict is INCONCLUSIVE. Read from the record
-	// (`declaredRerunOffer`), so the page offers exactly what `rerunDeclaredReviews` accepts.
+	// (`declaredRerunOffer`), so the page offers exactly what `rerunDeclaredReviews` accepts. ⚠ But for one refusal of the act's: that no reviewer could show
+	// the independence a policy asks for. The page says it of the sponsor's own work alone, for whose work another unit holds is read by the act.
 	const declaredRerunByPwu: Record<string, { readonly policies: readonly string[] }> = {};
+	// ⭐ L17c-7 (D79, amended 2026-12-25 and 2026-12-31) — and why the declared reviews that a unit still needs cannot be asked: a policy of theirs is not in
+	// force, or asks for an independence that nothing recorded of the sponsor's own work could show.
+	const reviewHoldByPwu: Record<string, string> = {};
+	const sponsor = sponsorOf(locals);
 	for (const p of pwus) {
 		const offer = declaredRerunOffer(engine, p.id);
-		if (!('refusedBecause' in offer)) declaredRerunByPwu[p.id] = { policies: offer.policies.map((x) => x.policyId) };
+		if (!('refusedBecause' in offer)) {
+			const held = rerunLacksPromotionPolicy(p.id, offer.policies) ? NEEDS_PROMOTION_POLICY : sponsorWorkRefusal(sponsor, p.id, offer.policies);
+			if (held) reviewHoldByPwu[p.id] = held;
+			else declaredRerunByPwu[p.id] = { policies: offer.policies.map((x) => x.policyId) };
+		}
+		else if (offer.notInForce) reviewHoldByPwu[p.id] = `Its declared reviews cannot be asked again: ${offer.refusedBecause}.`;
+		else if (p.state.workLifecycleState === 'EXECUTING' && isBaselineAcceptanceStep(p.id)) {
+			const { policies } = governingDeclaredPolicies(engine, p.id);
+			const held = promotionPolicyGoverns(policies) ? sponsorWorkRefusal(sponsor, p.id, policies) : NEEDS_PROMOTION_POLICY;
+			if (held) reviewHoldByPwu[p.id] = held;
+		}
 	}
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L16 — D71 (`REG-D-163` (2)) — each unit its declared reviews REJECTED at its sign-off: the policies whose
 	// verdicts rejected it, and how many findings a re-run of its work would carry. Read from the record (`rejectedRerunOffer`), so the page
@@ -804,6 +878,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const wayBackKindByPwu: Partial<Record<string, NoActionCase['kind']>> = {};
 	const historianAgainByPwu: Record<string, { readonly roundId: string }> = {};
 	const sponsorDecidesByPwu: Record<string, { readonly because: SponsorDecidesBecause; readonly said: string }> = {};
+	const sponsorOffers = new Map<string, WayBackOffer>();
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-2 — row 2 (`REG-F-677`; design D73 amended, its line 1413; the lead's §8.3 ruling 3, §8.4 ruling 11) — and, by unit,
 	// the sentences naming each Historian's assessment of the round that no stage record names, in the asks' order (`historianRecordMissingSentences`):
 	// shown wherever the round's reading holds one, save while its stage or its re-ask runs. No key for a unit with none.
@@ -817,8 +892,14 @@ export const load: PageServerLoad = ({ params }) => {
 		const candidates = loop === undefined ? (sendBack?.candidates ?? []) : sendBackCandidatesOf(loop.choice);
 		if (sendBack !== undefined && candidates.length > 0) ruledSendBackByPwu[p.id] = { candidates };
 		if (loop?.choice.kind === 'ASK_HISTORIAN_AGAIN') historianAgainByPwu[p.id] = { roundId: loop.roundId };
+		// ⭐ L17c-7 (D79, amended 2026-12-25) — the sponsor reads why they decide, and no longer that no way back is offered: theirs stand below it.
 		if (loop?.choice.kind === 'SPONSOR_DECIDES')
-			sponsorDecidesByPwu[p.id] = { because: loop.choice.because, said: sponsorDecidesStatement({ reading: loop.reading, choice: loop.choice }) };
+			sponsorDecidesByPwu[p.id] = { because: loop.choice.because,
+				said: (sponsor ? sponsorDecidesBecause : sponsorDecidesStatement)({ reading: loop.reading, choice: loop.choice }) };
+		// ⭐⭐ L17c-7 — design D79, amended 2026-12-19 (`REG-D-240` (5); `REG-F-754`; the lead's rulings 183 and 194) — the escalation package, for the
+		// admitted sponsor alone, in the sponsor's three cases and on the person's choice alike (`personDecides`, which the sponsor's acts read too), not in
+		// the sponsor's cases alone, as the candidate read it.
+		if (loop !== undefined && personDecides(loop.choice)) sponsorOffers.set(p.id, loop);
 		const missing = loop === undefined ? [] : historianRecordMissingSentences(loop);
 		if (missing.length > 0) historianRecordMissingByPwu[p.id] = missing;
 	}
@@ -847,7 +928,7 @@ export const load: PageServerLoad = ({ params }) => {
 				advisories: []
 			};
 
-	return {
+	const page = {
 		undertaking: {
 			id: params.id,
 			name: String((u.name ?? params.id) as string),
@@ -868,6 +949,7 @@ export const load: PageServerLoad = ({ params }) => {
 		recoveryByPwu,
 		awaitingChoiceStepIds,
 		declaredRerunByPwu,
+		reviewHoldByPwu,
 		// ⭐ L17b2 — each offered as the round's rule says (above); their shapes as before.
 		rejectedRerunByPwu: ruledRerunByPwu,
 		sendBackByPwu: ruledSendBackByPwu,
@@ -875,6 +957,7 @@ export const load: PageServerLoad = ({ params }) => {
 		assuranceStageByPwu,
 		historianAgainByPwu,
 		sponsorDecidesByPwu,
+		sponsorCanReviewPersonStep: sponsor !== undefined,
 		// ⭐ L17c-2 (row 2; the lead's §8.3 ruling 3, §8.4 ruling 11) — beside the sponsor's case.
 		historianRecordMissingByPwu,
 		sequence,
@@ -889,6 +972,25 @@ export const load: PageServerLoad = ({ params }) => {
 		pwuTypeOptions,
 		trace: { links: traceLinks, counts: traceCounts }
 	};
+	// The sign-off of a step is open once it is decided and until it is over: of any other the page says nothing, and its approval is not read.
+	const signoffSteps = pwuList.filter(({ requiresSponsorSignoff, workLifecycleState }) =>
+		requiresSponsorSignoff && workLifecycleState !== 'PROPOSED' && !signoffOver(workLifecycleState));
+	if (!sponsor || (sponsorOffers.size === 0 && signoffSteps.length === 0)) return page;
+	return Promise.all([
+		Promise.all([...sponsorOffers].map(async ([pwuId, offer]) => [
+			pwuId,
+			await sponsorEscalationOf(engine, getArtifactStore(), params.id, page.undertaking.objective, pwus, offer)
+		] as const)),
+		Promise.all(signoffSteps.map(async (step) => ({ step, signoff: await baselineSignoffOf(sponsor, params.id, step.id) })))
+	]).then(([escalations, signoffs]) => ({
+		...page,
+		sponsorEscalationByPwu: Object.fromEntries(escalations),
+		// Whether the sign-off of each Baseline Acceptance would find the sponsor's approval, by its own reading; and what the page says of a step that cannot
+		// be signed off now.
+		sponsorApprovalByPwu: Object.fromEntries(signoffs.map(({ step, signoff }) => [step.id, typeof signoff !== 'string'])),
+		signoffHoldByPwu: Object.fromEntries(signoffs.map(({ step, signoff }) =>
+			[step.id, signoffHoldOf(step, signoff, Boolean(declaredRerunByPwu[step.id] ?? reviewHoldByPwu[step.id]))]))
+	}));
 };
 
 /** Resolve the Undertaking's originating Intent: from any existing PWU (they carry intentId), else the id
@@ -940,7 +1042,7 @@ import {
  * dispatching, so the caller's batch keeps its all-or-nothing error handling and the §30 sequence stays written
  * in exactly one place (REG-F-021 increment 4).
  */
-function assurancePrelude(pwuId: string, assessmentId: string): Step[] {
+function assurancePrelude(pwuId: string, assessmentId: string, sponsor?: ActorReference): Step[] {
 	// CreateAssurancePolicy on an existing object CONFLICTS, so the policy is authored once per workbench.
 	const steps: Step[] = getObject(getEngine(), DEMO_POLICY_ID)
 		? []
@@ -962,7 +1064,8 @@ function assurancePrelude(pwuId: string, assessmentId: string): Step[] {
 			policyVersion: DEMO_POLICY_VERSION,
 			subjectObjectIds: [pwuId],
 			subjectSemanticVersions: { [pwuId]: 1 },
-			claimIds: []
+			claimIds: [],
+			evaluator: sponsor
 		}
 	);
 	return steps;
@@ -1016,8 +1119,10 @@ function demoValidatorResult(
  *
  * With this policy's only requirement carrying `cardinality: 'ZERO_OR_MORE'`, `requestAssuranceAssessment`'s
  * required set is empty and the assessment lands directly in READY — so the window is open from the first act.
+ * ⭐ L17c-7 (D79) — None where the unit takes no evidence (`takesProposedEvidence`), though an older record holds one open on it.
  */
 function pendingAssessmentFor(pwuId: string): string | null {
+	if (!takesProposedEvidence(pwuId)) return null;
 	const OPEN_FOR_EVIDENCE = new Set(['EVIDENCE_PENDING', 'READY', 'ASSESSING']);
 	for (const a of listByType(getEngine(), 'ASSURANCE_ASSESSMENT')) {
 		const subjects = Array.isArray(a.state.subjectObjectIds)
@@ -1028,6 +1133,12 @@ function pendingAssessmentFor(pwuId: string): string | null {
 	}
 	return null;
 }
+
+/**
+ * Whether evidence may be proposed for a unit: for each but a person's step of Baseline Acceptance, a superseded one too. No act closes an assessment that
+ * evidence opens on such a step, and the page sends what is admitted next, whichever unit it was meant for, to the first open one.
+ */
+const takesProposedEvidence = (pwuId: string): boolean => !isBaselineAcceptanceStep(pwuId);
 
 /**
  * Open an assessment for this PWU WITHOUT beginning it — the policy setup plus `RequestAssuranceAssessment`.
@@ -1072,31 +1183,6 @@ function evidenceSubmittedTo(assessmentId: string): string[] {
 		.filter((e) => e.eventType === 'AssuranceEvidenceReceived' && e.aggregateId === assessmentId)
 		.map((e) => String(((e.payload as { evidenceId?: unknown }).evidenceId ?? '') as string))
 		.filter((id) => id.length > 0);
-}
-
-function chg(
-	pwuId: string,
-	previousState: string,
-	newState: string,
-	executionState: string,
-	assuranceState: string,
-	shapeIntegrityState: string,
-	supportingObjectIds: readonly string[] = []
-): Step {
-	return [
-		'ChangePwuState',
-		PWU,
-		pwuId,
-		{
-			previousState,
-			newState,
-			executionState,
-			assuranceState,
-			shapeIntegrityState,
-			reasonCode: 'CONTROLLER',
-			supportingObjectIds
-		}
-	];
 }
 
 // ⭐⭐ D84 (`REG-D-189`; the lead's rulings r1, Q6) — `batchError`, `runSteps` and `runMultiParty` MOVED, whole, to `$lib/server/stage-deps`, which
@@ -1161,6 +1247,220 @@ function waitForAPerson(
 	]);
 }
 
+/** The sponsor's session, where the request was admitted as the sponsor's (`hooks.server.ts`). */
+const sponsorOf = (locals: App.Locals | undefined): SponsorSession | undefined =>
+	locals?.sponsorSession?.ok ? locals.sponsorSession.session : undefined;
+
+/**
+ * An act of the sponsor's as it begins, before it reads anything else of the record: another program can have the store open, and what it records from then
+ * on refuses the act's batch. Undefined under any other session.
+ */
+const sponsorActOf = (locals: App.Locals | undefined): SponsorAct | undefined => {
+	const sponsor = sponsorOf(locals);
+	return sponsor && { sponsor, expectedEventCount: getEngine().readAllEvents().length };
+};
+
+/** An act's one batch: the sponsor's, refused whole if anything was recorded since the act began to read the record; or the ordinary session's, as before. */
+const runUnder = (act: SponsorAct | undefined, steps: readonly Step[]): string | null =>
+	act ? runSponsorSteps(steps, act.sponsor, act.expectedEventCount) : runSteps(steps);
+
+/** The Undertaking of a unit that is a person's step, a superseded one too, by the lane's own reading of it for the D79 pause (`isPersonStep`); undefined of any other. */
+function undertakingOfPersonLeaf(pwuId: string): string | undefined {
+	const engine = getEngine();
+	const unit = getObjectOfType(engine, PWU, pwuId);
+	const undertakingId = unit?.undertakingId;
+	if (typeof undertakingId !== 'string') return undefined;
+	const type = { id: String(unit?.pwuTypeId), state: getObjectOfType(engine, 'PWU_TYPE', String(unit?.pwuTypeId)) ?? {} };
+	// Asked before the units are listed: the page asks this of every unit, and each list is made from the whole record.
+	if (type.state.workDischarge !== 'HUMAN') return undefined;
+	return isPersonStep(pwuId, listPwus(engine, undertakingId), [type]) ? undertakingId : undefined;
+}
+
+/** The same, of a current unit alone. */
+const undertakingOfCurrentPersonLeaf = (pwuId: string): string | undefined =>
+	isCurrentUnit(String(getObjectOfType(getEngine(), PWU, pwuId)?.workLifecycleState)) ? undertakingOfPersonLeaf(pwuId) : undefined;
+
+/** Whether a unit is a person's step of Baseline Acceptance, a superseded one too: the sponsor decides it, and the sponsor alone signs it off. */
+const isBaselineAcceptanceStep = (pwuId: string): boolean =>
+	baselineAcceptanceType(getEngine(), pwuId) && undertakingOfPersonLeaf(pwuId) !== undefined;
+
+/**
+ * The policy the sponsor's sign-off is recorded under, whatever its version: asked of the policies whose reviews are still to be made, and before the
+ * Decision too, for a Decision on a step it does not govern could never be signed off. ⭐ Once it has given its verdict it is asked for no more.
+ */
+const PROMOTION_POLICY_NEEDED = 'Baseline Acceptance needs the Baseline Promotion policy in force, with a HUMAN evaluator. A suspended policy can be activated ' +
+	'again on the PWA page; where a new version has replaced it, only an Undertaking of the PWA’s next version can use that one';
+const NEEDS_PROMOTION_POLICY = PROMOTION_POLICY_NEEDED + '.';
+const isPromotionPolicy = ({ policyId }: GoverningDeclaredPolicy): boolean =>
+	isBaselinePromotionPolicy(policyId, (id) => getObjectOfType(getEngine(), 'ASSURANCE_POLICY', id));
+const promotionPolicyGoverns = (policies: readonly GoverningDeclaredPolicy[]): boolean =>
+	policies.some((policy) => policy.independenceRequirement === 'HUMAN' && isPromotionPolicy(policy));
+/** Whether a unit is a Baseline Acceptance that this policy does not govern. */
+const lacksPromotionPolicy = (pwuId: string): boolean =>
+	isBaselineAcceptanceStep(pwuId) && !promotionPolicyGoverns(governingDeclaredPolicies(getEngine(), pwuId).policies);
+/** Whether a re-run of these declared reviews of a unit would ask it of a Baseline Acceptance that it does not govern. */
+const rerunLacksPromotionPolicy = (pwuId: string, policies: readonly GoverningDeclaredPolicy[]): boolean =>
+	isBaselineAcceptanceStep(pwuId) && policies.some(isPromotionPolicy) && !promotionPolicyGoverns(policies);
+
+/** Why no review of the sponsor's own work on a Baseline Acceptance is asked under these policies; undefined of any other unit, and under any other session. */
+const sponsorWorkRefusal = (sponsor: SponsorSession | undefined, pwuId: string, policies: readonly GoverningDeclaredPolicy[]): string | undefined =>
+	sponsor && isBaselineAcceptanceStep(pwuId) ? independenceRefusal(policies, identityOf(sponsor.actor)) : undefined;
+
+/** Why a person's step is not open to be decided: it was decided, abandoned or superseded, its input is not accepted, or its Decision could not be signed off. */
+function personStepClosed(pwuId: string): string | undefined {
+	const readUnit = (id: string) => getObject(getEngine(), id);
+	if (readUnit(pwuId)?.workLifecycleState !== 'PROPOSED' || !startReadiness(pwuId, (id) => readinessUnitOf(id, readUnit(id))).startable)
+		return 'This person step is no longer open for review.';
+	return lacksPromotionPolicy(pwuId) ? NEEDS_PROMOTION_POLICY : undefined;
+}
+
+/** Whether a unit ended without being accepted: it was abandoned, or replaced by another because work was sent back. */
+const endedUnaccepted = (state: string): boolean => state === 'ABANDONED' || !isCurrentUnit(state);
+/** Whether the sign-off of a unit in this state is over: it was accepted, or ended without being accepted. */
+const signoffOver = (state: string): boolean => ACCEPTED_UNIT_STATES.includes(state) || endedUnaccepted(state);
+
+/** What is said of a step whose record never stood still while it was read: nothing of its work, for none of it was found missing or changed. */
+const NEVER_AT_REST = 'Something else was recorded each time this step was read. Reload the Undertaking: it shows what is open now.';
+
+/**
+ * A reading of a person's step and its work. It finds nothing where anything was recorded while it read, an unrelated act too, so it is then made again, ten
+ * times at most: what it does not find in a record at rest is missing or changed, and `otherwise` says which.
+ */
+async function readAtRest<T extends object>(read: () => Promise<T | undefined>, otherwise: string): Promise<T | string> {
+	const engine = getEngine();
+	for (let made = 0; made < 10; made += 1) {
+		const events = engine.readAllEvents();
+		const found = await read();
+		if (found) return found;
+		if (recordUnchanged(engine, events)) return otherwise;
+	}
+	return NEVER_AT_REST;
+}
+
+/** The same, of a step that is still to be decided: what it found, or the refusal, which says before anything else that the step was closed in another window. */
+async function readOfOpenStep<T extends object>(pwuId: string, read: () => Promise<T | undefined>, otherwise: string) {
+	const found = await readAtRest(read, otherwise);
+	const closed = personStepClosed(pwuId);
+	if (closed !== undefined) return { refusal: fail(409, { error: closed }) };
+	return typeof found === 'string' ? { refusal: fail(409, { error: found }) } : { found };
+}
+
+/** The sponsor's sign-off of Baseline Acceptance: their own approval of the exact confirmed candidate, as the record holds it, and where the step stands. */
+interface BaselineSignoff extends SponsorAct {
+	readonly approval: PersonBaselineApproval;
+	readonly stepState: unknown;
+}
+
+const NEEDS_APPROVAL = 'Baseline Acceptance needs the sponsor’s own recorded approval of the exact confirmed candidate. A step they rejected can only be abandoned.';
+/** Said in its place of a step that the sponsor did approve. */
+const APPROVAL_NO_LONGER_HOLDS = 'The sponsor’s approval of this step is recorded, but what it rests on was changed, replaced or lost since: the delivery, a ' +
+	'unit that the delivery belongs to, the release candidate, or the stored text of the delivery or of the Decision. The step cannot be signed off. The sponsor ' +
+	'can abandon it.';
+
+/** The sign-off as it can be taken now, or why it cannot: the record does not hold the approval, or no longer what was approved, or it never stood still. */
+async function baselineSignoffOf(
+	sponsor: SponsorSession, undertakingId: string, pwuId: string, otherwise = NEEDS_APPROVAL
+): Promise<BaselineSignoff | string> {
+	const approval = await readAtRest(() => readPersonBaselineApproval(getEngine(), getArtifactStore(), undertakingId, pwuId, sponsor.actor), otherwise);
+	if (approval === NEEDS_APPROVAL && approvedBySponsor(getEngine(), undertakingId, pwuId, sponsor.actor)) return APPROVAL_NO_LONGER_HOLDS;
+	return typeof approval === 'string' ? approval :
+		{ sponsor, approval, stepState: getObject(getEngine(), pwuId)?.workLifecycleState, expectedEventCount: approval.expectedEventCount };
+}
+
+/**
+ * What the page says, in the place of the acts of the sign-off, of a step that cannot be signed off now: that the sponsor's approval no longer serves, or,
+ * where it does, that its declared reviews left the step no way on (`reviewsOpen`: one of them can be asked again, or the page says already why it cannot). Of
+ * a step they did not approve it says at most that its record never stood still; of one that its reviews rejected, nothing: its ways back stand on its row.
+ */
+function signoffHoldOf(
+	{ workLifecycleState, assuranceState }: { readonly workLifecycleState: string; readonly assuranceState: string }, signoff: BaselineSignoff | string, reviewsOpen: boolean
+): string | undefined {
+	if (signoff === NEEDS_APPROVAL || assuranceState === 'REJECTED') return undefined;
+	if (typeof signoff === 'string') return signoff;
+	if (workLifecycleState !== 'UNDER_ASSURANCE' || assuranceState === 'SATISFIED' || reviewsOpen) return undefined;
+	return `The sponsor approved this step, but its declared reviews left its assurance at ${assuranceState}, and none of them can be asked again. ` +
+		'The step cannot be signed off. The sponsor can abandon it. The Assurance tab shows what each review found.';
+}
+
+/**
+ * Baseline Acceptance is signed off under the sponsor's session alone, on that approval; every other unit as before. Whether the Baseline Promotion policy
+ * governs the step is asked by the two acts that have it reviewed, not here: at Mark Satisfied the recorded verdicts decide, whatever became of their policies.
+ */
+async function baselinePersonSignoff(pwuId: string, { params, locals }: Pick<RequestEvent, 'params' | 'locals'>) {
+	if (!isBaselineAcceptanceStep(pwuId)) return {};
+	const sponsor = sponsorOf(locals);
+	if (!sponsor) return { refusal: fail(403, { error: 'Only the admitted sponsor may sign off Baseline Acceptance.' }) };
+	const signoff = await baselineSignoffOf(sponsor, params.id, pwuId);
+	// Asked after that reading, for another window can close the step while it runs.
+	const state = String(getObject(getEngine(), pwuId)?.workLifecycleState);
+	if (signoffOver(state))
+		return { refusal: fail(409, { error: `The sign-off is no longer open on this step, which is now ${state}. Reload the Undertaking.` }) };
+	return typeof signoff === 'string' ? { refusal: fail(409, { error: signoff }) } : { signoff };
+}
+
+/** Whether a plan is a current person's step's (`undertakingOfCurrentPersonLeaf`). */
+const planHasPersonLeaf = (planId: string): boolean =>
+	undertakingOfCurrentPersonLeaf(String(getObjectOfType(getEngine(), 'EXECUTION_PLAN', planId)?.workUnitId)) !== undefined;
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D79, amended 2026-12-19 and 2026-12-24 (the lead's rulings 193, 206 and 214) — THE REFUSAL OF THE
+ * ACTS THAT COULD END A PERSON'S STEP, or let its plan finish, without the person's Decision: Skip, Prune, Cancel step, Fail step, Cancel plan and Fail
+ * plan on its plan (`planHasPersonLeaf`) and Reject on the unit (`undertakingOfCurrentPersonLeaf`), under any session; and Abandon, a replaced step's
+ * too, under any but the sponsor's, whose Abandon is their own Decision. Refused at any time on a current person's step, as Start and Complete are.
+ * A send-back is not refused: it replaces a rejected step with a new one, as it does every unit in its reach, and the new one opens for the sponsor's
+ * own Decision.
+ */
+const PERSON_STEP_ENDS = 'This is a person’s step: only the sponsor can decide it or abandon it.';
+
+/** The sponsor's act on a rejected round, and the open recurrences it considers where the round lacks the step-back they ask for (D73); none otherwise. */
+interface SponsorRecovery extends SponsorAct {
+	readonly recurrences: readonly string[];
+}
+
+const SPONSOR_ROUND_REFUSED = 'The current sponsor pause does not match the submitted round.';
+const ROUND_NAMED_WITHOUT_SPONSOR = 'Only the admitted sponsor may decide on this round. The page’s ordinary buttons name no round.';
+
+/**
+ * The sponsor acts on the exact round the page showed, where a person decides it: one of the sponsor's three cases, or the person's choice
+ * (`personDecides`; design D79, amended 2026-12-19, `REG-D-240` (5), the lead's rulings 183 and 194). Undefined of any other round, and of a round in
+ * another Undertaking.
+ */
+function sponsorRecoveryOf(
+	act: SponsorAct,
+	offer: WayBackOffer | undefined,
+	{ undertakingId, roundId }: { readonly undertakingId: string; readonly roundId: string }
+): SponsorRecovery | undefined {
+	if (offer?.roundId !== roundId || !personDecides(offer.choice)) return undefined;
+	const engine = getEngine();
+	const { rejectedUnitId, stepBackNotRecorded } = offer.reading;
+	if (getObjectOfType(engine, PWU, rejectedUnitId)?.undertakingId !== undertakingId) return undefined;
+	return {
+		...act,
+		recurrences: stepBackNotRecorded ? openRecurrencesOf(engine, rejectedUnitId, roundId).map(({ id }) => id) : []
+	};
+}
+
+/**
+ * Whether a way back is taken: as the round's rule says, or, where the act names a round, as the sponsor's own on that round. `ruled` is why not. An act that
+ * names no round is the page's ordinary one, whatever session the browser holds; one that names a round is the sponsor's, and no other session takes it,
+ * as where the sponsor's own ended since the page was shown.
+ */
+function wayBackActOf(
+	{ params, act }: Pick<RequestEvent, 'params'> & { readonly act: SponsorAct | undefined },
+	offer: WayBackOffer | undefined,
+	roundId: string,
+	ruled: string | undefined
+): { readonly recovery?: SponsorRecovery; readonly ruled?: string } {
+	if (!roundId) return { ruled };
+	if (!act) return { ruled: ROUND_NAMED_WITHOUT_SPONSOR };
+	const recovery = sponsorRecoveryOf(act, offer, { undertakingId: params.id, roundId });
+	return recovery ? { recovery } : { ruled: SPONSOR_ROUND_REFUSED };
+}
+
+/** A way back's recorded reason: the person's words, then its citation and, where the sponsor's round lacks the step-back it asks for, that fact (D73, D79). */
+const wayBackRationale = (typed: string, citation: string, recurrences: readonly string[]): string =>
+	decisionRationale(typed, recurrences.length > 0 ? `${citation}\n\n${SPONSOR_MISSING_STEP_BACK}` : citation);
+
 /**
  * ⭐ P7-6R RD4 — THE PERSON'S CHOICE, AS A DECISION, proposed and approved in the batch it authorises: `authority` the
  * session's own HUMAN actor (`proposeDecision` refuses any other, `REG-F-014`); the rationale the caller composes — the
@@ -1174,11 +1474,12 @@ function waitForAPerson(
  */
 function personsDecision(
 	decisionId: string,
-	decisionType: 'REPLAN' | 'ABANDON',
+	decisionType: 'REPLAN' | 'ABANDON' | 'REJECTION',
 	selectedOption: string,
 	subjectObjectIds: readonly string[],
 	consideredObservationIds: readonly string[],
-	rationale: string
+	rationale: string,
+	sponsor?: SponsorSession
 ): Step[] {
 	return [
 		[
@@ -1190,7 +1491,7 @@ function personsDecision(
 				subjectObjectIds: [...subjectObjectIds],
 				selectedOption,
 				rationale,
-				authority: actingActor(uiSession()),
+				authority: sponsor?.actor ?? actingActor(uiSession()),
 				consideredObservationIds: [...consideredObservationIds]
 			}
 		],
@@ -1228,6 +1529,9 @@ function unitTypeOf(pwuId: string) {
 	);
 	return { pwu, pwuType, pwuTypeId, typeFacts };
 }
+/** A unit's own purpose, the instruction of a declared review of it: its type's, or the unit's description where the type states none. */
+const unitPurposeOf = ({ pwu, typeFacts }: Pick<ReturnType<typeof unitTypeOf>, 'pwu' | 'typeFacts'>): string =>
+	typeFacts.purpose ?? String((pwu?.description ?? '') as string);
 
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package L7 — design D61 (`REG-D-151` (1); `REG-F-510`, remedy 2) — THE STATEMENT OF THE UNDERTAKING THE
@@ -1426,13 +1730,23 @@ interface AcceptedWork extends AcceptedWorkDependency {
 
 /**
  * ⭐⭐ `JAN-EXEC` Phase 7, package L15 — design D69 (`REG-D-159`; `REG-F-634`) — A UNIT'S ACCEPTED WORK PRODUCT, AS THE RECORD NAMES IT:
- * the work product its LAST successful step completion names — the one the sign-off rebuilds and its declared reviews judge — by the
- * sign-off's own selector (`lastCompletionOf`, and its first output, as `unitWorkOf` reads it), reused; none where no step of it
- * succeeded, or that completion names no work product. ⚠ The record holds no field naming an accepted artifact (the lead's).
+ * the work product its LAST successful step completion names, by the same selector its declared reviews use.
+ * ⚠ The record holds no field naming an accepted artifact (the lead's).
  */
 function acceptedWorkProductOf(pwuId: string): string | undefined {
 	const completion = lastCompletionOf(pwuId);
-	return completion === undefined ? undefined : outputsOf(completion.payload)[0];
+	return completion === undefined ? undefined : workProductOutputOf(completion.payload);
+}
+
+/** A completion's first output that is a work product, for D69's hand-over and the declared reviews: a person's step puts out its Decision's reference (D79). */
+function workProductOutputOf(payload: Readonly<Record<string, unknown>>): string | undefined {
+	return outputsOf(payload).find((id) => getObjectOfType(getEngine(), 'ARTIFACT', id)?.artifactType !== PERSON_DECISION_ARTIFACT_TYPE);
+}
+
+/** Whether a person's recorded Decision completed a unit: its last completion puts out that Decision's reference, and no work product. */
+function completedByDecision(pwuId: string): boolean {
+	const payload = lastCompletionOf(pwuId)?.payload ?? {};
+	return outputsOf(payload).length > 0 && workProductOutputOf(payload) === undefined;
 }
 
 /**
@@ -1646,7 +1960,7 @@ async function unitWorkOf(
 ): Promise<{ readonly ok: true; readonly work: UnitWork } | { readonly ok: false; readonly refusedBecause: string }> {
 	const { pwu, pwuType, pwuTypeId, typeFacts } = unitTypeOf(pwuId);
 	const title = String((pwu?.title ?? pwuId) as string);
-	const purpose = typeFacts.purpose ?? String((pwu?.description ?? '') as string);
+	const purpose = unitPurposeOf({ pwu, typeFacts });
 	// ⭐⭐ `JAN-EXEC` Phase 7, package L7 — design D61 (`REG-D-151` (1)) — the Undertaking's statement: after the purpose where the
 	// purpose is a declared review's instruction (`UNIT_PURPOSE`), and in the producing prompt rebuilt from the record.
 	const undertaking = undertakingStatementOf(pwuId);
@@ -1678,8 +1992,8 @@ async function unitWorkOf(
 	const viewed = await recordedViewOf(evidenceIds, p.structuredResult);
 	if (!viewed.ok) return { ok: false, refusedBecause: `the work of ${title} cannot be rebuilt from the record: ${viewed.refusedBecause}` };
 	const view = viewed.view ? { view: viewed.view } : {};
-	const outputs = outputsOf(p);
-	if (outputs.length === 0)
+	const workProductId = workProductOutputOf(p);
+	if (workProductId === undefined)
 		return {
 			ok: true,
 			work: {
@@ -1695,7 +2009,7 @@ async function unitWorkOf(
 	const stepId = String((p.executionStepId ?? '') as string);
 	const turn = await rebuildProducingTurn(uiSession(), getArtifactStore(), {
 		pwuId,
-		workProductId: outputs[0]!,
+		workProductId,
 		// ⭐ The PRODUCING attempt: a re-review's completion names the attempt that made the work it passed (RD6).
 		attemptKey: reused ?? attemptKeyOf(getEngine(), completion.planId, stepId),
 		pwuTypeId,
@@ -1737,6 +2051,7 @@ async function unitWorkOf(
  */
 interface DeclaredReviewWork {
 	readonly instruction: string;
+	readonly isAiProduced?: boolean;
 	/** ⭐ `E12F` F4 — what `instruction` is, which the reviewer is told (`DeclaredInstruction`). */
 	readonly instructionIs: DeclaredInstruction;
 	/** ⭐ Package O-2 — D28 — each marked a work re-run's where its unit's recorded view is one (`DeclaredReviewWorkProduct`). */
@@ -1747,10 +2062,13 @@ interface DeclaredReviewWork {
 	readonly sequence: readonly DeclaredReviewAct[];
 	/** ⭐ Package N — D11 — each unit whose model's work completed with no view on the record (`viewNotRecorded`). */
 	readonly unitsWithoutDeliverable?: readonly string[];
+	/** ⭐ L17c-7 (D79) — where the work is an accepted delivery beside its acceptance record: the title of the delivery's unit (`declaredAcceptanceReading`). */
+	readonly acceptanceOf?: string;
 	readonly rationale?: ProfessionalRationaleSummary;
 	/**
 	 * ⭐ P5 package B (F1) — each unit below a unit composed of others that holds no completion, with its lifecycle and
 	 * assurance states: it contributed no work, and the reviewer is told so (`declaredUnitWithoutWorkLine`).
+	 * ⭐ L17c-7 (D79) — And each one that a person's recorded Decision completed, for the same reason: a Decision is no work product.
 	 */
 	readonly unitsWithoutWork?: readonly DeclaredUnitWithoutWork[];
 	/**
@@ -1773,7 +2091,7 @@ interface DeclaredReviewWork {
  * work product and command under the title of the unit that made it, the end-to-end phase's evidence among them (DEC-6)
  * ⭐ P5 package B (F1): where it holds a completion. A unit below that holds none contributed no work, and is named to the
  * reviewer with its lifecycle and assurance states (`unitsWithoutWork`) — ⛔ P5's abandoned end-to-end phase was left out
- * of its root's work, and nothing in the prompt said so.
+ * of its root's work, and nothing in the prompt said so. ⭐ L17c-7 (D79): and so is one that a person's recorded Decision completed.
  * ⭑ For §3.2's two levels that is its children's work, in the order it always was: its own TRANSFORMATION produces nothing.
  * ⚠ Its instruction is its own purpose, and no single account is shown for many units' work, a MODEL composite's own
  * among them. ⛔ `E12F` F9 — AND ITS PRODUCER IS ITS OWN executor (the operator, for a root that ran a TRANSFORMATION), not
@@ -1826,12 +2144,14 @@ async function declaredReviewWorkOf(
 		for (const child of childrenOf(id)) {
 			const w = await unitWorkOf(child.id);
 			if (!w.ok) return w;
+			const below = {
+				unit: w.work.title,
+				lifecycleState: String((child.state.workLifecycleState ?? '') as string),
+				assuranceState: String((child.state.assuranceState ?? '') as string)
+			};
 			if (w.work.heldNoCompletion)
-				unitsWithoutWork.push({
-					unit: w.work.title,
-					lifecycleState: String((child.state.workLifecycleState ?? '') as string),
-					assuranceState: String((child.state.assuranceState ?? '') as string)
-				});
+				unitsWithoutWork.push({ ...below });
+			else if (completedByDecision(child.id)) unitsWithoutWork.push({ ...below, completedByDecision: true });
 			const refused = await gather(child.id, w.work);
 			if (refused) return refused;
 		}
@@ -1872,6 +2192,66 @@ async function declaredReviewWorkOf(
 	};
 	return { ok: true, work: unitsWithoutWork.length > 0 ? { ...work, unitsWithoutWork } : work };
 }
+
+/**
+ * What the declared reviews of Baseline Acceptance judge, as two work products, so that each has its own share of a review's room: the delivery's text,
+ * and the acceptance record (`acceptanceRecord`) under the step's own title.
+ * ⭐ What the delivery's unit did is left out, and the reviewers are told so: a unit's commands and acts are kept before its text (`workCutUnitByUnit`), and on a
+ * recorded run they left 276 of the delivery's 23,157 characters. Its own declared reviews judged them, and their assessments are in the record.
+ */
+function personBaselineReviewWork(sponsor: SponsorSession, approval: PersonBaselineApproval): Awaited<ReturnType<typeof declaredReviewWorkOf>> {
+	const { record: { pwuId }, reviewedDelivery: { producingPwuId, bytes } } = approval;
+	const { pwu, typeFacts } = unitTypeOf(pwuId);
+	const unit = String(unitTypeOf(producingPwuId).pwu?.title);
+	return {
+		ok: true,
+		work: {
+			instruction: withUndertakingSection(unitPurposeOf({ pwu, typeFacts }), undertakingStatementOf(pwuId)),
+			instructionIs: 'UNIT_PURPOSE',
+			workProducts: [
+				{ unit, answer: bytes },
+				{ unit: String(pwu?.title), answer: JSON.stringify(acceptanceRecord(getEngine(), approval)) }
+			],
+			isAiProduced: false,
+			commands: [],
+			files: [],
+			sequence: [],
+			acceptanceOf: unit,
+			producer: sponsor.actor
+		}
+	};
+}
+
+/** What the declared reviews of a unit's sign-off judge: Baseline Acceptance's as the sponsor's approval holds it; any other unit's own. */
+const signoffWorkOf = async (signoff: BaselineSignoff | undefined, pwuId: string, operator: ActorReference) =>
+	signoff ? personBaselineReviewWork(signoff.sponsor, signoff.approval) : declaredReviewWorkOf(pwuId, operator);
+
+/** Why the sponsor's reviews, which are paid for, are not asked: something was recorded since their sign-off was read, as its batch too would be refused for. */
+const movedBeforeReviews = (signoff: BaselineSignoff | undefined) =>
+	signoff && getEngine().readAllEvents().length !== signoff.expectedEventCount ? fail(409, { error: NOTHING_RECORDED }) : undefined;
+
+const SIGNOFF_CHANGED = 'The step, the sponsor’s approval, or what the reviews were asked or shown, changed while they ran. Reload the Undertaking: it shows what is open now.';
+
+/**
+ * The sponsor's sign-off, read again once its reviews have answered, which can take minutes; or why it is not taken: the approval no longer holds, the
+ * step's state, what the reviewers were shown or what was asked of them (`asked`, read the same way before and now) changed, or the record never stood still.
+ * A record made elsewhere in the Workbench meanwhile costs the sponsor no paid review.
+ * ⭐ What is recorded is planned after this reading and sent with its count of events, nothing awaited in between, so no record made meanwhile changes it.
+ */
+async function signoffStill(
+	{ sponsor, approval: { record: { undertakingId, pwuId } }, stepState }: BaselineSignoff,
+	asked: { readonly before: unknown; readonly now: () => unknown },
+	work: Awaited<ReturnType<typeof signoffWorkOf>>
+): Promise<BaselineSignoff | string> {
+	const now = await baselineSignoffOf(sponsor, undertakingId, pwuId, SIGNOFF_CHANGED);
+	if (typeof now === 'string') return now;
+	const workNow = await signoffWorkOf(now, pwuId, sponsor.actor);
+	return JSON.stringify([now.stepState, asked.now(), workNow]) === JSON.stringify([stepState, asked.before, work]) ? now : SIGNOFF_CHANGED;
+}
+
+/** A sign-off's one batch: the reviewer's steps, then the sponsor's or the ordinary session's own. */
+const runSignoff = (signoff: BaselineSignoff | undefined, reviewerSteps: readonly Step[], steps: readonly Step[]): string | null =>
+	signoff ? runSponsorAssurance(reviewerSteps, steps, signoff.sponsor, signoff.expectedEventCount) : runMultiParty(reviewerSteps, steps);
 
 /** ⭐ E2 — the declared stand-in's lookup: a `DECLARED_POLICY` registration for the unit's PWA, read from the registry. */
 function declaredStipulationFor(pwuId: string): 'CLEAN' | undefined {
@@ -1915,7 +2295,7 @@ async function reviewDeclaredPolicies(
 		subjectId: pwuId,
 		objectType: 'PROFESSIONAL_WORK_UNIT',
 		semanticVersion,
-		isAiProduced: true,
+		isAiProduced: work.isAiProduced ?? true,
 		producer: identityOf(work.producer)
 	};
 	for (const policy of policies) {
@@ -1940,6 +2320,7 @@ async function reviewDeclaredPolicies(
 				files: work.files,
 				sequence: work.sequence,
 				...(work.unitsWithoutDeliverable ? { unitsWithoutDeliverable: work.unitsWithoutDeliverable } : {}),
+				acceptanceOf: work.acceptanceOf,
 				...(work.rationale ? { rationale: work.rationale } : {}),
 				...(work.unitsWithoutWork ? { unitsWithoutWork: work.unitsWithoutWork } : {})
 			})
@@ -3474,110 +3855,130 @@ function rerunReviewRefusedMessage(
 	);
 }
 
-/** What Begin & Execute's one batch names: the unit, its new plan, step and binding, and whether a model does its work. */
-interface BeginExecuteBatch {
-	readonly pwuId: string;
-	readonly planId: string;
-	readonly stepId: string;
-	readonly pwuTypeId: string;
-	readonly isModelStep: boolean;
-	readonly binding: ReturnType<typeof stepBindingFor>;
-	readonly bindingId: string;
+/** What the sponsor's act on a work product names: that product at its version and hash, for a person's step of this Undertaking that is still to be decided. */
+async function personWorkReviewRequest({ request, params, locals }: RequestEvent, kind: 'delivery' | 'supporting') {
+	const act = sponsorActOf(locals);
+	if (!act) return { refusal: fail(403, { error: `Only the admitted sponsor may review this ${kind} work product.` }) };
+	const form = await request.formData();
+	const pwuId = str(form, 'pwuId');
+	if (undertakingOfPersonLeaf(pwuId) !== params.id)
+		return { refusal: fail(400, { error: 'The selection does not name a person step in this Undertaking.' }) };
+	const closed = personStepClosed(pwuId);
+	if (closed) return { refusal: fail(409, { error: closed }) };
+	return {
+		form,
+		...act,
+		selection: {
+			undertakingId: params.id,
+			acceptancePwuId: pwuId,
+			artifactId: str(form, 'artifactId'),
+			semanticVersion: Number(str(form, 'semanticVersion')),
+			contentHash: str(form, 'contentHash')
+		}
+	};
 }
 
 /**
- * Begin & Execute's one atomic batch, from shaping to the step's start: the binding (a model step's alone), the plan with
- * its one step, its approval and activation, and the unit's moves to EXECUTING with that step RUNNING.
+ * The materials and the release candidates the sponsor chose, each a JSON list on the form: the id, the version and, of a work product, its hash.
+ * Undefined where a value is no such list; each reader compares what is listed with the record, so a wrong item is found nowhere there.
  */
-function beginExecuteSteps({
-	pwuId,
-	planId,
-	stepId,
-	pwuTypeId,
-	isModelStep,
-	binding,
-	bindingId
-}: BeginExecuteBatch): Step[] {
-	return [
-		['BeginPwuShaping', PWU, pwuId, {}],
-		// ⭑ BEFORE THE PLAN. `ProposeExecutionPlan` REFUSES a step naming a binding that was requested for a
-		// different step (`execution.ts:246`), so the binding must exist first — and it must be AUTHORIZED,
-		// because `STA-8` says authorized, not merely requested.
-		...(binding
-			? ([
-					// ⭑ `binding.request` AND NOT `binding`. JAN-EXEC Phase 3 gave the binding a second field — the
-					// REQUIRES/USES needs the request was derived FROM — and `RequestRuntimeBindingPayloadSchema` is a
-					// `z.strictObject`, so dispatching the whole object is REFUSED by the command bus. The request half
-					// IS the payload, proved at compile time in `step-binding.ts`, so there is no projection to write.
-					['RequestRuntimeBinding', 'RUNTIME_BINDING', bindingId, binding.request],
-					[
-						'AuthorizeRuntimeBinding',
-						'RUNTIME_BINDING',
-						bindingId,
-						// ⚠ THE DEMO GRANTS EVERYTHING THE STEP ASKED FOR, AND THAT IS A DEMO POSTURE RATHER THAN A RULE.
-						// `grantedWithinRequest` forbids granting MORE; nothing obliges granting ALL, and the precision
-						// control this phase turns on — `file-system` granted, `process-execution` withheld — is exactly a
-						// narrower grant. This surface has no authorizer UI to express one, so it authorizes the full
-						// request and the narrowing is driven at the seam instead.
-						{ grantedCapabilities: [...binding.request.requestedCapabilities] }
-					]
-				] satisfies Step[])
-			: []),
-		[
-			'MarkPwuReady',
-			PWU,
-			pwuId,
-			{ shapeReadinessAssessmentId: 'assess_shape', expectedSemanticVersion: 1 }
-		],
-		[
-			'ProposeExecutionPlan',
-			'EXECUTION_PLAN',
-			planId,
-			{
-				executionPlanId: planId,
-				workUnitId: pwuId,
-				steps: [
-					{
-						id: stepId,
-						executionPlanId: planId,
-						stepType: isModelStep ? 'MODEL_INVOCATION' : 'TRANSFORMATION',
-						// ⭑ THE STEP NAMES ITS BINDING, which is what makes `bindingAuthorityVerdict` resolve
-						// something other than OUT_OF_SCOPE for the first time in production.
-						...(binding ? { runtimeBindingId: bindingId } : {}),
-						purpose: isModelStep
-							? `Attempt the work described by ${pwuTypeId}'s prompt template`
-							: 'Produce the PWU output',
-						inputBindings: [],
-						outputBindings: [],
-						preconditions: [],
-						postconditions: [],
-						stepState: 'QUEUED'
-					}
-				],
-				transitions: [],
-				retryPolicy: {},
-				tacticalChangePolicy: {},
-				escalationPolicy: {},
-				terminationPolicy: {}
-			}
-		],
-		['ApproveExecutionPlan', 'EXECUTION_PLAN', planId, {}],
-		[
-			'ActivateExecutionPlan',
-			'EXECUTION_PLAN',
-			planId,
-			// ⚠ NOW A TRUE STATEMENT RATHER THAN AN EMPTY ONE. ⛔ The REFUSAL keyed on this list stays
-			// WITHDRAWN — `REG-005` records it as *"an UNRECOVERABLE WEDGE whose refusal message prescribed a
-			// remedy the engine categorically forbids"*, because a plan cannot be re-activated to repair
-			// itself. Populating the field makes the plan's own declaration accurate; it does not revive the
-			// refusal, and a step with no binding still activates with an empty list exactly as before.
-			{ authorizedRuntimeBindingIds: binding ? [bindingId] : [] }
-		],
-		chg(pwuId, 'READY', 'PLANNED', 'PLANNED', 'UNASSESSED', 'PRESERVED', [planId]),
-		chg(pwuId, 'PLANNED', 'EXECUTING', 'QUEUED', 'UNASSESSED', 'PRESERVED', [planId]),
-		['StartExecutionStep', 'EXECUTION_PLAN', planId, { stepId }],
-		chg(pwuId, 'EXECUTING', 'EXECUTING', 'RUNNING', 'UNASSESSED', 'PRESERVED', [planId])
-	];
+function chosenFrom(form: FormData) {
+	const listed = (values: readonly FormDataEntryValue[]) => values.map((value) => {
+		const item: unknown = JSON.parse(String(value));
+		if (!Array.isArray(item)) throw new TypeError('A chosen item is a JSON list.');
+		return item as [id: string, semanticVersion: number, contentHash: string];
+	});
+	try {
+		return {
+			evidence: listed(form.getAll('supportingEvidence')).map(([evidenceId, semanticVersion]): SelectedPersonEvidence => ({ evidenceId, semanticVersion })),
+			supportingProducts: listed(form.getAll('supportingWorkProduct')).map(
+				([artifactId, semanticVersion, contentHash]): SelectedSupportingPersonProduct => ({ artifactId, semanticVersion, contentHash })
+			),
+			candidates: listed(form.getAll('baselineCandidate')).map(([id, semanticVersion]): ReleaseCandidate => ({ id, semanticVersion }))
+		};
+	} catch {
+		return undefined;
+	}
+}
+
+/** What a press of the sponsor's one form on a delivery holds, read once: the delivery, the materials and the candidate chosen, and the words typed. */
+async function personFormRequest(event: RequestEvent) {
+	const request = await personWorkReviewRequest(event, 'delivery');
+	if (request.refusal) return { refusal: request.refusal };
+	const chosen = chosenFrom(request.form);
+	if (!chosen)
+		return { refusal: fail(400, { error: 'Choose supporting materials with their exact recorded versions and work-product hashes.' }) };
+	return { ...request, chosen };
+}
+type PersonFormRequest = Extract<Awaited<ReturnType<typeof personFormRequest>>, { chosen: object }>;
+
+/** The delivery the sponsor chose, read from its retained content with the chosen materials; undecided, and nothing recorded. */
+const reviewExactPersonDelivery = ({ selection, chosen }: PersonFormRequest) =>
+	reviewPersonDeliveryMaterials(getEngine(), getArtifactStore(), selection, chosen.evidence, chosen.supportingProducts);
+
+/**
+ * What the sponsor's form on a delivery shows of the record, all of one moment: the delivery, its materials, and at Baseline Acceptance its release candidates
+ * and the confirmed one. Undefined where a material does not match, or something was recorded while they were read.
+ */
+async function personFormShown(request: PersonFormRequest) {
+	const engine = getEngine();
+	const events = engine.readAllEvents();
+	const { selection, sponsor } = request;
+	const materials = await reviewExactPersonDelivery(request);
+	const confirmed = confirmedBaselineForDelivery(engine, sponsor.actor, selection);
+	const shown = materials && {
+		pwuId: selection.acceptancePwuId, ...materials,
+		...(baselineAcceptanceType(engine, selection.acceptancePwuId) ? { releaseCandidates: releaseCandidatesForDelivery(engine, selection) } : {}),
+		...(confirmed ? { confirmed: { id: confirmed.baselineId, semanticVersion: confirmed.baselineSemanticVersion, eventId: confirmed.eventId } } : {})
+	};
+	return recordUnchanged(engine, events) ? shown : undefined;
+}
+
+/**
+ * The sponsor's form as the record has it after their press, with what they chose and typed in it: the answer to an act that was taken, or beside the reason
+ * for one that was refused. Without the form where the step was closed meanwhile, or the delivery or a material changed, for no act on them can be taken any
+ * more; nor where the record never stood still.
+ */
+async function personFormAnswer(event: RequestEvent, request: PersonFormRequest, refusedBecause?: string) {
+	const { selection, form } = request;
+	const reading = await readOfOpenStep(selection.acceptancePwuId, () => personFormShown(request), MATERIALS_CHANGED);
+	if (reading.refusal) return reading.refusal;
+	const answer = { personDeliveryReview: {
+		...reading.found,
+		typed: { decisionType: str(form, 'decisionType'), rationale: str(form, 'rationale'), residualRisks: str(form, 'residualRisks') }
+	} };
+	event.setHeaders({ 'cache-control': 'no-store' });
+	if (refusedBecause === undefined) return answer;
+	const error = refusedBecause === MATERIALS_CHANGED ? NOTHING_RECORDED : refusedBecause;
+	return fail(409, { error, ...answer });
+}
+
+/**
+ * One act on a release candidate of the reviewed delivery, at Baseline Acceptance: `act` takes it on the record as it was reviewed, and answers why it was
+ * refused, or null.
+ */
+async function onReleaseCandidate(event: RequestEvent, act: (request: PersonFormRequest) => string | null) {
+	const request = await personFormRequest(event);
+	if (request.refusal) return request.refusal;
+	if (!baselineAcceptanceType(getEngine(), request.selection.acceptancePwuId))
+		return fail(409, { error: 'Release candidates are selected at Baseline Acceptance.' });
+	const materials = await reviewExactPersonDelivery(request);
+	return personFormAnswer(event, request, materials ? act(request) ?? undefined : MATERIALS_CHANGED);
+}
+
+/**
+ * What a person's step offers the sponsor once it is opened: the deliveries, the evidence behind them and the other work. Undefined where something was
+ * recorded while they were read.
+ */
+async function personStepOffers(undertakingId: string, pwuId: string) {
+	const engine = getEngine();
+	const events = engine.readAllEvents();
+	const [deliveryProducts, otherSupportingWorkProducts] = await Promise.all([
+		offerPersonDeliveryProducts(engine, getArtifactStore(), undertakingId, pwuId),
+		offerOtherPersonWorkProducts(engine, getArtifactStore(), undertakingId, pwuId, events)
+	]);
+	const supportingEvidence = offerPersonSupportingEvidence(engine, undertakingId, pwuId, deliveryProducts, events);
+	return recordUnchanged(engine, events) ? { deliveryProducts, supportingEvidence, otherSupportingWorkProducts } : undefined;
 }
 
 export const actions: Actions = {
@@ -3635,12 +4036,9 @@ export const actions: Actions = {
 	// (not green). The controller may NOT declare SUCCEEDED: RPH-PWU-006 / §8.1 require an EXECUTION_PLAN whose step
 	// actually succeeded. A TRANSFORMATION step completed by the operator is not AI-produced, so the §8.4 floor gate
 	// admits the completion without a Reasoning Review (the reference seed demonstrates the AI-floor path).
-	beginExecute: async ({ request }) => {
+	beginExecute: async ({ request, params, locals }) => {
 		const pwuId = await pwuIdFrom(request);
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
-		const planId = mintUiId('plan');
-		const stepId = mintUiId('step');
-		const attemptId = mintUiId('attempt');
 
 		// ── ⭑ JAN-EXECRUN XR-03 — DOES THIS WORK UNIT'S TYPE SAY HOW ITS WORK IS ATTEMPTED? ─────────────────
 		//
@@ -3664,8 +4062,23 @@ export const actions: Actions = {
 		// refusal comes before the reviewer's preflight and the executor's selection, in the engine's own words
 		// (`startReadiness`, `startRefusal`): the rule the page's offer reads too. ⭑ That ORDER is what only this gives, and
 		// it is pinned (`begin-execute-data-flow-order.test.ts`, both selectors refusing; P6X-M-M21).
-		const start = startReadiness(pwuId, (id) => readinessUnitOf(id, getObject(getEngine(), id)));
-		if (!start.startable) return fail(400, { error: `Execution failed: ${startRefusal(pwuId, start)}` });
+		// ⭐ L17c-7 (D79, amended 2026-12-25) — but a person's step that was decided, abandoned or superseded says that it is closed, not what it would wait for.
+		const personUndertakingId = undertakingOfPersonLeaf(pwuId);
+		if (personUndertakingId === undefined || pwu?.workLifecycleState === 'PROPOSED') {
+			const start = startReadiness(pwuId, (id) => readinessUnitOf(id, getObject(getEngine(), id)));
+			if (!start.startable) return fail(400, { error: `Execution failed: ${startRefusal(pwuId, start)}` });
+		}
+		if (personUndertakingId !== undefined) {
+			if (personUndertakingId !== params.id) return fail(400, { error: 'The work unit is outside this Undertaking.' });
+			const closed = personStepClosed(pwuId);
+			if (closed) return fail(409, { error: closed });
+			if (!sponsorOf(locals)) return { personDecision: { pwuId } };
+			const offers = await readOfOpenStep(pwuId, () => personStepOffers(personUndertakingId, pwuId), NEVER_AT_REST);
+			return offers.refusal ?? { personDecision: { pwuId, ...offers.found } };
+		}
+		const planId = mintUiId('plan');
+		const stepId = mintUiId('step');
+		const attemptId = mintUiId('attempt');
 		const pwuTypeId = String((pwu?.pwuTypeId ?? '') as string);
 		const pwuType = pwuTypeId ? getObjectOfType(getEngine(), 'PWU_TYPE', pwuTypeId) : undefined;
 		// ⭐ PARSED, NOT ASSERTED (`REG-F-411`). This read `pwuType?.promptTemplate as PromptTemplate | undefined`
@@ -3833,6 +4246,56 @@ export const actions: Actions = {
 		return { advanced: 'executed' };
 	},
 
+	// D79: reading retained delivery and committing a choice are separate sponsor actions.
+	reviewPersonDelivery: async (event) => {
+		const request = await personFormRequest(event);
+		return request.refusal ?? personFormAnswer(event, request);
+	},
+
+	createPersonReleaseCandidate: (event) => onReleaseCandidate(event, ({ sponsor, selection, expectedEventCount }) => {
+		if (releaseCandidatesForDelivery(getEngine(), selection).length > 0) return null;
+		const refused = personFormRefusal(sponsor.dispatchBatch([{
+			commandType: 'CreateBaseline', targetAggregateType: 'BASELINE', targetAggregateId: mintUiId('base'),
+			payload: { baselineType: 'RELEASE', itemObjectIds: [selection.artifactId] }
+		}], expectedEventCount));
+		return refused && `The release candidate could not be created: ${refused}`;
+	}),
+
+	confirmPersonReleaseCandidate: (event) => onReleaseCandidate(event, ({ sponsor, selection, chosen, expectedEventCount }) => {
+		const [candidate, ...others] = chosen.candidates;
+		const confirmation = candidate && others.length === 0 && baselineConfirmationInput(getEngine(), selection, candidate);
+		if (!confirmation) return 'Choose a release candidate of this delivery, at its recorded version.';
+		const refused = personFormRefusal(sponsor.confirmBaselineAcceptanceCandidate(confirmation, expectedEventCount));
+		return refused && `The release candidate could not be confirmed: ${refused}`;
+	}),
+
+	recordPersonDecision: async (event) => {
+		const request = await personFormRequest(event);
+		if (request.refusal) return request.refusal;
+		const { selection, form, chosen } = request;
+		const decisionType = str(form, 'decisionType');
+		if (decisionType !== 'APPROVAL' && decisionType !== 'REJECTION') return personFormAnswer(event, request, 'Choose to accept or to reject.');
+		const result = await submitPersonJudgment({
+			delivery: selection, selectedEvidence: chosen.evidence, selectedSupportingProducts: chosen.supportingProducts,
+			confirmationEventId: str(form, 'confirmationEventId'), decisionType,
+			rationale: str(form, 'rationale'), residualRisks: str(form, 'residualRisks')
+		}, request, getArtifactStore());
+		if (!result.ok) return personFormAnswer(event, request, result.reason);
+		event.setHeaders({ 'cache-control': 'no-store' });
+		return { advanced: 'person-decision-recorded', recordedPersonDecision: { pwuId: selection.acceptancePwuId, decisionId: result.decisionId } };
+	},
+
+	reviewPersonSupportingWork: async (event) => {
+		const request = await personWorkReviewRequest(event, 'supporting');
+		if (request.refusal) return request.refusal;
+		const { acceptancePwuId } = request.selection;
+		const reading = await readOfOpenStep(acceptancePwuId, () => reviewOtherPersonWorkProduct(getEngine(), getArtifactStore(), request.selection),
+			'The selected supporting work product is unavailable. Reopen the person step.');
+		if (reading.refusal) return reading.refusal;
+		event.setHeaders({ 'cache-control': 'no-store' });
+		return { personSupportingWorkReview: { pwuId: acceptancePwuId, product: reading.found } };
+	},
+
 	// JAN-EXECPLAN DWP-03 — handler-backed step actions. Each dispatches ONE existing command from the EXPLICIT
 	// allowlist (Start/Complete/Fail/Retry step + Cancel plan). The UI derives WHICH button to show from the
 	// read-model's advanceCommands (the four command-backed transitions ONLY — never the wider stepState machine
@@ -3840,10 +4303,13 @@ export const actions: Actions = {
 	// (INV-5); these move stepState / plan status, and the floor gate on complete stays authoritative.
 	startStep: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId')))
+			return fail(400, { error: 'This person step starts through Record your decision.' });
 		return dispatchResult('StartExecutionStep', str(f, 'planId'), { stepId: str(f, 'stepId') });
 	},
 	failStep: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId'))) return fail(400, { error: PERSON_STEP_ENDS });
 		return dispatchResult('FailExecutionStep', str(f, 'planId'), {
 			stepId: str(f, 'stepId'),
 			failureReason: str(f, 'reason') || 'Operator marked the step failed.'
@@ -3871,10 +4337,12 @@ export const actions: Actions = {
 	// command; a rejection surfaces verbatim, and for the first time that rejection is informative.
 	skipStep: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId'))) return fail(400, { error: PERSON_STEP_ENDS });
 		return dispatchResult('SkipExecutionStep', str(f, 'planId'), { stepId: str(f, 'stepId') });
 	},
 	cancelStep: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId'))) return fail(400, { error: PERSON_STEP_ENDS });
 		// ⛔ `P76F-A` A5 — NOT on a step awaiting a person's choice (`stepActOnAwaitedChoice`): cancelled, it would leave the unit
 		// WAITING with no step to choose on. Abandoning the unit cancels it, in the person's Decision's batch.
 		const awaited = stepActOnAwaitedChoice(uiSession(), str(f, 'planId'), str(f, 'stepId'), 'cancel');
@@ -3888,6 +4356,7 @@ export const actions: Actions = {
 	// steps in prunableStepByPlan (system prune ≠ user waiver; dispatch surfaces a rejection verbatim).
 	pruneStep: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId'))) return fail(400, { error: PERSON_STEP_ENDS });
 		return dispatchResult('PruneExecutionStep', str(f, 'planId'), { stepId: str(f, 'stepId') });
 	},
 	// DR-004 DWP-04 — the WAIT pair. Enter-wait SUSPENDS a RUNNING step (permitted even post-supersession, like cancel);
@@ -3913,6 +4382,7 @@ export const actions: Actions = {
 	},
 	cancelPlan: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId'))) return fail(400, { error: PERSON_STEP_ENDS });
 		return dispatchResult('CancelExecutionPlan', str(f, 'planId'), {
 			reason: str(f, 'reason') || 'Operator cancelled the plan.'
 		});
@@ -3927,6 +4397,7 @@ export const actions: Actions = {
 	},
 	failPlan: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId'))) return fail(400, { error: PERSON_STEP_ENDS });
 		return dispatchResult('FailExecutionPlan', str(f, 'planId'), {
 			failureReason: str(f, 'reason') || 'Operator failed the plan.'
 		});
@@ -3939,6 +4410,8 @@ export const actions: Actions = {
 	// REJECTED (RPH_VALIDATION_SEMANTIC_FAILED) — both surfaced verbatim (the gate is demonstrated, not assumed).
 	completeStep: async ({ request }) => {
 		const f = await request.formData();
+		if (planHasPersonLeaf(str(f, 'planId')))
+			return fail(400, { error: 'This person step completes through Record your decision.' });
 		const outputArtifactId = str(f, 'outputArtifactId');
 		const executionProvenance =
 			str(f, 'aiProduced') === 'true'
@@ -4003,6 +4476,9 @@ export const actions: Actions = {
 		const contentUri = String((form.get('contentUri') ?? '') as string).trim();
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
 		if (!evidenceType) return fail(400, { error: 'Choose the kind of evidence.' });
+		if (!takesProposedEvidence(pwuId))
+			return fail(409, { error: 'Baseline Acceptance takes no evidence of its own: the sponsor chooses the evidence of their Decision from what the work’s ' +
+				'own units recorded.' });
 
 		// ⚠ NOT VALIDATED HERE: an empty `scope` or a blank content reference is passed STRAIGHT TO THE ENGINE,
 		// deliberately. `evidenceAdmissibility` refuses admission on `SCOPE_STATED`, `CONTENT_AVAILABLE` and
@@ -4101,11 +4577,16 @@ export const actions: Actions = {
 		return { advanced: 'evidence-submitted' };
 	},
 
-	recordAssurance: async ({ request }) => {
+	recordAssurance: async ({ request, params, locals }) => {
 		// The engine handle is no longer read here: `assurancePrelude` owns the policy/§30 setup both assurance
 		// arms share, and reaches for it itself.
 		const pwuId = await pwuIdFrom(request);
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
+		const { refusal, signoff } = await baselinePersonSignoff(pwuId, { params, locals });
+		if (refusal) return refusal;
+		// ⭐ L17c-7 (D79, amended 2026-12-25) — refused before any review is asked, whose verdict the kernel would then refuse to record.
+		if (signoff && signoff.stepState !== 'EXECUTING')
+			return fail(409, { error: `Record Assurance is no longer open on this step, which is now ${signoff.stepState}. Reload the Undertaking.` });
 		// ── REUSE THE ASSESSMENT THE EVIDENCE WAS SUBMITTED TO (JAN-SLICE-SWP-06) ─────────────────────────────
 		//
 		// ⚠ WITHOUT THIS THE EVIDENCE SURFACE WOULD BE DECORATIVE, AND THAT IS THE FAILURE MODE WORTH NAMING.
@@ -4118,12 +4599,16 @@ export const actions: Actions = {
 		// ⚠ AND THE ELSE-BRANCH IS BYTE-IDENTICAL TO THE OLD BEHAVIOUR. With no open assessment — which is every
 		// existing path, since nothing else opens one — this mints an id and calls `assurancePrelude` exactly as
 		// it always did, with an empty considered-set. So no existing spec changes meaning.
+		//
+		// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — D79, amended 2026-12-24 — AND ON BASELINE ACCEPTANCE THE SPONSOR'S OWN ASSESSMENT IS OPENED BY THEIR
+		// SIGN-OFF, carrying the evidence their Decision considered. One the ordinary session opened for evidence it submitted is not theirs, and stays as it is:
+		// `pendingAssessmentFor` names none on that step.
 		const pending = pendingAssessmentFor(pwuId);
 		const assessmentId = pending ?? mintUiId('asm');
-		const considered = pending ? evidenceSubmittedTo(pending) : [];
+		const considered = signoff?.approval.decision.consideredEvidenceIds ?? (pending ? evidenceSubmittedTo(pending) : []);
 		// The OPERATOR's own sign-off under the demo policy: independence NONE, the operator is the reviewer, and
 		// the policy says so. That act is unchanged — it is a real judgement by a real party about work they did.
-		const evaluator = actingActor(uiSession());
+		const evaluator = signoff?.sponsor.actor ?? actingActor(uiSession());
 
 		// ── ⭐⭐ THE INDEPENDENT REVIEW OF WHAT THIS PWU ACTUALLY DECLARES (`R22`, design §4.15) ─────────────
 		//
@@ -4148,6 +4633,7 @@ export const actions: Actions = {
 		// than loudly wrong. One read costs nothing and cannot rot.
 		const subjectSemanticVersion = engine.loadObject(pwuId)?.semanticVersion ?? 1;
 		const governing = governingDeclaredPolicies(engine, pwuId);
+		if (signoff && !promotionPolicyGoverns(governing.policies)) return fail(409, { error: NEEDS_PROMOTION_POLICY });
 		{
 			// ⛔ REFUSED BEFORE ANYTHING IS DISPATCHED — ⭐ E2: AND BEFORE ANY REVIEW IS ASKED FOR — which is what
 			// `SPEC-001-INV-14` deserves rather than a rollback after the fact. A policy whose §6.1 evidence gates EVERY
@@ -4175,19 +4661,29 @@ export const actions: Actions = {
 		let producer: ActorReference = evaluator;
 		let answers: ReadonlyMap<string, DeclaredPolicyAnswer> = new Map();
 		let invocations: ReadonlyMap<string, string> = new Map();
+		let reviewed = signoff;
 		if (governing.policies.length > 0) {
 			const declaredReviewReady = assurancePreflight({ testMode: isTestMode() });
 			if (!declaredReviewReady.ready) return fail(400, { error: declaredReviewReady.guidance });
-			const work = await declaredReviewWorkOf(pwuId, evaluator);
+			const work = await signoffWorkOf(signoff, pwuId, evaluator);
 			if (!work.ok)
 				return fail(400, { error: `The declared policies cannot be reviewed: ${work.refusedBecause}` });
 			producer = work.work.producer;
+			const unshown = independenceRefusal(governing.policies, identityOf(producer));
+			if (unshown) return fail(400, { error: unshown });
+			const moved = movedBeforeReviews(signoff);
+			if (moved) return moved;
 			({ answers, invocations } = await reviewDeclaredPolicies(
 				pwuId,
 				governing.policies,
 				work.work,
 				subjectSemanticVersion
 			));
+			if (signoff) {
+				const still = await signoffStill(signoff, { before: governing.policies, now: () => governingDeclaredPolicies(engine, pwuId).policies }, work);
+				if (typeof still === 'string') return fail(400, { error: `Assurance failed: ${still}` });
+				reviewed = still;
+			}
 		}
 		const review = planDeclaredSignoff({
 			engine,
@@ -4204,7 +4700,7 @@ export const actions: Actions = {
 		});
 		const folded = review.foldedAssuranceState;
 
-		const err = runMultiParty(review.steps, [
+		const signoffSteps: Step[] = [
 			// A pending assessment has already been REQUESTED, so re-running the prelude would attempt a second
 			// `RequestAssuranceAssessment` on a live aggregate and CONFLICT. It needs only the two acts that
 			// remain before a verdict: who is assessing, and the start of the assessment itself.
@@ -4213,7 +4709,7 @@ export const actions: Actions = {
 						['SelectAssuranceEvaluator', 'ASSURANCE_ASSESSMENT', pending, { evaluator }],
 						['BeginAssuranceAssessment', 'ASSURANCE_ASSESSMENT', pending, {}]
 					] as Step[])
-				: assurancePrelude(pwuId, assessmentId)),
+				: assurancePrelude(pwuId, assessmentId, signoff?.sponsor.actor)),
 			[
 				'CompleteAssuranceAssessment',
 				'ASSURANCE_ASSESSMENT',
@@ -4268,7 +4764,8 @@ export const actions: Actions = {
 			//   · INCONCLUSIVE — no hop: it is not a value of the unit's assurance axis (`pwu.ts`), so the unit stays ASSESSING
 			//     with the verdicts recorded; nothing here recovers it (reported).
 			...declaredHop(pwuId, folded, [assessmentId, ...review.assessmentIds], review)
-		]);
+		];
+		const err = runSignoff(reviewed, review.steps, signoffSteps);
 		if (err) return fail(400, { error: `Assurance failed: ${err}` });
 		// ⭐⭐ E2 (design B3) — A VERDICT AGAINST THE WORK IS RECORDED, THEN REPORTED: the batch committed it (a paid review's
 		// record is owed, PER-9), and the operator is told what the reviews concluded — never told the unit is assured.
@@ -4302,23 +4799,35 @@ export const actions: Actions = {
 	//     policy never assessed among them, folding as one that did not conclude: a positive fold its assurance hop, citing
 	//     those verdicts; a REJECTED canon's first half, as Record Assurance takes it; INCONCLUSIVE no hop — the unit stays
 	//     under assessment, and the person is told which policy holds it there.
-	rerunDeclaredReviews: async ({ request }) => {
+	//   · ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — D79, amended 2026-12-24 — ON BASELINE ACCEPTANCE IT IS THE SPONSOR'S, on the approval Record Assurance
+	//     needs, over the work its reviews judge, and by the sponsor's Decision. ⛔ It was refused there to every session, so one review that did not
+	//     conclude left the step, and the root that waits for it, with nothing on the page that could move it.
+	rerunDeclaredReviews: async ({ request, params, locals }) => {
 		const f = await request.formData();
 		const pwuId = str(f, 'pwuId');
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
+		const { refusal, signoff } = await baselinePersonSignoff(pwuId, { params, locals });
+		if (refusal) return refusal;
+		const engine = getEngine();
 		const rationale = str(f, 'rationale');
 		if (!rationale) return fail(400, { error: DECLARED_RERUN_RATIONALE_REQUIRED });
-		const engine = getEngine();
 		const offer = declaredRerunOffer(engine, pwuId);
 		if ('refusedBecause' in offer)
 			return fail(400, { error: `Re-running the declared reviews refused: ${offer.refusedBecause}` });
+		if (rerunLacksPromotionPolicy(pwuId, offer.policies)) return fail(409, { error: NEEDS_PROMOTION_POLICY });
 		const ready = assurancePreflight({ testMode: isTestMode() });
 		if (!ready.ready) return fail(400, { error: ready.guidance });
-		const operator = actingActor(uiSession());
-		const work = await declaredReviewWorkOf(pwuId, operator);
+		const operator = signoff?.sponsor.actor ?? actingActor(uiSession());
+		const work = await signoffWorkOf(signoff, pwuId, operator);
 		if (!work.ok) return fail(400, { error: `The declared policies cannot be reviewed: ${work.refusedBecause}` });
+		const unshown = independenceRefusal(offer.policies, identityOf(work.work.producer));
+		if (unshown) return fail(400, { error: unshown });
 		const subjectSemanticVersion = engine.loadObject(pwuId)?.semanticVersion ?? 1;
+		const moved = movedBeforeReviews(signoff);
+		if (moved) return moved;
 		const { answers, invocations } = await reviewDeclaredPolicies(pwuId, offer.policies, work.work, subjectSemanticVersion);
+		const reviewed = signoff && (await signoffStill(signoff, { before: offer, now: () => declaredRerunOffer(engine, pwuId) }, work));
+		if (typeof reviewed === 'string') return fail(400, { error: `Re-running the declared reviews failed: ${reviewed}` });
 		const rerun = planDeclaredSignoff({
 			engine,
 			pwuId,
@@ -4328,6 +4837,7 @@ export const actions: Actions = {
 			answers,
 			invocations,
 			admitStipulatedAnswers: engine.admitStipulatedAnswers,
+			evidenceConsideredIds: signoff?.approval.decision.consideredEvidenceIds ?? [],
 			mintId: mintUiId,
 			onlyPolicyIds: new Set(offer.policies.map((p) => p.policyId))
 		});
@@ -4336,14 +4846,15 @@ export const actions: Actions = {
 		const considered = listByType(engine, 'ASSURANCE_OBSERVATION')
 			.filter((o) => rerunIds.has(String((o.state.assessmentId ?? '') as string)))
 			.map((o) => o.id);
-		const refused = runMultiParty(rerun.steps, [
+		const refused = runSignoff(reviewed, rerun.steps, [
 			...personsDecision(
 				mintUiId('dec'),
 				'REPLAN',
 				RERUN_DECLARED_REVIEWS,
 				[pwuId, ...offer.inconclusive.map((v) => v.assessmentId)],
 				considered,
-				decisionRationale(rationale, RERUN_DECLARED_REVIEWS_CITATION)
+				decisionRationale(rationale, RERUN_DECLARED_REVIEWS_CITATION),
+				signoff?.sponsor
 			),
 			...(rerun.humanSteps as Step[]),
 			...declaredHop(pwuId, folded, [...rerun.assessmentIds, ...offer.others.flatMap((v) => v.assessmentId ?? [])], rerun)
@@ -4401,6 +4912,8 @@ export const actions: Actions = {
 		const pwuId = String((form.get('pwuId') ?? '') as string).trim();
 		const statement = String((form.get('statement') ?? '') as string).trim();
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
+		if (isBaselineAcceptanceStep(pwuId))
+			return fail(409, { error: 'Baseline Acceptance uses the sponsor’s decision and assurance for the confirmed candidate.' });
 		// A finding with no statement is not a judgement, it is a refusal to say why — and `statement` is the only
 		// part of this act a later reader can use. Refused here rather than stored empty (OBJ-1).
 		if (!statement)
@@ -4466,13 +4979,14 @@ export const actions: Actions = {
 
 	// Promote to SATISFIED (green). Allowed ONLY because assuranceState is SATISFIED — "no green without assurance"
 	// (INV-5 / property P1). Invoked before assurance, the engine rejects and the error surfaces in the UI.
-	markSatisfied: async ({ request }) => {
+	markSatisfied: async ({ request, params, locals }) => {
 		const pwuId = await pwuIdFrom(request);
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
-		const err = runSteps([
-			chg(pwuId, 'UNDER_ASSURANCE', 'SATISFIED', 'SUCCEEDED', 'SATISFIED', 'PRESERVED')
-		]);
-		if (err) return fail(400, { error: `No green without assurance: ${err}` });
+		const { refusal, signoff } = await baselinePersonSignoff(pwuId, { params, locals });
+		if (refusal) return refusal;
+		const err = runUnder(signoff, [chg(pwuId, 'UNDER_ASSURANCE', 'SATISFIED', 'SUCCEEDED', 'SATISFIED', 'PRESERVED')]);
+		// Where another act came first nothing was refused for want of assurance, so it is not said to be.
+		if (err) return fail(400, { error: err === NOTHING_RECORDED ? err : `No green without assurance: ${err}` });
 		// ⭐⭐ `JAN-EXEC` Phase 7, package L15 — D69 (`REG-D-159`) — THE UNIT'S ACCEPTED WORK PRODUCT, WRITTEN TO ITS FILE once the state
 		// change has committed, so each unit that depends on it is pointed at it. ⚠ A write that fails is stated on the page, and the
 		// acceptance stands.
@@ -4780,8 +5294,9 @@ export const actions: Actions = {
 	// rejecting verdicts' findings (RD8's form).
 	// ⛔ Refused before any model or reviewer call on the work re-run's own grounds — the reviewer not ready, no executor, a hand-over that
 	// fails — and when the unit is in no such state (`rejectedRerunOffer`), with nothing dispatched.
-	rerunRejectedWork: async ({ request }) => {
+	rerunRejectedWork: async ({ request, locals, params }) => {
 		const f = await request.formData();
+		const act = sponsorActOf(locals);
 		const pwuId = str(f, 'pwuId');
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
 		const rationale = str(f, 'rationale');
@@ -4791,8 +5306,11 @@ export const actions: Actions = {
 			return fail(400, { error: `Re-running the work its declared reviews rejected refused: ${offer.refusedBecause}` });
 		// ⭐⭐ L17b2 (D73's rule; the lead's ruling 3, §16 (4)) — AFTER its rationale and the unit's state: the round's rule — offered only where the
 		// round's choice is the re-run in place, or the person's choice with it; never before its stage has run and its Historian concluded.
-		const ruled = rerunRefusedByRule(wayBackOffer(getEngine(), pwuId, WAY_BACK_STAGE_READERS));
+		// ⭐⭐ L17c-7 (D79) — or, under the sponsor's session, the sponsor's own act on that round (`wayBackActOf`).
+		const loop = wayBackOffer(getEngine(), pwuId, WAY_BACK_STAGE_READERS);
+		const { recovery, ruled } = wayBackActOf({ params, act }, loop, str(f, 'roundId'), rerunRefusedByRule(loop));
 		if (ruled !== undefined) return fail(400, { error: `Re-running the work its declared reviews rejected refused: ${ruled}` });
+		const recurrences = recovery?.recurrences ?? [];
 		const { pwu, pwuType, pwuTypeId, typeFacts } = unitTypeOf(pwuId);
 		// ⚠ Unreachable after the offer, which refuses a unit a model does not work (`rejectedRerunOffer`): kept as the narrowing the
 		// type-checker needs (named in package L16's facts; no mutant is owed it).
@@ -4815,7 +5333,7 @@ export const actions: Actions = {
 		if ('refusedBecause' in sessionPlace)
 			return fail(400, { error: `Re-running the work its declared reviews rejected refused: ${sessionPlace.refusedBecause}` });
 		const roundId = offer.rejected[0]?.assessmentId;
-		const rerunFeedback = roundId === undefined ? undefined : await feedbackForRerun(getEngine(), getArtifactStore(), pwuId, roundId);
+		const rerunFeedback = roundId === undefined ? undefined : await feedbackForRerun(getEngine(), getArtifactStore(), pwuId, roundId, recurrences.length > 0);
 
 		const decisionId = mintUiId('dec');
 		const planB = mintUiId('plan');
@@ -4830,15 +5348,16 @@ export const actions: Actions = {
 		const criteria = reviewCriteriaBeforeTheStart(pwuId);
 		if ('refusedBecause' in criteria)
 			return fail(400, { error: `Re-running the work its declared reviews rejected refused: ${criteria.refusedBecause}` });
-		const revised = runSteps([
+		const revised = runUnder(recovery, [
 			...personsDecision(
 				decisionId,
 				'REPLAN',
 				RERUN_REJECTED_WORK,
 				[pwuId, ...(completion ? [completion.planId] : []), ...(workProductId ? [workProductId] : []), ...verdictIds],
-				offer.consideredObservationIds,
+				[...offer.consideredObservationIds, ...recurrences],
 				// ⭐ The person's words, then the ruling that ratifies the one way back (`recovery-authority.ts`).
-				decisionRationale(rationale, RERUN_REJECTED_WORK_CITATION)
+				wayBackRationale(rationale, RERUN_REJECTED_WORK_CITATION, recurrences),
+				recovery?.sponsor
 			),
 			// ⭐ THE ONE WAY BACK, on its three axes in one command, citing the Decision and the verdicts it names: the kernel's guard reads both.
 			chg(pwuId, 'UNDER_ASSURANCE', 'PLANNED', 'PLANNED', 'UNASSESSED', 'PRESERVED', [decisionId, ...verdictIds]),
@@ -4890,8 +5409,9 @@ export const actions: Actions = {
 	// recorded on them.
 	// ⛔ Refused before any write without a rationale, when the unit is in no such state, and when the target is not a candidate. D71's re-run in
 	// place (`rerunRejectedWork`) stays as it is.
-	sendWorkBack: async ({ request }) => {
+	sendWorkBack: async ({ request, locals, params }) => {
 		const f = await request.formData();
+		const act = sponsorActOf(locals);
 		const pwuId = str(f, 'pwuId');
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
 		const rationale = str(f, 'rationale');
@@ -4907,8 +5427,11 @@ export const actions: Actions = {
 			});
 		// ⭐⭐ L17b2 (D73's rule; the lead's ruling 3, §16 (4)) — AFTER its rationale, the unit's state and its target: the round's rule — the work sent
 		// back only to a unit the round's choice offers; never before its stage has run and its Historian concluded.
-		const ruled = sendBackRefusedByRule(wayBackOffer(getEngine(), pwuId, WAY_BACK_STAGE_READERS), targetId);
+		// ⭐⭐ L17c-7 (D79) — or, under the sponsor's session, the sponsor's own act on that round (`wayBackActOf`).
+		const loop = wayBackOffer(getEngine(), pwuId, WAY_BACK_STAGE_READERS);
+		const { recovery, ruled } = wayBackActOf({ params, act }, loop, str(f, 'roundId'), sendBackRefusedByRule(loop, targetId));
 		if (ruled !== undefined) return fail(400, { error: `Sending the work back refused: ${ruled}` });
+		const recurrences = recovery?.recurrences ?? [];
 		const plan = replacementPlan(getEngine(), targetId, mintUiId);
 		if ('refusedBecause' in plan) return fail(400, { error: `Sending the work back refused: ${plan.refusedBecause}` });
 		// ⭐ Read BEFORE the act moves them: the superseded units that were accepted with a work product — the ones whose file the act overwrites.
@@ -4916,7 +5439,7 @@ export const actions: Actions = {
 			(r) => ACCEPTED_UNIT_STATES.includes(r.oldState) && acceptedWorkProductOf(r.oldId) !== undefined
 		);
 		const decisionId = mintUiId('dec');
-		const err = runSteps([
+		const err = runUnder(recovery, [
 			...personsDecision(
 				decisionId,
 				'REPLAN',
@@ -4927,9 +5450,10 @@ export const actions: Actions = {
 					1 + offer.rejected.length,
 					roundStageRecordIdsOf(getEngine(), offer.rejected[0]?.assessmentId)
 				),
-				offer.consideredObservationIds,
+				[...offer.consideredObservationIds, ...recurrences],
 				// ⭐ The person's words, then the ruling that provides the replacement (`recovery-authority.ts`).
-				decisionRationale(rationale, REPLACE_REACHED_WORK_CITATION)
+				wayBackRationale(rationale, REPLACE_REACHED_WORK_CITATION, recurrences),
+				recovery?.sponsor
 			),
 			...plan.proposals.map((payload): Step => ['ProposePwu', PWU, payload.pwuId, payload]),
 			...plan.decompositions.flatMap((d): Step[] => {
@@ -4946,6 +5470,29 @@ export const actions: Actions = {
 		if (err) return fail(400, { error: `Sending the work back refused: ${err}` });
 		const notNoticed = await noticeSupersededWork(noticed, decisionId);
 		return notNoticed === null ? { advanced: 'work-sent-back' } : { advanced: 'work-sent-back', supersededWorkNotNoticed: notNoticed };
+	},
+
+	// D79: Stop records the sponsor's choice against the current round. It starts no way back.
+	stopSponsorRecovery: async ({ request, locals, params }) => {
+		const act = sponsorActOf(locals);
+		if (!act) return fail(403, { error: 'Only the admitted sponsor may record Stop.' });
+		const form = await request.formData();
+		const pwuId = str(form, 'pwuId');
+		const roundId = str(form, 'roundId');
+		const rationale = str(form, 'rationale');
+		if (!rationale) return fail(400, { error: 'Give the reason for stopping this run.' });
+		const offer = wayBackOffer(getEngine(), pwuId, WAY_BACK_STAGE_READERS);
+		const recovery = sponsorRecoveryOf(act, offer, { undertakingId: params.id, roundId });
+		if (!recovery) return fail(409, { error: SPONSOR_ROUND_REFUSED });
+		const recorded = decisionRationale(rationale, 'Authority: the sponsor’s Stop on this rejected round (D79, REG-D-166).');
+		// A second press with the same words finds the first press's Decision.
+		const previous = stoppedSponsorDecisionOf(getEngine(), roundId, recorded);
+		const decisionId = previous ?? mintUiId('dec');
+		const stopped = previous
+			? null
+			: runUnder(recovery, personsDecision(decisionId, 'REJECTION', STOP_RUN, [pwuId, roundId], [], recorded, act.sponsor));
+		if (stopped) return fail(409, { error: stopped });
+		return { advanced: 'sponsor-recovery-stopped', sponsorStop: { pwuId, decisionId } };
 	},
 
 	// ── ⭐⭐ `JAN-EXEC` Phase 7, package L17b1 — design D74 to D76 with D85 and D87 (`REG-D-166` (3), (4); `REG-D-167` (2), (4); the lead's ruling (B)) — RUN
@@ -5008,10 +5555,20 @@ export const actions: Actions = {
 	// two sites — `decomposition.ts` and `intent.ts` — and NEITHER is in `pwu.ts`, so a PWU's semanticVersion is
 	// 1 at creation and never moves. That conjunct is therefore INERT on this path and no test here may pretend
 	// otherwise; only the promotion path (S-0) has subjects that can version.
-	abandonPwu: async ({ request }) => {
+	//
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — D79, amended 2026-12-24 — A PERSON'S STEP IS ABANDONED BY THE SPONSOR ALONE, until it is accepted, for a reason
+	// they give: the ABANDON Decision is theirs, so nobody else ends their step. ⛔ It was refused to every session, so a step the sponsor had rejected could
+	// never be ended, nor the Undertaking that waits for it.
+	abandonPwu: async ({ request, params, locals }) => {
 		const form = await request.formData();
+		const begun = sponsorActOf(locals);
 		const pwuId = str(form, 'pwuId');
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
+		const personUndertakingId = undertakingOfPersonLeaf(pwuId);
+		const act = personUndertakingId === params.id ? begun : undefined;
+		if (personUndertakingId !== undefined && !act) return fail(400, { error: PERSON_STEP_ENDS });
+		const state = String(getObject(getEngine(), pwuId)?.workLifecycleState);
+		if (act && signoffOver(state)) return fail(409, { error: `This step can no longer be abandoned: it is now ${state}. Reload the Undertaking.` });
 		// ── ⭐ `JAN-EXEC` P7-6R R-1c — ABANDON FROM WAITING: the same path, the person's own rationale, and the waiting
 		// step CANCELLED in the same batch, so the abandoned unit leaves no step waiting for a choice nobody will make.
 		// ⭑ The Decision names what was refused and considers its observations (RD4), as a re-run's does. ⚠ Only for a unit
@@ -5022,6 +5579,7 @@ export const actions: Actions = {
 				: undefined;
 		const typed = str(form, 'reason');
 		if (waiting && !typed) return fail(400, { error: `Abandonment refused: ${RATIONALE_REQUIRED}` });
+		if (act && !typed) return fail(400, { error: 'Say why this step is abandoned: your reason is recorded in your Decision.' });
 		// ⭐ `P76F-A` A3 (RD4) — abandoning a WAITING unit is the person's recovery choice: their words, verbatim, then the ruling
 		// that authorises it. ⭑ Any other unit abandons as before (S-1): its rationale is what was given, or the default.
 		const reason = waiting
@@ -5033,7 +5591,7 @@ export const actions: Actions = {
 			: [pwuId, ...(waiting ? [waiting.planId] : [])];
 		const considered = stopped?.ok ? stopped.unit.consideredObservationIds : [];
 		const decisionId = mintUiId('dec');
-		const err = runSteps([
+		const err = runUnder(act, [
 			[
 				'ProposeDecision',
 				'DECISION',
@@ -5045,7 +5603,7 @@ export const actions: Actions = {
 					rationale: reason,
 					// The session's own identity — `proposeDecision` refuses a declared authority that is not the
 					// stamped issuer (REG-F-014), so this is the only value that can be correct.
-					authority: actingActor(uiSession()),
+					authority: act?.sponsor.actor ?? actingActor(uiSession()),
 					consideredObservationIds: [...considered]
 				}
 			],
@@ -5104,10 +5662,14 @@ export const actions: Actions = {
 	// authority left standing is a permission to close someone's work later, and nothing in this surface would
 	// show it. The FINDING outlives the rejection (it is the record of WHY); the AUTHORITY does not outlive its
 	// use. That asymmetry is the design, not an inconsistency.
+	//
+	// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — D79, amended 2026-12-24 — AND NEVER ON A PERSON'S STEP: where its declared reviews had rejected it, this ended
+	// the step on the ordinary session's word, and the sponsor's Stop and ways back went with it.
 	rejectPwu: async ({ request }) => {
 		const form = await request.formData();
 		const pwuId = str(form, 'pwuId');
 		if (!pwuId) return fail(400, { error: 'Missing PWU.' });
+		if (undertakingOfCurrentPersonLeaf(pwuId) !== undefined) return fail(400, { error: PERSON_STEP_ENDS });
 		const observationId = str(form, 'observationId');
 		// FAIL-CLOSED ON THE SURFACE TOO. The engine would refuse an empty list, but a form that posts one is a
 		// form offering an act it knows cannot be performed — REG-F-106's defect in miniature.

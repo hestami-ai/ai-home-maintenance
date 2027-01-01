@@ -16,10 +16,21 @@
 //     action a failure.
 //
 // ⛔ HERMETIC. devin's exec seam starts nothing; PATH finds no program.
+import type { RequestEvent } from '@sveltejs/kit';
 import { vi } from 'vitest';
+import { handle as sponsorRequestHook } from '../../../hooks.server.js';
 
 vi.hoisted(() => {
 	process.env.RPH_DEMO_MODE = 'test';
+});
+const sponsorBrowser = await vi.hoisted(async () => {
+	const { createHash, randomBytes } = await import('node:crypto');
+	const issue = () => randomBytes(32).toString('base64url');
+	const sponsor = issue();
+	const ordinary = issue();
+	vi.stubEnv('STANDALONE_SPONSOR_SESSION_DIGEST', createHash('sha256').update(sponsor).digest('hex'));
+	vi.stubEnv('STANDALONE_WORKBENCH_SESSION_DIGEST', createHash('sha256').update(ordinary).digest('hex'));
+	return { sponsor, ordinary };
 });
 
 /** What the seams saw, and the criterion a declared review is to answer NOT MET. Hoisted: the mocks run before the body. */
@@ -151,13 +162,22 @@ vi.mock('../tools/devin-reviewer.js', async (importOriginal) => {
 });
 
 import { readFileSync } from 'node:fs';
+import {
+	ArtifactObjectSchema,
+	BaselineAcceptanceCandidateConfirmedPayloadSchema,
+	DecisionEffectivePayloadSchema,
+	EvidenceObjectSchema,
+	ExecutionStepSucceededPayloadSchema
+} from '@janumipwb/rph-contracts';
+import { sha256Hex } from '@janumipwb/rph-contracts/hash';
 import { driveAssessmentToAssessing, getObject, listByType, listPwus } from '@janumipwb/rph-engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actions, load } from '../../../routes/undertakings/[id]/+page.server.js';
 import { actions as undertakings } from '../../../routes/undertakings/+page.server.js';
 import { actionEvent, beginExecute } from '../execution/begin-execute.testing.js';
+import { readPersonDecisionRecord } from '../execution/person-decision-record.js';
 import { createProcessRunObserver, type ObservedProcessRun } from '../tools/process-run-observer.js';
-import { dispatch, getEngine, mintUiId, resetEngine } from '../workbench.js';
+import { dispatch, dispatchBatch, getArtifactStore, getEngine, mintUiId, resetEngine } from '../workbench.js';
 import { noProgramsDirectory } from './no-programs.testing.js';
 import { DECLARED_PRODUCING_PROMPT_INTENT, DECLARED_UNIT_PURPOSE_INTENT } from './reasoning-review-validator.js';
 import {
@@ -691,6 +711,95 @@ ${RERUN_DECLARED_REVIEWS_CITATION}`);
 		expect(axesOf(pwuId)).toEqual(['UNDER_ASSURANCE', 'ASSESSING']);
 	});
 
+	/** An act on a policy that keeps its ID. */
+	const policyAct = (commandType: 'SuspendAssurancePolicy' | 'ActivateAssurancePolicy', policyId: string) => {
+		const r = dispatch(commandType, 'ASSURANCE_POLICY', policyId, { policyId });
+		expect(r.status, `arrangement: ${commandType} — ${r.error?.message ?? ''}`).toBe('ACCEPTED');
+	};
+	/** A later assessment of the unit under the coverage policy, brought as far as one still open, or completed on another version of the unit. */
+	const laterAssessment = (pwuId: string, { version, completed }: { version: number; completed: boolean }) => {
+		const { version: policyVersion, criteria = [] } = getObject(getEngine(), POLICY) as { version?: string; criteria?: { id: string }[] };
+		const [assessmentId, evaluator] = [mintUiId('asm'), { actorId: 'devin', actorType: 'AGENT' as const, displayName: 'devin (fixture-assurance-model)' }];
+		const about = { subjectObjectIds: [pwuId], subjectSemanticVersions: { [pwuId]: version }, policyVersion: String(policyVersion) };
+		const steps: [string, string, string, unknown][] = [];
+		driveAssessmentToAssessing((...step) => steps.push(step), { ...about, assessmentId, assurancePolicyId: POLICY, claimIds: [], evaluator });
+		if (completed) {
+			for (const { id: criterionId } of criteria) steps.push(['RecordCriterionResult', 'ASSURANCE_ASSESSMENT', assessmentId, { criterionId, result: 'MET' }]);
+			steps.push(['CompleteAssuranceAssessment', 'ASSURANCE_ASSESSMENT', assessmentId, { validatorResult: {
+				...about, assessmentId, policyId: POLICY, validatorId: 'reviewer.declared-policy', validatorVersion: '1', claimResults: [], evidenceConsideredIds: [],
+				evidenceRejected: [], observations: [], dispositionRecommendation: 'SATISFIED', recommendedControlActions: [], residualUncertainty: [], limitations: [],
+				executionProvenance: { evaluator }
+			} }]);
+		}
+		for (const [ct, agg, id, payload] of steps) {
+			const r = dispatch(ct, agg, id, payload);
+			expect(r.status, `arrangement: ${ct} — ${r.error?.message ?? ''}`).toBe('ACCEPTED');
+		}
+	};
+	const reviewHoldShown = async (pwuId: string) => {
+		const undertakingId = String((getObject(getEngine(), pwuId) as { undertakingId?: string }).undertakingId);
+		return ((await load({ params: { id: undertakingId } } as never)) as unknown as { readonly reviewHoldByPwu: Readonly<Record<string, string>> }).reviewHoldByPwu;
+	};
+	/** The assessments that the unit's last recorded move names. */
+	const namedByTheLastMove = (pwuId: string) =>
+		getEngine().readAllEvents().findLast((e) => e.eventType === 'PwuStateChanged' && e.aggregateId === pwuId)?.payload as { supportingObjectIds?: string[] };
+
+	// red first: the fold passed over it and the unit's assurance named the new verdict alone, though the kernel counts both.
+	it('L17c-7 (red first): the re-run folds and names the verdict of a declared policy that is no longer in force, as the kernel counts it', async () => {
+		const pwuId = await strandedUnit();
+		policyAct('SuspendAssurancePolicy', POLICY);
+		seam.failing.clear();
+		const given = assessmentsUnder(pwuId, POLICY)[0]!.id;
+		const offer = declaredRerunOffer(getEngine(), pwuId);
+		expect('others' in offer ? offer.others : offer).toEqual([{ policyId: POLICY, assessmentId: given, state: 'SATISFIED' }]);
+		expect((await rerunDeclared(pwuId)).advanced).toBe('declared-reviews-rerun');
+		expect(namedByTheLastMove(pwuId).supportingObjectIds).toEqual([assessmentsUnder(pwuId, IP).at(-1)!.id, given]);
+	});
+
+	it.each([
+		['still open', { version: 1, completed: false }],
+		['bound to another version of the unit', { version: 2, completed: true }]
+	])('L17c-7: a policy no longer in force does not count where its latest assessment is %s', async (_which, later) => {
+		const pwuId = await strandedUnit();
+		laterAssessment(pwuId, later);
+		policyAct('SuspendAssurancePolicy', POLICY);
+		seam.failing.clear();
+		const offer = declaredRerunOffer(getEngine(), pwuId);
+		expect('others' in offer ? offer.others : offer).toEqual([]);
+		expect((await rerunDeclared(pwuId)).advanced).toBe('declared-reviews-rerun');
+		expect(axesOf(pwuId)).toEqual(['UNDER_ASSURANCE', 'SATISFIED']);
+	});
+
+	it('L17c-7: a policy whose latest assessment of the unit is still open stands beside the re-run as open, also where that one is of another version of the unit', async () => {
+		const pwuId = await strandedUnit();
+		laterAssessment(pwuId, { version: 2, completed: false });
+		const open = assessmentsUnder(pwuId, POLICY).at(-1)!;
+		expect(open.state, 'arrangement').toBe('ASSESSING');
+		const offer = declaredRerunOffer(getEngine(), pwuId);
+		expect('others' in offer ? offer.others : offer).toEqual([{ policyId: POLICY, assessmentId: open.id, state: 'ASSESSING' }]);
+	});
+
+	// red first: alone, it was told that no review had ended INCONCLUSIVE; beside a second one a paid review was asked, whose verdict the kernel then refused to record.
+	it.each([[[IP]], [[IP, POLICY]]])('L17c-7 (red first): no review is asked, and the page says why, while a policy whose review did not conclude is not in force; silent: %j', async (silent) => {
+		const pwuId = await declaringModelUnit([POLICY, IP]);
+		expect((await beginExecute(pwuId)).data?.error, 'arrangement: Begin & Execute').toBeUndefined();
+		for (const policyId of silent) seam.failing.add(policyId);
+		expect((await recordAssurance(pwuId)).data?.error, 'arrangement').toContain(`${IP} reached INCONCLUSIVE`);
+		seam.failing.clear();
+		seam.declared.length = 0;
+		expect(await reviewHoldShown(pwuId)).toEqual({});
+		policyAct('SuspendAssurancePolicy', IP);
+		const why = `the review under ${IP} (NOT_ACTIVE — status is SUSPENDED) did not conclude, and it can be asked again only while its policy is in force; ` +
+			'a suspended policy can be activated again on the PWA page, a replaced one cannot';
+		expect(await declaredRerunShown(pwuId)).toBeUndefined();
+		expect(await reviewHoldShown(pwuId)).toEqual({ [pwuId]: `Its declared reviews cannot be asked again: ${why}.` });
+		expect((await rerunDeclared(pwuId)).data?.error).toBe('Re-running the declared reviews refused: ' + why);
+		expect(seam.declared, 'no review was asked').toEqual([]);
+
+		policyAct('ActivateAssurancePolicy', IP);
+		expect((await rerunDeclared(pwuId)).advanced).toBe('declared-reviews-rerun');
+	});
+
 	it('⛔ refused, with nothing dispatched: no rationale; a unit whose declared review CONCLUDED AGAINST the work (REG-D-105 (3)); and a unit with none that did not conclude', async () => {
 		const stranded = await strandedUnit();
 		const before = getEngine().readAllEvents().length;
@@ -722,7 +831,7 @@ ${RERUN_DECLARED_REVIEWS_CITATION}`);
 	it('⭐ the markup: the re-run is offered on an UNDER_ASSURANCE row, only where the load offers it, and asks for the person’s rationale', () => {
 		const markup = readFileSync(new URL('../../../routes/undertakings/[id]/+page.svelte', import.meta.url), 'utf8');
 		const row = markup.indexOf("{:else if p.workLifecycleState === 'UNDER_ASSURANCE'}");
-		const gate = markup.indexOf('{#if data.declaredRerunByPwu[p.id]}');
+		const gate = markup.indexOf('{#if (!p.requiresSponsorSignoff || data.sponsorApprovalByPwu?.[p.id]) && data.declaredRerunByPwu[p.id]}');
 		const form = markup.indexOf('action="?/rerunDeclaredReviews"');
 		expect([row > -1, gate > row, form > gate], 'the re-run is offered outside the UNDER_ASSURANCE row’s gate').toEqual([true, true, true]);
 		const formMarkup = markup.slice(form, markup.indexOf('</form>', form));
@@ -929,6 +1038,8 @@ describe('⭐⭐ R3-A F1 — a unit composed of others is judged over the work i
 		// ⭑ Its own purpose the standard, and each work product made under its own unit's instruction (`E12F` F4).
 		expect(seam.declared[0]).toContain(DECLARED_UNIT_PURPOSE_INTENT);
 		expect(seam.declared[0]).toContain(ROOT_PURPOSE);
+		// ⭐ L17c-7 (D79) — the two units between them completed, and by no person's Decision: neither is named as a unit nothing is shown of.
+		expect(seam.declared[0]).not.toMatch(/^The work unit /m);
 	});
 
 	it('⭐ (b) a MODEL root’s OWN work product, and the command it ran, are judged beside its child’s work — its own first, under its own title — and its verdict names a model as producer, never the operator', async () => {
@@ -969,6 +1080,23 @@ describe('⭐⭐ R3-A F1 — a unit composed of others is judged over the work i
 			(verdict?.state as { producer?: { actorId?: string } } | undefined)?.producer?.actorId,
 			'the MODEL root’s verdict does not name its model as producer'
 		).toMatch(/^model:/);
+		const engine = getEngine();
+		const rootPlans = new Set(listByType(engine, 'EXECUTION_PLAN')
+			.filter(({ state }) => state.workUnitId === root).map(({ id }) => id));
+		const completed = engine.readAllEvents().findLast(
+			(event) => event.eventType === 'ExecutionStepSucceeded' && rootPlans.has(event.aggregateId)
+		);
+		if (!completed) throw new Error('Arrangement: the MODEL root has no successful completion.');
+		const completion = ExecutionStepSucceededPayloadSchema.parse(completed.payload);
+		const provenance = completion.executionProvenance;
+		const executor = provenance?.executedBy;
+		if (!executor) throw new Error('Arrangement: the MODEL root has no recorded executor.');
+		const executionInstanceId = executor.executionInstanceId ??
+			provenance?.producingExecutionAttemptId ?? completion.executionAttemptId;
+		expect(executionInstanceId).toMatch(/\S/u);
+		expect(verdict?.state).toMatchObject({
+			producer: { ...executor, executionInstanceId }
+		});
 	});
 
 	it('⛔ (c) a unit composed of others with NOTHING in it or anywhere below it is refused before any review is asked, nothing dispatched — and the root above it, whose other branch holds work, is reviewed over that work alone (the control)', async () => {
@@ -998,6 +1126,31 @@ describe('⭐⭐ R3-A F1 — a unit composed of others is judged over the work i
 		const root = await recordAssurance(t.root);
 		expect([root.advanced, root.data?.error], 'the root, over one branch that holds work, was refused').toEqual(['assured', undefined]);
 		expect(workOf(seam.declared[0]!).workProducts.map((w) => w.workUnit)).toEqual(['Requirements']);
+	});
+
+	it('L17c-7: ⛔ (d) where the work of a unit two levels down cannot be rebuilt from the record, the root’s declared review is refused before it is asked, and that unit is named', async () => {
+		// Instantiated as (c) is, so that the root can be reviewed without a sign-off of each unit below it.
+		seam.preM = true;
+		const t = await threeLevelTree();
+		for (const pwuId of [t.root, t.middle, t.otherMiddle, t.leaf, t.otherLeaf])
+			expect((await beginExecute(pwuId)).data?.error, 'arrangement: Begin & Execute').toBeUndefined();
+		const [product, ...others] = listByType(getEngine(), 'ARTIFACT').map(({ state }) => state as { producingPwuId?: string; storageKey?: string })
+			.filter(({ producingPwuId }) => producingPwuId === t.leaf);
+		expect([product?.storageKey, others], 'arrangement: the requirements unit’s one work product').toEqual([expect.any(String), []]);
+		const store = getArtifactStore();
+		const read = store.get.bind(store);
+		const reading = vi.spyOn(store, 'get').mockImplementation(async (key) => (key === product!.storageKey ? undefined : read(key)));
+		const before = getEngine().readAllEvents().length;
+		seam.declared.length = 0;
+		try {
+			expect((await recordAssurance(t.root)).data?.error).toMatch(/^The declared policies cannot be reviewed: the work of Requirements cannot be rebuilt from the record: /);
+		} finally {
+			reading.mockRestore();
+		}
+		expect([seam.declared, getEngine().readAllEvents().length], 'a review was asked, or something was recorded').toEqual([[], before]);
+		// ⭑ THE CONTROL: with that text to be read again, the root is reviewed over the work of both.
+		expect((await recordAssurance(t.root)).advanced).toBe('assured');
+		expect(workOf(seam.declared[0]!).workProducts.map((w) => w.workUnit)).toEqual(['Requirements', 'Acceptance tests']);
 	});
 });
 
@@ -1147,8 +1300,10 @@ describe('⭐⭐ P5 package B (F1) — a root over five units, its end-to-end ph
 // asked over `{"workProducts":[],"commands":[]}`. The reviewer answered SATISFIED, and the unit was recorded SATISFIED for work
 // that did not exist. The refusal a unit composed of others had (the merge's fix round, F1) did not reach a leaf.
 
-/** A HUMAN work unit with no children — a TRANSFORMATION, no prompt — of a type declaring `pol_requirement_coverage`, of a kind it governs. */
-async function declaringHumanLeaf(): Promise<string> {
+/** A leaf with no prompt, of a type declaring `pol_requirement_coverage` for a kind it governs. */
+async function declaringTransformationLeaf(
+	workDischarge: 'HUMAN' | 'UNDECLARED'
+): Promise<{ undertakingId: string; pwuId: string }> {
 	const pwaId = mintUiId('pwa');
 	const typeId = mintUiId('pwut');
 	const steps: readonly [string, string, string, Record<string, unknown>][] = [
@@ -1168,7 +1323,7 @@ async function declaringHumanLeaf(): Promise<string> {
 				requiredInputs: [],
 				requiredOutputs: [],
 				requiredAssurancePolicyIds: [POLICY],
-				workDischarge: 'HUMAN'
+				workDischarge
 			}
 		],
 		['SubmitPwaForReview', 'PROFESSIONAL_WORK_ARCHITECTURE', pwaId, {}],
@@ -1184,14 +1339,357 @@ async function declaringHumanLeaf(): Promise<string> {
 		data?: { error?: string };
 	};
 	expect(created.created, `arrangement: the Undertaking — ${created.data?.error ?? ''}`).toBeDefined();
-	return listPwus(getEngine(), created.created!).find((p) => p.state.pwuTypeId === typeId)!.id;
+	return {
+		undertakingId: created.created!,
+		pwuId: listPwus(getEngine(), created.created!).find((p) => p.state.pwuTypeId === typeId)!.id
+	};
 }
+
+type PersonBrowserAction =
+	| 'beginExecute'
+	| 'reviewPersonDelivery'
+	| 'reviewPersonSupportingWork'
+	| 'createPersonReleaseCandidate'
+	| 'confirmPersonReleaseCandidate'
+	| 'recordPersonDecision'
+	| 'recordAssurance'
+	| 'markSatisfied';
+
+/**
+ * ⭐⭐ L17c-7 (D79; the lead's rulings 193, 206 and 214) — the presses on a person's step this file makes, of the acts that could end it without
+ * the person's Decision. Each table is the one its tests press, so an act leaves the classing below only with its presses.
+ */
+const MANUAL_STEP_PRESSES = [
+	{ action: 'startStep', stepState: 'QUEUED', verb: 'starts' },
+	{ action: 'completeStep', stepState: 'RUNNING', verb: 'completes' }
+] as const;
+const ENDING_PRESSES = [
+	{ action: 'skipStep', stepState: 'QUEUED' },
+	{ action: 'pruneStep', stepState: 'QUEUED' },
+	{ action: 'cancelStep', stepState: 'QUEUED' },
+	{ action: 'cancelStep', stepState: 'RUNNING' },
+	{ action: 'failStep', stepState: 'RUNNING' },
+	{ action: 'cancelPlan', stepState: 'QUEUED' },
+	{ action: 'failPlan', stepState: 'RUNNING' }
+] as const;
+const UNIT_PRESSES = [
+	{ action: 'abandonPwu', held: 'no plan' },
+	{ action: 'abandonPwu', held: 'a held-over plan' },
+	{ action: 'rejectPwu', held: 'no plan' }
+] as const;
+const ENGINE_REFUSED_PRESSES = [
+	{ action: 'completePlan', stepState: 'QUEUED' },
+	{ action: 'completePlan', stepState: 'RUNNING' }
+] as const;
+type PersonStepEndingAct = (typeof ENDING_PRESSES | typeof UNIT_PRESSES)[number]['action'];
+type EngineRefusedAct = (typeof ENGINE_REFUSED_PRESSES)[number]['action'];
+/** What an act of the page does on a current person's step before the person's Decision, under any session but the sponsor's, as L17c-7's build read it. */
+type PersonStepActClass =
+	| 'the person’s own'
+	| 'shows the person’s form'
+	| 'refused at the route'
+	| 'refused by the engine'
+	| 'refused before the Decision'
+	| 'cannot end it';
+
+function personStepEvent(
+	action: PersonBrowserAction | 'startStep' | 'completeStep' | PersonStepEndingAct | EngineRefusedAct,
+	undertakingId: string,
+	fields: Readonly<Record<string, string>>,
+	evidencePins: readonly string[] = [],
+	supportingPins: readonly string[] = []
+) {
+	const body = new FormData();
+	for (const [name, value] of Object.entries(fields)) body.set(name, value);
+	for (const pin of evidencePins) body.append('supportingEvidence', pin);
+	for (const pin of supportingPins) body.append('supportingWorkProduct', pin);
+	return {
+		...actionEvent(action, fields),
+		request: new Request('http://localhost/undertakings/' + undertakingId + '?/' + action, {
+			method: 'POST',
+			body
+		}),
+		params: { id: undertakingId },
+		locals: { sponsorSession: { ok: false, code: 'RPH_AUTHENTICATION_REQUIRED' } }
+	} satisfies Parameters<typeof actions.beginExecute>[0];
+}
+
+function beginPersonStep(undertakingId: string, pwuId: string) {
+	return actions.beginExecute(personStepEvent('beginExecute', undertakingId, { pwuId }));
+}
+
+describe('L17c-7 row 10 — opening a person’s step (D79)', () => {
+	it('⛔ RED FIRST — ordinary Begin & Execute on a current HUMAN leaf completes no step and records no Decision', async () => {
+		const { undertakingId, pwuId } = await declaringTransformationLeaf('HUMAN');
+		const engine = getEngine();
+		const before = engine.readAllEvents().length;
+		const decisionsBefore = listByType(engine, 'DECISION').map(({ id }) => id);
+
+		await beginPersonStep(undertakingId, pwuId);
+
+		const events = engine.readAllEvents().slice(before);
+		expect.soft(events.filter(({ eventType }) => eventType === 'ExecutionStepSucceeded')).toEqual([]);
+		expect.soft(listByType(engine, 'DECISION').map(({ id }) => id)).toEqual(decisionsBefore);
+		expect(getObject(engine, pwuId)?.executionState).not.toBe('SUCCEEDED');
+	});
+
+	it('⛔ RED FIRST — Begin & Execute on the current HUMAN leaf answers that the unit needs the person’s decision, and records nothing', async () => {
+		const { undertakingId, pwuId } = await declaringTransformationLeaf('HUMAN');
+		const eventsBefore = getEngine().readAllEvents().length;
+
+		expect(await beginPersonStep(undertakingId, pwuId)).toEqual({ personDecision: { pwuId } });
+		expect(getEngine().readAllEvents()).toHaveLength(eventsBefore);
+	});
+});
+
+/** Arrange a saved plan through the engine's normal commands before attaching the route observers. */
+function arrangePersonStepPlan(pwuId: string, stepState: 'QUEUED' | 'RUNNING') {
+	const planId = mintUiId('plan');
+	const stepId = mintUiId('step');
+	const changeState = (previousState: string, newState: string, executionState: string) =>
+		[
+			'ChangePwuState',
+			'PROFESSIONAL_WORK_UNIT',
+			pwuId,
+			{
+				previousState,
+				newState,
+				executionState,
+				assuranceState: 'UNASSESSED',
+				shapeIntegrityState: 'PRESERVED',
+				reasonCode: 'CONTROLLER',
+				supportingObjectIds: [planId]
+			}
+		] as const;
+	const commands = [
+		['BeginPwuShaping', 'PROFESSIONAL_WORK_UNIT', pwuId, {}],
+		[
+			'MarkPwuReady',
+			'PROFESSIONAL_WORK_UNIT',
+			pwuId,
+			{ shapeReadinessAssessmentId: 'assess_shape', expectedSemanticVersion: 1 }
+		],
+		[
+			'ProposeExecutionPlan',
+			'EXECUTION_PLAN',
+			planId,
+			{
+				executionPlanId: planId,
+				workUnitId: pwuId,
+				steps: [
+					{
+						id: stepId,
+						executionPlanId: planId,
+						stepType: 'TRANSFORMATION',
+						purpose: 'Record a decision for this human step',
+						inputBindings: [],
+						outputBindings: [],
+						preconditions: [],
+						postconditions: [],
+						stepState: 'QUEUED'
+					}
+				],
+				transitions: [],
+				retryPolicy: {},
+				tacticalChangePolicy: {},
+				escalationPolicy: {},
+				terminationPolicy: {}
+			}
+		],
+		['ApproveExecutionPlan', 'EXECUTION_PLAN', planId, {}],
+		['ActivateExecutionPlan', 'EXECUTION_PLAN', planId, { authorizedRuntimeBindingIds: [] }],
+		changeState('READY', 'PLANNED', 'PLANNED'),
+		changeState('PLANNED', 'EXECUTING', 'QUEUED'),
+		...(stepState === 'RUNNING'
+			? [
+					['StartExecutionStep', 'EXECUTION_PLAN', planId, { stepId }],
+					changeState('EXECUTING', 'EXECUTING', 'RUNNING')
+				] as const
+			: [])
+	] as const;
+	const prepared = dispatchBatch(
+		commands.map(([commandType, targetAggregateType, targetAggregateId, payload]) => ({
+			commandType,
+			targetAggregateType,
+			targetAggregateId,
+			payload
+		}))
+	);
+	const refusal = prepared.results.find((result) => result.error)?.error?.message;
+	expect(prepared.ok, 'arrangement: real owned plan and step: ' + (refusal ?? '')).toBe(true);
+	return { planId, stepId };
+}
+
+describe('L17c-7 row 10 — manual person-step actions (D79)', () => {
+	it.each(MANUAL_STEP_PRESSES.map((press) => [press.action, press] as const))('refuses %s at the route before dispatch', async (action, { stepState, verb }) => {
+		const { undertakingId, pwuId } = await declaringTransformationLeaf('HUMAN');
+		const { planId, stepId } = arrangePersonStepPlan(pwuId, stepState);
+		const engine = getEngine();
+		const planBefore = structuredClone(getObject(engine, planId));
+		const unitBefore = structuredClone(getObject(engine, pwuId));
+		expect(planBefore).toMatchObject({
+			workUnitId: pwuId,
+			status: 'ACTIVE',
+			steps: [{ id: stepId, stepState }]
+		});
+		expect(unitBefore).toMatchObject({ undertakingId, executionState: stepState });
+		const eventsBefore = engine.readAllEvents().length;
+
+		const workbench = await import('../workbench.js');
+		const dispatched = vi.spyOn(workbench, 'dispatch');
+		const batched = vi.spyOn(workbench, 'dispatchBatch');
+		try {
+			const answer = await actions[action](personStepEvent(action, undertakingId, { planId, stepId }));
+
+			expect.soft(dispatched).not.toHaveBeenCalled();
+			expect.soft(batched).not.toHaveBeenCalled();
+			expect.soft(engine.readAllEvents()).toHaveLength(eventsBefore);
+			expect.soft(getObject(engine, planId)).toEqual(planBefore);
+			expect.soft(getObject(engine, pwuId)).toEqual(unitBefore);
+			expect(answer).toMatchObject({
+				status: 400,
+				data: { error: 'This person step ' + verb + ' through Record your decision.' }
+			});
+		} finally {
+			dispatched.mockRestore();
+			batched.mockRestore();
+		}
+	});
+});
+
+/**
+ * ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D79, amended 2026-12-19 (the lead's rulings 193, 206 and 214) — the page's other acts that
+ * could end a person's step, or let its plan finish, without the person's Decision, each read on the engine first (L17c-7's facts): Cancel
+ * step, Fail step, Cancel plan, Fail plan and Abandon each advance there, and Skip and Prune are refused by the engine only for reasons that
+ * are not the step's being a person's (a mandatory step; a step still reachable), so a plan that declares the step ADVISORY, or a branch
+ * that leaves it, would let them end it.
+ */
+async function expectEndingActRefused(
+	action: PersonStepEndingAct,
+	undertakingId: string,
+	pwuId: string,
+	planId: string | undefined,
+	fields: Readonly<Record<string, string>>
+) {
+	const engine = getEngine();
+	const planBefore = planId === undefined ? undefined : structuredClone(getObject(engine, planId));
+	const unitBefore = structuredClone(getObject(engine, pwuId));
+	const eventsBefore = engine.readAllEvents().length;
+	const workbench = await import('../workbench.js');
+	const dispatched = vi.spyOn(workbench, 'dispatch');
+	const batched = vi.spyOn(workbench, 'dispatchBatch');
+	try {
+		const answer = await actions[action](personStepEvent(action, undertakingId, fields));
+		expect.soft(dispatched).not.toHaveBeenCalled();
+		expect.soft(batched).not.toHaveBeenCalled();
+		expect.soft(engine.readAllEvents()).toHaveLength(eventsBefore);
+		if (planId !== undefined) expect.soft(getObject(engine, planId)).toEqual(planBefore);
+		expect.soft(getObject(engine, pwuId)).toEqual(unitBefore);
+		expect(answer).toMatchObject({
+			status: 400,
+			data: { error: 'This is a person’s step: only the sponsor can decide it or abandon it.' }
+		});
+	} finally {
+		dispatched.mockRestore();
+		batched.mockRestore();
+	}
+}
+
+describe('L17c-7 (D79; the lead’s rulings 193, 206 and 214) — every other act that could end a person’s step is refused at the route', () => {
+	it.each(ENDING_PRESSES.map(({ action, stepState }) => [action, stepState] as const))('red first refuses %s on a person’s step whose plan’s step is %s, before dispatch', async (action, stepState) => {
+		const { undertakingId, pwuId } = await declaringTransformationLeaf('HUMAN');
+		const { planId, stepId } = arrangePersonStepPlan(pwuId, stepState);
+		await expectEndingActRefused(action, undertakingId, pwuId, planId, { planId, stepId, reason: 'An operator’s reason' });
+	});
+
+	// ⭐ Amended 2026-12-24 (D79) — the sponsor may abandon the step; any other session may not, and Reject is refused to every one (`person-step.route.test.ts`).
+	it.each(UNIT_PRESSES.map(({ action, held }) => [action, held] as const))(
+		'red first refuses %s on a person’s step with %s, before dispatch',
+		async (action, held) => {
+			const { undertakingId, pwuId } = await declaringTransformationLeaf('HUMAN');
+			const planId = held === 'no plan' ? undefined : arrangePersonStepPlan(pwuId, 'RUNNING').planId;
+			await expectEndingActRefused(action, undertakingId, pwuId, planId, { pwuId, observationId: 'obs_any', reason: 'An operator’s reason' });
+		}
+	);
+
+	// ⭑ A CONTROL (the lead's rulings 202 and 206): the engine's own refusal, recorded. A plan completes only with every step succeeded or skipped, so
+	// Complete plan ends no person's step still to be done. It holds at `aa8e9feba`, and is shown able to fail by the engine's completion check made to
+	// pass, named before the package runs.
+	it.each(ENGINE_REFUSED_PRESSES.map(({ action, stepState }) => [action, stepState] as const))(
+		'the engine refuses %s on a person’s step whose plan’s step is %s, nothing recorded (a control)',
+		async (action, stepState) => {
+			const { undertakingId, pwuId } = await declaringTransformationLeaf('HUMAN');
+			const { planId } = arrangePersonStepPlan(pwuId, stepState);
+			const engine = getEngine();
+			const planBefore = structuredClone(getObject(engine, planId));
+			const unitBefore = structuredClone(getObject(engine, pwuId));
+			const eventsBefore = engine.readAllEvents().length;
+			const answer = await actions[action](personStepEvent(action, undertakingId, { planId }));
+			expect.soft(engine.readAllEvents()).toHaveLength(eventsBefore);
+			expect.soft(getObject(engine, planId)).toEqual(planBefore);
+			expect.soft(getObject(engine, pwuId)).toEqual(unitBefore);
+			expect(answer).toMatchObject({
+				status: 400,
+				data: { error: expect.stringContaining('CompleteExecutionPlan blocked: plan ' + planId) }
+			});
+		}
+	);
+
+	// ⭐⭐ L17c-7 (ruling 206's general form) — EVERY ACT THE PAGE OFFERS, from its actions object, classed by what it does on a current person's
+	// step before the person's Decision, each as L17c-7's build read it (its facts: the engine's answers first). A new act fails to compile
+	// here until it is classed, and the test below fails until the acts refused at the route, and those the engine refuses, are the ones the tables above
+	// press.
+	it('every act the page offers is classed, and those refused at the route or by the engine are the ones this file presses on a person’s step', () => {
+		const classed: Record<keyof typeof actions, PersonStepActClass> = {
+			proposePwu: 'cannot end it',
+			beginExecute: 'shows the person’s form',
+			reviewPersonDelivery: 'the person’s own',
+			createPersonReleaseCandidate: 'the person’s own',
+			confirmPersonReleaseCandidate: 'the person’s own',
+			recordPersonDecision: 'the person’s own',
+			reviewPersonSupportingWork: 'the person’s own',
+			startStep: 'refused at the route',
+			failStep: 'refused at the route',
+			retryStep: 'cannot end it',
+			skipStep: 'refused at the route',
+			cancelStep: 'refused at the route',
+			pruneStep: 'refused at the route',
+			enterWaitStep: 'cannot end it',
+			resolveWaitStep: 'cannot end it',
+			cancelPlan: 'refused at the route',
+			completePlan: 'refused by the engine',
+			failPlan: 'refused at the route',
+			completeStep: 'refused at the route',
+			proposeEvidence: 'cannot end it',
+			admitEvidence: 'cannot end it',
+			submitEvidence: 'cannot end it',
+			recordAssurance: 'refused before the Decision',
+			rerunDeclaredReviews: 'refused before the Decision',
+			recordBlockingFinding: 'refused before the Decision',
+			markSatisfied: 'refused before the Decision',
+			rerunReview: 'refused before the Decision',
+			rerunWork: 'refused before the Decision',
+			rerunRejectedWork: 'refused before the Decision',
+			sendWorkBack: 'refused before the Decision',
+			stopSponsorRecovery: 'refused before the Decision',
+			runAssuranceStage: 'refused before the Decision',
+			rerunHistorian: 'refused before the Decision',
+			abandonPwu: 'refused at the route',
+			rejectPwu: 'refused at the route'
+		};
+		expect(Object.keys(classed).sort()).toEqual(Object.keys(actions).sort());
+		const classedAs = (cls: PersonStepActClass) => Object.entries(classed).filter(([, c]) => c === cls).map(([act]) => act).sort();
+		const pressed = (presses: readonly { readonly action: string }[]) => [...new Set(presses.map(({ action }) => action))].sort();
+		expect(classedAs('refused at the route')).toEqual(pressed([...MANUAL_STEP_PRESSES, ...ENDING_PRESSES, ...UNIT_PRESSES]));
+		expect(classedAs('refused by the engine')).toEqual(pressed(ENGINE_REFUSED_PRESSES));
+	});
+});
 
 describe('⛔ REG-F-569 — a leaf whose work holds nothing is refused its declared review, as an empty unit composed of others is', () => {
 	it('⛔ a leaf with no work product and no command is refused before any reviewer call or assessment, its refusal naming it in the existing words', async () => {
 		// ⛔ RED BEFORE THE FIX, driven: `declaredReviewWorkOf` returned a leaf's own work before the empty-work check, the review
 		// was asked over nothing, the stand-in reviewer answered every criterion met, and Record Assurance answered `assured`.
-		const pwuId = await declaringHumanLeaf();
+		const { pwuId } = await declaringTransformationLeaf('UNDECLARED');
 		expect((await beginExecute(pwuId)).data?.error, 'arrangement: its TRANSFORMATION completed, producing nothing').toBeUndefined();
 		seam.declared.length = 0;
 		seam.floor = 0;
@@ -1245,5 +1743,1215 @@ describe('⭐⭐ package L7 — D61: a declared review is shown the Undertaking�
 		expect(seam.declared[0], 'the root’s purpose is not followed by its Undertaking’s statement').toContain(
 			`${ROOT_PURPOSE}\n\n${sectionOf('Composed Demo')}`
 		);
+	});
+});
+
+
+/** A current HUMAN consumer with a model producer as a declared sibling input. */
+async function declaringDeliveryInputs(
+	undertakingName = 'Delivery Demo', withSupportingWork = false,
+	baselinePolicies = ['pol_baseline_promotion'], rootPolicies: readonly string[] = []
+) {
+	const pwaId = mintUiId('pwa');
+	const productType = mintUiId('pwut');
+	const reviewType = mintUiId('pwut');
+	const rootType = mintUiId('pwut');
+	const supportingType = withSupportingWork ? mintUiId('pwut') : undefined;
+	const product = 'delivery-work-product';
+	const define = (pwuTypeId: string, state: Record<string, unknown>) => [
+		'DefinePwuType', 'PWU_TYPE', pwuTypeId, {
+			pwuTypeId, pwaId, isRoot: false, permittedChildTypeIds: [],
+			requiredInputs: [], requiredOutputs: [], requiredAssurancePolicyIds: [], ...state
+		}
+	] as const;
+	const commands = [
+		['CreatePwa', 'PROFESSIONAL_WORK_ARCHITECTURE', pwaId, {
+			pwaId, name: 'Delivery fixture', description: 'A recorded producer and a person step.', domain: 'software', version: '0.1.0'
+		}],
+		define(productType, {
+			pwuKind: 'REQUIREMENT_DEFINITION', name: 'Package delivery', purpose: 'Make the delivery product.',
+			workDischarge: 'MODEL', requiredAssurancePolicyIds: [POLICY], requiredOutputs: [product],
+			promptTemplate: {
+				templateText: 'Write the delivery work product of {subject}.', templateVersion: 1,
+				declaredPlaceholders: ['subject'], status: 'ACTIVE'
+			}
+		}),
+		define(reviewType, {
+			pwuKind: 'PRODUCT_BASELINE_PROMOTION', name: 'Baseline Acceptance', purpose: 'Judge the delivery.',
+			workDischarge: 'HUMAN', requiredInputs: [product], requiredAssurancePolicyIds: baselinePolicies
+		}),
+		...(supportingType === undefined ? [] : [define(supportingType, {
+			pwuKind: 'REQUIREMENT_DEFINITION', name: 'Supporting investigation', purpose: 'Record supporting work independently of delivery.',
+			workDischarge: 'MODEL', requiredAssurancePolicyIds: [POLICY],
+			promptTemplate: {
+				templateText: 'Write supporting findings for {subject}.', templateVersion: 1,
+				declaredPlaceholders: ['subject'], status: 'ACTIVE'
+			}
+		})]),
+		define(rootType, {
+			pwuKind: 'PRODUCT_REALIZATION', name: 'Realization', purpose: 'Build and review the delivery.',
+			workDischarge: 'HUMAN', isRoot: true, requiredAssurancePolicyIds: rootPolicies,
+			permittedChildTypeIds: [productType, reviewType, ...(supportingType === undefined ? [] : [supportingType])],
+			permittedChildren: [{ typeId: productType, cardinality: 'M1' }, { typeId: reviewType, cardinality: 'M1' },
+				...(supportingType === undefined ? [] : [{ typeId: supportingType, cardinality: 'M1' }])]
+		}),
+		['SubmitPwaForReview', 'PROFESSIONAL_WORK_ARCHITECTURE', pwaId, {}],
+		['ValidatePwa', 'PROFESSIONAL_WORK_ARCHITECTURE', pwaId, {}],
+		['PublishPwa', 'PROFESSIONAL_WORK_ARCHITECTURE', pwaId, { rootPwuTypeId: rootType }]
+	] as const;
+	for (const [name, aggregate, id, payload] of commands) {
+		const result = dispatch(name, aggregate, id, payload);
+		expect(result.status, name + ': ' + (result.error?.message ?? '')).toBe('ACCEPTED');
+	}
+	const response = (await undertakings.create(
+		actionEvent('create', { name: undertakingName, pwaId, ...RISK }) as never
+	)) as { created?: string; data?: { error?: string } };
+	expect(response.created, response.data?.error).toBeDefined();
+	const units = listPwus(getEngine(), response.created!);
+	const producer = units.find((unit) => unit.state.pwuTypeId === productType)!;
+	const consumer = units.find((unit) => unit.state.pwuTypeId === reviewType)!;
+	expect(consumer.state.dependencyIds).toContain(producer.id);
+	return { undertakingId: response.created!, producerId: producer.id, acceptanceId: consumer.id,
+		rootId: units.find((unit) => unit.state.pwuTypeId === rootType)!.id,
+		supportingId: supportingType === undefined ? undefined : units.find((unit) => unit.state.pwuTypeId === supportingType)?.id };
+}
+
+async function browserPersonStep(undertakingId: string, pwuId: string, role: keyof typeof sponsorBrowser) {
+	return (await browserPersonAction('beginExecute', undertakingId, { pwuId }, role)).result;
+}
+
+async function browserPersonAction(
+	action: PersonBrowserAction,
+	undertakingId: string,
+	fields: Readonly<Record<string, string>>,
+	role: keyof typeof sponsorBrowser,
+	evidencePins: readonly string[] = [],
+	supportingPins: readonly string[] = []
+) {
+	const req = personStepEvent(action, undertakingId, fields, evidencePins, supportingPins).request;
+	const setHeaders = vi.fn();
+	const event = {
+		request: req, url: new URL(req.url), params: { id: undertakingId }, locals: {}, setHeaders,
+		cookies: {
+			get(name: string) {
+				return name === '__Host-jpwb-sponsor-session' ? sponsorBrowser[role] : undefined;
+			}
+		}
+	} as unknown as RequestEvent;
+	let result: unknown;
+	await sponsorRequestHook({
+		event,
+		resolve: async (value) => {
+			expect(value.locals.sponsorSession).toMatchObject(
+				role === 'sponsor'
+					? { ok: true, session: { actor: { actorId: 'local-sponsor', actorType: 'HUMAN' } } }
+					: { ok: false, code: 'RPH_AUTHORITY_INSUFFICIENT' }
+			);
+			result = await actions[action](value as never);
+			return new Response(null, { status: 204 });
+		}
+	});
+	return { result, setHeaders };
+}
+
+/** A genuine completion and its command Evidence, from a scripted host observation. */
+async function completedDeliveryEvidence(name: string, withSupportingWork = false) {
+	const delivery = await declaringDeliveryInputs(name, withSupportingWork);
+	const previousRuns = seam.observed;
+	seam.observed = observedRuns([aRun(['node', '--test', 'test/delivery.test.js'])]);
+	try {
+		expect((await beginExecute(delivery.producerId)).data?.error, 'arrangement: the delivery producer ran').toBeUndefined();
+	} finally {
+		seam.observed = previousRuns;
+	}
+	await accepted(delivery.producerId, 'the delivery producer');
+
+	const engine = getEngine();
+	const plan = listByType(engine, 'EXECUTION_PLAN').find(({ state }) => state.workUnitId === delivery.producerId);
+	expect(plan, 'arrangement: the producer has a native plan').toBeDefined();
+	const events = engine.readAllEvents();
+	const completion = events.findLast((event) => event.aggregateId === plan?.id && event.eventType === 'ExecutionStepSucceeded');
+	expect(completion, 'arrangement: the producer has a native successful completion').toBeDefined();
+	const result = ExecutionStepSucceededPayloadSchema.parse(completion?.payload);
+	expect(result.outputArtifactIds).toHaveLength(1);
+	expect(result.proposedEvidenceIds).toHaveLength(1);
+	const evidenceId = result.proposedEvidenceIds[0]!;
+	const proposed = EvidenceObjectSchema.parse(engine.loadObject(evidenceId)?.state);
+	expect(proposed).toMatchObject({
+		id: evidenceId,
+		objectType: 'EVIDENCE',
+		evidenceType: 'OBSERVATION',
+		status: 'PROPOSED',
+		lifecycleStatus: 'PROPOSED'
+	});
+	const artifact = getObject(engine, result.outputArtifactIds[0]!);
+	expect(artifact?.producingExecutionAttemptId).toEqual(expect.any(String));
+	expect(proposed.contentReference.producingExecutionAttemptId).toBe(artifact?.producingExecutionAttemptId);
+	const floorOf = (policyId: string) => {
+		const floor = listByType(engine, 'ASSURANCE_ASSESSMENT').find(({ state }) =>
+			state.assurancePolicyId === policyId &&
+			state.assessmentState === 'SATISFIED' &&
+			Array.isArray(state.subjectObjectIds) &&
+			state.subjectObjectIds.includes(evidenceId)
+		);
+		if (floor === undefined) throw new Error('Arrangement: command Evidence has no satisfied floor under ' + policyId + '.');
+		return floor.id;
+	};
+	return {
+		...delivery,
+		proposed,
+		floorId: floorOf('floor.reasoning-review'),
+		identityReviewId: floorOf('floor.identity-provenance'),
+		artifactId: result.outputArtifactIds[0]!,
+		completionEventId: completion!.eventId
+	};
+}
+
+type CompletedDelivery = Awaited<ReturnType<typeof completedDeliveryEvidence>>;
+/** The delivery's command Evidence as the sponsor's form offers it once it is admitted. */
+const evidenceChoiceOf = ({ proposed: { id: evidenceId, evidenceType, semanticVersion }, producerId: producingPwuId }: CompletedDelivery) => ({
+	evidenceId, semanticVersion, evidenceType, producingPwuId, run: { command: '["node","--test","test/delivery.test.js"]', ended: 'exit 0' }
+});
+/** And as it is offered before: with the admission that the sponsor's Decision would record of it, by the review of its identity. */
+const notAdmitted = (delivery: CompletedDelivery) => ({
+	...evidenceChoiceOf(delivery),
+	admission: { admissibilityAssessmentId: delivery.identityReviewId, admittedScope: delivery.proposed.scope, admittedClaimIds: [] }
+});
+/** What the sponsor's form holds of the Decision before anything is chosen or typed. */
+const NOTHING_TYPED = { decisionType: '', rationale: '', residualRisks: '' };
+
+/** Admit the native Evidence using the completed floor that names it. */
+function admitDeliveryEvidence(delivery: CompletedDelivery) {
+	const { id: evidenceId, scope, evidenceType, semanticVersion } = delivery.proposed;
+	const admitted = dispatch('AdmitEvidence', 'EVIDENCE', evidenceId, {
+		admissibilityAssessmentId: delivery.floorId,
+		admittedScope: scope,
+		admittedClaimIds: []
+	});
+	expect(admitted.status, admitted.error?.message).toBe('ACCEPTED');
+	const engine = getEngine();
+	const native = engine.loadObject(evidenceId);
+	expect(native).toMatchObject({
+		objectType: 'EVIDENCE',
+		semanticVersion,
+		state: { id: evidenceId, evidenceType, status: 'ADMISSIBLE', lifecycleStatus: 'ADMISSIBLE' }
+	});
+	expect(engine.readAllEvents().findLast((event) => event.aggregateId === evidenceId)).toMatchObject({
+		eventType: 'EvidenceAdmitted',
+		payload: { evidenceId, admissibilityAssessmentId: delivery.floorId, status: 'ADMISSIBLE' }
+	});
+	return evidenceChoiceOf(delivery);
+}
+
+function supportingEvidenceOf(result: unknown): unknown {
+	return (result as { personDecision?: { supportingEvidence?: unknown } }).personDecision?.supportingEvidence;
+}
+
+it('D79 sponsor opening lists the command Evidence of its own Undertaking’s completion alone, admitted already or by the Decision', async () => {
+	const local = await completedDeliveryEvidence('Delivery Evidence A');
+	const other = await completedDeliveryEvidence('Delivery Evidence B');
+	const otherChoice = admitDeliveryEvidence(other);
+	expect(local.undertakingId).not.toBe(other.undertakingId);
+	expect(local.proposed.id).not.toBe(otherChoice.evidenceId);
+
+	const engine = getEngine();
+	const beforeAdmission = engine.readAllEvents().length;
+	// A live run records its command Evidence as proposed and reviewed, and admits none of it before the sponsor's Decision.
+	const proposedOnly = await browserPersonStep(local.undertakingId, local.acceptanceId, 'sponsor');
+	expect(proposedOnly).toMatchObject({
+		personDecision: {
+			pwuId: local.acceptanceId,
+			deliveryProducts: [{ artifactId: local.artifactId, completionEventId: local.completionEventId }]
+		}
+	});
+	expect(supportingEvidenceOf(proposedOnly)).toEqual([notAdmitted(local)]);
+	expect(engine.readAllEvents()).toHaveLength(beforeAdmission);
+
+	const localChoice = admitDeliveryEvidence(local);
+	const beforeOpening = engine.readAllEvents().length;
+	expect(supportingEvidenceOf(await browserPersonStep(local.undertakingId, local.acceptanceId, 'sponsor')),
+		'the sponsor response is missing the exact native supporting evidence').toEqual([localChoice]);
+	expect(supportingEvidenceOf(await browserPersonStep(other.undertakingId, other.acceptanceId, 'sponsor'))).toEqual([otherChoice]);
+	expect(await browserPersonStep(local.undertakingId, local.acceptanceId, 'ordinary')).toEqual({
+		personDecision: { pwuId: local.acceptanceId }
+	});
+	expect(await browserPersonStep(other.undertakingId, local.acceptanceId, 'sponsor')).toMatchObject({
+		status: 400,
+		data: { error: 'The work unit is outside this Undertaking.' }
+	});
+	expect(engine.readAllEvents()).toHaveLength(beforeOpening);
+});
+
+it('D79 checks the sponsor’s selected Evidence against the exact reviewed delivery', async () => {
+	const local = await completedDeliveryEvidence('Selected delivery Evidence');
+	const other = await completedDeliveryEvidence('Other delivery Evidence');
+	const otherChoice = admitDeliveryEvidence(other);
+	const engine = getEngine();
+	const artifact = ArtifactObjectSchema.parse(engine.loadObject(local.artifactId)?.state);
+	const fields = { pwuId: local.acceptanceId, artifactId: local.artifactId,
+		semanticVersion: String(artifact.semanticVersion), contentHash: artifact.contentHash };
+	const product = {
+		artifactId: local.artifactId, semanticVersion: artifact.semanticVersion, contentHash: artifact.contentHash,
+		producingPwuId: local.producerId, bytes: await getArtifactStore().get(artifact.storageKey)
+	};
+	expect(product.bytes).toBeTruthy();
+	const pair = ({ evidenceId, semanticVersion }: { evidenceId: string; semanticVersion: number }) =>
+		JSON.stringify([evidenceId, semanticVersion]);
+
+	const read = vi.spyOn(getArtifactStore(), 'get');
+	try {
+		const allBeforeAdmission = engine.readAllEvents().map((event) => event.eventId);
+		const proposed = notAdmitted(local);
+		const proposedOnly = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor', [pair(proposed)]);
+		expect(proposedOnly.result).toEqual({ personDeliveryReview: {
+			pwuId: local.acceptanceId, product, availableEvidence: [proposed], selectedEvidence: [proposed],
+			availableSupportingProducts: [], selectedSupportingProducts: [], releaseCandidates: [], typed: NOTHING_TYPED
+		} });
+		expect(read).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+		expect(engine.readAllEvents().map((event) => event.eventId), 'reading the delivery admits nothing').toEqual(allBeforeAdmission);
+		read.mockClear();
+		const admitted = admitDeliveryEvidence(local);
+		const before = engine.readAllEvents().map((event) => event.eventId);
+
+		const available = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor');
+		expect(available.result).toEqual({ personDeliveryReview: {
+			pwuId: local.acceptanceId, product, availableEvidence: [admitted], selectedEvidence: [],
+			availableSupportingProducts: [], selectedSupportingProducts: [], releaseCandidates: [], typed: NOTHING_TYPED
+		} });
+		expect(read).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+		read.mockClear();
+
+		const valid = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor', [pair(admitted)]);
+		expect(valid.result).toEqual({ personDeliveryReview: {
+			pwuId: local.acceptanceId, product, availableEvidence: [admitted], selectedEvidence: [admitted],
+			availableSupportingProducts: [], selectedSupportingProducts: [], releaseCandidates: [], typed: NOTHING_TYPED
+		} });
+		expect(valid.setHeaders).toHaveBeenCalledExactlyOnceWith({ 'cache-control': 'no-store' });
+		expect(read).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+		read.mockClear();
+
+		const { reviewPersonDeliveryMaterials } = await import('../execution/person-supporting-evidence.js');
+		const materials = await reviewPersonDeliveryMaterials(engine, getArtifactStore(), {
+			undertakingId: local.undertakingId, acceptancePwuId: local.acceptanceId,
+			artifactId: artifact.id, semanticVersion: artifact.semanticVersion, contentHash: artifact.contentHash
+		}, [admitted]);
+		expect(materials).toMatchObject({ product, selectedEvidence: [admitted], selectedSupportingProducts: [] });
+		expect(read).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+		read.mockClear();
+
+		for (const invalid of [
+			[pair(otherChoice)],
+			[pair({ ...admitted, semanticVersion: admitted.semanticVersion + 1 })],
+			[pair(admitted), pair(admitted)]
+		]) {
+			const refused = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor', invalid);
+			expect(refused.result).toMatchObject({ status: 409 });
+			expect(refused.setHeaders).not.toHaveBeenCalled();
+		}
+		const unreadable = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor', ['[']);
+		expect(unreadable.result).toMatchObject({ status: 400 });
+		const ordinary = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'ordinary', [pair(admitted)]);
+		expect(ordinary.result).toMatchObject({ status: 403 });
+		expect(read).not.toHaveBeenCalled();
+		expect(engine.readAllEvents().map((event) => event.eventId)).toEqual(before);
+
+		// A native admission change between selection and the retained body read invalidates the event mark.
+		let afterWithdrawal: readonly string[] = [];
+		read.mockImplementationOnce(async () => {
+			const invalidated = dispatch('InvalidateEvidence', 'EVIDENCE', admitted.evidenceId,
+				{ invalidationReason: 'The synthetic source was withdrawn before review completed.' });
+			expect(invalidated.status, invalidated.error?.message).toBe('ACCEPTED');
+			afterWithdrawal = engine.readAllEvents().map((event) => event.eventId);
+			return product.bytes;
+		});
+		const raced = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor', [pair(admitted)]);
+		expect(raced.result).toMatchObject({ status: 409 });
+		expect(raced.setHeaders).not.toHaveBeenCalled();
+		expect(read).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+		read.mockClear();
+		const withdrawn = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor', [pair(admitted)]);
+		expect(withdrawn.result).toMatchObject({ status: 409 });
+		expect(read).not.toHaveBeenCalled();
+		const after = engine.readAllEvents();
+		expect(after.slice(0, before.length).map((event) => event.eventId)).toEqual(before);
+		expect(after.map((event) => event.eventId)).toEqual(afterWithdrawal);
+		expect(after.slice(before.length)).toContainEqual(expect.objectContaining({
+			eventType: 'EvidenceInvalidated', aggregateId: admitted.evidenceId
+		}));
+	} finally {
+		read.mockRestore();
+	}
+});
+
+it('D79 rechecks selected supporting work and admitted Evidence together with the delivery', async () => {
+	const local = await completedDeliveryEvidence('Delivery with supporting materials', true);
+	const supportingId = local.supportingId;
+	if (supportingId === undefined) throw new Error('Arrangement: no independent supporting unit was instantiated.');
+	const evidence = admitDeliveryEvidence(local);
+	expect((await beginExecute(supportingId)).data?.error).toBeUndefined();
+	const previousUnmet = seam.unmet;
+	try {
+		seam.unmet = 'RC-01';
+		expect((await recordAssurance(supportingId)).data?.error).toContain('reached REJECTED');
+	} finally {
+		seam.unmet = previousUnmet;
+	}
+	const engine = getEngine();
+	const content = getArtifactStore();
+	const supportingPlan = listByType(engine, 'EXECUTION_PLAN').find(({ state }) => state.workUnitId === supportingId);
+	const completed = engine.readAllEvents().findLast((event) =>
+		event.aggregateId === supportingPlan?.id && event.eventType === 'ExecutionStepSucceeded');
+	const supportingIdFromCompletion = ExecutionStepSucceededPayloadSchema.parse(completed?.payload).outputArtifactIds[0]!;
+	const delivery = ArtifactObjectSchema.parse(engine.loadObject(local.artifactId)?.state);
+	const supporting = ArtifactObjectSchema.parse(engine.loadObject(supportingIdFromCompletion)?.state);
+	const extraId = mintUiId('art');
+	const extra = await content.put({ tenantPrefix: 'tnt-local', bytes: 'Unselected supporting fixture.',
+		mediaType: 'text/plain', purgeability: 'RETAINED_BY_PARTICIPATION' });
+	expect(dispatch('RecordArtifact', 'ARTIFACT', extraId, {
+		artifactId: extraId, artifactType: 'work-product', mediaType: 'text/plain', storageProvider: extra.storageProvider,
+		storageKey: extra.storageKey, contentHash: extra.contentHash, byteSize: extra.byteSize, producingPwuId: supportingId,
+		securityClassification: 'unclassified', retentionClass: 'retained-by-participation', status: 'recorded'
+	}).status).toBe('ACCEPTED');
+
+	const selected = { artifactId: supporting.id, semanticVersion: supporting.semanticVersion, contentHash: supporting.contentHash };
+	const supportingChoice = { ...selected, producingPwuId: supportingId, acceptedDelivery: false };
+	const fields = { pwuId: local.acceptanceId, artifactId: delivery.id,
+		semanticVersion: String(delivery.semanticVersion), contentHash: delivery.contentHash };
+	const evidencePair = JSON.stringify([evidence.evidenceId, evidence.semanticVersion]);
+	const workPin = (artifact: typeof selected) => JSON.stringify([artifact.artifactId, artifact.semanticVersion, artifact.contentHash]);
+	const product = {
+		artifactId: delivery.id, semanticVersion: delivery.semanticVersion, contentHash: delivery.contentHash,
+		producingPwuId: local.producerId, bytes: await content.get(delivery.storageKey)
+	};
+	const before = engine.readAllEvents().map((event) => event.eventId);
+	const realRead = content.get.bind(content);
+	const read = vi.spyOn(content, 'get');
+	try {
+		const reviewed = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor',
+			[evidencePair], [workPin(selected)]);
+		expect(reviewed.result).toEqual({ personDeliveryReview: {
+			pwuId: local.acceptanceId, product, availableEvidence: [evidence], selectedEvidence: [evidence],
+			availableSupportingProducts: expect.arrayContaining([supportingChoice, {
+				artifactId: extraId, semanticVersion: 1, contentHash: extra.contentHash, producingPwuId: supportingId, acceptedDelivery: false
+			}]),
+			selectedSupportingProducts: [supportingChoice], releaseCandidates: [], typed: NOTHING_TYPED
+		} });
+		const displayed = (reviewed.result as { personDeliveryReview: { availableSupportingProducts: unknown[] } }).personDeliveryReview;
+		expect(displayed.availableSupportingProducts).toHaveLength(2);
+		expect(reviewed.setHeaders).toHaveBeenCalledExactlyOnceWith({ 'cache-control': 'no-store' });
+		// The work that is not selected is read too: the form says of each offered work product whether its text can still be read.
+		const readKeys = read.mock.calls.map(([key]) => key);
+		expect(new Set(readKeys)).toEqual(new Set([delivery.storageKey, supporting.storageKey, extra.storageKey]));
+		read.mockClear();
+
+		const { reviewPersonDeliveryMaterials } = await import('../execution/person-supporting-evidence.js');
+		const materials = await reviewPersonDeliveryMaterials(engine, content, {
+			undertakingId: local.undertakingId, acceptancePwuId: local.acceptanceId, artifactId: delivery.id,
+			semanticVersion: delivery.semanticVersion, contentHash: delivery.contentHash
+		}, [evidence], [selected]);
+		expect(materials).toMatchObject({ product, selectedEvidence: [evidence], selectedSupportingProducts: [supportingChoice] });
+		read.mockClear();
+
+		for (const rejected of [
+			[workPin(selected), workPin(selected)],
+			[workPin({ ...selected, semanticVersion: selected.semanticVersion + 1 })],
+			[workPin({ ...selected, artifactId: delivery.id, semanticVersion: delivery.semanticVersion, contentHash: delivery.contentHash })],
+			[JSON.stringify([selected.artifactId, selected.semanticVersion])]
+		]) {
+			const refused = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor',
+				[evidencePair], rejected);
+			expect(refused.result).toMatchObject({ status: 409 });
+			expect(refused.setHeaders).not.toHaveBeenCalled();
+		}
+		expect(read).not.toHaveBeenCalled();
+
+		read.mockImplementation(async (key) => key === supporting.storageKey ? 'Changed written fixture.' : realRead(key));
+		const changed = await browserPersonAction('reviewPersonDelivery', local.undertakingId, fields, 'sponsor',
+			[evidencePair], [workPin(selected)]);
+		expect(changed.result).toMatchObject({ status: 409 });
+		expect(changed.setHeaders).not.toHaveBeenCalled();
+	} finally {
+		read.mockRestore();
+	}
+	expect(engine.readAllEvents().map((event) => event.eventId)).toEqual(before);
+});
+
+it('D79 gives only the admitted sponsor the actual current delivery work product at Begin & Execute', async () => {
+	const { undertakingId, producerId, acceptanceId } = await declaringDeliveryInputs();
+	expect((await beginExecute(producerId)).data?.error).toBeUndefined();
+	await accepted(producerId, 'the delivery producer');
+	const engine = getEngine();
+	const events = engine.readAllEvents();
+	const plan = listByType(engine, 'EXECUTION_PLAN').find((row) => row.state.workUnitId === producerId)!;
+	const complete = events.findLast((event) => event.aggregateId === plan.id && event.eventType === 'ExecutionStepSucceeded')!;
+	const artifacts = (complete.payload as { outputArtifactIds: string[] }).outputArtifactIds;
+	const native = engine.loadObject(artifacts[0]!)!;
+	expect(native, 'the actual producer recorded a work product').toBeDefined();
+	const hash = (native.state as { contentHash: string }).contentHash;
+
+	const ordinary = await browserPersonStep(undertakingId, acceptanceId, 'ordinary');
+	expect(ordinary).toEqual({ personDecision: { pwuId: acceptanceId } });
+	const sponsor = await browserPersonStep(undertakingId, acceptanceId, 'sponsor');
+	expect(sponsor).toMatchObject({
+		personDecision: {
+			pwuId: acceptanceId,
+			deliveryProducts: [{
+				artifactId: artifacts[0],
+				semanticVersion: native.semanticVersion,
+				contentHash: hash,
+				producingPwuId: producerId,
+				completionEventId: complete.eventId
+			}]
+		}
+	});
+	const choice = (sponsor as { personDecision: { deliveryProducts: Record<string, unknown>[] } }).personDecision.deliveryProducts[0];
+	expect(choice).not.toHaveProperty('bytes');
+	expect(choice).not.toHaveProperty('storageKey');
+	const otherRequest = await browserPersonStep('another-undertaking', acceptanceId, 'sponsor');
+	expect(otherRequest).toMatchObject({ status: 400, data: { error: 'The work unit is outside this Undertaking.' } });
+	expect(engine.readAllEvents()).toHaveLength(events.length);
+});
+
+
+it('D79 admits only unclassified plain-text delivery before reading a retained body at Begin & Execute', async () => {
+	const { undertakingId, producerId, acceptanceId } = await declaringDeliveryInputs();
+	expect((await beginExecute(producerId)).data?.error).toBeUndefined();
+	await accepted(producerId, 'the delivery producer');
+
+	const engine = getEngine();
+	const events = engine.readAllEvents();
+	const plan = listByType(engine, 'EXECUTION_PLAN').find(({ state }) => state.workUnitId === producerId);
+	const completed = events.findLast((event) => event.aggregateId === plan?.id &&
+		event.eventType === 'ExecutionStepSucceeded');
+	const [artifactId] = ExecutionStepSucceededPayloadSchema.parse(completed?.payload).outputArtifactIds;
+	if (artifactId === undefined) throw new Error('The accepted delivery fixture did not record a work product.');
+	const artifact = ArtifactObjectSchema.parse(engine.loadObject(artifactId)?.state);
+	const readContent = vi.spyOn(getArtifactStore(), 'get');
+	const loadObject = engine.loadObject.bind(engine);
+	const readObject = vi.spyOn(engine, 'loadObject');
+	try {
+		const opened = await browserPersonStep(undertakingId, acceptanceId, 'sponsor');
+		expect(opened).toMatchObject({ personDecision: { pwuId: acceptanceId, deliveryProducts: [{
+			artifactId, semanticVersion: artifact.semanticVersion, contentHash: artifact.contentHash,
+			completionEventId: completed?.eventId
+		}] } });
+		expect(readContent).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+
+		for (const metadata of [{ securityClassification: 'governed' }, { mediaType: 'application/json' }]) {
+			readContent.mockClear();
+			// Represent an ineligible synthetic projection while preserving its native recording.
+			readObject.mockImplementation((id) => {
+				const row = loadObject(id);
+				return id === artifactId && row ? { ...row, state: { ...artifact, ...metadata } } : row;
+			});
+			const ineligible = await browserPersonStep(undertakingId, acceptanceId, 'sponsor');
+			expect(readContent).not.toHaveBeenCalled();
+			expect(ineligible).toMatchObject({ personDecision: { pwuId: acceptanceId, deliveryProducts: [
+				{ artifactId, unreadable: 'Only work recorded as unclassified plain text is read here.' }
+			] } });
+		}
+	} finally {
+		readObject.mockRestore();
+		readContent.mockRestore();
+	}
+	expect(engine.readAllEvents().map(({ eventId }) => eventId)).toEqual(events.map(({ eventId }) => eventId));
+});
+
+it('D79 sponsor reviews the exact delivery bytes without recording a decision', async () => {
+	const { undertakingId, producerId, acceptanceId } = await declaringDeliveryInputs();
+	expect((await beginExecute(producerId)).data?.error).toBeUndefined();
+	await accepted(producerId, 'the delivery producer');
+	const opened = await browserPersonStep(undertakingId, acceptanceId, 'sponsor');
+	const offered = (opened as { personDecision: {
+		readonly deliveryProducts: readonly { readonly artifactId: string; readonly semanticVersion: number; readonly contentHash: string }[];
+	} }).personDecision.deliveryProducts;
+	expect(offered).toHaveLength(1);
+	const { artifactId, semanticVersion, contentHash } = offered[0]!;
+	const native = getObject(getEngine(), artifactId);
+	const bytes = await getArtifactStore().get(String(native?.storageKey ?? ''));
+	expect(bytes).toBeTruthy();
+	const events = getEngine().readAllEvents().map((event) => event.eventId);
+	const fields = { pwuId: acceptanceId, artifactId, semanticVersion: String(semanticVersion), contentHash };
+
+	const reviewed = await browserPersonAction('reviewPersonDelivery', undertakingId, fields, 'sponsor');
+	expect(reviewed.result).toEqual({ personDeliveryReview: { pwuId: acceptanceId, product: {
+		artifactId, semanticVersion, contentHash, producingPwuId: producerId, bytes
+	}, availableEvidence: [], selectedEvidence: [], availableSupportingProducts: [], selectedSupportingProducts: [], releaseCandidates: [],
+	typed: NOTHING_TYPED } });
+	expect(reviewed.setHeaders).toHaveBeenCalledTimes(1);
+	expect(reviewed.setHeaders).toHaveBeenCalledWith({ 'cache-control': 'no-store' });
+
+	const ordinary = await browserPersonAction('reviewPersonDelivery', undertakingId, fields, 'ordinary');
+	expect(ordinary.result).toEqual(expect.objectContaining({
+		status: 403, data: { error: 'Only the admitted sponsor may review this delivery work product.' }
+	}));
+	expect(ordinary.setHeaders).not.toHaveBeenCalled();
+	const wrongUndertaking = await browserPersonAction('reviewPersonDelivery', 'another-undertaking', fields, 'sponsor');
+	expect(wrongUndertaking.result).toMatchObject({ status: 400 });
+	const otherDigest = contentHash.replace(/^sha256:[0-9a-f]/, contentHash.startsWith('sha256:0') ? 'sha256:1' : 'sha256:0');
+	for (const changedFields of [
+		{ ...fields, semanticVersion: String(semanticVersion + 1) },
+		{ ...fields, contentHash: otherDigest }
+	]) {
+		const changed = await browserPersonAction('reviewPersonDelivery', undertakingId, changedFields, 'sponsor');
+		expect(changed.result).toMatchObject({ status: 409 });
+		expect(changed.setHeaders).not.toHaveBeenCalled();
+	}
+
+	// Present the synthetic Artifact as governed in the read projection, without changing the native record.
+	const engine = getEngine();
+	const loadObject = engine.loadObject.bind(engine);
+	const readArtifact = vi.spyOn(engine, 'loadObject').mockImplementation((id) => {
+		const object = loadObject(id);
+		return id === artifactId && object ? {
+			...object, state: { ...object.state as Record<string, unknown>, securityClassification: 'governed' }
+		} : object;
+	});
+	const readContent = vi.spyOn(getArtifactStore(), 'get');
+	try {
+		const governed = await browserPersonAction('reviewPersonDelivery', undertakingId, fields, 'sponsor');
+		expect(governed.result).toMatchObject({ status: 409 });
+		expect(governed.setHeaders).not.toHaveBeenCalled();
+		expect(readContent).not.toHaveBeenCalled();
+	} finally {
+		readContent.mockRestore();
+		readArtifact.mockRestore();
+	}
+	expect(engine.readAllEvents().map((event) => event.eventId)).toEqual(events);
+});
+
+/** A normal accepted delivery read through an admitted browser request, before any candidate exists. */
+async function releaseJudgmentFixture(name: string, baselinePolicies?: string[], rootPolicies?: readonly string[]) {
+	const { undertakingId, producerId, acceptanceId, rootId } = await declaringDeliveryInputs(name, false, baselinePolicies, rootPolicies);
+	expect((await beginExecute(producerId)).data?.error).toBeUndefined();
+	await accepted(producerId, 'the delivery producer');
+	const engine = getEngine();
+	const opened = await browserPersonStep(undertakingId, acceptanceId, 'sponsor');
+	const delivery = (opened as {
+		personDecision?: {
+			deliveryProducts: readonly { artifactId: string; semanticVersion: number; contentHash: string }[];
+		};
+	}).personDecision?.deliveryProducts;
+	expect(delivery).toHaveLength(1);
+	const [selected] = delivery ?? [];
+	if (!selected) throw new Error('The native producer did not offer its accepted delivery.');
+	const { artifactId, semanticVersion, contentHash } = selected;
+	const offered = { artifactId, semanticVersion, contentHash };
+	const fields = {
+		pwuId: acceptanceId,
+		artifactId: offered.artifactId,
+		semanticVersion: String(offered.semanticVersion),
+		contentHash: offered.contentHash
+	};
+	const snapshot = () => ({
+		events: engine.readAllEvents().map(({ eventId }) => eventId),
+		baselines: listByType(engine, 'BASELINE').map(({ id }) => id),
+		decisions: listByType(engine, 'DECISION').map(({ id }) => id),
+		plans: listByType(engine, 'EXECUTION_PLAN').map(({ id }) => id),
+		artifacts: listByType(engine, 'ARTIFACT').map(({ id }) => id),
+		person: engine.loadObject(acceptanceId)
+	});
+	return { undertakingId, producerId, acceptanceId, rootId, engine, offered, fields, snapshot };
+}
+
+async function createReleaseCandidate(fixture: Awaited<ReturnType<typeof releaseJudgmentFixture>>) {
+	const created = await browserPersonAction('createPersonReleaseCandidate', fixture.undertakingId, fixture.fields, 'sponsor');
+	const { releaseCandidates, confirmed } = (created.result as {
+		personDeliveryReview: {
+			releaseCandidates: readonly { id: string; semanticVersion: number }[];
+			confirmed?: unknown;
+		};
+	}).personDeliveryReview;
+	expect(releaseCandidates).toHaveLength(1);
+	expect(confirmed).toBeUndefined();
+	const [candidate] = releaseCandidates;
+	if (!candidate) throw new Error('Candidate creation did not return a native Baseline.');
+	const actual = fixture.engine.loadObject(candidate.id);
+	expect(actual).toMatchObject({
+		objectType: 'BASELINE',
+		semanticVersion: candidate.semanticVersion,
+		state: {
+			baselineType: 'RELEASE',
+			status: 'CANDIDATE',
+			itemObjectVersions: [{
+				objectId: fixture.offered.artifactId,
+				semanticVersion: fixture.offered.semanticVersion
+			}]
+		}
+	});
+	return candidate;
+}
+
+it('D79 sponsor confirms one native release candidate and separately records exact HUMAN judgment', async () => {
+	const fixture = await releaseJudgmentFixture('Native release judgment fixture', [
+		'pol_baseline_promotion', 'pol_intent_preservation'
+	]);
+	const { engine, undertakingId, acceptanceId, producerId, offered, fields, snapshot } = fixture;
+	const sponsor = { actorId: 'local-sponsor', actorType: 'HUMAN', executionInstanceId: 'jpwb-sponsor-session' };
+	const before = snapshot();
+	const preview = await browserPersonAction('reviewPersonDelivery', undertakingId, fields, 'sponsor');
+	expect(preview.result).toMatchObject({
+		personDeliveryReview: {
+			product: { ...offered, producingPwuId: producerId, bytes: expect.any(String) },
+			releaseCandidates: []
+		}
+	});
+	expect(preview.setHeaders).toHaveBeenCalledExactlyOnceWith({ 'cache-control': 'no-store' });
+	expect(snapshot()).toEqual(before);
+
+	const candidate = await createReleaseCandidate(fixture);
+	const creation = engine.readAllEvents().slice(before.events.length);
+	expect(creation).toEqual([expect.objectContaining({
+		aggregateId: candidate.id,
+		eventType: 'BaselineCreated',
+		actor: expect.objectContaining(sponsor)
+	})]);
+	const confirmFields = { ...fields, baselineCandidate: JSON.stringify([candidate.id, candidate.semanticVersion]) };
+	const afterCreate = snapshot();
+	const confirmed = await browserPersonAction('confirmPersonReleaseCandidate', undertakingId, confirmFields, 'sponsor');
+	const confirmationTail = engine.readAllEvents().slice(afterCreate.events.length);
+	expect(confirmationTail).toHaveLength(1);
+	const [confirmation] = confirmationTail;
+	if (!confirmation) throw new Error('The confirmation action did not append its native fact.');
+	expect(confirmation).toMatchObject({
+		eventType: 'BaselineAcceptanceCandidateConfirmed',
+		aggregateType: 'PROFESSIONAL_WORK_UNIT',
+		aggregateId: acceptanceId,
+		actor: sponsor
+	});
+	const payload = BaselineAcceptanceCandidateConfirmedPayloadSchema.parse(confirmation.payload);
+	expect(payload).toEqual({
+		undertakingId,
+		undertakingSemanticVersion: engine.loadObject(undertakingId)?.semanticVersion,
+		pwuId: acceptanceId,
+		pwuSemanticVersion: engine.loadObject(acceptanceId)?.semanticVersion,
+		baselineId: candidate.id,
+		baselineSemanticVersion: candidate.semanticVersion,
+		deliveryArtifactId: offered.artifactId,
+		deliveryArtifactSemanticVersion: offered.semanticVersion,
+		deliveryContentHash: offered.contentHash
+	});
+	expect(confirmed.result).toMatchObject({ personDeliveryReview: {
+		confirmed: { ...candidate, eventId: confirmation.eventId }
+	} });
+	expect(engine.loadObject(acceptanceId)?.state).toMatchObject({
+		workLifecycleState: 'PROPOSED', executionState: 'NOT_PLANNED', assuranceState: 'UNASSESSED'
+	});
+	expect(snapshot().decisions).toEqual(before.decisions);
+
+	const afterConfirm = snapshot();
+	const repeated = await browserPersonAction('confirmPersonReleaseCandidate', undertakingId, confirmFields, 'sponsor');
+	expect(repeated.result).toMatchObject({ personDeliveryReview: {
+		confirmed: { ...candidate, eventId: confirmation.eventId }
+	} });
+	expect(snapshot()).toEqual(afterConfirm);
+
+	const judged = await browserPersonAction('recordPersonDecision', undertakingId, {
+		...fields,
+		confirmationEventId: confirmation.eventId,
+		decisionType: 'APPROVAL',
+		rationale: 'The synthetic delivery meets the reviewed acceptance criteria.',
+		residualRisks: 'This judgment covers only the retained synthetic delivery.'
+	}, 'sponsor');
+	expect(judged.result).toMatchObject({ advanced: 'person-decision-recorded' });
+	const decisionId = (judged.result as { recordedPersonDecision: { pwuId: string; decisionId: string } }).recordedPersonDecision.decisionId;
+	const judgment = engine.readAllEvents().slice(afterConfirm.events.length);
+	const effective = judgment.find((event) => event.eventType === 'DecisionEffective' && event.aggregateId === decisionId);
+	const succeeded = judgment.find((event) => event.eventType === 'ExecutionStepSucceeded');
+	if (!effective || !succeeded) throw new Error('The judgment did not record both authority and completion.');
+	expect(effective.actor).toMatchObject(sponsor);
+	expect(succeeded.actor).toMatchObject(sponsor);
+	expect(judgment.indexOf(effective)).toBeLessThan(judgment.indexOf(succeeded));
+	const decision = DecisionEffectivePayloadSchema.parse(effective.payload);
+	expect(decision).toMatchObject({
+		decisionId, decisionType: 'APPROVAL',
+		subjectObjectIds: [acceptanceId, succeeded.aggregateId, offered.artifactId, candidate.id]
+	});
+	expect(decision.subjectSemanticVersions).toEqual({
+		[acceptanceId]: payload.pwuSemanticVersion,
+		[succeeded.aggregateId]: 1,
+		[offered.artifactId]: offered.semanticVersion,
+		[candidate.id]: candidate.semanticVersion
+	});
+	expect(engine.loadObject(decisionId)?.state).toMatchObject({
+		status: 'EFFECTIVE', selectedOption: 'ACCEPT', authority: sponsor,
+		rationale: expect.stringContaining('This judgment covers only the retained synthetic delivery.')
+	});
+
+	const completion = ExecutionStepSucceededPayloadSchema.parse(succeeded.payload);
+	expect(completion.executionProvenance).toMatchObject({ originType: 'HUMAN_DECISION', executedBy: sponsor });
+	expect(completion.outputArtifactIds).toHaveLength(1);
+	const [carrierId] = completion.outputArtifactIds;
+	if (!carrierId) throw new Error('The HUMAN completion did not name the Decision carrier.');
+	const carrier = ArtifactObjectSchema.parse(engine.loadObject(carrierId)?.state);
+	const bytes = await getArtifactStore().get(carrier.storageKey);
+	if (typeof bytes !== 'string') throw new Error('The record store could not resolve the retained Decision carrier.');
+	const record = readPersonDecisionRecord(JSON.parse(bytes));
+	expect(record).toMatchObject({
+		schemaVersion: 1,
+		undertakingId,
+		pwuId: acceptanceId,
+		planId: succeeded.aggregateId,
+		stepId: completion.executionStepId,
+		executionAttemptId: completion.executionAttemptId,
+		decisionId,
+		candidate: { ...payload, confirmationEventId: confirmation.eventId },
+		delivery: offered
+	});
+	expect(completion.structuredResult).toEqual({ personDecision: record });
+	expect(carrier).toMatchObject({
+		artifactType: 'person-decision-reference', mediaType: 'application/json',
+		contentHash: 'sha256:' + sha256Hex(bytes), producingPwuId: acceptanceId,
+		producingExecutionAttemptId: record?.attemptKey
+	});
+	expect(engine.loadObject(acceptanceId)?.state).toMatchObject({
+		workLifecycleState: 'EXECUTING', executionState: 'SUCCEEDED', assuranceState: 'UNASSESSED'
+	});
+	expect(engine.loadObject(candidate.id)?.state).toMatchObject({ baselineType: 'RELEASE', status: 'CANDIDATE' });
+
+	const signoffFields = { pwuId: acceptanceId };
+	const beforeSignoff = snapshot();
+	const ordinary = await browserPersonAction('recordAssurance', undertakingId, signoffFields, 'ordinary');
+	expect(ordinary.result).toMatchObject({ status: 403 });
+	const premature = await browserPersonAction('markSatisfied', undertakingId, signoffFields, 'sponsor');
+	expect(premature.result).toMatchObject({ status: 400 });
+	expect(snapshot()).toEqual(beforeSignoff);
+
+	seam.declared.length = 0;
+	const audited = await browserPersonAction('recordAssurance', undertakingId, signoffFields, 'sponsor');
+	expect(audited.result).toMatchObject({ advanced: 'assured' });
+	const reviews = engine.readAllEvents().slice(beforeSignoff.events.length)
+		.filter((event) => event.eventType === 'AssuranceAssessmentCompleted')
+		.map((event) => ({
+			actor: event.actor,
+			policyId: getObject(engine, event.aggregateId)?.assurancePolicyId
+		}));
+	expect(reviews).toEqual(expect.arrayContaining([
+		expect.objectContaining({ policyId: 'pol_baseline_promotion', actor: expect.objectContaining(sponsor) }),
+		expect.objectContaining({ policyId: 'pol_intent_preservation', actor: expect.objectContaining({ actorId: 'assurance-reviewer-1' }) })
+	]));
+	// ~~every prompt is without the sponsor's residual risks~~ Each has them (`BP-07` asks whether they are disclosed), and none has the sponsor's rationale.
+	expect(seam.declared).toEqual(seam.declared.map(() => expect.stringContaining('This judgment covers only the retained synthetic delivery.')));
+	expect(seam.declared.every((prompt) => prompt.includes(candidate.id) && !prompt.includes('The synthetic delivery meets the reviewed acceptance criteria.'))).toBe(true);
+	expect(engine.loadObject(acceptanceId)?.state).toMatchObject({
+		workLifecycleState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED', assuranceState: 'SATISFIED'
+	});
+
+	const beforeSatisfaction = snapshot();
+	const marked = await browserPersonAction('markSatisfied', undertakingId, signoffFields, 'sponsor');
+	expect(marked.result).toMatchObject({ advanced: 'satisfied' });
+	expect(engine.readAllEvents().slice(beforeSatisfaction.events.length)).toEqual([
+		expect.objectContaining({ eventType: 'PwuStateChanged', aggregateId: acceptanceId,
+			actor: expect.objectContaining(sponsor), payload: expect.objectContaining({ previousState: 'UNDER_ASSURANCE', newState: 'SATISFIED' }) })
+	]);
+	expect(engine.loadObject(candidate.id)?.state).toMatchObject({ baselineType: 'RELEASE', status: 'CANDIDATE' });
+});
+
+it('D79 refuses ordinary, foreign and stale release judgment requests without governed writes', async () => {
+	const fixture = await releaseJudgmentFixture('Local release judgment fixture');
+	const foreign = await declaringDeliveryInputs('Foreign Undertaking for release judgment');
+	const { engine, undertakingId, fields, snapshot } = fixture;
+	const expectRefusals = async (
+		action: 'createPersonReleaseCandidate' | 'confirmPersonReleaseCandidate' | 'recordPersonDecision',
+		body: Readonly<Record<string, string>>
+	) => {
+		const before = snapshot();
+		const ordinary = await browserPersonAction(action, undertakingId, body, 'ordinary');
+		expect(ordinary.result).toMatchObject({ status: 403 });
+		expect(ordinary.setHeaders).not.toHaveBeenCalled();
+		const outOfScope = await browserPersonAction(action, foreign.undertakingId, body, 'sponsor');
+		expect(outOfScope.result).toMatchObject({ status: 400 });
+		expect(outOfScope.setHeaders).not.toHaveBeenCalled();
+		expect(snapshot()).toEqual(before);
+	};
+
+	await expectRefusals('createPersonReleaseCandidate', fields);
+	const candidate = await createReleaseCandidate(fixture);
+	const confirmFields = { ...fields, baselineCandidate: JSON.stringify([candidate.id, candidate.semanticVersion]) };
+	await expectRefusals('confirmPersonReleaseCandidate', confirmFields);
+	const mixedId = mintUiId('base');
+	const mixed = dispatch('CreateBaseline', 'BASELINE', mixedId, {
+		baselineType: 'RELEASE',
+		itemObjectIds: [fixture.offered.artifactId, fixture.producerId]
+	});
+	expect(mixed.status, mixed.error?.message).toBe('ACCEPTED');
+	const mixedBaseline = engine.loadObject(mixedId);
+	if (!mixedBaseline) throw new Error('The native mixed-item candidate is absent.');
+	expect(mixedBaseline.state).toMatchObject({
+		status: 'CANDIDATE',
+		itemObjectVersions: [{ objectId: fixture.offered.artifactId }, { objectId: fixture.producerId }]
+	});
+	const beforeMixedReview = snapshot();
+	const choices = await browserPersonAction('reviewPersonDelivery', undertakingId, fields, 'sponsor');
+	expect(choices.result).toMatchObject({ personDeliveryReview: { releaseCandidates: [candidate] } });
+	const mixedRefusal = await browserPersonAction('confirmPersonReleaseCandidate', undertakingId, {
+		...fields, baselineCandidate: JSON.stringify([mixedId, mixedBaseline.semanticVersion])
+	}, 'sponsor');
+	expect(mixedRefusal.result).toMatchObject({ status: 409 });
+	expect(snapshot()).toEqual(beforeMixedReview);
+
+	const result = await browserPersonAction('confirmPersonReleaseCandidate', undertakingId, confirmFields, 'sponsor');
+	const confirmation = (result.result as {
+		personDeliveryReview: { confirmed: { id: string; eventId: string } };
+	}).personDeliveryReview.confirmed;
+	expect(confirmation).toMatchObject({ id: candidate.id, eventId: expect.any(String) });
+	const judgment = {
+		...fields, confirmationEventId: confirmation.eventId, decisionType: 'APPROVAL',
+		rationale: 'This synthetic judgment follows the delivery review.',
+		residualRisks: 'Separate promotion has not been considered.'
+	};
+	await expectRefusals('recordPersonDecision', judgment);
+
+	// A legitimate status change stales this actual native confirmation before its judgment request.
+	const baseline = engine.loadObject(candidate.id);
+	if (!baseline) throw new Error('The confirmed native Baseline is absent.');
+	const submitted = dispatch('SubmitBaselineForReview', 'BASELINE', candidate.id, {}, baseline.revision);
+	expect(submitted.status, submitted.error?.message).toBe('ACCEPTED');
+	expect(engine.loadObject(candidate.id)?.state).toMatchObject({ status: 'UNDER_REVIEW' });
+	const beforeStale = snapshot();
+	const stale = await browserPersonAction('recordPersonDecision', undertakingId, judgment, 'sponsor');
+	// The refusal comes back beside the form, with what the sponsor typed, and that form is kept by no browser cache.
+	expect(stale.result).toMatchObject({ status: 409, data: {
+		error: expect.stringContaining('Confirm the current release candidate'),
+		personDeliveryReview: { typed: { decisionType: 'APPROVAL', rationale: judgment.rationale, residualRisks: judgment.residualRisks } }
+	} });
+	expect(stale.setHeaders).toHaveBeenCalledExactlyOnceWith({ 'cache-control': 'no-store' });
+	expect(snapshot()).toEqual(beforeStale);
+});
+
+it('D79 holds both generic sign-off actions for the exact Baseline Acceptance person step', async () => {
+	const { undertakingId, producerId, acceptanceId } = await declaringDeliveryInputs();
+	expect((await beginExecute(producerId)).data?.error).toBeUndefined();
+	await accepted(producerId, 'the ordinary delivery producer');
+	const opened = await browserPersonStep(undertakingId, acceptanceId, 'sponsor');
+	expect(opened).toMatchObject({ personDecision: { pwuId: acceptanceId, deliveryProducts: [expect.any(Object)] } });
+
+	const events = getEngine().readAllEvents().map((event) => event.eventId);
+	const reviewerCalls = [seam.floor, seam.declared.length];
+	const workbench = await import('../workbench.js');
+	const ordinaryBatch = vi.spyOn(workbench, 'dispatchBatch');
+	const mixedBatch = vi.spyOn(workbench, 'dispatchMultiPartyBatch');
+	try {
+		for (const action of ['recordAssurance', 'markSatisfied'] as const) {
+			const fields = { pwuId: acceptanceId };
+			const ordinary = await browserPersonAction(action, undertakingId, fields, 'ordinary');
+			expect(ordinary.result).toMatchObject({
+				status: 403, data: { error: 'Only the admitted sponsor may sign off Baseline Acceptance.' }
+			});
+			const sponsor = await browserPersonAction(action, undertakingId, fields, 'sponsor');
+			expect(sponsor.result).toMatchObject({
+				status: 409,
+				data: { error: 'Baseline Acceptance needs the sponsor’s own recorded approval of the exact confirmed candidate. A step they rejected can only be abandoned.' }
+			});
+			const wrongUndertaking = await browserPersonAction(action, 'another-undertaking', fields, 'sponsor');
+			expect(wrongUndertaking.result).toMatchObject(sponsor.result as object);
+		}
+		expect(ordinaryBatch).not.toHaveBeenCalled();
+		expect(mixedBatch).not.toHaveBeenCalled();
+	} finally {
+		mixedBatch.mockRestore();
+		ordinaryBatch.mockRestore();
+	}
+	expect([seam.floor, seam.declared.length]).toEqual(reviewerCalls);
+	expect(getEngine().readAllEvents().map((event) => event.eventId)).toEqual(events);
+});
+
+it('D79 sponsor opening preserves rejected current-unit work products as supporting metadata outside delivery', async () => {
+	const local = await declaringDeliveryInputs('Other supporting work A', true);
+	const foreign = await declaringDeliveryInputs('Other supporting work B');
+	const supportingId = local.supportingId;
+	if (supportingId === undefined) throw new Error('Arrangement: the independent supporting unit was not instantiated.');
+	const engine = getEngine();
+	const dependencies = getObject(engine, local.acceptanceId)?.dependencyIds;
+	expect(dependencies).toContain(local.producerId);
+	expect(dependencies, 'the rejected supporting unit must not become a delivery prerequisite').not.toContain(supportingId);
+	expect((await beginExecute(local.producerId)).data?.error).toBeUndefined();
+	await accepted(local.producerId, 'the delivery producer');
+
+	// Actual synthetic execution and declared rejection, using this file's existing no-program/model seams.
+	expect((await beginExecute(supportingId)).data?.error).toBeUndefined();
+	const previousUnmet = seam.unmet;
+	try {
+		seam.unmet = 'RC-01';
+		const rejected = await recordAssurance(supportingId);
+		expect(rejected.advanced).toBeUndefined();
+		expect(rejected.data?.error).toContain('reached REJECTED');
+	} finally {
+		seam.unmet = previousUnmet;
+	}
+	expect(getObject(engine, supportingId)).toMatchObject({
+		undertakingId: local.undertakingId, workLifecycleState: 'UNDER_ASSURANCE', executionState: 'SUCCEEDED', assuranceState: 'REJECTED'
+	});
+	const plansOf = (pwuId: string) => new Set(listByType(engine, 'EXECUTION_PLAN')
+		.filter(({ state }) => state.workUnitId === pwuId).map(({ id }) => id));
+	const resultOf = (pwuId: string) => {
+		const plans = plansOf(pwuId);
+		const event = engine.readAllEvents().findLast((entry) => entry.eventType === 'ExecutionStepSucceeded' && plans.has(entry.aggregateId));
+		if (event === undefined) throw new Error('Arrangement: the native producer has no successful completion.');
+		return ExecutionStepSucceededPayloadSchema.parse(event.payload);
+	};
+	const productChoice = (artifactId: string) => {
+		const row = engine.loadObject(artifactId);
+		const artifact = ArtifactObjectSchema.parse(row?.state);
+		expect(row?.semanticVersion).toBe(artifact.semanticVersion);
+		if (!artifact.producingPwuId) throw new Error('Arrangement: the native product has no producing unit.');
+		return { artifactId, semanticVersion: artifact.semanticVersion, contentHash: artifact.contentHash, producingPwuId: artifact.producingPwuId };
+	};
+	const deliveryId = resultOf(local.producerId).outputArtifactIds[0]!;
+	const rejectedId = resultOf(supportingId).outputArtifactIds[0]!;
+	const rejectedChoice = productChoice(rejectedId);
+	expect(rejectedChoice.producingPwuId).toBe(supportingId);
+
+	// Additional artifacts are native commands with benign fixture bytes, not direct row mutations.
+	const record = async (
+		producer: string, label: string, artifactType = 'work-product', securityClassification = 'unclassified', mediaType = 'text/plain'
+	) => {
+		const artifactId = mintUiId('art');
+		const bytes = mediaType === 'application/json' ? JSON.stringify({ label }) : 'Synthetic supporting record: ' + label;
+		const ref = await getArtifactStore().put({ tenantPrefix: 'tnt-local', bytes,
+			mediaType, purgeability: 'RETAINED_BY_PARTICIPATION' });
+		const recorded = dispatch('RecordArtifact', 'ARTIFACT', artifactId, { artifactId, artifactType, mediaType,
+			storageProvider: ref.storageProvider, storageKey: ref.storageKey, contentHash: ref.contentHash, byteSize: ref.byteSize,
+			producingPwuId: producer, securityClassification, retentionClass: 'retained-by-participation', status: 'recorded' });
+		expect(recorded.status, 'arrangement: actual RecordArtifact — ' + (recorded.error?.message ?? '')).toBe('ACCEPTED');
+		expect(engine.readAllEvents().findLast((event) => event.aggregateId === artifactId)).toMatchObject({
+			eventType: 'ArtifactRecorded', aggregateType: 'ARTIFACT',
+			payload: { artifactType, mediaType, producingPwuId: producer, securityClassification, status: 'recorded' }
+		});
+		return productChoice(artifactId);
+	};
+	const preserved = await record(supportingId, 'another preserved current product');
+	const foreignProduct = await record(foreign.producerId, 'foreign Undertaking product');
+	const classified = await record(supportingId, 'synthetic classified product', 'work-product', 'fixture-classified');
+	const nonwork = await record(supportingId, 'synthetic non-work record', 'fixture-other-record');
+	const nontext = await record(supportingId, 'synthetic JSON product', 'work-product', 'unclassified', 'application/json');
+
+	const beforeOpening = engine.readAllEvents();
+	type PersonOpening = { personDecision?: { deliveryProducts?: readonly { artifactId: string }[];
+		otherSupportingWorkProducts?: readonly ReturnType<typeof productChoice>[] } };
+	const keyOf = (artifactId: string) => ArtifactObjectSchema.parse(engine.loadObject(artifactId)?.state).storageKey;
+	// The delivery's text and that of each offered work product, and of nothing else that is recorded.
+	const offeredTexts = [deliveryId, rejectedId, preserved.artifactId].map((id) => [keyOf(id)]);
+	const read = vi.spyOn(getArtifactStore(), 'get');
+	let person: PersonOpening['personDecision'];
+	try {
+		person = (await browserPersonStep(local.undertakingId, local.acceptanceId, 'sponsor') as PersonOpening).personDecision;
+		expect(read.mock.calls).toEqual(offeredTexts);
+		read.mockClear();
+
+		// Unavailable bytes do not turn a native delivery into supporting work.
+		read.mockResolvedValueOnce(undefined);
+		const unavailable = await browserPersonStep(local.undertakingId, local.acceptanceId, 'sponsor') as PersonOpening;
+		expect(unavailable.personDecision?.deliveryProducts).toEqual([expect.objectContaining({
+			artifactId: deliveryId, unreadable: 'Its stored text is missing, or is not what was recorded.'
+		})]);
+		expect(unavailable.personDecision?.otherSupportingWorkProducts).toEqual([rejectedChoice, preserved]);
+		expect(read.mock.calls).toEqual(offeredTexts);
+	} finally {
+		read.mockRestore();
+	}
+	expect.soft(person?.deliveryProducts).toEqual([expect.objectContaining({ artifactId: deliveryId })]);
+	expect.soft(person?.otherSupportingWorkProducts,
+		'D79 sponsor opening is missing preserved rejected current work outside delivery').toEqual([rejectedChoice, preserved]);
+	const otherProducts = person?.otherSupportingWorkProducts ?? [];
+	expect.soft(otherProducts.map(({ artifactId }) => artifactId)).not.toContain(deliveryId);
+	for (const absent of [foreignProduct, classified, nonwork, nontext])
+		expect.soft(otherProducts.map(({ artifactId }) => artifactId)).not.toContain(absent.artifactId);
+	for (const choice of otherProducts)
+		expect.soft(Object.keys(choice)).toEqual(['artifactId', 'semanticVersion', 'contentHash', 'producingPwuId']);
+	expect(await browserPersonStep(local.undertakingId, local.acceptanceId, 'ordinary')).toEqual({ personDecision: { pwuId: local.acceptanceId } });
+	expect(engine.readAllEvents()).toHaveLength(beforeOpening.length);
+	expect(engine.readAllEvents().at(-1)?.eventId).toBe(beforeOpening.at(-1)?.eventId);
+});
+
+it('D79 sponsor reads the exact rejected supporting work without treating it as delivery', async () => {
+	const local = await declaringDeliveryInputs('Supporting work inspection', true);
+	const supportingId = local.supportingId;
+	if (supportingId === undefined) throw new Error('Arrangement: the supporting unit was not instantiated.');
+	expect((await beginExecute(local.producerId)).data?.error).toBeUndefined();
+	await accepted(local.producerId, 'the delivery producer');
+	expect((await beginExecute(supportingId)).data?.error).toBeUndefined();
+	const previousUnmet = seam.unmet;
+	try {
+		seam.unmet = 'RC-01';
+		expect((await recordAssurance(supportingId)).data?.error).toContain('reached REJECTED');
+	} finally {
+		seam.unmet = previousUnmet;
+	}
+	const opened = await browserPersonStep(local.undertakingId, local.acceptanceId, 'sponsor') as {
+		personDecision: {
+			deliveryProducts: readonly { artifactId: string; semanticVersion: number; contentHash: string }[];
+			otherSupportingWorkProducts: readonly { artifactId: string; semanticVersion: number; contentHash: string; producingPwuId: string }[];
+		};
+	};
+	expect(opened.personDecision.deliveryProducts).toHaveLength(1);
+	expect(opened.personDecision.otherSupportingWorkProducts).toHaveLength(1);
+	const supporting = opened.personDecision.otherSupportingWorkProducts[0]!;
+	const delivery = opened.personDecision.deliveryProducts[0]!;
+	expect(supporting.producingPwuId).toBe(supportingId);
+	const artifact = ArtifactObjectSchema.parse(getEngine().loadObject(supporting.artifactId)?.state);
+	const content = getArtifactStore();
+	const bytes = await content.get(artifact.storageKey);
+	expect(bytes).toBeTruthy();
+	const before = getEngine().readAllEvents().map((event) => event.eventId);
+	const pin = (product: typeof delivery) => ({
+		pwuId: local.acceptanceId, artifactId: product.artifactId,
+		semanticVersion: String(product.semanticVersion), contentHash: product.contentHash
+	});
+
+	const read = vi.spyOn(content, 'get');
+	try {
+		const reviewed = await browserPersonAction('reviewPersonSupportingWork', local.undertakingId, pin(supporting), 'sponsor');
+		expect(reviewed.result).toEqual({ personSupportingWorkReview: {
+			pwuId: local.acceptanceId, product: { ...supporting, bytes }
+		} });
+		expect(reviewed.setHeaders).toHaveBeenCalledExactlyOnceWith({ 'cache-control': 'no-store' });
+		expect(read).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+		read.mockClear();
+
+		const defaultDelivery = await browserPersonAction('reviewPersonSupportingWork', local.undertakingId, pin(delivery), 'sponsor');
+		expect(defaultDelivery.result).toMatchObject({ status: 409 });
+		const stale = await browserPersonAction('reviewPersonSupportingWork', local.undertakingId, {
+			...pin(supporting), semanticVersion: String(supporting.semanticVersion + 1)
+		}, 'sponsor');
+		expect(stale.result).toMatchObject({ status: 409 });
+		const ordinary = await browserPersonAction('reviewPersonSupportingWork', local.undertakingId, pin(supporting), 'ordinary');
+		expect(ordinary.result).toMatchObject({ status: 403 });
+		const asDelivery = await browserPersonAction('reviewPersonDelivery', local.undertakingId, pin(supporting), 'sponsor');
+		expect(asDelivery.result).toMatchObject({ status: 409 });
+		expect(read).not.toHaveBeenCalled();
+
+		read.mockResolvedValueOnce(bytes + '!');
+		const changedBody = await browserPersonAction('reviewPersonSupportingWork', local.undertakingId, pin(supporting), 'sponsor');
+		expect(changedBody.result).toMatchObject({ status: 409 });
+		expect(changedBody.setHeaders).not.toHaveBeenCalled();
+		expect(read).toHaveBeenCalledExactlyOnceWith(artifact.storageKey);
+	} finally {
+		read.mockRestore();
+	}
+	expect(getEngine().readAllEvents().map((event) => event.eventId)).toEqual(before);
+});
+
+it('Record Assurance completes the existing evidence assessment alongside the unit’s declared review', async () => {
+	const pwuId = await declaringModelUnit();
+	expect((await beginExecute(pwuId)).data?.error, 'arrangement: Begin & Execute').toBeUndefined();
+
+	const engine = getEngine();
+	const beforeProposal = engine.readAllEvents().length;
+	const proposed = (await actions.proposeEvidence(
+		actionEvent('proposeEvidence', {
+			pwuId,
+			evidenceType: 'ARTIFACT',
+			scope: 'The requirements this unit produced.',
+			contentUri: 'urn:jpwb:fixture:requirements'
+		}) as never
+	)) as { advanced?: string; data?: { error?: string } };
+	expect([proposed.advanced, proposed.data?.error]).toEqual(['evidence-proposed', undefined]);
+
+	const requests = engine.readAllEvents().slice(beforeProposal).filter((event) =>
+		event.eventType === 'AssuranceAssessmentRequested'
+	);
+	expect(requests).toHaveLength(1);
+	const pendingId = requests[0]!.aggregateId;
+	expect(requests[0]!.payload).toMatchObject({ subjectObjectIds: [pwuId] });
+	expect(engine.loadObject(pendingId)?.state).toMatchObject({ assessmentState: 'READY' });
+
+	const beforeSignoff = engine.readAllEvents().length;
+	const signed = await recordAssurance(pwuId);
+	expect([signed.advanced, signed.data?.error]).toEqual(['assured', undefined]);
+	const events = engine.readAllEvents().slice(beforeSignoff);
+	expect(events.filter((event) => event.aggregateId === pendingId).map((event) => event.eventType)).toEqual([
+		'AssuranceEvaluatorSelected',
+		'AssuranceAssessmentStarted',
+		'AssuranceAssessmentCompleted'
+	]);
+	expect(engine.loadObject(pendingId)?.state).toMatchObject({ assessmentState: 'SATISFIED' });
+
+	const declaredRequest = events.filter((event) => event.eventType === 'AssuranceAssessmentRequested');
+	expect(declaredRequest.map((event) => event.payload)).toEqual([
+		expect.objectContaining({ assurancePolicyId: POLICY, subjectObjectIds: [pwuId] })
+	]);
+	expect(declaredRequest[0]!.aggregateId).not.toBe(pendingId);
+	expect(declaredRecord(pwuId).assessments.map((assessment) => assessment.assessmentState)).toEqual(['SATISFIED']);
+});
+
+
+/** ⭐ L17c-7 — `releaseJudgmentFixture`'s Baseline Acceptance step judged: its release candidate created and confirmed, then the sponsor's Decision. */
+async function judgedBaselineAcceptance(decisionType: 'APPROVAL' | 'REJECTION', rootPolicies?: readonly string[]) {
+	const fixture = await releaseJudgmentFixture('Judged Baseline Acceptance fixture', ['pol_baseline_promotion', IP], rootPolicies);
+	const candidate = await createReleaseCandidate(fixture);
+	const mark = fixture.engine.readAllEvents().length;
+	const confirmFields = { ...fixture.fields, baselineCandidate: JSON.stringify([candidate.id, candidate.semanticVersion]) };
+	await browserPersonAction('confirmPersonReleaseCandidate', fixture.undertakingId, confirmFields, 'sponsor');
+	const confirmation = fixture.engine.readAllEvents().slice(mark).find((event) => event.eventType === 'BaselineAcceptanceCandidateConfirmed');
+	if (!confirmation) throw new Error('arrangement: the sponsor’s confirmation was not recorded.');
+	const judged = await browserPersonAction('recordPersonDecision', fixture.undertakingId, {
+		...fixture.fields,
+		confirmationEventId: confirmation.eventId,
+		decisionType,
+		rationale: 'The synthetic delivery is judged against the acceptance criteria.',
+		residualRisks: 'This judgment covers only the retained synthetic delivery.'
+	}, 'sponsor');
+	expect(judged.result, 'arrangement: the sponsor’s Decision').toMatchObject({ advanced: 'person-decision-recorded' });
+	expect(fixture.engine.loadObject(fixture.acceptanceId)?.state, 'arrangement: the Decision completed the step').toMatchObject({
+		workLifecycleState: 'EXECUTING', executionState: 'SUCCEEDED', assuranceState: 'UNASSESSED'
+	});
+	return fixture;
+}
+
+// ⭐⭐ `JAN-EXEC` Phase 7, package L17c-7 — design D79, amended 2026-12-19 (`REG-D-240` (4) and (6); `REG-D-242` (9)) — BASELINE ACCEPTANCE'S SIGN-OFF IS
+// THE SPONSOR'S DECISION AND ASSURANCE: Record Assurance and Mark Satisfied refuse a step without the sponsor's APPROVAL, with the option ACCEPT, on the
+// exact confirmed candidate, so a REJECTION there is refused as well; and a blocking finding refuses there, under either session. ⭐ Amended 2026-12-24:
+// ~~and so does its declared reviews' re-run~~ the re-run of its declared reviews is the sponsor's (`baseline-signoff.route.test.ts`), and no other session's.
+// CONTROLS of the candidate's guards: the ledger's mutants of each show them able to fail.
+describe('L17c-7 (D79) — Baseline Acceptance’s sign-off is the sponsor’s Decision and assurance', () => {
+	it('after the sponsor’s REJECTION, Record Assurance and Mark Satisfied are refused, nothing recorded', async () => {
+		const { undertakingId, acceptanceId, snapshot } = await judgedBaselineAcceptance('REJECTION');
+		const before = snapshot();
+		for (const action of ['recordAssurance', 'markSatisfied'] as const) {
+			const answer = await browserPersonAction(action, undertakingId, { pwuId: acceptanceId }, 'sponsor');
+			expect(answer.result, action).toMatchObject({
+				status: 409,
+				data: { error: 'Baseline Acceptance needs the sponsor’s own recorded approval of the exact confirmed candidate. A step they rejected can only be abandoned.' }
+			});
+		}
+		expect(snapshot()).toEqual(before);
+	});
+
+	it('under assessment after the sponsor’s APPROVAL, the ordinary session’s re-run of its declared reviews and a blocking finding are refused, nothing recorded', async () => {
+		const { undertakingId, acceptanceId, snapshot } = await judgedBaselineAcceptance('APPROVAL');
+		seam.failing.add(IP);
+		const assured = await browserPersonAction('recordAssurance', undertakingId, { pwuId: acceptanceId }, 'sponsor');
+		expect(JSON.stringify(assured.result), 'arrangement: the intent review did not conclude').toContain(`${IP} reached INCONCLUSIVE`);
+		expect(axesOf(acceptanceId), 'arrangement: the step is left under assessment').toEqual(['UNDER_ASSURANCE', 'ASSESSING']);
+		expect(await declaredRerunShown(acceptanceId), 'arrangement: the declared re-run’s own offer stands').toBeDefined();
+		const before = snapshot();
+		expect(await rerunDeclared(acceptanceId), 'the declared reviews’ re-run')
+			.toMatchObject({ status: 403, data: { error: 'Only the admitted sponsor may sign off Baseline Acceptance.' } });
+		const finding = await actions.recordBlockingFinding(
+			actionEvent('recordBlockingFinding', { pwuId: acceptanceId, statement: 'The delivery does not meet the criteria.' }) as never
+		);
+		expect(finding, 'a blocking finding')
+			.toMatchObject({ status: 409, data: { error: 'Baseline Acceptance uses the sponsor’s decision and assurance for the confirmed candidate.' } });
+		expect(snapshot()).toEqual(before);
+	});
+});
+
+describe('L17c-7 (D79) — a person’s step inside a larger unit', () => {
+	// red first: they were given the delivery alone, and nothing said that a step below the unit they judge had put nothing among it.
+	it('L17c-7 (red first): the root’s reviewers are told which step a person’s Decision completed, its states, and that nothing of it is in the work', async () => {
+		const { undertakingId, acceptanceId, rootId } = await judgedBaselineAcceptance('APPROVAL', [IP]);
+		for (const action of ['recordAssurance', 'markSatisfied'] as const)
+			expect((await browserPersonAction(action, undertakingId, { pwuId: acceptanceId }, 'sponsor')).result, action).toEqual({ advanced: expect.any(String) });
+		expect((await beginExecute(rootId)).data?.error, 'arrangement: the root’s Begin & Execute').toBeUndefined();
+		seam.declared.length = 0;
+		expect(await recordAssurance(rootId)).toEqual({ advanced: 'assured' });
+		expect(seam.declared, 'one declared review of the root').toHaveLength(1);
+		const [prompt] = seam.declared;
+		expect(workOf(prompt!).workProducts.map(({ workUnit }) => workUnit)).toEqual(['Package delivery']);
+		expect(prompt!.split('\n').filter((line) => line.startsWith('The work unit '))).toEqual([
+			'The work unit "Baseline Acceptance" below this one was completed by a person’s recorded Decision, which is no work product — its lifecycle ' +
+				'SATISFIED, its assurance SATISFIED — so nothing of it is in the WORK above.'
+		]);
 	});
 });

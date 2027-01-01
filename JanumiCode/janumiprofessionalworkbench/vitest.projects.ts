@@ -11,7 +11,8 @@
 // literal it replaced was also already WRONG — it carried a comment claiming `rph-ports` had "none of consequence"
 // while `rph-ports` has a test file.
 import { readdirSync, existsSync, statSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -80,6 +81,26 @@ export function appsWithTests(): string[] {
 }
 
 /**
+ * ⭐ `JAN-EXEC` Phase 7, package L17c-7 — WHAT AN APP'S TESTS NEED TO RENDER ITS PAGES IN A RUN THAT STARTS HERE. `gate:fast` runs an app's tests in the
+ * app's own folder, with the app's Vite configuration, and then twice from this root (`test:dist`, `test:coverage`), where the mutation runner starts too.
+ * These projects held none of that configuration, so here a test that renders a page failed to compile it.
+ *
+ * ⭑ The compiler is the one the app declares, resolved from the app. ⚠ Not SvelteKit's own plugin: it reads its configuration from the folder the run
+ * starts in, which is no app's. So what a page imports from SvelteKit's browser side has a stand-in here (`verif/sveltekit-browser-side.ts`), and the
+ * app's own run and the browser tests have the real one.
+ */
+const pageCompilers = new Map(
+	await Promise.all(
+		appsWithTests().map(async (name) => {
+			const resolved = createRequire(join(ROOT, 'apps', name, 'package.json')).resolve('@sveltejs/vite-plugin-svelte');
+			const { svelte } = (await import(pathToFileURL(resolved).href)) as { svelte: () => unknown };
+			return [name, svelte()] as const;
+		})
+	)
+);
+const SVELTEKIT_BROWSER_SIDE = join(ROOT, 'verif', 'sveltekit-browser-side.ts');
+
+/**
  * The project list for one resolution mode.
  *
  * `passWithNoTests: false` IS THE FIX FOR N-16, and it is the part that generalises. The defect was not that a
@@ -128,14 +149,18 @@ export function projectsFor(extendsConfig: true): Array<Record<string, unknown>>
 		// S-3 taught the runner to reach `apps/` through Playwright. This is the other half: the unit path.
 		...appsWithTests().map((name) => ({
 			extends: extendsConfig,
-			// ONLY `$lib` — SvelteKit's own alias, which nothing outside an app declares. The `@janumipwb/*`
+			// The compiler looks up the app's settings and its Svelte libraries from Vite's own root, before vitest applies `test.root`.
+			root: join(ROOT, 'apps', name),
+			plugins: [pageCompilers.get(name)],
+			// ~~ONLY `$lib`~~ `$lib`, and since L17c-7 the browser side above — SvelteKit's own aliases, which nothing outside an app declares. The `@janumipwb/*`
 			// resolution is deliberately NOT restated here: it is what DISTINGUISHES the two modes, and pinning it
 			// at project level would resolve app tests to source even under `test:dist`, quietly exempting the apps
 			// from the artifact half of the cross-check. Vite concatenates alias arrays when a project extends a
 			// config, so this adds to the mode's resolution rather than replacing it.
 			resolve: {
 				alias: [
-					{ find: /^\$lib\/(.*)$/, replacement: `${join(ROOT, 'apps', name, 'src', 'lib')}/$1` }
+					{ find: /^\$lib\/(.*)$/, replacement: `${join(ROOT, 'apps', name, 'src', 'lib')}/$1` },
+					{ find: /^\$app\/(?:forms|navigation)$/, replacement: SVELTEKIT_BROWSER_SIDE }
 				]
 			},
 			test: {

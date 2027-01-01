@@ -138,3 +138,7 @@ export const SEND_BACK_RATIONALE_REQUIRED =
 export function decisionRationale(typed: string, citation: string): string {
 	return `${typed}\n\n${citation}`;
 }
+
+/** D73/D79: the server's finding, distinct from the sponsor's typed rationale. */
+export const SPONSOR_MISSING_STEP_BACK =
+	'At the time of the sponsor’s Decision, the required step-back was not recorded for this rejected round.';
