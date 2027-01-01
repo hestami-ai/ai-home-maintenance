@@ -2482,10 +2482,10 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 	{
 		id: "DD1-M6-events-after-includes-the-mark",
 		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
-		find: "WHERE global_sequence > ? ORDER BY global_sequence ASC",
-		replace: "WHERE global_sequence >= ? ORDER BY global_sequence ASC",
+		find: "SELECT payload FROM domain_events WHERE global_sequence > ? ORDER BY global_sequence ASC",
+		replace: "SELECT payload FROM domain_events WHERE global_sequence >= ? ORDER BY global_sequence ASC",
 		expectRed: ["packages/rph-persistence/src/store-position-and-lock.test.ts"],
-		why: "PROMISE: `eventsAfter(mark)` returns exactly the events committed after the position — the question the draft dependency check asks. WHO RELIES: the guarded batch (DD-2), which would otherwise re-examine the fork's own last event as a change. WHAT THE MUTATION DOES: `>` becomes `>=`. OBSERVED: KILLED, exactly 1 of 7 — `expected [ …(3) ] to deeply equal [ …(2) ]`.",
+		why: "PROMISE: `eventsAfter(mark)` returns exactly the events committed after the position — the question the draft dependency check asks. WHO RELIES: the guarded batch (DD-2), which would otherwise re-examine the fork's own last event as a change. WHAT THE MUTATION DOES: `>` becomes `>=`. OBSERVED: KILLED, exactly 1 of 7 — `expected [ …(3) ] to deeply equal [ …(2) ]`. RE-ANCHORED 2026-12-25 (package L17c-16, design D114): readAllEvents now asks for what came after a position too, so the anchor names the statement of eventsAfter. The other statement’s own entry is P6X-L17C16-M06.",
 		source: "JAN-CRITREAD DD-1 (ROADMAP-what-a-draft-depends-on.md); REG-D-070"
 	},
 	{
@@ -5186,10 +5186,10 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 	{
 		id: "MU-PFA-BD4-09-rebuild-skips-first-event",
 		file: "packages/rph-projections/src/projector.ts",
-		find: "for (const event of events) view = projector.apply(view, event);",
-		replace: "for (const event of events.slice(1)) view = projector.apply(view, event);",
+		find: "\tfor (const event of events)\n",
+		replace: "\tfor (const event of events.slice(1))\n",
 		expectRed: ["packages/rph-projections/src/work-projection.test.ts"],
-		why: "rebuildProjection promises a COMPLETE fold of the supplied stream from empty: 'Deterministically rebuild a view by folding events from empty. Rebuild-from-empty reproduces the view exactly (RPH-PER-007) -- projections are disposable.' Silently discarding the first event keeps the function total, pure and deterministic (so determinism-only assertions stay green) while destroying the only thing the promise is for: that the rebuilt view equals the view the stream actually produced. Reliers: every caller that treats a rebuild as authoritative for rendering -- apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts line 308 folds engine.readAllEvents() through traceabilityProjector to render the traceability links for an undertaking, and would quietly lose whatever the first event established; packages/rph-projections/src/work-projection.test.ts asserts IncrementalProjection.apply/rebuild equivalence AGAINST rebuildProjection (lines 101, 109), so a lossy rebuild makes the idempotency/rebuild oracle itself lie; packages/rph-engine/src/projection-rebuild.test.ts uses it as the RPH-PER-007 oracle against the 251-event reference undertaking and the materialized objects. The mutation is in the consequence (what is folded), not the declaration: the loop and its check survive, no block becomes statically dead, and no exported type or schema field changes.",
+		why: "rebuildProjection promises a COMPLETE fold of the supplied stream from empty: 'Deterministically rebuild a view by folding events from empty. Rebuild-from-empty reproduces the view exactly (RPH-PER-007) -- projections are disposable.' Silently discarding the first event keeps the function total, pure and deterministic (so determinism-only assertions stay green) while destroying the only thing the promise is for: that the rebuilt view equals the view the stream actually produced. Reliers: every caller that treats a rebuild as authoritative for rendering -- apps/rph-demo/src/routes/undertakings/[id]/+page.server.ts line 308 folds engine.readAllEvents() through traceabilityProjector to render the traceability links for an undertaking, and would quietly lose whatever the first event established; packages/rph-projections/src/work-projection.test.ts asserts IncrementalProjection.apply/rebuild equivalence AGAINST rebuildProjection (lines 101, 109), so a lossy rebuild makes the idempotency/rebuild oracle itself lie; packages/rph-engine/src/projection-rebuild.test.ts uses it as the RPH-PER-007 oracle against the 251-event reference undertaking and the materialized objects. The mutation is in the consequence (what is folded), not the declaration: the loop and its check survive, no block becomes statically dead, and no exported type or schema field changes. RE-ANCHORED 2026-12-25 (package L17c-16, design D114): the loop holds two ways to take an event, and the mutant still skips the first event of the stream for both.",
 		source: "JAN-PFA R3 S3.3 burn-down increment 3b"
 	},
 	{
@@ -5258,10 +5258,10 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 	{
 		id: "MU-PFA-BD4-13-trace-link-history-dropped",
 		file: "packages/rph-projections/src/traceability-view.ts",
-		find: "[...view.links, ...newLinks]",
-		replace: "[...newLinks]",
+		find: "links: [...view.links] };",
+		replace: "links: [] as TraceLink[] };",
 		expectRed: ["packages/rph-projections/src/traceability-compatibility.test.ts"],
-		why: "The projector's promise to its consumers is that apply() is an ACCUMULATING fold: the returned view carries every typed link declared by every event folded so far, so rebuildProjection from empty reproduces the whole link graph (WP-2-006 / RPH-PER-007 - \"derived, idempotent, and rebuildable\"). The mutant keeps the accumulation guard but returns only the CURRENT event's links, so the view retains at most the last link-bearing event and silently discards the graph's history. Everything that reads TraceView.links relies on this: the file's own outboundLinks() query helper, rph-engine's projection-trace-compat and graph-conformance checks, and the rph-demo traceability surface - each would render or assert over a one-edge graph while the projector reports success.",
+		why: "The projector's promise to its consumers is that apply() is an ACCUMULATING fold: the returned view carries every typed link declared by every event folded so far, so rebuildProjection from empty reproduces the whole link graph (WP-2-006 / RPH-PER-007 - \"derived, idempotent, and rebuildable\"). The mutant keeps the accumulation guard but returns only the CURRENT event's links, so the view retains at most the last link-bearing event and silently discards the graph's history. Everything that reads TraceView.links relies on this: the file's own outboundLinks() query helper, rph-engine's projection-trace-compat and graph-conformance checks, and the rph-demo traceability surface - each would render or assert over a one-edge graph while the projector reports success. RE-ANCHORED 2026-12-25 (package L17c-16, design D114): apply is now the step of one pass on a copy of the view, and the mutant drops the earlier links from that copy. The step itself has its own entries, P6X-L17C16-M20 to M22.",
 		source: "JAN-PFA R3 S3.3 burn-down increment 3b"
 	},
 	{
@@ -57835,5 +57835,245 @@ export const DECLARED_MUTANTS: readonly DeclaredMutant[] = [
 		expectRed: ["verif/phase7-run-report.test.ts"],
 		why: "PROMISE: L17c-5 row 30 keeps the recorded reading visible in the report. WHAT THE MUTATION DOES: use the legacy unit-intake order only for the conflicting budget label and diagnostics. PREDICTED RED: 'L17c-5 row 30 uses the fresh lane’s root-last press order for conflicting limits'. Written before the title and whole-victim passes. OBSERVED 2026-12-15 (L17c-5, private qualification 76173a2eb131ead00ece25dc79dc444c2372aef1): the whole victim was KILLED with 1 failing tests (SHA-256 17b49ef6a0be8f37191f60c5725e029347059ebfa55a09381cc8306e59f09ef1). The title pass was RED_AT_EVERY_NAMED for 1 exact named occurrences (SHA-256 99a48ea3649406e00a29f073d75827f58af0fe28a70739e509ce4d33aa811908). Named failures: L17c-5 row 30 uses the fresh lane’s root-last press order for conflicting limits. Lead readout: l17c-facts.md §8.208. OBSERVED 2026-12-15 (L17c-5, private qualification 28c3662496c71b9e791e63e7d509d0dd84e1106c): the whole victim was KILLED with 1 failing tests (SHA-256 4866098f0c13790117492db5416794b1f876e0a635dfab8435972982db725d05). The title pass was RED_AT_EVERY_NAMED for 1 exact named occurrences (SHA-256 fd06161bb98c88751e2b6af0fcf0d127151c3e3f8ee16d3de5bd00f89bd167be). Named failures: L17c-5 row 30 uses the fresh lane’s root-last press order for conflicting limits. Lead readout: l17c-facts.md §8.213.",
 		source: "JAN-EXEC Phase 7 L17c-5 row 30, D81 in DESIGN-data-flow-order-and-deliverable-review.md §12.35 and ROADMAP-undertaking-execution-sandbox.md."
+	},
+	// ── L17c-16 (design D114): the record is read once and folded in one pass. Every check and part of the new code.
+	{
+		id: "P6X-L17C16-M01-kept-inside-a-transaction-too",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (last && !this.db.inTransaction()) this.kept = { events: [...events], sequence: last.global_sequence };",
+		replace: "\t\tif (last && (!this.db.inTransaction() || Boolean(1))) this.kept = { events: [...events], sequence: last.global_sequence };",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): only a committed event is kept, because one read inside a transaction can still be taken away with it. WHO RELIES: every page, act and report that asks for the whole record after a refused batch. WHAT THE MUTATION DOES: in readAllEvents, an event read inside a transaction is kept as well, so a rolled-back batch stays in the answer. PREDICTED RED: 'red first: an act of a rolled-back batch that is tried again unchanged stands where it is recorded now, after what came between'; 'a part of a batch that is rolled back by itself leaves nothing behind in the batch, which goes on'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M02-nothing-is-ever-kept",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (last && !this.db.inTransaction()) this.kept = { events: [...events], sequence: last.global_sequence };",
+		replace: "\t\tif (last && (!this.db.inTransaction() && Boolean(0))) this.kept = { events: [...events], sequence: last.global_sequence };",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in readAllEvents, nothing is kept, so every call reads the whole record again. PREDICTED RED: 'red first: a later reading is handed only what was recorded since the last one'; 'inside a batch only what the batch itself recorded is read again'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M03-an-empty-reading-is-kept",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (last && !this.db.inTransaction()) this.kept = { events: [...events], sequence: last.global_sequence };",
+		replace: "\t\tif ((last || Boolean(1)) && !this.db.inTransaction()) this.kept = { events: [...events], sequence: last.global_sequence };",
+		expectRed: [],
+		expectNoCompile: "TypeScript refuses it: TS18048 'last' is possibly 'undefined'.",
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in readAllEvents, the check ‹last› always applies, so a reading that found nothing new is kept as if it had. The compiler refuses it, so the types hold it, and with the types taken away a test fails too. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M04-the-first-caller-holds-the-kept-list",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (last && !this.db.inTransaction()) this.kept = { events: [...events], sequence: last.global_sequence };",
+		replace: "\t\tif (last && !this.db.inTransaction()) this.kept = { events: events, sequence: last.global_sequence };",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in readAllEvents, the kept list is the one handed to the caller that read it, who can empty it for the others. PREDICTED RED: 'each caller is given a list of its own, which a later reading does not change'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M05-the-place-does-not-move",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (last && !this.db.inTransaction()) this.kept = { events: [...events], sequence: last.global_sequence };",
+		replace: "\t\tif (last && !this.db.inTransaction()) this.kept = { events: [...events], sequence: this.kept.sequence };",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in readAllEvents, the place of the last kept event stays where it was, so what is kept is read and answered again. PREDICTED RED: 'red first: a later reading is handed only what was recorded since the last one'; 'what another connection recorded since is read too, in the order of recording'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M06-the-last-event-is-read-twice",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "'SELECT global_sequence, payload FROM domain_events WHERE global_sequence > ? ORDER BY global_sequence ASC'",
+		replace: "'SELECT global_sequence, payload FROM domain_events WHERE global_sequence >= ? ORDER BY global_sequence ASC'",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in readAllEvents, the later reading begins at the last kept event, which stands in the answer twice. PREDICTED RED: 'red first: a later reading is handed only what was recorded since the last one'; 'what another connection recorded since is read too, in the order of recording'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M07-the-order-is-turned-round",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "'SELECT global_sequence, payload FROM domain_events WHERE global_sequence > ? ORDER BY global_sequence ASC'",
+		replace: "'SELECT global_sequence, payload FROM domain_events WHERE global_sequence > ? ORDER BY global_sequence DESC'",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in readAllEvents, the later events are read newest first. PREDICTED RED: 'red first: a later reading is handed only what was recorded since the last one'; 'what another connection recorded since is read too, in the order of recording'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M08-what-was-kept-is-dropped",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tconst events = [...this.kept.events, ...rows.map((r) => frozen(JSON.parse(r.payload) as DomainEvent))];",
+		replace: "\t\tconst events = rows.map((r) => frozen(JSON.parse(r.payload) as DomainEvent));",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in readAllEvents, only the events read last are answered and kept. PREDICTED RED: 'red first: a later reading is handed only what was recorded since the last one'; 'what another connection recorded since is read too, in the order of recording'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M09-the-events-are-not-frozen",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tconst events = [...this.kept.events, ...rows.map((r) => frozen(JSON.parse(r.payload) as DomainEvent))];",
+		replace: "\t\tconst events = [...this.kept.events, ...rows.map((r) => JSON.parse(r.payload) as DomainEvent)];",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): a recorded event that several callers share cannot be changed by any of them, nor anything in it. WHO RELIES: every later caller, who is given the same events. WHAT THE MUTATION DOES: in readAllEvents, the events are kept as they were parsed, so a caller can change them for the next one. PREDICTED RED: 'red first: nobody can change a recorded event, what it holds, or a list in it'; 'red first: an event is read and held fast however deep it is nested'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M10-only-the-event-itself-is-frozen",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\t\tfor (const inner of Object.values(one)) held.push(inner);\n",
+		replace: "",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): a recorded event that several callers share cannot be changed by any of them, nor anything in it. WHO RELIES: every later caller, who is given the same events. WHAT THE MUTATION DOES: in frozen, what an event holds is not frozen, so a caller can change its payload for the next one. PREDICTED RED: 'red first: nobody can change a recorded event, what it holds, or a list in it'; 'red first: an event is read and held fast however deep it is nested'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M11-nothing-is-frozen",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\t\tObject.freeze(one);\n",
+		replace: "",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): a recorded event that several callers share cannot be changed by any of them, nor anything in it. WHO RELIES: every later caller, who is given the same events. WHAT THE MUTATION DOES: in frozen, the walk freezes nothing. PREDICTED RED: 'red first: nobody can change a recorded event, what it holds, or a list in it'; 'red first: an event is read and held fast however deep it is nested'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M12-a-text-is-walked-too",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (typeof one === 'object' && one !== null) {",
+		replace: "\t\tif ((typeof one === 'object' || Boolean(1)) && one !== null) {",
+		expectRed: [],
+		expectNoCompile: "TypeScript refuses it: TS2769 No overload matches this call.   Overload 1 of 2, '(o: { [s: string]: unknown; } | ArrayLike<unknown>): unknown[]', gave the following error.     Argument of type '{} | undefined' is not assignable to parameter of type '{ [s: string]: unknown; } | ArrayLike<unknown>'.       Type 'undefined' is not assignable to type '{ [s: string]: unknown; } | ArrayLike<unknown>'.   Overload 2 of 2, '(o: {",
+		why: "PROMISE (design D114 (REG-F-774)): a recorded event that several callers share cannot be changed by any of them, nor anything in it. WHO RELIES: every later caller, who is given the same events. WHAT THE MUTATION DOES: in frozen, the check ‹typeof one === ’object’› always applies, so a text is walked letter by letter without end. The compiler refuses it, so the types hold it. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M13-a-null-is-walked-too",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (typeof one === 'object' && one !== null) {",
+		replace: "\t\tif (typeof one === 'object' && (one !== null || Boolean(1))) {",
+		expectRed: [],
+		expectNoCompile: "TypeScript refuses it: TS2769 No overload matches this call.   Overload 1 of 2, '(o: { [s: string]: unknown; } | ArrayLike<unknown>): unknown[]', gave the following error.     Argument of type 'object | null' is not assignable to parameter of type '{ [s: string]: unknown; } | ArrayLike<unknown>'.       Type 'null' is not assignable to type '{ [s: string]: unknown; } | ArrayLike<unknown>'.   Overload 2 of 2, '(o: {}): an",
+		why: "PROMISE (design D114 (REG-F-774)): a recorded event that several callers share cannot be changed by any of them, nor anything in it. WHO RELIES: every later caller, who is given the same events. WHAT THE MUTATION DOES: in frozen, the check ‹one !== null› always applies, so an event that holds a null cannot be read. The compiler refuses it, so the types hold it, and with the types taken away a test fails too. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M14-no-value-is-walked",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tif (typeof one === 'object' && one !== null) {",
+		replace: "\t\tif (typeof one === 'object' && one !== null && Boolean(0)) {",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): a recorded event that several callers share cannot be changed by any of them, nor anything in it. WHO RELIES: every later caller, who is given the same events. WHAT THE MUTATION DOES: in frozen, the check on what can be frozen never applies. PREDICTED RED: 'red first: nobody can change a recorded event, what it holds, or a list in it'; 'red first: an event is read and held fast however deep it is nested'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M26-what-an-event-holds-goes-as-arguments",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\t\tfor (const inner of Object.values(one)) held.push(inner);",
+		replace: "\t\t\theld.push(...Object.values(one));",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): a recorded event that several callers share cannot be changed by any of them, nor anything in it. WHO RELIES: every later caller, who is given the same events. WHAT THE MUTATION DOES: in frozen, all that an event holds is handed over as the arguments of one call, which fails for an event that holds very many things. PREDICTED RED: 'an event that holds very many things is read like any other'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M15-compiled-at-every-load",
+		file: "packages/rph-persistence/src/sqlite-storage-adapter.ts",
+		find: "\t\tthis.objectById ??= this.db.prepare(",
+		replace: "\t\tthis.objectById = this.db.prepare(",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): the statement that loads one object is compiled once for a connection. WHO RELIES: whoever opens a long run’s page, one load of which loads thousands of objects. WHAT THE MUTATION DOES: in loadObject, the statement is compiled at every call. PREDICTED RED: 'red first: is compiled once, and answers what stands when it is asked'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M16-no-transaction-is-ever-open",
+		file: "packages/rph-persistence/src/sql-driver.ts",
+		find: "\t\tinTransaction: () => db.inTransaction,",
+		replace: "\t\tinTransaction: () => false,",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): only a committed event is kept, because one read inside a transaction can still be taken away with it. WHO RELIES: every page, act and report that asks for the whole record after a refused batch. WHAT THE MUTATION DOES: in inTransaction, the connection always says that no transaction is open. PREDICTED RED: 'red first: an act of a rolled-back batch that is tried again unchanged stands where it is recorded now, after what came between'; 'a part of a batch that is rolled back by itself leaves nothing behind in the batch, which goes on'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M17-a-transaction-is-always-open",
+		file: "packages/rph-persistence/src/sql-driver.ts",
+		find: "\t\tinTransaction: () => db.inTransaction,",
+		replace: "\t\tinTransaction: () => true,",
+		expectRed: ["packages/rph-persistence/src/events-read-once.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): readAllEvents answers the record as it stands when it is asked, though it reads and parses again only what it has not kept. WHO RELIES: every page, act and report that asks for the whole record. WHAT THE MUTATION DOES: in inTransaction, the connection always says that a transaction is open, so nothing is ever kept. PREDICTED RED: 'red first: a later reading is handed only what was recorded since the last one'; 'inside a batch only what the batch itself recorded is read again'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M18-the-step-in-place-is-not-used",
+		file: "packages/rph-projections/src/projector.ts",
+		find: "\t\tif (projector.extend) projector.extend(view, event);",
+		replace: "\t\tif (projector.extend && Boolean(0)) projector.extend(view, event);",
+		expectRed: ["packages/rph-projections/src/traceability-compatibility.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774)): a view of the whole record is folded in one pass by a projector that offers its step in place. WHO RELIES: whoever opens a long run’s page, whose traceability links are folded from its whole record at each load. WHAT THE MUTATION DOES: in rebuildProjection, the step in place is never used, so the view is copied for every event. PREDICTED RED: 'L17c-16 (red first): the whole record is folded in one pass, which copies the view for no event'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M19-a-projector-without-it-is-asked",
+		file: "packages/rph-projections/src/projector.ts",
+		find: "\t\tif (projector.extend) projector.extend(view, event);",
+		replace: "\t\tif (projector.extend || Boolean(1)) projector.extend(view, event);",
+		expectRed: [],
+		expectNoCompile: "TypeScript refuses it: TS2722 Cannot invoke an object which is possibly 'undefined'.",
+		why: "PROMISE (design D114 (REG-F-774)): a view of the whole record is folded in one pass by a projector that offers its step in place. WHO RELIES: whoever opens a long run’s page, whose traceability links are folded from its whole record at each load. WHAT THE MUTATION DOES: in rebuildProjection, the step in place is asked of every projector, also of one that offers none. The compiler refuses it, so the types hold it, and with the types taken away a test fails too. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M20-the-last-spelling-wins",
+		file: "packages/rph-projections/src/traceability-view.ts",
+		find: "\tview.nodes[event.aggregateId] ??= {",
+		replace: "\tview.nodes[event.aggregateId] = {",
+		expectRed: ["packages/rph-projections/src/traceability-compatibility.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774); WP-2-006): the traceability view of one pass is the view of the events folded one by one, and an event folded by itself leaves the view it is added to as it was. WHO RELIES: the Undertaking’s page, which draws the links, and whoever keeps an earlier view. WHAT THE MUTATION DOES: in extend, a node takes the type that its latest event names, and not the one under which it first appeared. PREDICTED RED: 'L17c-16: in one pass, and event by event, the view is the one written by hand'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M21-the-one-pass-drops-earlier-links",
+		file: "packages/rph-projections/src/traceability-view.ts",
+		find: "\tfor (const link of linksFor(event)) view.links.push(link);",
+		replace: "\tview.links.length = 0;\n\tfor (const link of linksFor(event)) view.links.push(link);",
+		expectRed: ["packages/rph-projections/src/traceability-compatibility.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774); WP-2-006): the traceability view of one pass is the view of the events folded one by one, and an event folded by itself leaves the view it is added to as it was. WHO RELIES: the Undertaking’s page, which draws the links, and whoever keeps an earlier view. WHAT THE MUTATION DOES: in extend, the links of each event replace those of the events before it. PREDICTED RED: 'folds typed links from event payloads'; 'L17c-16: in one pass, and event by event, the view is the one written by hand'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M22-the-links-go-as-arguments",
+		file: "packages/rph-projections/src/traceability-view.ts",
+		find: "\tfor (const link of linksFor(event)) view.links.push(link);",
+		replace: "\tview.links.push(...linksFor(event));",
+		expectRed: ["packages/rph-projections/src/traceability-compatibility.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774); WP-2-006): the traceability view of one pass is the view of the events folded one by one, and an event folded by itself leaves the view it is added to as it was. WHO RELIES: the Undertaking’s page, which draws the links, and whoever keeps an earlier view. WHAT THE MUTATION DOES: in extend, all links of an event are handed over as the arguments of one call, which fails for an event that declares very many. PREDICTED RED: 'L17c-16: an event that declares very many links is folded like any other'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M23-the-given-nodes-are-changed",
+		file: "packages/rph-projections/src/traceability-view.ts",
+		find: "\t\tconst next = { nodes: { ...view.nodes }, links: [...view.links] };",
+		replace: "\t\tconst next = { nodes: view.nodes, links: [...view.links] };",
+		expectRed: ["packages/rph-projections/src/traceability-compatibility.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774); WP-2-006): the traceability view of one pass is the view of the events folded one by one, and an event folded by itself leaves the view it is added to as it was. WHO RELIES: the Undertaking’s page, which draws the links, and whoever keeps an earlier view. WHAT THE MUTATION DOES: in traceabilityProjector, the nodes of the view it was given are added to in place. PREDICTED RED: 'L17c-16: an event folded by itself leaves the view that it is added to as it was'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M24-the-given-links-are-changed",
+		file: "packages/rph-projections/src/traceability-view.ts",
+		find: "\t\tconst next = { nodes: { ...view.nodes }, links: [...view.links] };",
+		replace: "\t\tconst next = { nodes: { ...view.nodes }, links: view.links };",
+		expectRed: [],
+		expectNoCompile: "TypeScript refuses it: TS2345 Argument of type '{ nodes: { [x: string]: TraceNode; }; links: readonly TraceLink[]; }' is not assignable to parameter of type '{ readonly nodes: Record<string, TraceNode>; readonly links: TraceLink[]; }'.   Types of property 'links' are incompatible.     The type 'readonly TraceLink[]' is 'readonly' and cannot be assigned to the mutable type 'TraceLink[]'.",
+		why: "PROMISE (design D114 (REG-F-774); WP-2-006): the traceability view of one pass is the view of the events folded one by one, and an event folded by itself leaves the view it is added to as it was. WHO RELIES: the Undertaking’s page, which draws the links, and whoever keeps an earlier view. WHAT THE MUTATION DOES: in traceabilityProjector, the links of the view it was given are added to in place. The compiler refuses it, so the types hold it, and with the types taken away a test fails too. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
+	},
+	{
+		id: "P6X-L17C16-M25-the-projector-offers-no-step",
+		file: "packages/rph-projections/src/traceability-view.ts",
+		find: "\t},\n\textend\n};",
+		replace: "\t}\n};",
+		expectRed: ["packages/rph-projections/src/traceability-compatibility.test.ts"],
+		why: "PROMISE (design D114 (REG-F-774); WP-2-006): the traceability view of one pass is the view of the events folded one by one, and an event folded by itself leaves the view it is added to as it was. WHO RELIES: the Undertaking’s page, which draws the links, and whoever keeps an earlier view. WHAT THE MUTATION DOES: in traceabilityProjector, it offers no step in place, so its view is copied for every event. PREDICTED RED: 'L17c-16 (red first): the whole record is folded in one pass, which copies the view for no event'. Written before its first run.",
+		source: "JAN-EXEC Phase 7 L17c-16: design D114 (REG-F-774)"
 	}
 ];

@@ -11,13 +11,20 @@ export interface Projector<V> {
 	initial(): V;
 	/** Pure fold: view + event -> next view. */
 	apply(view: V, event: DomainEvent): V;
+	/**
+	 * ⭐ `JAN-EXEC` Phase 7, package L17c-16 — design D114 (`REG-F-774`) — the same step on a view that only the caller holds, changed in place. For a
+	 * projector whose `apply` copies all that its view holds, which over a long stream costs more with every event. `rebuildProjection` folds with it.
+	 */
+	extend?(view: V, event: DomainEvent): void;
 }
 
 /** Deterministically rebuild a view by folding events from empty. Rebuild-from-empty reproduces the view
  *  exactly (RPH-PER-007) — projections are disposable. */
 export function rebuildProjection<V>(projector: Projector<V>, events: readonly DomainEvent[]): V {
 	let view = projector.initial();
-	for (const event of events) view = projector.apply(view, event);
+	for (const event of events)
+		if (projector.extend) projector.extend(view, event);
+		else view = projector.apply(view, event);
 	return view;
 }
 

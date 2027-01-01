@@ -36,6 +36,8 @@ export interface SqlDriver {
 	transaction<T>(fn: () => T): T;
 	/** Run `fn` inside a READ transaction: one snapshot, no write lock (`BEGIN DEFERRED`; a savepoint when nested). */
 	readTransaction<T>(fn: () => T): T;
+	/** Whether a transaction is open on this connection. What is read then can still be taken away with it. */
+	inTransaction(): boolean;
 	close(): void;
 }
 
@@ -90,6 +92,7 @@ export function createSqliteDriver(
 			}
 		},
 		readTransaction: <T>(fn: () => T): T => db.transaction(fn).deferred(),
+		inTransaction: () => db.inTransaction,
 		close: () => {
 			db.close();
 		}

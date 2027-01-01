@@ -80,17 +80,22 @@ function linksFor(event: DomainEvent): TraceLink[] {
 	return links;
 }
 
+/** What one event adds to a view: the acting aggregate, the first time it appears, and the links the event declares. */
+function extend(view: { readonly nodes: Record<string, TraceNode>; readonly links: TraceLink[] }, event: DomainEvent): void {
+	view.nodes[event.aggregateId] ??= { id: event.aggregateId, objectType: event.aggregateType };
+	for (const link of linksFor(event)) view.links.push(link);
+}
+
 export const traceabilityProjector: Projector<TraceView> = {
 	name: 'traceability',
 	handlerVersion: 1,
 	initial: () => ({ nodes: {}, links: [] }),
 	apply: (view, event) => {
-		const nodes: Record<string, TraceNode> = { ...view.nodes };
-		// Register the acting aggregate as a node the first time it appears.
-		nodes[event.aggregateId] ??= { id: event.aggregateId, objectType: event.aggregateType };
-		const newLinks = linksFor(event);
-		return { nodes, links: newLinks.length ? [...view.links, ...newLinks] : view.links };
-	}
+		const next = { nodes: { ...view.nodes }, links: [...view.links] };
+		extend(next, event);
+		return next;
+	},
+	extend
 };
 
 /** All links out of a node, by type (a small query helper for surfaces). */

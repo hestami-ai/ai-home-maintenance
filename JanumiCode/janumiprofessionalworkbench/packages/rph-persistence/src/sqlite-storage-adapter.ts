@@ -9,7 +9,7 @@ import type {
 	StoredObject
 } from '@janumipwb/rph-ports';
 import { planMigration, SCHEMA_SQL, SCHEMA_VERSION } from './schema.js';
-import { createSqliteDriver, type SqlDriver } from './sql-driver.js';
+import { createSqliteDriver, type SqlDriver, type SqlStatement } from './sql-driver.js';
 
 interface ReceiptRow {
 	command_id: string;
@@ -31,6 +31,9 @@ interface ObjectRow {
 interface EventPayloadRow {
 	payload: string;
 }
+interface RecordedEventRow extends EventPayloadRow {
+	global_sequence: number;
+}
 interface OutboxRow {
 	outbox_id: string;
 	payload: string;
@@ -49,6 +52,17 @@ function openedDurability(db: SqlDriver): StoreDurability {
 	return main.file ? 'DURABLE' : 'NOT_DURABLE';
 }
 
+/** The same value, which nobody can change any more, nor anything in it, however deep. */
+function frozen<T>(value: T): T {
+	const held: unknown[] = [value];
+	for (const one of held)
+		if (typeof one === 'object' && one !== null) {
+			for (const inner of Object.values(one)) held.push(inner);
+			Object.freeze(one);
+		}
+	return value;
+}
+
 /**
  * The better-sqlite3-shaped StorageAdapter, backed by a SqlDriver (bun:sqlite in dev/test). Every write goes
  * through `commit`, which runs the whole thing in one transaction — the single-authority guarantee is that
@@ -58,6 +72,9 @@ function openedDurability(db: SqlDriver): StoreDurability {
 export class SqliteStorageAdapter implements StorageAdapter {
 	private readonly db: SqlDriver;
 	private readonly now: () => string;
+	/** Every committed event read so far, in the order of recording, and the place of the last. */
+	private kept: { readonly events: readonly DomainEvent[]; readonly sequence: number } = { events: [], sequence: 0 };
+	private objectById: SqlStatement | undefined;
 	readonly durability: StoreDurability;
 
 	constructor(opts: { driver?: SqlDriver; filename?: string; now?: () => string } = {}) {
@@ -170,11 +187,11 @@ export class SqliteStorageAdapter implements StorageAdapter {
 	}
 
 	loadObject(id: string): StoredObject | undefined {
-		const row = this.db
-			.prepare(
-				'SELECT object_type, revision, semantic_version, state FROM professional_work_objects WHERE id = ?'
-			)
-			.get(id) as ObjectRow | undefined;
+		// ⭐ L17c-16 (D114) — compiled once: one load of a long run's page loads thousands of objects.
+		this.objectById ??= this.db.prepare(
+			'SELECT object_type, revision, semantic_version, state FROM professional_work_objects WHERE id = ?'
+		);
+		const row = this.objectById.get(id) as ObjectRow | undefined;
 		if (!row) return undefined;
 		return {
 			objectType: row.object_type,
@@ -298,11 +315,21 @@ export class SqliteStorageAdapter implements StorageAdapter {
 		return rows.map((r) => JSON.parse(r.payload) as DomainEvent);
 	}
 
+	/**
+	 * Every recorded event, in the order of recording. ⭐ `JAN-EXEC` Phase 7, package L17c-16 — design D114 (`REG-F-774`) — a committed event does not change
+	 * (`PER-1`), so those that were read are kept, and a later call reads only what came after them. ⛔ An event read inside a transaction can still be taken
+	 * away with it, so none is kept there. Each caller gets a list of its own; the events in it are shared, and nobody can change them.
+	 */
 	readAllEvents(): DomainEvent[] {
 		const rows = this.db
-			.prepare('SELECT payload FROM domain_events ORDER BY global_sequence ASC')
-			.all() as EventPayloadRow[];
-		return rows.map((r) => JSON.parse(r.payload) as DomainEvent);
+			.prepare(
+				'SELECT global_sequence, payload FROM domain_events WHERE global_sequence > ? ORDER BY global_sequence ASC'
+			)
+			.all(this.kept.sequence) as RecordedEventRow[];
+		const events = [...this.kept.events, ...rows.map((r) => frozen(JSON.parse(r.payload) as DomainEvent))];
+		const last = rows.at(-1);
+		if (last && !this.db.inTransaction()) this.kept = { events: [...events], sequence: last.global_sequence };
+		return events;
 	}
 
 	readPendingOutbox(): OutboxRecord[] {

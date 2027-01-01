@@ -1235,7 +1235,7 @@
 			"guardedExports": [
 				"SqliteStorageAdapter"
 			],
-			"unattributedMutants": 0
+			"unattributedMutants": 6
 		},
 		"packages/rph-ports/src/artifact-store-contract.ts": {
 			"consumedExports": [
@@ -1499,7 +1499,7 @@
 			"guardedExports": [
 				"traceabilityProjector"
 			],
-			"unattributedMutants": 0
+			"unattributedMutants": 3
 		},
 		"packages/rph-projections/src/uncertainty-disclosure.ts": {
 			"consumedExports": [
